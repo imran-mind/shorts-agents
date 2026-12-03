@@ -253,8 +253,8 @@ Status: todo · Depends on: S4.2 · Owner: S0.6
 - [ ] Music ducked under the voice, fade in/out, loudness consistent across episodes
 
 ### S4.7 Styles as themes
-Status: todo · Depends on: S4.4
-- [ ] The 3 configured styles are themes (colors, background, optional progress bar/chapters) passed as props; no separate scene code per style
+Status: done (2026-12-04) · Depends on: S4.4
+- [x] The 3 configured styles are themes (colors, background, optional progress bar/chapters) passed as props; no separate scene code per style
 
 ### S4.8 Contact sheet and render scripts
 Status: todo · Depends on: S4.5
