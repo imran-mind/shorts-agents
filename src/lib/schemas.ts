@@ -111,6 +111,7 @@ export const postedSchema = z.array(
     style: z.string().optional(),
     youtubeId: z.string().optional(), // missing until an upload pack is posted by hand
     postAt: z.string().optional(),
+    archive: z.string().optional(), // the episode's archive folder
   }),
 );
 export type Posted = z.infer<typeof postedSchema>;

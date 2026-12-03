@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { packText, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
+import { cfg, createStore } from "../src/lib/store.ts";
+import type { Telegram } from "../src/lib/telegram.ts";
+
+const NOW = new Date("2026-12-04T10:00:00Z"); // Fri 15:30 IST
+const META: Meta = { title: "Your API leaks", description: "Line one.\nLine two.", hashtags: ["#shorts", "#api"], tags: ["api", "security"], pinnedComment: "Have you checked yours?" };
+
+function setup(t: TestContext, opts: { configured?: boolean; approved?: boolean } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-publish-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root, () => NOW);
+  const config = { ...cfg(), archive: { root: "./archive" }, publish: { ...cfg().publish, notBefore: null, timezone: "Asia/Kolkata", schedule: ["Mon 19:00", "Wed 19:00", "Fri 19:00"], auditPassed: false } };
+  const mp4 = join(root, "e03-api-leak.mp4");
+  const cover = join(root, "e03-cover.jpg");
+  writeFileSync(mp4, "video");
+  writeFileSync(cover, "jpg");
+  const state = store.runState("2026-12-04");
+  Object.assign(state, {
+    episode: "e03",
+    style: "neon",
+    topic: { topic: "api keys in git" },
+    script: { slug: "api-leak", title: "T", lines: ["a", "b"], hook: "Your key is public. Why?", hookType: "Question" },
+    factcheck: { pass: true },
+    video: { duration: 58.6 },
+    meta: { ...META, cover },
+    render: { mp4, mb: 12.34 },
+    approval: { episode: "e03", version: 2, status: opts.approved === false ? "asked" : "approved", channel: "telegram", history: [] },
+  });
+  state.save();
+  const sent: string[] = [];
+  const tg = { configured: () => opts.configured ?? true, notify: async (m: string) => (sent.push(m), 1) } as unknown as Telegram;
+  const deps: PublishDeps = { store: { cfg: () => config, posted: store.posted, contentMap: store.contentMap }, tg: () => tg, now: () => NOW, root };
+  return { root, store, state, deps, sent };
+}
+
+test("an unapproved episode is never published", async (t) => {
+  const s = setup(t, { approved: false });
+  await assert.rejects(run(s.state, s.deps), /e03 isn't approved: approve it on Telegram or run `approve e03`/);
+  assert.deepEqual(s.store.posted.get(), []);
+});
+
+test("before the audit: archive, upload pack, posted.json slot and one set of phone messages", async (t) => {
+  const s = setup(t);
+  await run(s.state, s.deps);
+  const p = s.state.publish as PublishState;
+  assert.equal(p.mode, "pack");
+  assert.equal(p.postAt, "2026-12-04T13:30:00.000Z"); // Fri 19:00 IST, today
+  assert.equal(p.archive, join(s.root, "archive", "2026", "e03-api-leak"));
+  for (const f of ["e03-api-leak.mp4", "e03-cover.jpg", "meta.json", "upload-pack.txt"]) assert.ok(existsSync(join(p.archive, f)), f);
+  const pack = readFileSync(join(p.archive, "upload-pack.txt"), "utf8");
+  for (const part of ["2. TITLE\nYour API leaks", "Line one.\nLine two.\n\n#shorts #api", "api, security", "Fri 4 Dec, 19:00 (Asia/Kolkata)", "No, it's not made for kids", "Have you checked yours?", "posted e03 <youtube link or id>"])
+    assert.ok(pack.includes(part), part);
+  assert.equal(s.sent.length, 4);
+  assert.match(s.sent[0] ?? "", /^Upload pack ready\n[\s\S]*e03-api-leak\.mp4 · 12\.3 MB · 0:59[\s\S]*4\. Schedule: Fri 4 Dec, 19:00/);
+  assert.deepEqual(s.sent.slice(1), ["Your API leaks", "Line one.\nLine two.\n\n#shorts #api\n\nTags: api, security", "Have you checked yours?"]);
+  assert.deepEqual(s.store.posted.get().map((x) => [x.episode, x.postAt, x.hook, x.hookType, x.topic]), [["e03", p.postAt, "Your key is public. Why?", "Question", "api keys in git"]]);
+
+  // Safe twice: same slot, one posted entry, no second set of messages.
+  await run(s.state, s.deps);
+  assert.equal((s.state.publish as PublishState).postAt, p.postAt);
+  assert.equal(s.store.posted.get().length, 1);
+  assert.equal(s.sent.length, 4);
+});
+
+test("the next episode takes the next free slot", async (t) => {
+  const s = setup(t);
+  s.store.posted.set([{ episode: "e02", title: "x", postAt: "2026-12-04T13:30:00.000Z" }]);
+  await run(s.state, s.deps);
+  assert.equal((s.state.publish as PublishState).postAt, "2026-12-07T13:30:00.000Z");
+});
+
+test("without Telegram the pack is still written", async (t) => {
+  const s = setup(t, { configured: false });
+  await run(s.state, s.deps);
+  assert.equal(s.sent.length, 0);
+  assert.equal((s.state.publish as PublishState).notified, undefined);
+  assert.ok(existsSync((s.state.publish as PublishState).pack ?? ""));
+});
+
+test("posted: records the YouTube ID from a link, once per video", async (t) => {
+  const s = setup(t);
+  assert.throws(() => recordPosted(s.store, "e03", "dQw4w9WgXcQ"), /no upload pack yet/);
+  await run(s.state, s.deps);
+  assert.equal(recordPosted(s.store, "e03", "https://youtube.com/shorts/dQw4w9WgXcQ?feature=share"), "Recorded e03 = https://youtube.com/shorts/dQw4w9WgXcQ");
+  assert.equal(s.store.posted.get()[0]?.youtubeId, "dQw4w9WgXcQ");
+  s.store.posted.set([...s.store.posted.get(), { episode: "e04", title: "y" }]);
+  assert.throws(() => recordPosted(s.store, "e04", "dQw4w9WgXcQ"), /already recorded for e03/);
+  assert.throws(() => recordPosted(s.store, "e03", "https://example.com"), /isn't a YouTube link/);
+});
+
+test("youtubeIdFrom understands the usual link shapes", () => {
+  for (const l of ["dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1", "https://youtube.com/shorts/dQw4w9WgXcQ", "https://studio.youtube.com/video/dQw4w9WgXcQ/edit"])
+    assert.equal(youtubeIdFrom(l), "dQw4w9WgXcQ", l);
+  assert.equal(youtubeIdFrom("https://youtu.be/short"), null);
+  assert.match(packText({ episode: "e01", meta: META, mp4: "x.mp4", postAt: NOW, timezone: "Asia/Kolkata", madeForKids: true }), /Yes, it's made for kids/);
+});

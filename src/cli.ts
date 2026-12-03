@@ -7,6 +7,7 @@ import * as factcheck from "./agents/factcheck.ts";
 import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
+import * as publish from "./agents/publish.ts";
 import * as research from "./agents/research.ts";
 import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
@@ -36,6 +37,7 @@ const agents = new Map<string, Agent>([
   ["framecheck", (state) => framecheck.run(state)],
   ["cover", (state) => cover.run(state)],
   ["approval", (state) => approval.run(state)],
+  ["publish", (state) => publish.run(state)],
 ]);
 
 const deps: PipelineDeps = {
@@ -52,7 +54,6 @@ const deps: PipelineDeps = {
 const LATER = new Map([
   ["replies", "S7.5"],
   ["analytics", "S7.1"],
-  ["posted", "S6.4"],
   ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
@@ -64,7 +65,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   approve <eNN>              approve without Telegram
-  posted <eNN> <youtubeId>   record a manual upload
+  posted <eNN> <link or id>  record a manual upload
   replies | analytics | seed | login | telegram-id | dashboard | schedule`;
 
 function runId(args: string[]): string {
@@ -128,6 +129,12 @@ async function main([command, ...args]: string[]): Promise<void> {
       const episode = args[0];
       if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");
       console.log(approveLocally(store, episode, "cli", new Date()));
+      return;
+    }
+    case "posted": {
+      const [episode, link] = args;
+      if (!episode || !/^e\d{2,}$/.test(episode) || !link) throw new Error("Usage: posted <eNN> <youtube link or id>");
+      console.log(publish.recordPosted(store, episode, link));
       return;
     }
     case "login": {

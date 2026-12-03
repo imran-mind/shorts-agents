@@ -331,10 +331,10 @@ Status: todo · Depends on: S6.1, S6.2, S5.5
 - [ ] Telegram: "Scheduled: <title> · <time>"
 
 ### S6.4 Upload pack fallback
-Status: todo · Depends on: S6.2, S6.5
-- [ ] When the audit hasn't passed or there's no login: `upload-pack.txt` (title, description, tags, pinned comment, schedule time, made-for-kids) next to the MP4 in the archive folder
-- [ ] Telegram: upload-pack message with the steps (as in mockup screen 6)
-- [ ] `posted` command records the YouTube ID after a manual upload
+Status: done (2026-12-04) · Depends on: S6.2, S6.5
+- [x] When the audit hasn't passed or there's no login: `upload-pack.txt` (title, description, tags, pinned comment, schedule time, made-for-kids) next to the MP4 in the archive folder
+- [x] Telegram: upload-pack message with the steps (as in mockup screen 6)
+- [x] `posted` command records the YouTube ID after a manual upload
 
 ### S6.5 Archive
 Status: done (2026-12-04) · Depends on: S5.2
