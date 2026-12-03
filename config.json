@@ -41,6 +41,9 @@
     "voice": "af_heart",
     "maxFixRounds": 2
   },
+  "archive": {
+    "root": "./archive"
+  },
   "publish": {
     "platforms": [
       "youtube"

@@ -32,6 +32,8 @@ export const configSchema = z.strictObject({
     voice: z.string(),
     maxFixRounds: z.int().nonnegative(),
   }),
+  /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */
+  archive: z.strictObject({ root: z.string() }),
   publish: z.strictObject({
     platforms: z.array(z.string()),
     schedule: z.array(

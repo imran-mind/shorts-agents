@@ -337,9 +337,9 @@ Status: todo · Depends on: S6.2, S6.5
 - [ ] `posted` command records the YouTube ID after a manual upload
 
 ### S6.5 Archive
-Status: todo · Depends on: S5.2
-- [ ] `lib/archive.ts` copies MP4 + cover and writes `script.json`, `meta.json`, `factcheck.json`, `stats.json` (empty) to `archive/<year>/<eNN>-<slug>/`
-- [ ] Archive root from config; works when the folder is a Google Drive synced folder
+Status: done (2026-12-04) · Depends on: S5.2
+- [x] `lib/archive.ts` copies MP4 + cover and writes `script.json`, `meta.json`, `factcheck.json`, `stats.json` (empty) to `archive/<year>/<eNN>-<slug>/`
+- [x] Archive root from config; works when the folder is a Google Drive synced folder
 
 ### S6.6 Posted record and content map
 Status: todo · Depends on: S6.3 or S6.4

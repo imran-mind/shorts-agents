@@ -67,6 +67,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "script": { "targetSeconds": 55, "minWords": 170, "maxWords": 210, "maxRewrites": 2 },
   "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
   "video": { "project": "./video", "voice": "af_heart", "maxFixRounds": 2 },
+  "archive": { "root": "./archive" },
   "publish": { "platforms": ["youtube"], "schedule": ["Mon 19:00", "Wed 19:00", "Fri 19:00"], "timezone": "Asia/Kolkata", "notBefore": null, "requireApproval": true, "auditPassed": false, "madeForKids": false },
   "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },
   "analytics": { "checkAfterDays": [1, 3, 7, 30], "verdictDay": 3, "normalOverLast": 10, "hitMultiple": 3, "flopMultiple": 0.5 },
