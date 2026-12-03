@@ -116,7 +116,15 @@ export const channelStatsSchema = z
 export type ChannelStats = z.infer<typeof channelStatsSchema>;
 
 export const discoveredChannelsSchema = z.array(
-  z.looseObject({ handle: z.string(), why: z.string(), found: z.string(), keep: z.boolean().optional() }),
+  z.looseObject({
+    channelId: z.string(),
+    title: z.string(),
+    handle: z.string().optional(),
+    why: z.string(),
+    found: z.string(),
+    keep: z.boolean().optional(), // false = never scan again (set by research or by hand)
+    median: z.number().nullable().optional(),
+  }),
 );
 export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
 
@@ -125,6 +133,19 @@ export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
 
 export const telegramOffsetSchema = z.looseObject({ offset: z.int().nonnegative() });
 export type TelegramOffset = z.infer<typeof telegramOffsetSchema>;
+
+// ---------- Step outputs in the run file ----------
+
+export const outlierSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  title: z.string(),
+  channel: z.string(),
+  views: z.number(),
+  channelNormal: z.number(),
+  multiple: z.number(),
+});
+export type Outlier = z.infer<typeof outlierSchema>;
 
 // ---------- Claude outputs ----------
 

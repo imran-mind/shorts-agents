@@ -139,13 +139,13 @@ Status: done (2026-12-03) · Depends on: S2.1
 - [x] Works with 0 videos (new channel): median `null`, strategy told "no history yet"
 
 ### S2.3 Outlier discovery
-Status: todo · Depends on: S2.1, S2.2
-- [ ] For each `research.searches` query: find Shorts, collect their channels; plus `research.channels` and `discovered-channels.json` entries with `keep !== false`
-- [ ] For up to `research.maxDiscover` new channels per run + all kept channels: last `lastN` Shorts → median → outliers with `views >= outlierMultiple × median`
-- [ ] Skip channels with a median under 50 views; drop topics already `made` in the content map (fuzzy title match)
-- [ ] Output `run.outliers` sorted by multiple (max 15), each `{ id, url, title, channel, views, channelNormal, multiple }`
-- [ ] New channels appended to `discovered-channels.json` with `why` and `found` date
-- [ ] Tests: outlier math, dedupe, made-topic filter
+Status: done (2026-12-03) · Depends on: S2.1, S2.2
+- [x] For each `research.searches` query: find Shorts, collect their channels; plus `research.channels` and `discovered-channels.json` entries with `keep !== false`
+- [x] For up to `research.maxDiscover` new channels per run + all kept channels: last `lastN` Shorts → median → outliers with `views >= outlierMultiple × median`
+- [x] Skip channels with a median under 50 views; drop topics already `made` in the content map (fuzzy title match)
+- [x] Output `run.outliers` sorted by multiple (max 15), each `{ id, url, title, channel, views, channelNormal, multiple }`
+- [x] New channels appended to `discovered-channels.json` with `why` and `found` date
+- [x] Tests: outlier math, dedupe, made-topic filter
 
 ### S2.4 Off-topic filter
 Status: todo · Depends on: S2.3, S1.3

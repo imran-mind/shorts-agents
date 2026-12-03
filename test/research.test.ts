@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { measureMyChannel, type ResearchDeps } from "../src/agents/research.ts";
+import { measureMyChannel, type MyChannelDeps } from "../src/agents/research.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import type { Video } from "../src/lib/youtube.ts";
 
@@ -19,7 +19,7 @@ function setup(t: TestContext, shorts: Video[], handle = "@me") {
   const real = createStore(root, () => new Date(2026, 10, 28, 9));
   const config = { ...cfg(), handle };
   const asked: { handle?: string; n?: number; maxSeconds?: number } = {};
-  const deps: ResearchDeps = {
+  const deps: MyChannelDeps = {
     store: { ...real, cfg: () => config },
     yt: {
       channelByHandle: async (h) => {
