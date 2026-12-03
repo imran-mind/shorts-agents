@@ -109,6 +109,33 @@ test("videoStats batches 50 ids per call, keeps order, drops duplicates and miss
   });
 });
 
+test("lastShorts reads 50 more uploads at a time until it has n Shorts", async (t) => {
+  // 3 pages of 50 uploads; only every 5th upload is a Short (10 per page).
+  const route: Route = (endpoint, params) => {
+    if (endpoint === "playlistItems") {
+      const page = Number(params.get("pageToken") ?? 0);
+      const items = Array.from({ length: 50 }, (_, i) => {
+        const n = page * 50 + i;
+        return { contentDetails: { videoId: n % 5 === 0 ? `S${n}` : `L${n}` } };
+      });
+      return { body: { items, ...(page < 2 ? { nextPageToken: String(page + 1) } : {}) } };
+    }
+    const ids = params.get("id")?.split(",") ?? [];
+    return { body: { items: ids.map((id) => ({ ...fakeVideo(id), contentDetails: { duration: id.startsWith("S") ? "PT40S" : "PT12M" } })) } };
+  };
+
+  const s = setup(t, route);
+  const shorts = await s.yt.lastShorts("UUx", 15, 180);
+  assert.deepEqual(shorts.map((v) => v.id).slice(0, 3), ["S0", "S5", "S10"]);
+  assert.equal(shorts.length, 15);
+  assert.equal(s.calls.filter((c) => c.endpoint === "playlistItems").length, 2); // stopped after 100 uploads
+
+  const all = await s.yt.lastShorts("UUx", 99, 180);
+  assert.equal(all.length, 30); // the playlist ran out after 150 uploads
+  const capped = setup(t, route);
+  assert.equal((await capped.yt.lastShorts("UUx", 99, 180, 100)).length, 20); // gave up at maxScan
+});
+
 test("search for Shorts asks for short videos and keeps only those up to maxSeconds", async (t) => {
   const s = setup(t, defaultRoute);
   const found = await s.yt.search("why phones get hot", { shorts: true, maxSeconds: 180 });

@@ -133,10 +133,10 @@ Status: done (2026-12-03) · Depends on: S1.2 · Owner: S0.3
 - [x] Tests (recorded fixtures, no network): duration parsing, batching, cache hit
 
 ### S2.2 My channel's normal
-Status: todo · Depends on: S2.1
-- [ ] Reads my handle from config, fetches my last N Shorts, writes `channel-stats.json` `{ date, median, shorts:[{id,title,views,multiple}] }`
-- [ ] Median uses the same function as outliers (`lib/stats.ts`), tested with odd/even counts and empty input
-- [ ] Works with 0 videos (new channel): median `null`, strategy told "no history yet"
+Status: done (2026-12-03) · Depends on: S2.1
+- [x] Reads my handle from config, fetches my last N Shorts, writes `channel-stats.json` `{ date, median, shorts:[{id,title,views,multiple}] }`
+- [x] Median uses the same function as outliers (`lib/stats.ts`), tested with odd/even counts and empty input
+- [x] Works with 0 videos (new channel): median `null`, strategy told "no history yet"
 
 ### S2.3 Outlier discovery
 Status: todo · Depends on: S2.1, S2.2

@@ -258,6 +258,20 @@ export function createYouTube(deps: YouTubeDeps) {
   }
 
   /**
+   * The newest `n` Shorts (up to `maxSeconds`) of an uploads playlist, newest first.
+   * Reads 50 more uploads at a time, since channels mix Shorts with long videos,
+   * and gives up after `maxScan` uploads.
+   */
+  async function lastShorts(playlistId: string, n: number, maxSeconds: number, maxScan = 200): Promise<Video[]> {
+    let shorts: Video[] = [];
+    for (let scan = 50; ; scan += 50) {
+      const ids = await lastUploads(playlistId, Math.min(scan, maxScan)); // earlier pages come from the cache
+      shorts = (await videoStats(ids)).filter((v) => isShort(v, maxSeconds));
+      if (shorts.length >= n || ids.length < scan || scan >= maxScan) return shorts.slice(0, n);
+    }
+  }
+
+  /**
    * Videos matching `query`, with stats. Costs 100 units, so results are cached for the day.
    * With `shorts`, asks YouTube for short videos and keeps only those up to `maxSeconds`.
    */
@@ -285,6 +299,7 @@ export function createYouTube(deps: YouTubeDeps) {
     uploadsPlaylist,
     lastUploads,
     videoStats,
+    lastShorts,
     search,
   };
 }
