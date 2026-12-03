@@ -6,10 +6,11 @@ import { archiveEpisode } from "../lib/archive.ts";
 import { createAuth } from "../lib/oauth.ts";
 import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import { scriptSchema, type Posted } from "../lib/schemas.ts";
-import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
+import { localDate, ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
 import { createUploader, type Uploader } from "../lib/youtube.ts";
 import { approvalOf } from "./approval.ts";
+import { markMade } from "./strategy.ts";
 
 export interface Meta {
   title: string;
@@ -146,6 +147,9 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
     upsertPosted(posted, { ...mine, episode: id, title: meta.title, topic, hook: s.hook, hookType: s.hookType, style: typeof state.style === "string" ? state.style : undefined, postAt: postAt.toISOString(), archive: dir }),
   );
 
+  deps.store.contentMap.set(markMade(deps.store.contentMap.get(), state.date, topic, id, localDate(deps.now())));
+  await otherPlatforms(state, deps, id, render.mp4);
+
   const uploader = cfg.publish.auditPassed ? deps.uploader() : null;
   if (uploader) return upload(state, deps, uploader, { id, meta, mp4: render.mp4, postAt, label, dir, previous });
   if (cfg.publish.auditPassed) state.note("publish: publish.auditPassed is true but there's no YouTube login (run `login`); making an upload pack instead");
@@ -241,4 +245,14 @@ async function upload(
     }
   }
   state.publish = result;
+}
+
+/** Only YouTube is built: every other platform in publish.platforms gets a "post by hand" note, once. */
+async function otherPlatforms(state: Run, deps: PublishDeps, id: string, mp4: string): Promise<void> {
+  const others = deps.store.cfg().publish.platforms.filter((p) => p.toLowerCase() !== "youtube");
+  if (!others.length || (state.publish as PublishState | undefined)?.archive) return;
+  const text = `Post ${id} by hand on ${others.join(", ")} (not automated): ${mp4}`;
+  state.note(`publish: ${text}`);
+  const tg = deps.tg();
+  if (tg.configured()) await tg.notify(text).catch(() => {});
 }

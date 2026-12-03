@@ -102,6 +102,22 @@ export function markToday(map: ContentMap, choice: Strategy, runId: string, toda
   return next;
 }
 
+/**
+ * Marks this run's topic "made" by the episode once it's published (or packed). Idempotent: an
+ * entry already made by the episode stays as it is; a topic missing from the map is added.
+ */
+export function markMade(map: ContentMap, runId: string, topic: string | undefined, episode: string, today: string): ContentMap {
+  if (map.some((t) => t.status === "made" && t.episode === episode)) return map;
+  const index = map.findIndex((t) => t.status === "today" && t.run === runId);
+  const fallback = index >= 0 ? index : topic ? map.findIndex((t) => t.status !== "made" && sameTopic(t.topic, topic)) : -1;
+  const found = map[fallback];
+  if (found) {
+    const { run: _run, was: _was, ...rest } = found;
+    return map.map((t, i) => (i === fallback ? { ...rest, status: "made" as const, episode } : t));
+  }
+  return topic ? [...map, { topic, status: "made", episode, added: today }] : map;
+}
+
 // ---------- The strategy step ----------
 
 export interface StrategyDeps {

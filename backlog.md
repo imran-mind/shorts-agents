@@ -342,10 +342,10 @@ Status: done (2026-12-04) · Depends on: S5.2
 - [x] Archive root from config; works when the folder is a Google Drive synced folder
 
 ### S6.6 Posted record and content map
-Status: todo · Depends on: S6.3 or S6.4
-- [ ] `posted.json` entry: episode, title, topic, hook, hookType, style, youtubeId, postAt, archive path
-- [ ] Content map topic set to `made`
-- [ ] For any other platform in `publish.platforms` (Instagram, TikTok: not built), notify "post by hand" with the file path
+Status: done (2026-12-04) · owner check M3 pending · Depends on: S6.3 or S6.4
+- [x] `posted.json` entry: episode, title, topic, hook, hookType, style, youtubeId, postAt, archive path
+- [x] Content map topic set to `made`
+- [x] For any other platform in `publish.platforms` (Instagram, TikTok: not built), notify "post by hand" with the file path
 - [ ] **Owner check (M3):** first video scheduled by the system (or upload pack used)
 
 ---

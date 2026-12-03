@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { packText, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
+import { markMade } from "../src/agents/strategy.ts";
 import type { Telegram } from "../src/lib/telegram.ts";
 import { createUploader, insertBody } from "../src/lib/youtube.ts";
 
@@ -165,4 +166,30 @@ test("a failed thumbnail doesn't fail the publish; no login falls back to the pa
   await run(s2.state, { ...audit(() => null), store: { ...s2.deps.store, cfg: () => ({ ...s2.deps.store.cfg(), publish: { ...s2.deps.store.cfg().publish, auditPassed: true } }) } });
   assert.equal((s2.state.publish as PublishState).mode, "pack");
   assert.match(s2.state.log.join("\n"), /no YouTube login \(run `login`\); making an upload pack instead/);
+});
+
+// ---------- Posted record and content map ----------
+
+test("markMade: today's topic becomes made by the episode, once", () => {
+  const map = [
+    { topic: "api keys in git", status: "today" as const, was: "proven" as const, run: "2026-12-04", added: "x" },
+    { topic: "other", status: "idea" as const, added: "x" },
+  ];
+  const once = markMade(map, "2026-12-04", "api keys in git", "e03", "2026-12-04");
+  assert.deepEqual(once[0], { topic: "api keys in git", status: "made", episode: "e03", added: "x" });
+  assert.equal(markMade(once, "2026-12-04", "api keys in git", "e03", "2026-12-04"), once);
+  assert.deepEqual(markMade([], "r", "new topic", "e04", "2026-12-04"), [{ topic: "new topic", status: "made", episode: "e04", added: "2026-12-04" }]);
+});
+
+test("publish: posted entry has every field, the topic is made, other platforms get one note", async (t) => {
+  const s = setup(t);
+  s.store.contentMap.set([{ topic: "api keys in git", status: "today", was: "proven", run: "2026-12-04", added: "x" }]);
+  const withTikTok: PublishDeps = { ...s.deps, store: { ...s.deps.store, cfg: () => ({ ...s.deps.store.cfg(), publish: { ...s.deps.store.cfg().publish, platforms: ["youtube", "tiktok"] } }) } };
+  await run(s.state, withTikTok);
+  const entry = s.store.posted.get()[0];
+  assert.deepEqual(Object.keys(entry ?? {}).sort(), ["archive", "episode", "hook", "hookType", "postAt", "style", "title", "topic"]);
+  assert.deepEqual([s.store.contentMap.get()[0]?.status, s.store.contentMap.get()[0]?.episode], ["made", "e03"]);
+  assert.match(s.sent[0] ?? "", /^Post e03 by hand on tiktok \(not automated\): .*e03-api-leak\.mp4$/);
+  await run(s.state, withTikTok);
+  assert.equal(s.sent.filter((m) => m.startsWith("Post e03 by hand")).length, 1);
 });
