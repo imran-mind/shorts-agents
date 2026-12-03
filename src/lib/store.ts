@@ -172,6 +172,7 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
   }
 
   return {
+    dataDir: data,
     cfg,
     hookBank: collection("hook-bank", hookBankSchema, []),
     contentMap: collection("content-map", contentMapSchema, []),
@@ -188,6 +189,9 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
   };
 }
 
+export type Store = ReturnType<typeof createStore>;
+export const store = createStore(ROOT);
+
 export const {
   cfg,
   hookBank,
@@ -202,4 +206,4 @@ export const {
   currentRunId,
   newRunId,
   runState,
-} = createStore(ROOT);
+} = store;

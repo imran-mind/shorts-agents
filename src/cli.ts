@@ -1,1 +1,88 @@
-export {};
+// Command router; owns the pipeline order.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
+import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
+import { statusText } from "./status.ts";
+
+const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
+const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
+
+// Each agent is added here by its own story.
+const agents = new Map<string, Agent>();
+
+const deps: PipelineDeps = { store, agents };
+
+// Commands that exist but are built later: name -> story in backlog.md.
+const LATER = new Map([
+  ["tick", "S5.5"],
+  ["approve", "S5.5"],
+  ["replies", "S7.5"],
+  ["analytics", "S7.1"],
+  ["seed", "S3.2"],
+  ["posted", "S6.4"],
+  ["login", "S6.1"],
+  ["telegram-id", "S5.4"],
+  ["dashboard", "S8.1"],
+  ["schedule", "S9.1"],
+]);
+
+const HELP = `Usage: npx tsx src/cli.ts <command>
+  status                     what's connected, last run log
+  plan [--new]               research to fact-checked script, no video
+  run [--new]                full pipeline; resumes from the last finished step
+  step <name>                re-run one agent on today's run
+  tick                       publish approved, replies, analytics (every 30 min)
+  approve <eNN>              approve without Telegram
+  posted <eNN> <youtubeId>   record a manual upload
+  replies | analytics | seed | login | telegram-id | dashboard | schedule`;
+
+function runId(args: string[]): string {
+  const unknown = args.find((a) => a !== "--new");
+  if (unknown) throw new Error(`Unknown option "${unknown}": only --new is allowed here`);
+  return args.includes("--new") ? newRunId() : currentRunId();
+}
+
+async function main([command, ...args]: string[]): Promise<void> {
+  const envFile = join(ROOT, ".env");
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+  switch (command) {
+    case "status":
+      console.log(statusText(store, process.env));
+      return;
+    case "plan":
+      await runPipeline(PLAN, runId(args), deps);
+      return;
+    case "run":
+      await runPipeline(PIPE, runId(args), deps);
+      return;
+    case "step": {
+      const name = args[0];
+      if (!name || !agents.has(name))
+        throw new Error(
+          PIPE.includes(name ?? "")
+            ? `The "${name}" agent isn't built yet (see backlog.md)`
+            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...PIPE])].join(", ")}`,
+        );
+      await runStep(name, currentRunId(), deps);
+      return;
+    }
+    case undefined:
+    case "help":
+    case "--help":
+      console.log(HELP);
+      return;
+    default: {
+      const story = LATER.get(command);
+      throw new Error(story ? `"${command}" isn't built yet (story ${story})` : `Unknown command "${command}"\n${HELP}`);
+    }
+  }
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e);
+  process.exitCode = 1;
+}

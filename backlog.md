@@ -106,12 +106,12 @@ Status: done (2026-12-03) · Depends on: S1.1
 - [x] Tests: replacement, missing variable error, partial include
 
 ### S1.5 CLI and pipeline runner
-Status: todo · Depends on: S1.2
-- [ ] `src/cli.ts` commands: `status`, `run [--new]`, `plan [--new]`, `step <name>`, `tick`, `approve <eNN>`, `replies`, `analytics`, `seed`, `posted <eNN> <youtubeId>`, `login`, `telegram-id`, `dashboard`, `schedule` (later ones stubbed until their story)
-- [ ] `src/pipeline.ts`: runs a list of steps; skips `done`; sets `current`; on error sets `failed`, notes the message, sets exit code 1, calls a `notify()` hook (no-op until S5.4)
-- [ ] A lock file in `data/` prevents two runs at once (stale lock older than 2 h is cleared)
-- [ ] `status` prints: keys present (yes/no per integration), hook bank size, content map counts (proven/made), lessons, posted count, last run date, done steps, last 8 log lines, total cost
-- [ ] Tests: resume skips done steps; failure stops and records; lock prevents a second run
+Status: done (2026-12-03) · Depends on: S1.2
+- [x] `src/cli.ts` commands: `status`, `run [--new]`, `plan [--new]`, `step <name>`, `tick`, `approve <eNN>`, `replies`, `analytics`, `seed`, `posted <eNN> <youtubeId>`, `login`, `telegram-id`, `dashboard`, `schedule` (later ones stubbed until their story)
+- [x] `src/pipeline.ts`: runs a list of steps; skips `done`; sets `current`; on error sets `failed`, notes the message, sets exit code 1, calls a `notify()` hook (no-op until S5.4)
+- [x] A lock file in `data/` prevents two runs at once (stale lock older than 2 h is cleared)
+- [x] `status` prints: keys present (yes/no per integration), hook bank size, content map counts (proven/made), lessons, posted count, last run date, done steps, last 8 log lines, total cost
+- [x] Tests: resume skips done steps; failure stops and records; lock prevents a second run
 
 ### S1.6 Hello step end to end
 Status: todo · Depends on: S1.3, S1.4, S1.5

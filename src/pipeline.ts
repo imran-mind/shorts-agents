@@ -1,0 +1,71 @@
+// Runs steps in order on one run file: resume, failure handling, notifications.
+import { join } from "node:path";
+import { ClaudeError } from "./lib/llm.ts";
+import { withLock } from "./lib/lock.ts";
+import type { Run, Store } from "./lib/store.ts";
+
+export type Agent = (state: Run) => Promise<void>;
+
+export interface PipelineDeps {
+  store: Store;
+  agents: ReadonlyMap<string, Agent>;
+  /** Tells the owner about a failure. No-op until Telegram exists (S5.4). */
+  notify?: (text: string) => Promise<void>;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const lockPath = (store: Store) => join(store.dataDir, "run.lock");
+
+/** Runs one step and records the outcome. Returns false if it failed. */
+async function execute(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
+  console.log(`> ${step}`);
+  run.current = step;
+  run.failed = null;
+  run.save();
+  try {
+    const agent = deps.agents.get(step);
+    if (!agent) throw new Error(`the "${step}" agent isn't built yet (see backlog.md)`);
+    await agent(run);
+    run.current = null;
+    run.mark(step);
+    return true;
+  } catch (e) {
+    run.current = null;
+    run.failed = step;
+    // Agents log the cost of calls that succeed; a failed call's cost arrives on the error.
+    if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step);
+    run.note(`${step} FAILED: ${message(e)}`);
+    process.exitCode = 1;
+    try {
+      await deps.notify?.(`Shorts Agent stopped at "${step}": ${message(e).slice(0, 300)}`);
+    } catch (notifyError) {
+      run.note(`notification failed: ${message(notifyError)}`);
+    }
+    return false;
+  }
+}
+
+/** Runs the steps that aren't done yet, in order, and stops at the first failure. */
+export function runPipeline(steps: readonly string[], id: string, deps: PipelineDeps): Promise<Run> {
+  return withLock(lockPath(deps.store), async () => {
+    const run = deps.store.runState(id);
+    const last = run.done.at(-1);
+    console.log(`Run ${id}${last ? ` (resuming after ${last})` : ""}`);
+    for (const step of steps) {
+      if (run.done.includes(step)) continue;
+      if (!(await execute(run, step, deps))) return run;
+    }
+    console.log(`Done. Claude usage this run: ~$${run.costUsd.toFixed(2)} at API list price.`);
+    return run;
+  });
+}
+
+/** Runs one step even if it's already done. If it fails, the next `run` retries it. */
+export function runStep(step: string, id: string, deps: PipelineDeps): Promise<Run> {
+  return withLock(lockPath(deps.store), async () => {
+    const run = deps.store.runState(id);
+    run.done = run.done.filter((s) => s !== step);
+    await execute(run, step, deps);
+    return run;
+  });
+}

@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { ClaudeError } from "../src/lib/llm.ts";
+import { createStore } from "../src/lib/store.ts";
+import { runPipeline, runStep, type Agent } from "../src/pipeline.ts";
+
+const ID = "2026-11-28";
+
+/** Agents a, b, c that record their calls; `fail` makes one of them throw. */
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-pipeline-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root);
+  const calls: string[] = [];
+  const notices: string[] = [];
+  const fail = new Map<string, Error>();
+  const agent = (name: string): Agent => async (run) => {
+    calls.push(name);
+    assert.equal(store.runState(ID).current, name); // saved before the step starts
+    const error = fail.get(name);
+    if (error) throw error;
+    run[name] = `${name} output`;
+  };
+  const agents = new Map(["a", "b", "c"].map((n) => [n, agent(n)]));
+  const deps = { store, agents, notify: async (text: string) => void notices.push(text) };
+  const lock = join(store.dataDir, "run.lock");
+  return { store, deps, agents, calls, notices, fail, lock };
+}
+
+/** A failing step sets exit code 1; check it, then reset it so the test run itself can pass. */
+function takeExitCode() {
+  const code = process.exitCode;
+  process.exitCode = undefined;
+  return code;
+}
+
+test("runs steps in order, saves outputs, and a second run does nothing", async (t) => {
+  const s = setup(t);
+  await runPipeline(["a", "b"], ID, s.deps);
+  await runPipeline(["a", "b"], ID, s.deps);
+  assert.deepEqual(s.calls, ["a", "b"]);
+  const saved = s.store.runState(ID);
+  assert.deepEqual([saved.done, saved.current, saved.failed, saved.b], [["a", "b"], null, null, "b output"]);
+  assert.equal(existsSync(s.lock), false);
+});
+
+test("a failure stops, is recorded and notified; the next run resumes there", async (t) => {
+  const s = setup(t);
+  s.fail.set("b", new ClaudeError("no luck", { usd: 0.5, ms: 10 }));
+  await runPipeline(["a", "b", "c"], ID, s.deps);
+  assert.equal(takeExitCode(), 1);
+  assert.deepEqual(s.calls, ["a", "b"]);
+  const saved = s.store.runState(ID);
+  assert.deepEqual([saved.done, saved.current, saved.failed, saved.costUsd], [["a"], null, "b", 0.5]);
+  assert.match(saved.log.at(-1) ?? "", /b FAILED: no luck$/);
+  assert.deepEqual(s.notices, ['Shorts Agent stopped at "b": no luck']);
+  assert.equal(existsSync(s.lock), false);
+
+  s.fail.clear();
+  await runPipeline(["a", "b", "c"], ID, s.deps);
+  assert.deepEqual(s.calls, ["a", "b", "b", "c"]);
+  assert.equal(s.store.runState(ID).failed, null);
+  assert.equal(takeExitCode(), undefined);
+});
+
+test("a failing notification doesn't hide the step's failure", async (t) => {
+  const s = setup(t);
+  s.fail.set("a", new Error("real problem"));
+  await runPipeline(["a"], ID, { ...s.deps, notify: () => Promise.reject(new Error("offline")) });
+  assert.equal(takeExitCode(), 1);
+  const log = s.store.runState(ID).log.join("\n");
+  assert.match(log, /a FAILED: real problem/);
+  assert.match(log, /notification failed: offline/);
+});
+
+test("a step with no agent yet fails with a clear message", async (t) => {
+  const s = setup(t);
+  await runPipeline(["zzz"], ID, s.deps);
+  assert.equal(takeExitCode(), 1);
+  assert.match(s.store.runState(ID).log[0] ?? "", /"zzz" agent isn't built yet/);
+});
+
+test("runStep re-runs a done step; if it fails, it's no longer done", async (t) => {
+  const s = setup(t);
+  await runPipeline(["a", "b"], ID, s.deps);
+  await runStep("a", ID, s.deps);
+  assert.deepEqual(s.calls, ["a", "b", "a"]);
+  assert.deepEqual(s.store.runState(ID).done.toSorted(), ["a", "b"]);
+
+  s.fail.set("a", new Error("x"));
+  await runStep("a", ID, s.deps);
+  assert.equal(takeExitCode(), 1);
+  assert.deepEqual(s.store.runState(ID).done, ["b"]);
+});
+
+test("the lock blocks a second run while one is in progress", async (t) => {
+  const s = setup(t);
+  let finish = () => {};
+  s.agents.set("slow", () => new Promise<void>((resolve) => (finish = resolve)));
+  const first = runPipeline(["slow"], ID, s.deps);
+  await assert.rejects(runPipeline(["a"], ID, s.deps), /Another run is in progress/);
+  await assert.rejects(runStep("a", ID, s.deps), /Another run is in progress/);
+  assert.equal(existsSync(s.lock), true); // the refused runs didn't remove it
+  finish();
+  await first;
+  assert.deepEqual(s.calls, []);
+  await runPipeline(["a"], ID, s.deps);
+  assert.deepEqual(s.calls, ["a"]);
+});
+
+test("a lock is cleared when older than 2 hours or when its process is gone", async (t) => {
+  const s = setup(t);
+  mkdirSync(s.store.dataDir, { recursive: true });
+  const age = (minutes: number) => {
+    const at = new Date(Date.now() - minutes * 60_000);
+    utimesSync(s.lock, at, at);
+  };
+  writeFileSync(s.lock, String(process.pid)); // a live process
+  age(119);
+  await assert.rejects(runPipeline(["a"], ID, s.deps), /Another run/);
+  age(121);
+  await runPipeline(["a"], ID, s.deps);
+
+  writeFileSync(s.lock, String(spawnSync(process.execPath, ["-e", ""]).pid)); // already exited
+  await runPipeline(["b"], ID, s.deps);
+  assert.deepEqual(s.calls, ["a", "b"]);
+});
