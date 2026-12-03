@@ -115,6 +115,18 @@ export const snapshotSchema = z.looseObject({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
+/** Day-3 (verdictDay) result of a posted video against my normal. */
+export const verdictSchema = z.looseObject({
+  kind: z.enum(["hit", "normal", "flop", "unknown"]), // unknown = no history to compare with yet
+  day: z.int(),
+  views: z.number(),
+  median: z.number().nullable(),
+  multiple: z.number().nullable(),
+  basis: z.string(), // what the median was taken over
+  at: z.string(),
+});
+export type Verdict = z.infer<typeof verdictSchema>;
+
 export const postedSchema = z.array(
   z.looseObject({
     episode: z.string(),
@@ -128,6 +140,7 @@ export const postedSchema = z.array(
     postAt: z.string().optional(),
     archive: z.string().optional(), // the episode's archive folder
     stats: z.array(snapshotSchema).optional(), // appended, never overwritten
+    verdict: verdictSchema.optional(), // set once, at analytics.verdictDay
   }),
 );
 export type Posted = z.infer<typeof postedSchema>;

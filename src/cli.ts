@@ -74,7 +74,7 @@ function runId(args: string[]): string {
   return args.includes("--new") ? newRunId() : currentRunId();
 }
 
-/** Stats snapshots (and, from S7.2, verdicts) of my posted videos. */
+/** Stats snapshots and day-3 verdicts of my posted videos. */
 async function checkStats(): Promise<void> {
   const lines = await analytics.snapshotAll({
     store,
@@ -82,6 +82,7 @@ async function checkStats(): Promise<void> {
     analytics: analytics.analyticsFromEnv(store.dataDir),
     now: () => new Date(),
   });
+  for (const { episode, verdict } of analytics.judgeAll(store, new Date())) lines.push(`analytics: ${analytics.verdictLine(episode, verdict)}`);
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("analytics: no stats due");
 }

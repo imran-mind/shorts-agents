@@ -359,9 +359,9 @@ Status: done (2026-12-04) · Depends on: S6.6
 - [x] Without login: views from public data only, noted as such
 
 ### S7.2 Verdicts
-Status: todo · Depends on: S7.1
-- [ ] At `verdictDay`: multiple = views / median of my last `normalOverLast` videos (excluding this one); hit ≥ 3×, flop ≤ 0.5×, else normal
-- [ ] Tests for the verdict math
+Status: done (2026-12-04) · Depends on: S7.1
+- [x] At `verdictDay`: multiple = views / median of my last `normalOverLast` videos (excluding this one); hit ≥ 3×, flop ≤ 0.5×, else normal
+- [x] Tests for the verdict math
 
 ### S7.3 Remix on a hit
 Status: todo · Depends on: S7.2

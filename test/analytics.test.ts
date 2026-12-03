@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { dueDay, snapshotAll, type AnalyticsDeps } from "../src/agents/analytics.ts";
+import { baseline, classify, dueDay, judgeAll, snapshotAll, verdictLine, verdictSnapshot, type AnalyticsDeps } from "../src/agents/analytics.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import { parseReport, type Analytics, type Video } from "../src/lib/youtube.ts";
 
@@ -80,4 +80,57 @@ test("Analytics failing or empty falls back to public counts; no sources at all 
   assert.equal(s.store.posted.get()[0]?.stats?.[0]?.source, "public");
   const none = setup(t, { yt: false });
   assert.deepEqual(await snapshotAll(none.deps), ["analytics: stats are due but there's no YT_API_KEY and no YouTube login"]);
+});
+
+// ---------- Verdicts ----------
+
+const RULES = { verdictDay: 3, normalOverLast: 10, hitMultiple: 3, flopMultiple: 0.5 };
+const day3 = (views: number) => [{ day: 3, at: "x", views, source: "public" as const }];
+
+test("classify: the thresholds are inclusive", () => {
+  assert.deepEqual([3, 2.99, 0.51, 0.5, null].map((m) => classify(m, RULES)), ["hit", "normal", "normal", "flop", "unknown"]);
+});
+
+test("verdictSnapshot: day 3, or the first check after it", () => {
+  assert.equal(verdictSnapshot([{ day: 1, at: "", views: 1, source: "public" }, { day: 7, at: "", views: 9, source: "public" }], 3)?.views, 9);
+  assert.equal(verdictSnapshot([{ day: 1, at: "", views: 1, source: "public" }], 3), undefined);
+});
+
+test("baseline: my last N other videos' day-3 views, newest first, excluding this one", () => {
+  const posted = [
+    { episode: "e01", title: "", postAt: "2026-11-01T00:00:00Z", stats: day3(100) },
+    { episode: "e02", title: "", postAt: "2026-11-03T00:00:00Z", stats: day3(300) },
+    { episode: "e03", title: "", postAt: "2026-11-05T00:00:00Z", stats: day3(200) },
+    { episode: "e04", title: "", postAt: "2026-11-07T00:00:00Z", stats: day3(5000) }, // the one judged
+  ];
+  assert.deepEqual(baseline("e04", posted, null, RULES), { median: 200, basis: "day-3 views of my last 3 videos" });
+  assert.equal(baseline("e04", posted, null, { ...RULES, normalOverLast: 2 }).median, null); // only 2 posted → no channel-stats either
+});
+
+test("baseline: fewer than 3 posted → channel-stats Shorts (without this video)", () => {
+  const posted = [{ episode: "e01", title: "", youtubeId: "me1", postAt: "2026-11-01T00:00:00Z", stats: day3(900) }];
+  const channel = { date: "2026-12-01", median: 1, shorts: [{ id: "me1", title: "", views: 900, multiple: null }, { id: "a", title: "", views: 100, multiple: null }, { id: "b", title: "", views: 300, multiple: null }] };
+  assert.deepEqual(baseline("e01", posted, channel, RULES), { median: 200, basis: "views to date of my last 2 Shorts (channel-stats 2026-12-01)" });
+  assert.deepEqual(baseline("e01", posted, null, RULES).median, null);
+});
+
+test("judgeAll: hit / flop / unknown, set once", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "shorts-verdict-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const db = createStore(root);
+  const store = { cfg, posted: db.posted, channelStats: db.channelStats };
+  store.channelStats.set({ date: "2026-12-01", median: 200, shorts: [100, 200, 300].map((v, i) => ({ id: `s${i}`, title: "", views: v, multiple: null })) });
+  store.posted.set([
+    { episode: "e05", title: "", postAt: "2026-12-01T00:00:00Z", stats: day3(700) },
+    { episode: "e06", title: "", postAt: "2026-12-02T00:00:00Z", stats: day3(90) },
+    { episode: "e07", title: "", postAt: "2026-12-03T00:00:00Z", stats: [{ day: 1, at: "", views: 5, source: "public" }] },
+  ]);
+  const out = judgeAll(store, new Date("2026-12-06T00:00:00Z"));
+  assert.deepEqual(out.map((o) => [o.episode, o.verdict.kind, o.verdict.multiple]), [["e05", "hit", 3.5], ["e06", "flop", 0.45]]);
+  assert.equal(verdictLine("e05", out[0]!.verdict), "e05 day-3: hit (3.5× my normal of 200 views)");
+  assert.deepEqual(judgeAll(store, new Date()), []); // once
+  store.channelStats.set(null);
+  store.posted.set([{ episode: "e09", title: "", postAt: "2026-12-01T00:00:00Z", stats: day3(10) }]);
+  const unknown = judgeAll(store, new Date())[0]!.verdict;
+  assert.equal(verdictLine("e09", unknown), "e09 day-3: unknown (no history to compare with yet)");
 });

@@ -2,7 +2,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createAuth } from "../lib/oauth.ts";
-import type { Posted, Snapshot } from "../lib/schemas.ts";
+import type { ChannelStats, Posted, Snapshot, Verdict } from "../lib/schemas.ts";
+import { median, multiple } from "../lib/stats.ts";
 import { readJSON, writeJSON, type Store } from "../lib/store.ts";
 import { createAnalytics, type Analytics, type YouTube } from "../lib/youtube.ts";
 
@@ -89,3 +90,69 @@ export async function snapshotAll(deps: AnalyticsDeps): Promise<string[]> {
   deps.store.posted.set(next);
   return lines;
 }
+
+// ---------- Verdicts (S7.2) ----------
+
+export interface VerdictRules {
+  verdictDay: number;
+  normalOverLast: number;
+  hitMultiple: number;
+  flopMultiple: number;
+}
+
+/** hit ≥ hitMultiple, flop ≤ flopMultiple, else normal; unknown without a median. */
+export function classify(mult: number | null, rules: Pick<VerdictRules, "hitMultiple" | "flopMultiple">): Verdict["kind"] {
+  if (mult === null) return "unknown";
+  if (mult >= rules.hitMultiple) return "hit";
+  if (mult <= rules.flopMultiple) return "flop";
+  return "normal";
+}
+
+/** Views of the snapshot used for a verdict: the verdict day's, or the first one after it if that check was missed. */
+export const verdictSnapshot = (stats: Snapshot[] | undefined, day: number) => (stats ?? []).filter((s) => s.day >= day).sort((a, b) => a.day - b.day)[0];
+
+/**
+ * My normal: the median verdict-day views of my last `normalOverLast` other posted videos. With fewer
+ * than 3 of those, the median views (to date) of my last Shorts from channel-stats.json instead.
+ */
+export function baseline(
+  episode: string,
+  posted: Posted,
+  channel: ChannelStats,
+  rules: VerdictRules,
+): { median: number | null; basis: string } {
+  const mine = posted
+    .filter((p) => p.episode !== episode && p.postAt)
+    .flatMap((p) => {
+      const s = (p.stats ?? []).find((x) => x.day === rules.verdictDay);
+      return s ? [{ at: Date.parse(p.postAt as string), views: s.views }] : [];
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, rules.normalOverLast);
+  if (mine.length >= 3) return { median: median(mine.map((m) => m.views)), basis: `day-${rules.verdictDay} views of my last ${mine.length} videos` };
+  const youtubeId = posted.find((p) => p.episode === episode)?.youtubeId;
+  const shorts = (channel?.shorts ?? []).filter((s) => s.id !== youtubeId).slice(0, rules.normalOverLast);
+  return { median: median(shorts.map((s) => s.views)), basis: `views to date of my last ${shorts.length} Shorts (channel-stats ${channel?.date ?? "never"})` };
+}
+
+/** Gives every posted video that reached its verdict snapshot a verdict, once. */
+export function judgeAll(store: Pick<Store, "cfg" | "posted" | "channelStats">, now: Date): { episode: string; verdict: Verdict }[] {
+  const rules = store.cfg().analytics;
+  const posted = store.posted.get();
+  const made: { episode: string; verdict: Verdict }[] = [];
+  const next = posted.map((p) => {
+    if (p.verdict) return p;
+    const snap = verdictSnapshot(p.stats, rules.verdictDay);
+    if (!snap) return p;
+    const { median: med, basis } = baseline(p.episode, posted, store.channelStats.get(), rules);
+    const mult = multiple(snap.views, med);
+    const verdict: Verdict = { kind: classify(mult, rules), day: snap.day, views: snap.views, median: med, multiple: mult, basis, at: now.toISOString() };
+    made.push({ episode: p.episode, verdict });
+    return { ...p, verdict };
+  });
+  if (made.length) store.posted.set(next);
+  return made;
+}
+
+export const verdictLine = (episode: string, v: Verdict) =>
+  `${episode} day-${v.day}: ${v.kind}${v.multiple === null ? " (no history to compare with yet)" : ` (${v.multiple}× my normal of ${Math.round(v.median ?? 0)} views)`}`;
