@@ -142,6 +142,7 @@ export const postedSchema = z.array(
     stats: z.array(snapshotSchema).optional(), // appended, never overwritten
     verdict: verdictSchema.optional(), // set once, at analytics.verdictDay
     followedUp: z.boolean().optional(), // remix / lesson / message done for the verdict
+    commentsCheckedAt: z.string().optional(), // last time the replies agent read its comments
   }),
 );
 export type Posted = z.infer<typeof postedSchema>;
@@ -170,7 +171,24 @@ export const discoveredChannelsSchema = z.array(
 );
 export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
 
-export const replyDraftsSchema = z.array(z.looseObject({ commentId: z.string(), draft: z.string() }));
+export const REPLY_STATUSES = ["draft", "skip", "approved", "posted", "failed"] as const;
+export const replyDraftsSchema = z.array(
+  z.looseObject({
+    commentId: z.string(), // the top-level comment (thread) replied to
+    draft: z.string(), // empty for skip
+    status: z.enum(REPLY_STATUSES).default("draft"),
+    kind: z.string().optional(), // guide, correction, question, thanks, other
+    episode: z.string().optional(),
+    videoId: z.string().optional(),
+    author: z.string().optional(),
+    comment: z.string().optional(),
+    why: z.string().optional(),
+    at: z.string().optional(),
+    postedId: z.string().optional(),
+    postedAt: z.string().optional(),
+    error: z.string().optional(),
+  }),
+);
 export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
 
 export const telegramOffsetSchema = z.looseObject({ offset: z.int().nonnegative() });
@@ -283,3 +301,16 @@ export const lessonSchema = z.object({
   why: z.string().min(1),
 });
 export type LessonOutput = z.infer<typeof lessonSchema>;
+
+export const replyBatchSchema = z.object({
+  replies: z.array(
+    z.object({
+      commentId: z.string(),
+      action: z.enum(["reply", "skip"]),
+      kind: z.enum(["guide", "correction", "question", "thanks", "other"]),
+      reply: z.string(), // empty when skipping
+      why: z.string(),
+    }),
+  ),
+});
+export type ReplyBatch = z.infer<typeof replyBatchSchema>;

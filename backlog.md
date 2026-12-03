@@ -375,11 +375,11 @@ Status: done (2026-12-04) · owner check pending (needs a real flop) · Depends 
 - [ ] **Owner check:** the next `plan` shows the lesson being followed
 
 ### S7.5 Reply drafts
-Status: todo · Depends on: S6.1
-- [ ] `tick` reads new comments on videos from the last 7 days; `prompts/reply.md` drafts replies in the configured voice or `skip`
-- [ ] Covers the last 7 posted videos; skips threads I've already replied to
-- [ ] Keyword comments get the guide link (a public reply: YouTube has no DMs); factual corrections are kind; never argue or promise
-- [ ] Drafts in `reply-drafts.json`; no duplicates
+Status: done (2026-12-04) · Depends on: S6.1
+- [x] `tick` reads new comments on videos from the last 7 days; `prompts/reply.md` drafts replies in the configured voice or `skip`
+- [x] Covers the last 7 posted videos; skips threads I've already replied to
+- [x] Keyword comments get the guide link (a public reply: YouTube has no DMs); factual corrections are kind; never argue or promise
+- [x] Drafts in `reply-drafts.json`; no duplicates
 
 ### S7.6 Posting replies
 Status: todo · Depends on: S7.5

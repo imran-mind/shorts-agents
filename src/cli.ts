@@ -10,15 +10,17 @@ import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as publish from "./agents/publish.ts";
+import * as replies from "./agents/replies.ts";
 import * as research from "./agents/research.ts";
 import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
-import { login } from "./lib/oauth.ts";
+import { ask } from "./lib/llm.ts";
+import { createAuth, login } from "./lib/oauth.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
-import { youtube } from "./lib/youtube.ts";
+import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
@@ -54,7 +56,6 @@ const deps: PipelineDeps = {
 
 // Commands that exist but are built later: name -> story in backlog.md.
 const LATER = new Map([
-  ["replies", "S7.5"],
   ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
@@ -87,6 +88,16 @@ async function checkStats(): Promise<void> {
   lines.push(...(await feedback.followUp()));
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("analytics: no stats due");
+}
+
+/** Reply drafts for new comments on my last 7 videos (posting: S7.6). */
+async function checkReplies(): Promise<void> {
+  const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
+  const loggedIn = !!process.env.YT_CLIENT_ID && !!process.env.YT_CLIENT_SECRET && auth.loggedIn();
+  const comments = loggedIn || youtube.hasKey() ? createComments({ apiKey: () => process.env.YT_API_KEY, accessToken: loggedIn ? () => auth.accessToken() : null }) : null;
+  const lines = await replies.draftReplies({ store, comments, ask, now: () => new Date() });
+  for (const line of lines) console.log(line);
+  if (!lines.length) console.log("replies: nothing to check");
 }
 
 async function main([command, ...args]: string[]): Promise<void> {
@@ -138,10 +149,15 @@ async function main([command, ...args]: string[]): Promise<void> {
       const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
       for (const run of recentRuns(store, store.today(), 3).toReversed())
         if (run.done.includes("cover") && !run.done.includes("publish") && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
-      // 3. Stats of my posted videos that are due.
+      // 3. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
+      // 4. Reply drafts for new comments.
+      await checkReplies();
       return;
     }
+    case "replies":
+      await checkReplies();
+      return;
     case "analytics":
       await checkStats();
       return;
