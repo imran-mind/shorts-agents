@@ -1,0 +1,141 @@
+import { z } from "zod";
+
+// ---------- config.json ----------
+// Strict on purpose: a misspelled setting should fail loudly, not be ignored.
+
+export const configSchema = z.strictObject({
+  channel: z.string(),
+  handle: z.string(),
+  niche: z.string(),
+  description: z.string(),
+  audience: z.string(),
+  research: z.strictObject({
+    mode: z.enum(["api", "browser"]),
+    showBrowser: z.boolean(),
+    maxPages: z.int().positive(),
+    searches: z.array(z.string()),
+    channels: z.array(z.string()),
+    lastN: z.int().positive(),
+    maxSeconds: z.number().positive(),
+    outlierMultiple: z.number().positive(),
+    maxDiscover: z.int().nonnegative(),
+  }),
+  script: z.strictObject({
+    targetSeconds: z.number().positive(),
+    minWords: z.int().positive(),
+    maxWords: z.int().positive(),
+    maxRewrites: z.int().nonnegative(),
+  }),
+  styles: z.array(z.strictObject({ name: z.string() })).min(1),
+  video: z.strictObject({
+    project: z.string(),
+    voice: z.string(),
+    maxFixRounds: z.int().nonnegative(),
+  }),
+  publish: z.strictObject({
+    platforms: z.array(z.string()),
+    schedule: z.array(
+      z.string().regex(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/, 'expected a slot like "Mon 19:00"'),
+    ),
+    timezone: z.string(),
+    notBefore: z.string().nullable(),
+    requireApproval: z.boolean(),
+    auditPassed: z.boolean(),
+    madeForKids: z.boolean(),
+  }),
+  reply: z.strictObject({
+    autoPost: z.boolean(),
+    guideKeyword: z.string(),
+    guideLink: z.string(),
+    voice: z.string(),
+  }),
+  analytics: z.strictObject({
+    checkAfterDays: z.array(z.int().positive()),
+    verdictDay: z.int().positive(),
+    normalOverLast: z.int().positive(),
+    hitMultiple: z.number().positive(),
+    flopMultiple: z.number().positive(),
+  }),
+  models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
+});
+export type Config = z.infer<typeof configSchema>;
+
+// ---------- Collections in data/ ----------
+// Loose on purpose: reading then writing a collection must never drop fields
+// it doesn't know about. Later stories add the fields their agents need.
+
+export const hookBankSchema = z.array(
+  z.looseObject({
+    hook: z.string(),
+    type: z.string(),
+    source: z.string().optional(),
+    views: z.number().optional(),
+    multiple: z.number().optional(),
+    added: z.string(),
+  }),
+);
+export type HookBank = z.infer<typeof hookBankSchema>;
+
+export const contentMapSchema = z.array(
+  z.looseObject({
+    topic: z.string(),
+    status: z.enum(["idea", "proven", "today", "made", "remix"]),
+    proof: z.string().optional(),
+    episode: z.string().optional(),
+    added: z.string(),
+  }),
+);
+export type ContentMap = z.infer<typeof contentMapSchema>;
+
+export const lessonsSchema = z.array(z.looseObject({ lesson: z.string(), from: z.string(), date: z.string() }));
+export type Lessons = z.infer<typeof lessonsSchema>;
+
+export const postedSchema = z.array(
+  z.looseObject({
+    episode: z.string(),
+    title: z.string(),
+    topic: z.string().optional(),
+    hook: z.string().optional(),
+    hookType: z.string().optional(),
+    style: z.string().optional(),
+    youtubeId: z.string().optional(), // missing until an upload pack is posted by hand
+    postAt: z.string().optional(),
+  }),
+);
+export type Posted = z.infer<typeof postedSchema>;
+
+export const channelStatsSchema = z
+  .looseObject({
+    date: z.string(),
+    median: z.number().nullable(), // null = new channel, no history yet
+    shorts: z.array(
+      z.looseObject({ id: z.string(), title: z.string(), views: z.number(), multiple: z.number().nullable() }),
+    ),
+  })
+  .nullable(); // null = never measured
+export type ChannelStats = z.infer<typeof channelStatsSchema>;
+
+export const discoveredChannelsSchema = z.array(
+  z.looseObject({ handle: z.string(), why: z.string(), found: z.string(), keep: z.boolean().optional() }),
+);
+export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
+
+export const replyDraftsSchema = z.array(z.looseObject({ commentId: z.string(), draft: z.string() }));
+export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
+
+export const telegramOffsetSchema = z.looseObject({ offset: z.int().nonnegative() });
+export type TelegramOffset = z.infer<typeof telegramOffsetSchema>;
+
+// ---------- Run file ----------
+// Loose: each agent adds its own outputs (outliers, topic, script, ...).
+
+export const runDataSchema = z.looseObject({
+  date: z.string(), // the run id, e.g. "2026-12-03" or "2026-12-03-2"
+  done: z.array(z.string()).default([]),
+  current: z.string().nullable().default(null),
+  failed: z.string().nullable().default(null),
+  log: z.array(z.string()).default([]),
+  costUsd: z.number().default(0),
+  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number() })).default([]),
+});
+export type RunData = z.infer<typeof runDataSchema>;

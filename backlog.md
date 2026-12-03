@@ -82,12 +82,12 @@ Status: done (2026-12-03) · Depends on: none
 - [x] `npm run typecheck` passes on an empty `src/cli.ts`
 
 ### S1.2 Store: JSON, collections, run files
-Status: todo · Depends on: S1.1
-- [ ] `lib/store.ts`: `readJSON`, `writeJSON` (atomic write: temp file + rename), `cfg()` loads and validates `config.json` with Zod
-- [ ] Collections with typed get/set: hookBank, contentMap, lessons, posted, channelStats, discoveredChannels, replyDrafts, telegramOffset
-- [ ] Run files `data/runs/<YYYY-MM-DD>[-n].json` using **local** date; `runState(id)` returns an object with `save()`, `mark(step)`, `note(msg)` (timestamped), `addCost(usd, ms, step)`
-- [ ] `currentRunId()` and `newRunId()` match the reference behaviour (`-2`, `-3` for extra runs the same day)
-- [ ] Tests: atomic write, run id naming, `mark` is idempotent, notes keep order
+Status: done (2026-12-03) · Depends on: S1.1
+- [x] `lib/store.ts`: `readJSON`, `writeJSON` (atomic write: temp file + rename), `cfg()` loads and validates `config.json` with Zod
+- [x] Collections with typed get/set: hookBank, contentMap, lessons, posted, channelStats, discoveredChannels, replyDrafts, telegramOffset
+- [x] Run files `data/runs/<YYYY-MM-DD>[-n].json` using **local** date; `runState(id)` returns an object with `save()`, `mark(step)`, `note(msg)` (timestamped), `addCost(usd, ms, step)`
+- [x] `currentRunId()` and `newRunId()` match the reference behaviour (`-2`, `-3` for extra runs the same day)
+- [x] Tests: atomic write, run id naming, `mark` is idempotent, notes keep order
 
 ### S1.3 Claude wrapper
 Status: todo · Depends on: S1.1
