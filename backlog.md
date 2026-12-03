@@ -197,8 +197,8 @@ Status: done (2026-12-04) · Depends on: S3.3
 - [x] Sources stored in the run file
 
 ### S3.5 Style agent
-Status: todo · Depends on: S1.5
-- [ ] Picks the configured style least used in the last `styles.length` posts; plain code; logged
+Status: done (2026-12-04) · Depends on: S1.5
+- [x] Picks the configured style least used in the last `styles.length` posts; plain code; logged
 
 ### S3.6 Plan command and prompt tuning
 Status: todo · Depends on: S3.4, S3.5
