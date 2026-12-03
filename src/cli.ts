@@ -1,6 +1,7 @@
 // Command router; owns the pipeline order.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
@@ -53,7 +54,6 @@ const deps: PipelineDeps = {
 // Commands that exist but are built later: name -> story in backlog.md.
 const LATER = new Map([
   ["replies", "S7.5"],
-  ["analytics", "S7.1"],
   ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
@@ -72,6 +72,18 @@ function runId(args: string[]): string {
   const unknown = args.find((a) => a !== "--new");
   if (unknown) throw new Error(`Unknown option "${unknown}": only --new is allowed here`);
   return args.includes("--new") ? newRunId() : currentRunId();
+}
+
+/** Stats snapshots (and, from S7.2, verdicts) of my posted videos. */
+async function checkStats(): Promise<void> {
+  const lines = await analytics.snapshotAll({
+    store,
+    yt: youtube.hasKey() ? youtube : null,
+    analytics: analytics.analyticsFromEnv(store.dataDir),
+    now: () => new Date(),
+  });
+  for (const line of lines) console.log(line);
+  if (!lines.length) console.log("analytics: no stats due");
 }
 
 async function main([command, ...args]: string[]): Promise<void> {
@@ -123,8 +135,13 @@ async function main([command, ...args]: string[]): Promise<void> {
       const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
       for (const run of recentRuns(store, store.today(), 3).toReversed())
         if (run.done.includes("cover") && !run.done.includes("publish") && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
+      // 3. Stats of my posted videos that are due.
+      await checkStats();
       return;
     }
+    case "analytics":
+      await checkStats();
+      return;
     case "approve": {
       const episode = args[0];
       if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");

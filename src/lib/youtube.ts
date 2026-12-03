@@ -383,3 +383,35 @@ export function createUploader(deps: { accessToken: () => Promise<string>; fetch
   };
 }
 export type Uploader = ReturnType<typeof createUploader>;
+
+// ---------- Analytics API (OAuth, yt-analytics.readonly) ----------
+
+export const ANALYTICS_METRICS = ["views", "shares", "likes", "comments", "subscribersGained", "averageViewPercentage"] as const;
+export type AnalyticsMetrics = Partial<Record<(typeof ANALYTICS_METRICS)[number], number>>;
+
+/** reports.query rows → { metric: value }; null when YouTube has no data for the video yet. */
+export function parseReport(body: unknown): AnalyticsMetrics | null {
+  const b = body as { columnHeaders?: { name: string }[]; rows?: unknown[][] };
+  const row = b.rows?.[0];
+  if (!row || !b.columnHeaders) return null;
+  const out: AnalyticsMetrics = {};
+  b.columnHeaders.forEach((h, i) => {
+    const v = Number(row[i]);
+    if ((ANALYTICS_METRICS as readonly string[]).includes(h.name) && Number.isFinite(v)) out[h.name as keyof AnalyticsMetrics] = v;
+  });
+  return out;
+}
+
+export function createAnalytics(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch }) {
+  const doFetch = deps.fetch ?? fetch;
+  return {
+    /** Lifetime totals for one of my videos between two dates (YYYY-MM-DD). */
+    async video(videoId: string, startDate: string, endDate: string): Promise<AnalyticsMetrics | null> {
+      const q = new URLSearchParams({ ids: "channel==MINE", startDate, endDate, metrics: ANALYTICS_METRICS.join(","), filters: `video==${videoId}` });
+      const res = await doFetch(`https://youtubeanalytics.googleapis.com/v2/reports?${q}`, { headers: { authorization: `Bearer ${await deps.accessToken()}` } });
+      if (!res.ok) throw await uploadError("analytics", res);
+      return parseReport(await res.json());
+    },
+  };
+}
+export type Analytics = ReturnType<typeof createAnalytics>;

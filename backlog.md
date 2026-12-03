@@ -353,10 +353,10 @@ Status: done (2026-12-04) · owner check M3 pending · Depends on: S6.3 or S6.4
 ## E7 · Feedback loop
 
 ### S7.1 Stats snapshots
-Status: todo · Depends on: S6.6
-- [ ] `tick` fetches stats for posted videos due at day 1/3/7/30: views (Data API); views, shares, likes, comments, subscribersGained, averageViewPercentage (Analytics API `reports.query`, `filters=video==<id>`)
-- [ ] Appended to `posted.json` and the archive's `stats.json`; never overwrites an earlier snapshot
-- [ ] Without login: views from public data only, noted as such
+Status: done (2026-12-04) · Depends on: S6.6
+- [x] `tick` fetches stats for posted videos due at day 1/3/7/30: views (Data API); views, shares, likes, comments, subscribersGained, averageViewPercentage (Analytics API `reports.query`, `filters=video==<id>`)
+- [x] Appended to `posted.json` and the archive's `stats.json`; never overwrites an earlier snapshot
+- [x] Without login: views from public data only, noted as such
 
 ### S7.2 Verdicts
 Status: todo · Depends on: S7.1

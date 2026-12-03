@@ -101,6 +101,20 @@ export type TopicStatus = (typeof TOPIC_STATUSES)[number];
 export const lessonsSchema = z.array(z.looseObject({ lesson: z.string(), from: z.string(), date: z.string() }));
 export type Lessons = z.infer<typeof lessonsSchema>;
 
+/** One stats check of a posted video, at day 1/3/7/30. */
+export const snapshotSchema = z.looseObject({
+  day: z.int(),
+  at: z.string(),
+  views: z.number(),
+  likes: z.number().optional(),
+  comments: z.number().optional(),
+  shares: z.number().optional(),
+  subscribersGained: z.number().optional(),
+  averageViewPercentage: z.number().optional(),
+  source: z.enum(["analytics", "public"]), // public = Data API counts only (no login)
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;
+
 export const postedSchema = z.array(
   z.looseObject({
     episode: z.string(),
@@ -113,6 +127,7 @@ export const postedSchema = z.array(
     youtubeId: z.string().optional(), // missing until an upload pack is posted by hand
     postAt: z.string().optional(),
     archive: z.string().optional(), // the episode's archive folder
+    stats: z.array(snapshotSchema).optional(), // appended, never overwritten
   }),
 );
 export type Posted = z.infer<typeof postedSchema>;
