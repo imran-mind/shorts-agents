@@ -369,9 +369,9 @@ Status: done (2026-12-04) · Depends on: S7.2
 - [x] Added to the hook bank (source "OUR HIT") and content map as `remix`; Telegram notification
 
 ### S7.4 Lesson on a flop
-Status: todo · Depends on: S7.2
-- [ ] `prompts/lesson.md`: one specific, testable lesson using the flop vs recent hits/normals; may refine an existing lesson instead of adding a duplicate
-- [ ] Saved to `lessons.json`; Telegram notification
+Status: done (2026-12-04) · owner check pending (needs a real flop) · Depends on: S7.2
+- [x] `prompts/lesson.md`: one specific, testable lesson using the flop vs recent hits/normals; may refine an existing lesson instead of adding a duplicate
+- [x] Saved to `lessons.json`; Telegram notification
 - [ ] **Owner check:** the next `plan` shows the lesson being followed
 
 ### S7.5 Reply drafts

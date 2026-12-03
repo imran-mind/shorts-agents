@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { checkRemix, followUp, type FeedbackDeps } from "../src/agents/feedback.ts";
+import { checkLesson, checkRemix, followUp, videoLine, type FeedbackDeps } from "../src/agents/feedback.ts";
 import type { Remix } from "../src/lib/schemas.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import type { Telegram } from "../src/lib/telegram.ts";
@@ -81,4 +81,41 @@ test("a normal video gets a short message; failures are retried next time", asyn
   assert.deepEqual(s.sent, ["Day-3 results: e06 did normal (1.2× your normal views)."]);
   assert.match(lines[1] ?? "", /e07: [\s\S]*\(will retry\)/);
   assert.deepEqual(s.store.posted.get().map((p) => p.followedUp), [true, undefined]);
+});
+
+// ---------- Lesson on a flop ----------
+
+test("checkLesson: refine must name an existing lesson; length limits", () => {
+  const ok = { action: "add" as const, refines: null, lesson: "Open with what the viewer sees happen, not a tool's name.", why: "x" };
+  assert.deepEqual(checkLesson(ok, 0), []);
+  assert.deepEqual(checkLesson({ ...ok, action: "refine", refines: 3 }, 2), ['"refines" must be the number of an existing lesson (1-2)']);
+  assert.deepEqual(checkLesson({ ...ok, refines: 1 }, 2), ['"refines" must be null when action is "add"']);
+  assert.deepEqual(checkLesson({ ...ok, lesson: "Be better." }, 0), ["the lesson is too short to be specific"]);
+});
+
+test("videoLine shows what the lesson prompt compares", () => {
+  const line = videoLine({ episode: "e08", title: "T", topic: "dns", hook: "Why?", hookType: "Question", style: "neon", verdict: { kind: "flop", ...VERDICT, day: 3, multiple: 0.4 }, stats: [{ day: 3, at: "", views: 800, averageViewPercentage: 41, source: "analytics" }] });
+  assert.equal(line, 'e08 "T" · flop 0.4× · topic: dns · opening: "Why?" (Question) · style: neon · avg viewed: 41% · day-3 views: 800');
+});
+
+test("a flop: a new lesson, or an existing one sharpened; one message", async (t) => {
+  const s = setup(t, [
+    { action: "add", refines: null, lesson: "Show the broken result in the first two seconds before naming any tool.", why: "e08 kept 41% vs 78% on hits." },
+    { action: "refine", refines: 1, lesson: "Show the broken result in the first second, with no tool names in line 0.", why: "Second flop with a name-first opening." },
+  ]);
+  s.store.posted.set([
+    { episode: "e08", title: "DNS explained", postAt: "2026-12-01T13:30:00Z", verdict: { kind: "flop", ...VERDICT, multiple: 0.4 } },
+    { episode: "e05", title: "Decode is not verify", postAt: "2026-11-28T13:30:00Z", verdict: { kind: "hit", ...VERDICT }, followedUp: true },
+  ]);
+  await followUp(s.deps);
+  assert.match(s.prompts[0] ?? "", /The flop:\ne08 "DNS explained" · flop 0\.4×/);
+  assert.match(s.prompts[0] ?? "", /- e05 "Decode is not verify" · hit 3\.5×/);
+  assert.deepEqual(s.store.lessons.get().map((l) => [l.from, l.lesson]), [["e08", "Show the broken result in the first two seconds before naming any tool."]]);
+  assert.match(s.sent[0] ?? "", /^Day-3 results: e08 flopped\n0\.4× your normal views\. New lesson for the next scripts:\n"Show the broken/);
+
+  s.store.posted.set([...s.store.posted.get(), { episode: "e09", title: "VPN", postAt: "2026-12-03T13:30:00Z", verdict: { kind: "flop", ...VERDICT, multiple: 0.3 } }]);
+  await followUp(s.deps);
+  assert.match(s.prompts[1] ?? "", /1\. Show the broken result in the first two seconds/);
+  assert.deepEqual(s.store.lessons.get().map((l) => [l.from, l.lesson]), [["e08, e09", "Show the broken result in the first second, with no tool names in line 0."]]);
+  assert.match(s.sent[1] ?? "", /I sharpened lesson 1/);
 });

@@ -1,7 +1,7 @@
 // Acting on day-3 verdicts (run by `tick` after analytics): a hit gets 3 remix hooks, a flop one lesson.
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
-import { remixSchema, type HookBank, type Posted, type Remix } from "../lib/schemas.ts";
+import { lessonSchema, remixSchema, type HookBank, type LessonOutput, type Posted, type Remix } from "../lib/schemas.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
 import { normalise } from "../lib/text.ts";
@@ -76,7 +76,7 @@ export async function remix(entry: Entry, deps: FeedbackDeps): Promise<string> {
 }
 
 /**
- * Follows up every verdict once: hit → remix, flop → lesson (S7.4), normal → a short message.
+ * Follows up every verdict once: hit → remix, flop → lesson, normal → a short message.
  * A failed follow-up is retried on the next tick. Returns lines for the console.
  */
 export async function followUp(deps: FeedbackDeps = { store: defaultStore, ask, tg: () => telegramFromEnv() }): Promise<string[]> {
@@ -102,7 +102,73 @@ export async function followUp(deps: FeedbackDeps = { store: defaultStore, ask, 
   return lines;
 }
 
-/** A flop: one lesson (S7.4). */
-export async function flopLesson(entry: Entry, _deps: FeedbackDeps): Promise<string> {
-  throw new Error(`lessons from flops aren't built yet (S7.4); ${entry.episode} waits`);
+/** One line about a posted video for the lesson prompt: what it was and how it did. */
+export function videoLine(p: Entry): string {
+  const v = p.verdict;
+  const snap = (p.stats ?? []).find((x) => x.day === v?.day);
+  const parts = [
+    `${p.episode} "${p.title}"`,
+    v ? `${v.kind}${v.multiple === null ? "" : ` ${v.multiple}×`}` : "no verdict yet",
+    p.topic && `topic: ${p.topic}`,
+    p.hook && `opening: "${p.hook}" (${p.hookType ?? "?"})`,
+    p.style && `style: ${p.style}`,
+    snap?.averageViewPercentage !== undefined && `avg viewed: ${snap.averageViewPercentage}%`,
+    snap && `day-${snap.day} views: ${snap.views}`,
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** Problems with a lesson, checked in code. */
+export function checkLesson(out: LessonOutput, count: number): string[] {
+  const problems: string[] = [];
+  const words = out.lesson.trim().split(/\s+/).length;
+  if (words > 30) problems.push(`the lesson has ${words} words (max 30)`);
+  if (words < 5) problems.push("the lesson is too short to be specific");
+  if (out.action === "refine" && (out.refines === null || out.refines > count)) problems.push(`"refines" must be the number of an existing lesson (1-${count})`);
+  if (out.action === "add" && out.refines !== null) problems.push(`"refines" must be null when action is "add"`);
+  return problems;
+}
+
+/** A flop: one specific, testable lesson, added or sharpening an existing one. */
+export async function flopLesson(entry: Entry, deps: FeedbackDeps): Promise<string> {
+  const { store } = deps;
+  const v = entry.verdict;
+  if (v?.kind !== "flop") throw new Error(`${entry.episode} isn't a flop`);
+  const run = runOf(store, entry.episode);
+  const lessons = store.lessons.get();
+  const others = store.posted
+    .get()
+    .filter((p) => p.episode !== entry.episode && p.verdict)
+    .sort((a, b) => Date.parse(b.postAt ?? "") - Date.parse(a.postAt ?? ""))
+    .slice(0, 10);
+  const base = prompt("lesson", {
+    flop: videoLine(entry),
+    others: others.length ? others.map((p) => `- ${videoLine(p)}`).join("\n") : "(none yet)",
+    lessons: lessons.length ? lessons.map((l, i) => `${i + 1}. ${l.lesson}`).join("\n") : "(none yet)",
+  });
+  let out: LessonOutput | undefined;
+  let problems: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const retry = problems.length ? `\n\nYour last answer had these problems; fix them:\n${problems.map((p) => `- ${p}`).join("\n")}` : "";
+    const { data, usage } = await deps.ask(base + retry, lessonSchema, { model: store.cfg().models.text });
+    run?.addCost(usage.usd, usage.ms, "lesson");
+    out = data;
+    problems = checkLesson(data, lessons.length);
+    if (!problems.length) break;
+  }
+  if (!out || problems.length) throw new Error(`the lesson for ${entry.episode} still breaks the rules: ${problems.join("; ")}`);
+
+  const today = store.today();
+  const lesson = out.lesson.trim();
+  const index = out.action === "refine" && out.refines !== null ? out.refines - 1 : -1;
+  const old = lessons[index];
+  store.lessons.set(old ? lessons.map((l, i) => (i === index ? { ...l, lesson, from: `${l.from}, ${entry.episode}`, date: today } : l)) : [...lessons, { lesson, from: entry.episode, date: today, why: out.why }]);
+  run?.note(`lesson: ${entry.episode} flopped (${v.multiple}×): ${old ? `lesson ${index + 1} sharpened` : "new lesson"}`);
+  run?.save();
+  return [
+    `Day-${v.day} results: ${entry.episode} flopped`,
+    `${v.multiple}× your normal views. ${old ? `I sharpened lesson ${index + 1}` : "New lesson"} for the next scripts:`,
+    `"${lesson}"`,
+    `Why: ${out.why}`,
+  ].join("\n");
 }
