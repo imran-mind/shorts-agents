@@ -405,9 +405,9 @@ Status: done (2026-12-04) · Depends on: S8.1
 - [x] Approve button in a node panel also triggers a tick
 
 ### S8.3 Node detail panels
-Status: todo · Depends on: S8.2
-- [ ] Clicking a node shows its data: outliers (links), hook bank, topic, script lines, fact-check flags and sources, style, contact sheet, video player, metadata, approval button, YouTube link, replies, verdicts, lessons
-- [ ] All text rendered escaped
+Status: done (2026-12-04) · Depends on: S8.2
+- [x] Clicking a node shows its data: outliers (links), hook bank, topic, script lines, fact-check flags and sources, style, contact sheet, video player, metadata, approval button, YouTube link, replies, verdicts, lessons
+- [x] All text rendered escaped
 
 ### S8.4 Channel profile and KPIs
 Status: todo · Depends on: S8.1, S7.2

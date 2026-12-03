@@ -64,6 +64,16 @@ select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:
 #log li span{color:var(--soft);margin-right:6px;font-variant-numeric:tabular-nums}
 .small{font-size:13px;color:var(--soft);margin:0}
 .err{color:var(--bad)}
+#info{max-height:min(640px,72vh);overflow:auto}
+#info h4{font:600 14px Inter,sans-serif;color:var(--soft);margin:14px 0 4px}
+#info p{margin:6px 0 0;font-size:14px}
+.dl{margin:4px 0 0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.lines{margin:4px 0 0;padding-left:26px;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.tag{display:inline-block;padding:0 7px;border-radius:999px;border:1px solid var(--soft);font-size:12px;font-weight:600;color:var(--soft)}
+.sheet,.cover{display:block;width:100%;border-radius:10px;border:1.5px solid var(--line);margin-top:6px}
+.cover{max-width:180px}
+.player{display:block;width:100%;max-height:520px;border-radius:10px;background:#000;margin-top:6px}
+a{color:var(--ink)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.wire.live{animation:none}}
 </style>
@@ -187,10 +197,38 @@ function paint(){statusOf();for(const n of N){const e=$("n-"+n.id);const s=st[n.
 e.querySelector("i").textContent=s==="done"?"✓":s==="running"?"running":s==="you"?"waiting":s==="failed"?"failed":"";
 e.querySelector("small").textContent=sub[n.id]||(n.kind?"JSON file":"");e.title=sub[n.id]||"";e.classList.toggle("sel",sel===n.id)}draw();if(sel)show(sel)}
 
-// ---- Node panel (details: S8.3) ----
-function detail(id){return ""}
+// ---- Node panel: what this step produced ----
+const media=p=>"/media?p="+encodeURIComponent(p);
+const link=(url,text)=>/^https?:\/\//i.test(String(url||""))?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text??url)}</a>`:esc(text??url);
+const fmt=n=>n==null?"—":Number(n).toLocaleString("en-US");
+const list=(items,f,empty="Nothing yet.")=>items&&items.length?`<ul class="dl">${items.map(x=>`<li>${f(x)}</li>`).join("")}</ul>`:`<p class="small">${esc(empty)}</p>`;
+const shown=l=>String(l).replace(/\[([^|\]]*)\|([^\]]*)\]/g,"$2");
+const yt=id=>id?link("https://www.youtube.com/shorts/"+id,"Open on YouTube"):"";
+function detail(id){const r=S.run,p=(S.stores.posted||[]).find(x=>x.episode===r.episode);
+const h=t=>`<h4>${esc(t)}</h4>`;
+switch(id){
+case "research":return h("Outliers")+list(r.outliers,o=>`${link(o.url,o.title)} <span class="small">· ${esc(o.channel)} · ${fmt(o.views)} views · ${esc(o.multiple)}×</span>`,"No outliers in this run.");
+case "hooks":return h("New hooks this run")+list(r.hooks,x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}`);
+case "bank":return h("Newest in the hook bank")+list(S.stores.hookBank,x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}${x.source==="OUR HIT"?' <span class="tag">our hit</span>':""}`);
+case "map":return h("Content map")+list(S.stores.contentMap.slice(-25).reverse(),x=>`<span class="tag">${esc(x.status)}</span> ${esc(x.topic)}${x.episode?' <span class="small">· '+esc(x.episode)+"</span>":""}`);
+case "lessons":case "lesson":return h("Lessons (every script obeys them)")+list(S.stores.lessons,x=>`${esc(x.lesson)} <span class="small">· from ${esc(x.from)}</span>`,"No lessons yet: they come from flops.");
+case "strategy":return r.topic?`${h("Topic")}<p>${esc(r.topic.topic)}</p><dl class="kv"><dt>Angle</dt><dd>${esc(r.topic.angle)}</dd><dt>Twist</dt><dd>${esc(r.topic.twist)}</dd><dt>Why</dt><dd>${esc(r.topic.why)}</dd></dl>`:"";
+case "script":return r.script?`${h(r.script.title||"Script")}<ol class="lines" start="0">${r.script.lines.map(l=>`<li>${esc(shown(l))}</li>`).join("")}</ol>${r.script.hook?`<p class="small">Hook template (${esc(r.script.hookType)}): ${esc(r.script.hook)}</p>`:""}`:"";
+case "factcheck":{const f=r.factcheck;if(!f)return"";return `${h(f.pass?"Passed":"Not passed")}${f.flags&&f.flags.length?list(f.flags,x=>`<b>${esc(x.severity)}</b> line ${esc(x.line)}: ${esc(x.problem)}<br><span class="small">Fix: ${esc(x.fix)}</span>`):'<p class="small">No flags.</p>'}${h("Sources")}${list(f.sources,s=>`${link(s.url)}<br><span class="small">${esc(s.supports)}</span>`)}`}
+case "style":return r.style?`<p>Style: <b>${esc(r.style)}</b>${r.video&&r.video.mood?` · mood ${esc(r.video.mood)}`:""}</p>`:"";
+case "video":{const v=r.video;if(!v)return"";return `<dl class="kv"><dt>Episode</dt><dd>${esc(r.episode)} · ${esc(v.slug)}</dd><dt>Length</dt><dd>${esc(Math.round(v.duration))} s</dd><dt>Music</dt><dd>${esc(v.music||"none")}</dd><dt>Scenes</dt><dd>${esc((v.scenes||[]).join(", "))}</dd></dl>${v.sheet?`${h("Contact sheet")}<a href="${media(v.sheet)}" target="_blank"><img class="sheet" src="${media(v.sheet)}" alt="Contact sheet of ${esc(r.episode)}"></a>`:""}`}
+case "framecheck":{const rounds=(r.framecheck&&r.framecheck.rounds)||[];return `${list(rounds,x=>`Round ${esc(x.round)}: ${esc(x.verdict)}`,"No frame-check rounds.")}${r.render&&r.render.mp4?`${h("Video")}<video class="player" controls preload="metadata" src="${media(r.render.mp4)}"></video>`:""}`}
+case "cover":{const m=r.meta;if(!m)return"";return `${m.cover?`<img class="cover" src="${media(m.cover)}" alt="Cover of ${esc(r.episode)}">`:""}<dl class="kv"><dt>Title</dt><dd>${esc(m.title)}</dd><dt>Description</dt><dd style="white-space:pre-line">${esc(m.description)}</dd><dt>Hashtags</dt><dd>${esc((m.hashtags||[]).join(" "))}</dd><dt>Tags</dt><dd>${esc((m.tags||[]).join(", "))}</dd><dt>Pinned</dt><dd>${esc(m.pinnedComment)}</dd></dl>`}
+case "approval":{const a=r.approval;if(!a)return"";const waiting=a.status!=="approved";return `<dl class="kv"><dt>Version</dt><dd>v${esc(a.version)} · ${esc(a.channel)}</dd><dt>Status</dt><dd>${esc(a.status)}${a.by?" by "+esc(a.by):""}</dd>${a.editRequest?`<dt>Edit</dt><dd>${esc(a.editRequest)}</dd>`:""}</dl>${list((a.history||[]).slice().reverse(),x=>`v${esc(x.version)} ${esc(x.status)} <span class="small">${esc(new Date(x.at).toLocaleString())}${x.note?" · "+esc(x.note):""}</span>`)}${waiting&&(a.status==="asked"||a.status==="edit-asked")?`<div class="bar"><button class="main" id="p-approve" type="button" data-ep="${esc(r.episode)}">Approve ${esc(r.episode)} v${esc(a.version)}</button></div><p class="small">Approving here also runs a tick, which publishes it (an upload pack until the API audit passes).</p>`:""}`}
+case "publish":{const u=r.publish;if(!u)return"";return `<dl class="kv"><dt>How</dt><dd>${u.mode==="pack"?"Upload pack (upload by hand)":"Scheduled on YouTube"}</dd><dt>Post time</dt><dd>${esc(new Date(u.postAt).toLocaleString())}</dd><dt>Archive</dt><dd>${esc(u.archive)}</dd>${u.youtubeId||(p&&p.youtubeId)?`<dt>YouTube</dt><dd>${yt(u.youtubeId||p.youtubeId)}</dd>`:""}</dl>${u.pack?`<p>${`<a href="${media(u.pack)}" target="_blank">Open upload-pack.txt</a>`}</p>`:""}`}
+case "analytics":{if(!p)return'<p class="small">Not posted yet.</p>';const v=p.verdict;return `${v?`<p><b>${esc(v.kind)}</b>${v.multiple!=null?` · ${esc(v.multiple)}× your normal (${fmt(Math.round(v.median))} views)`:""}</p><p class="small">${esc(v.basis)}</p>`:'<p class="small">No verdict yet.</p>'}${h("Snapshots")}${list(p.stats,s=>`Day ${esc(s.day)}: ${fmt(s.views)} views${s.likes!=null?` · ${fmt(s.likes)} likes`:""}${s.averageViewPercentage!=null?` · ${esc(s.averageViewPercentage)}% viewed`:""}${s.source==="public"?' <span class="small">(public counts)</span>':""}`,"No snapshots yet.")}${p.youtubeId?yt(p.youtubeId):""}`}
+case "remix":return h("Remix hooks from our hits")+list(S.stores.hookBank.filter(x=>x.source==="OUR HIT"),x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}`,"No hits yet.");
+case "reply":{const d=(S.replies||[]).filter(x=>x.episode===r.episode);return list(d,x=>`<span class="tag">${esc(x.status)}</span> <b>${esc(x.author)}</b>: ${esc(x.comment)}${x.draft?`<br>→ ${esc(x.draft)}`:""}`,"No comments drafted for this video.")+'<p class="small">Post or skip them in Replies below.</p>'}
+default:return "";
+}}
 function show(id){sel=id;const n=by[id];const r=S&&S.run;
-info.innerHTML=`<h3>${esc(n.t)}</h3><p style="margin:0;font-size:15px">${esc(n.d)}</p><dl class="kv"><dt>In → out</dt><dd>${esc(n.io)}</dd><dt>Status</dt><dd>${esc(st[id]||"not run yet")}${sub[id]?" · "+esc(sub[id]):""}</dd></dl>${r?detail(id):""}`;
+const html=`<h3>${esc(n.t)}</h3><p style="margin:0;font-size:15px">${esc(n.d)}</p><dl class="kv"><dt>In → out</dt><dd>${esc(n.io)}</dd><dt>Status</dt><dd>${esc({done:"done",running:"running",you:"your turn",failed:"failed"}[st[id]]||"not run yet")}${sub[id]?" · "+esc(sub[id]):""}</dd></dl>${r?detail(id):""}`;
+if(info.dataset.html!==html){info.innerHTML=html;info.dataset.html=html}
 for(const m of N)$("n-"+m.id).classList.toggle("sel",m.id===id);bindPanel()}
 function bindPanel(){const b=$("p-approve");if(b)b.onclick=()=>approve(b.dataset.ep)}
 
@@ -234,6 +272,7 @@ paint();if(window.renderMore)window.renderMore(S)}
 
 async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
 window.dash={esc,postJson,poll,say,get state(){return S}};
+const want=/^#node=(\w+)$/.exec(location.hash);if(want&&by[want[1]])sel=want[1];
 poll();setInterval(poll,2000);fit();
 }
 </script>
