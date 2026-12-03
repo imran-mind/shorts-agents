@@ -304,9 +304,9 @@ Status: done (2026-12-04) · Depends on: S5.3, S5.4
 - [x] `approve <eNN>` command works without Telegram (`approveLocally` in src/tick.ts is ready for the dashboard's button, S8)
 
 ### S5.6 Edit loop
-Status: todo · Depends on: S5.5
-- [ ] Edit request applied by `work()` to the plan/scenes; if words change: script updated, fact check re-run, voice re-generated
-- [ ] Re-render, send v2 with "what changed", ask again
+Status: done (2026-12-04) · owner check pending (needs your TELEGRAM_CHAT_ID) · Depends on: S5.5
+- [x] Edit request applied by `work()` to the plan/scenes; if words change: script updated, fact check re-run, voice re-generated
+- [x] Re-render, send v2 with "what changed", ask again
 - [ ] **Owner check:** typing an edit on the phone produces a new version
 
 ---

@@ -6,6 +6,7 @@ import { nextSlot, slotLabel } from "../lib/schedule.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Button, type Telegram } from "../lib/telegram.ts";
 import { Paused } from "../pipeline.ts";
+import { editEpisode } from "./edit.ts";
 
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved";
 export interface Approval {
@@ -61,7 +62,12 @@ export interface ApprovalDeps {
   edit?: (state: Run, request: string) => Promise<string>;
 }
 
-const defaultDeps: ApprovalDeps = { store: defaultStore, tg: () => telegramFromEnv(), now: () => new Date() };
+const defaultDeps: ApprovalDeps = {
+  store: defaultStore,
+  tg: () => telegramFromEnv(),
+  now: () => new Date(),
+  edit: (state, request) => editEpisode(state, request),
+};
 
 export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise<void> {
   const cfg = deps.store.cfg();
@@ -85,7 +91,17 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
   let changed: string | undefined;
   if (current?.status === "edit") {
     if (!deps.edit) throw new Error("An edit was requested but the edit loop isn't available");
-    changed = await deps.edit(state, current.editRequest ?? "");
+    try {
+      changed = await deps.edit(state, current.editRequest ?? "");
+    } catch (e) {
+      // Tell me why, and put the current version back in front of me.
+      const why = e instanceof Error ? e.message : String(e);
+      state.approval = { ...current, status: "asked", history: [...current.history, { version: current.version, status: "asked", at: now.toISOString(), note: `edit failed: ${why}` }] } satisfies Approval;
+      state.save();
+      const tg = deps.tg();
+      if (tg.configured()) await tg.notify(`I couldn't make that edit to ${id}: ${why.slice(0, 300)}\nv${current.version} is still waiting: approve it or send another edit.`).catch(() => {});
+      throw new Paused(`edit failed (${why}); ${id} v${current.version} is waiting for your decision`);
+    }
   }
   const version = (current?.version ?? 0) + 1;
   const render = state.render as { mp4?: string } | undefined;

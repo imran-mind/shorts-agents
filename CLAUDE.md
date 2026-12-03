@@ -14,7 +14,7 @@ Guidance for Claude Code working in this repository. Read `prod-vision.md` for t
 
 ## Current phase
 
-**Phase 4 · QA + approval (Epic E5 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 2 built 2026-12-04 (owner check M1 pending, S3.6). Phase 3 built 2026-12-04 (owner check M2 pending, S4.9; music waits for S0.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
+**Phase 5 · Publishing (Epic E6 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 4 built 2026-12-04 (phone check pending: TELEGRAM_CHAT_ID holds the bot's own ID). Phase 2 built 2026-12-04 (owner check M1 pending, S3.6). Phase 3 built 2026-12-04 (owner check M2 pending, S4.9; music waits for S0.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
 
 ## Commands
 
