@@ -56,3 +56,14 @@ export function nextSlot(
 /** "Wed 9 Dec, 19:00" in the zone, for messages. */
 export const slotLabel = (at: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+
+/** Slots already used by posted (or packed) episodes. */
+export const takenSlots = (posted: { postAt?: string }[]): Date[] =>
+  posted.flatMap((p) => (p.postAt && !Number.isNaN(Date.parse(p.postAt)) ? [new Date(p.postAt)] : []));
+
+/** The publishing slot for a new episode: at least 30 min from now, never before notBefore, not taken. */
+export const publishSlot = (
+  publish: { schedule: string[]; timezone: string; notBefore: string | null },
+  posted: { postAt?: string }[],
+  now: Date,
+): Date => nextSlot(publish.schedule, publish.timezone, now, { notBefore: publish.notBefore, taken: takenSlots(posted), leadMinutes: 30 });

@@ -27,3 +27,16 @@ test("nextSlot: the next slot after an hour's lead, skipping taken slots and not
   assert.equal(nextSlot(SCHEDULE, IST, fri, { notBefore: "2026-12-10T00:00:00Z" }).toISOString(), "2026-12-11T13:30:00.000Z");
   assert.equal(slotLabel(new Date("2026-12-07T13:30:00Z"), IST), "Mon 7 Dec, 19:00");
 });
+
+test("publishSlot: 30 min lead, posted slots taken, week wrap", async () => {
+  const { publishSlot } = await import("../src/lib/schedule.ts");
+  const publish = { schedule: SCHEDULE, timezone: IST, notBefore: null };
+  // Fri 18:40 IST: 20 min before the Fri slot, so Monday.
+  assert.equal(publishSlot(publish, [], new Date("2026-12-04T13:10:00Z")).toISOString(), "2026-12-07T13:30:00.000Z");
+  // Fri 18:20 IST: 40 min before, so today.
+  assert.equal(publishSlot(publish, [], new Date("2026-12-04T12:50:00Z")).toISOString(), "2026-12-04T13:30:00.000Z");
+  // Sat: wraps to Monday; Mon and Wed taken: Friday.
+  const sat = new Date("2026-12-05T06:00:00Z");
+  const posted = [{ postAt: "2026-12-07T13:30:00.000Z" }, { postAt: "2026-12-09T13:30:00.000Z" }, { postAt: "bad" }, {}];
+  assert.equal(publishSlot(publish, posted, sat).toISOString(), "2026-12-11T13:30:00.000Z");
+});

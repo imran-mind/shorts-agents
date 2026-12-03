@@ -320,9 +320,9 @@ Status: todo · Depends on: S2.1 · Owner: S0.3
 - [ ] Scopes exactly: `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`
 
 ### S6.2 Schedule slots
-Status: todo · Depends on: S1.2
-- [ ] `nextSlot()` from `publish.schedule` + `publish.timezone`, never before `notBefore`, skipping slots already in `posted.json`, at least 30 min from now
-- [ ] Tests: timezone (Asia/Kolkata), taken slots, week wrap
+Status: done (2026-12-04) · Depends on: S1.2
+- [x] `nextSlot()` from `publish.schedule` + `publish.timezone`, never before `notBefore`, skipping slots already in `posted.json`, at least 30 min from now
+- [x] Tests: timezone (Asia/Kolkata), taken slots, week wrap
 
 ### S6.3 Upload and thumbnail
 Status: todo · Depends on: S6.1, S6.2, S5.5
