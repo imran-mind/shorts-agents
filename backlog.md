@@ -314,10 +314,10 @@ Status: done (2026-12-04) · owner check pending (needs your TELEGRAM_CHAT_ID) �
 ## E6 · Publishing and archive
 
 ### S6.1 YouTube OAuth
-Status: todo · Depends on: S2.1 · Owner: S0.3
-- [ ] `login` command: loopback redirect on `127.0.0.1`, opens the consent URL, saves the refresh token to `data/youtube-token.json`
-- [ ] Token refresh on demand; clear error if revoked
-- [ ] Scopes exactly: `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`
+Status: done (2026-12-04) · owner: run `login` once (browser consent) · Depends on: S2.1 · Owner: S0.3
+- [x] `login` command: loopback redirect on `127.0.0.1`, opens the consent URL, saves the refresh token to `data/youtube-token.json`
+- [x] Token refresh on demand; clear error if revoked
+- [x] Scopes exactly: `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`
 
 ### S6.2 Schedule slots
 Status: done (2026-12-04) · Depends on: S1.2

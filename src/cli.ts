@@ -13,6 +13,7 @@ import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
+import { login } from "./lib/oauth.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
 import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
@@ -52,7 +53,6 @@ const LATER = new Map([
   ["replies", "S7.5"],
   ["analytics", "S7.1"],
   ["posted", "S6.4"],
-  ["login", "S6.1"],
   ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
@@ -128,6 +128,11 @@ async function main([command, ...args]: string[]): Promise<void> {
       const episode = args[0];
       if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");
       console.log(approveLocally(store, episode, "cli", new Date()));
+      return;
+    }
+    case "login": {
+      const token = await login({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
+      console.log(`Signed in to YouTube (${token.scope.split(" ").length} permissions). Token saved to data/youtube-token.json`);
       return;
     }
     case "telegram-id": {
