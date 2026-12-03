@@ -242,10 +242,10 @@ Status: done (2026-12-04) · Depends on: S4.1
 - [x] No brand logos; simple shapes and text only
 
 ### S4.5 Scene planner
-Status: todo · Depends on: S4.0, S4.3, S4.4, S3.3
-- [ ] `ask()` returns a scene plan: one entry per line `{ line, scene, props, cueWord }`, validated against the union of scene schemas
-- [ ] Episode renders from `scripts.json` + plan + timing with a generic `Episode` component (no hand-written TSX per episode)
-- [ ] Invalid plan → one retry with errors listed
+Status: done (2026-12-04) · Depends on: S4.0, S4.3, S4.4, S3.3
+- [x] `ask()` returns a scene plan: one entry per line `{ line, scene, props, cueWord }`, validated against the union of scene schemas
+- [x] Episode renders from `scripts.json` + plan + timing with a generic `Episode` component (no hand-written TSX per episode)
+- [x] Invalid plan → one retry with errors listed
 
 ### S4.6 Music and mix
 Status: todo · Depends on: S4.2 · Owner: S0.6
