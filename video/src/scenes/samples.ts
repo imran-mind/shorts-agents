@@ -1,0 +1,28 @@
+// Sample props for every scene type: the gallery in Studio, and a test that they match the schemas.
+import type { SceneEntry } from "../../../src/lib/scenes.ts";
+
+export const SAMPLE_SCENES: SceneEntry[] = [
+  { line: 0, scene: "BigText", cueWord: "twice", props: { text: "One click. Two orders.", sub: "and nobody noticed" } },
+  { line: 1, scene: "IconPop", cueWord: "locked", props: { icon: "lock", label: "Button disabled", badge: "Done?" } },
+  {
+    line: 2, scene: "Compare", cueWord: "senior",
+    props: {
+      left: { label: "Junior", icon: "bug", note: "Every request makes an order" },
+      right: { label: "Senior", icon: "shield", note: "One key, one order" },
+      winner: "right",
+    },
+  },
+  { line: 3, scene: "NumberCounter", cueWord: "comments", props: { from: 0, to: 47, label: "review comments" } },
+  { line: 4, scene: "Steps", cueWord: "retry", props: { steps: ["Tap Place Order", "Request times out", "App retries", "Two orders"] } },
+  {
+    line: 5, scene: "CodeBlock", cueWord: "decode",
+    props: {
+      title: "auth.js",
+      code: ["const token = req.token;", "const user = jwt.decode(token);", "if (user.role === 'admin') {", "  next();", "}"],
+      highlight: 1,
+      verdict: "bad",
+    },
+  },
+  { line: 6, scene: "QuestionCard", cueWord: "why", props: { question: "So why does it still break?" } },
+  { line: 7, scene: "LoopEnd", cueWord: "look", props: { text: "And if you're wondering how I knew where to look" } },
+];

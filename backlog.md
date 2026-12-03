@@ -234,12 +234,12 @@ Status: todo · Depends on: S4.2
 - [ ] Readable on a phone: large, high contrast, never under the art area
 
 ### S4.4 Scene library v1
-Status: todo · Depends on: S4.1
-- [ ] 6–8 reusable scene types, each a component with a Zod props schema: e.g. BigText, IconPop, TwoThingsCompare, NumberCounter, StepArrow, CutawayDiagram, QuestionCard, LoopEnd
-- [ ] Each scene animates in on a word cue (`at("word")`) and holds until the line ends
-- [ ] A gallery composition in Studio shows every scene with sample props
-- [ ] The scene's main object is visible from the first frame (~0.05 s), so no frame is ever empty
-- [ ] No brand logos; simple shapes and text only
+Status: done (2026-12-04) · Depends on: S4.1
+- [x] 6–8 reusable scene types, each a component with a Zod props schema: e.g. BigText, IconPop, TwoThingsCompare, NumberCounter, StepArrow, CutawayDiagram, QuestionCard, LoopEnd
+- [x] Each scene animates in on a word cue (`at("word")`) and holds until the line ends
+- [x] A gallery composition in Studio shows every scene with sample props
+- [x] The scene's main object is visible from the first frame (~0.05 s), so no frame is ever empty
+- [x] No brand logos; simple shapes and text only
 
 ### S4.5 Scene planner
 Status: todo · Depends on: S4.0, S4.3, S4.4, S3.3

@@ -1,6 +1,8 @@
 // One composition per episode that has a script and word timing, plus a placeholder.
 import { Composition } from "remotion";
 import { Episode } from "./Episode.tsx";
+import { GALLERY_SECONDS, Gallery } from "./Gallery.tsx";
+import { SAMPLE_SCENES } from "./scenes/samples.ts";
 import { FPS, HEIGHT, TAIL_SECONDS, toFrames, WIDTH } from "./layout.ts";
 import { SAMPLE } from "./sample.ts";
 import type { EpisodeProps, ScenePlan, ScriptEntry, Timing } from "./types.ts";
@@ -29,6 +31,9 @@ export const Root: React.FC = () => (
   <>
     {episodes.map((p) => (
       <Composition key={p.id} id={p.id} component={Episode} defaultProps={p} durationInFrames={durationOf(p)} fps={FPS} width={WIDTH} height={HEIGHT} />
+    ))}
+    {["box-world", "neon", "chapters"].map((style) => (
+      <Composition key={style} id={`gallery-${style}`} component={Gallery} defaultProps={{ style }} durationInFrames={SAMPLE_SCENES.length * GALLERY_SECONDS * FPS} fps={FPS} width={WIDTH} height={HEIGHT} />
     ))}
     <Composition id="placeholder" component={Episode} defaultProps={SAMPLE} durationInFrames={durationOf(SAMPLE)} fps={FPS} width={WIDTH} height={HEIGHT} />
   </>
