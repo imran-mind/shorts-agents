@@ -185,6 +185,13 @@ export const strategySchema = z.object({
 });
 export type Strategy = z.infer<typeof strategySchema>;
 
+export const scriptSchema = z.object({
+  slug: z.string(),
+  title: z.string(),
+  lines: z.array(z.string()),
+});
+export type ScriptOutput = z.infer<typeof scriptSchema>;
+
 export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
 export type Hello = z.infer<typeof helloSchema>;
 

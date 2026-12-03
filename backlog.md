@@ -181,13 +181,13 @@ Status: done (2026-12-03) · Depends on: S3.1
 - [x] Chosen topic set to `today` in the content map
 
 ### S3.3 Script agent and validator
-Status: todo · Depends on: S3.2
-- [ ] Hook chosen **at random from the top 5** of the bank by multiple (fallback hook if the bank is empty)
-- [ ] `prompts/script.md` rules (from the reference production guide): line 0 = hook, 4–5 s, an impossible or personal claim then a question · lines 1–2 put the viewer inside the problem with a physical picture · lines 3–8 the mechanism, one tiny visual step per line · around line 9 the twist ("But here's the part everybody gets wrong.") · then proof or consequence · last line is a half sentence that runs back into line 0 · simple spoken words, talk to "you", concrete numbers, sound words ("Clunk." "Nope.") · never claim more than a source says ("researchers found", "the main suspect") · markup `[spoken|SHOWN]` (e.g. `[G P S|GPS]`, `[nineteen eighty one|1981]`, a lone letter A as `[eigh|A]`) · no brand logos, brand names only as words · obey every lesson
-- [ ] Schema `{ slug, title, lines: string[] }`
-- [ ] `lib/scriptCheck.ts` (code, not AI): 12–16 lines, word count within range (counting `[spoken|SHOWN]` as spoken), last line doesn't end with a full stop, no line over 22 words
-- [ ] If the check fails: one automatic retry with the failures listed, then fail the step
-- [ ] Tests for the validator
+Status: done (2026-12-03) · Depends on: S3.2
+- [x] Hook chosen **at random from the top 5** of the bank by multiple (fallback hook if the bank is empty)
+- [x] `prompts/script.md` rules (from the reference production guide): line 0 = hook, 4–5 s, an impossible or personal claim then a question · lines 1–2 put the viewer inside the problem with a physical picture · lines 3–8 the mechanism, one tiny visual step per line · around line 9 the twist ("But here's the part everybody gets wrong.") · then proof or consequence · last line is a half sentence that runs back into line 0 · simple spoken words, talk to "you", concrete numbers, sound words ("Clunk." "Nope.") · never claim more than a source says ("researchers found", "the main suspect") · markup `[spoken|SHOWN]` (e.g. `[G P S|GPS]`, `[nineteen eighty one|1981]`, a lone letter A as `[eigh|A]`) · no brand logos, brand names only as words · obey every lesson
+- [x] Schema `{ slug, title, lines: string[] }`
+- [x] `lib/scriptCheck.ts` (code, not AI): 12–16 lines, word count within range (counting `[spoken|SHOWN]` as spoken), last line doesn't end with a full stop, no line over 22 words
+- [x] If the check fails: one automatic retry with the failures listed, then fail the step
+- [x] Tests for the validator
 
 ### S3.4 Fact-check loop
 Status: todo · Depends on: S3.3

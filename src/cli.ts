@@ -4,6 +4,7 @@ import { join } from "node:path";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as research from "./agents/research.ts";
+import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { youtube } from "./lib/youtube.ts";
@@ -19,6 +20,7 @@ const agents = new Map<string, Agent>([
   ["research", (state) => research.run(state)],
   ["hooks", (state) => hooks.run(state)],
   ["strategy", (state) => strategy.run(state)],
+  ["script", (state) => script.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };
