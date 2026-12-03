@@ -382,9 +382,9 @@ Status: done (2026-12-04) · Depends on: S6.1
 - [x] Drafts in `reply-drafts.json`; no duplicates
 
 ### S7.6 Posting replies
-Status: todo · Depends on: S7.5
-- [ ] A draft is posted only when the owner approves it (dashboard, S8.6) or `reply.autoPost` is true
-- [ ] Posted state recorded; failures logged
+Status: done (2026-12-04) · approving in the dashboard comes with S8.6 · Depends on: S7.5
+- [x] A draft is posted only when the owner approves it (dashboard, S8.6) or `reply.autoPost` is true
+- [x] Posted state recorded; failures logged
 
 ---
 

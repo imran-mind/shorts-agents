@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { draftReplies, hasKeyword, newComments, toDrafts, type RepliesDeps } from "../src/agents/replies.ts";
+import { approveReply, draftReplies, hasKeyword, newComments, postable, postReplies, toDrafts, type RepliesDeps } from "../src/agents/replies.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { parseThreads, type CommentThread, type Comments } from "../src/lib/youtube.ts";
 
@@ -101,4 +101,46 @@ test("draftReplies: one batch per video, drafts saved once, checked at most ever
 test("draftReplies without any YouTube access says so", async (t) => {
   const s = setup(t, [], { replies: [] });
   assert.deepEqual(await draftReplies({ ...s.deps, comments: null }), ["replies: no YT_API_KEY and no YouTube login: comments not checked"]);
+});
+
+// ---------- Posting ----------
+
+test("postable: approved only, unless autoPost", () => {
+  const drafts = [
+    { commentId: "a", draft: "x", status: "draft" as const },
+    { commentId: "b", draft: "y", status: "approved" as const },
+    { commentId: "c", draft: "", status: "skip" as const },
+    { commentId: "d", draft: "z", status: "posted" as const },
+  ];
+  assert.deepEqual(postable(drafts, false).map((d) => d.commentId), ["b"]);
+  assert.deepEqual(postable(drafts, true).map((d) => d.commentId), ["a", "b"]);
+});
+
+test("posting: autoPost off posts nothing until approved; results and failures recorded", async (t) => {
+  const s = setup(t, [], { replies: [] });
+  s.store.replyDrafts.set([
+    { commentId: "c1", draft: "Thanks!", status: "draft", author: "@a", episode: "e05" },
+    { commentId: "c2", draft: "Good point.", status: "draft", author: "@b", episode: "e05" },
+  ]);
+  const posted: string[] = [];
+  const comments = {
+    threads: async () => [],
+    reply: async (parent: string, text: string) => {
+      if (parent === "c2") throw new Error("YouTube reply failed (HTTP 403): comments are off");
+      posted.push(`${parent}: ${text}`);
+      return "reply-1";
+    },
+  } as unknown as Comments;
+  const deps = { store: s.store, comments, now: () => NOW };
+  assert.deepEqual(await postReplies(deps), []); // autoPost is false in config.json
+  approveReply(s.store, "c1", "Thanks, glad it helped!");
+  approveReply(s.store, "c2");
+  assert.throws(() => approveReply(s.store, "zz"), /No reply draft/);
+  assert.deepEqual(await postReplies({ ...deps, comments: null }), ["replies: 2 approved replies waiting: posting needs the YouTube login (run `login`)"]);
+  const lines = await postReplies(deps);
+  assert.deepEqual(posted, ["c1: Thanks, glad it helped!"]);
+  assert.deepEqual(lines, ["replies: posted the reply to @a on e05", "replies: couldn't post the reply to @b: YouTube reply failed (HTTP 403): comments are off"]);
+  assert.deepEqual(s.store.replyDrafts.get().map((d) => [d.status, d.postedId ?? d.error]), [["posted", "reply-1"], ["failed", "YouTube reply failed (HTTP 403): comments are off"]]);
+  assert.deepEqual(await postReplies(deps), []); // never twice
+  assert.throws(() => approveReply(s.store, "c1"), /already posted/);
 });

@@ -122,3 +122,42 @@ export async function draftReplies(deps: RepliesDeps): Promise<string[]> {
   }
   return lines;
 }
+
+// ---------- Posting (S7.6) ----------
+
+/** Drafts that may be posted now: ones I approved, or every draft when reply.autoPost is true. */
+export const postable = (drafts: ReplyDrafts, autoPost: boolean) => drafts.filter((d) => d.status === "approved" || (autoPost && d.status === "draft"));
+
+/** Marks a draft approved, optionally with my edited text (the dashboard's button, S8.6). */
+export function approveReply(store: Pick<Store, "replyDrafts">, commentId: string, text?: string): void {
+  const drafts = store.replyDrafts.get();
+  const d = drafts.find((x) => x.commentId === commentId);
+  if (!d) throw new Error(`No reply draft for comment ${commentId}`);
+  if (d.status === "posted") throw new Error(`The reply to ${commentId} is already posted`);
+  const draft = (text ?? d.draft).trim();
+  if (!draft) throw new Error("The reply is empty");
+  store.replyDrafts.set(drafts.map((x) => (x.commentId === commentId ? { ...x, draft, status: "approved" as const, error: undefined } : x)));
+}
+
+/** Posts every postable draft as a reply under its comment. Each result is saved at once. */
+export async function postReplies(deps: { store: Pick<Store, "cfg" | "replyDrafts">; comments: Comments | null; now: () => Date }): Promise<string[]> {
+  const { store } = deps;
+  const ready = postable(store.replyDrafts.get(), store.cfg().reply.autoPost);
+  if (!ready.length) return [];
+  if (!deps.comments) return [`replies: ${ready.length} approved repl${ready.length === 1 ? "y" : "ies"} waiting: posting needs the YouTube login (run \`login\`)`];
+  const lines: string[] = [];
+  for (const d of ready) {
+    const update = (patch: Partial<ReplyDrafts[number]>) =>
+      store.replyDrafts.set(store.replyDrafts.get().map((x) => (x.commentId === d.commentId ? { ...x, ...patch } : x)));
+    try {
+      const postedId = await deps.comments.reply(d.commentId, d.draft);
+      update({ status: "posted", postedId, postedAt: deps.now().toISOString(), error: undefined });
+      lines.push(`replies: posted the reply to ${d.author ?? d.commentId} on ${d.episode ?? "?"}`);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      update({ status: "failed", error });
+      lines.push(`replies: couldn't post the reply to ${d.author ?? d.commentId}: ${error}`);
+    }
+  }
+  return lines;
+}

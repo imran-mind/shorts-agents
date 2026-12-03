@@ -90,12 +90,14 @@ async function checkStats(): Promise<void> {
   if (!lines.length) console.log("analytics: no stats due");
 }
 
-/** Reply drafts for new comments on my last 7 videos (posting: S7.6). */
+/** Reply drafts for new comments on my last 7 videos, and posting the ones I approved. */
 async function checkReplies(): Promise<void> {
   const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
   const loggedIn = !!process.env.YT_CLIENT_ID && !!process.env.YT_CLIENT_SECRET && auth.loggedIn();
   const comments = loggedIn || youtube.hasKey() ? createComments({ apiKey: () => process.env.YT_API_KEY, accessToken: loggedIn ? () => auth.accessToken() : null }) : null;
   const lines = await replies.draftReplies({ store, comments, ask, now: () => new Date() });
+  // Only drafts I approved are posted (or every draft when reply.autoPost is true); posting needs the login.
+  lines.push(...(await replies.postReplies({ store, comments: loggedIn ? comments : null, now: () => new Date() })));
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("replies: nothing to check");
 }
