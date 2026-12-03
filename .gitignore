@@ -13,3 +13,11 @@ archive/**/*.jpg
 # Video engine output and Python venv
 video/out/
 video/tts/.venv
+# Video engine: generated per episode, or licensed downloads
+video/public/voice/*.wav
+video/public/music/**/*.mp3
+video/public/music/**/*.wav
+video/public/music/**/*.m4a
+video/src/scripts.json
+video/src/plans/*.json
+video/src/timing/*.json

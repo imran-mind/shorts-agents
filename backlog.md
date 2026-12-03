@@ -215,11 +215,11 @@ Status: todo · Depends on: S0.2
 - [ ] Read by the scene planner (S4.5), frame check (S5.1) and edit loop (S5.6). The reference's equivalent was `HOW-THE-VIDEOS-ARE-MADE.txt`
 
 ### S4.1 Remotion project
-Status: todo · Depends on: S1.1
-- [ ] `video/` package with Remotion v4, all `@remotion/*` on one exact version
-- [ ] Composition per episode, 1080×1920, 30 fps, duration from timing data
-- [ ] `npx remotion studio` shows a placeholder episode
-- [ ] Safe area rule: art stays above y ≈ 1380 so captions are never covered
+Status: done (2026-12-04) · Depends on: S1.1
+- [x] `video/` package with Remotion v4, all `@remotion/*` on one exact version
+- [x] Composition per episode, 1080×1920, 30 fps, duration from timing data
+- [x] `npx remotion studio` shows a placeholder episode
+- [x] Safe area rule: art stays above y ≈ 1380 so captions are never covered
 
 ### S4.2 Voice with word timings
 Status: todo · Depends on: S4.1 · Owner: S0.5
