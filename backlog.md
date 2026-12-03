@@ -210,9 +210,9 @@ Status: blocked (owner check M1: run `plan` on 3 different days; built and verif
 ## E4 · Video engine
 
 ### S4.0 Video production guide
-Status: todo · Depends on: S0.2
+Status: in progress (draft written 2026-12-04; owner input from S0.2 pending) · Depends on: S0.2
 - [ ] `video/PRODUCTION-GUIDE.md`: the visual rules every episode follows (scene per line, cue on a spoken word, main object visible from the first frame at ~0.05 s, art above y ≈ 1380, readable text sizes, colors per style, motion rules, what a good contact sheet looks like), written from the owner's 3 hand-made Shorts
-- [ ] Read by the scene planner (S4.5), frame check (S5.1) and edit loop (S5.6). The reference's equivalent was `HOW-THE-VIDEOS-ARE-MADE.txt`
+- [x] Read by the scene planner (S4.5), frame check (S5.1) and edit loop (S5.6). The reference's equivalent was `HOW-THE-VIDEOS-ARE-MADE.txt`
 
 ### S4.1 Remotion project
 Status: done (2026-12-04) · Depends on: S1.1
