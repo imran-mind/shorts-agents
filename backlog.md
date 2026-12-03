@@ -278,9 +278,9 @@ Status: done (2026-12-04) · Depends on: S4.9
 - [x] Answers `CLEAN` or `FIXED: <what>`, logged per round
 
 ### S5.2 Final render and cover
-Status: in progress · Depends on: S5.1
+Status: done (2026-12-04) · Depends on: S5.1
 - [x] Renders the MP4; records path and size
-- [ ] Cover still at the middle of the chosen line via `remotion still`
+- [x] Cover still at the middle of the chosen line via `remotion still`
 
 ### S5.3 Cover + caption agent
 Status: todo · Depends on: S5.2

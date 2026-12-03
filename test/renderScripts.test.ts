@@ -32,3 +32,12 @@ test("scripts reject a bad episode id with a usage line", () => {
   assert.throws(() => episode("x1"), /Usage: node scripts/);
   assert.throws(() => episode(undefined), /Usage/);
 });
+
+test("cover frame: the middle of the chosen line, inside the video", async () => {
+  // @ts-expect-error: plain .mjs script without types
+  const { coverFrame } = await import("../video/scripts/cover.mjs");
+  const timing = { lines: [{ s: 0, e: 2 }, { s: 3, e: 5 }] };
+  assert.equal(coverFrame(timing, 1, 1000), 120);
+  assert.equal(coverFrame(timing, 1, 100), 99);
+  assert.throws(() => coverFrame(timing, 4, 100), /Line 4 doesn't exist/);
+});
