@@ -3,10 +3,12 @@
 import { statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { archiveEpisode } from "../lib/archive.ts";
+import { createAuth } from "../lib/oauth.ts";
 import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import { scriptSchema, type Posted } from "../lib/schemas.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
+import { createUploader, type Uploader } from "../lib/youtube.ts";
 import { approvalOf } from "./approval.ts";
 
 export interface Meta {
@@ -24,6 +26,7 @@ export interface PublishState {
   archive: string;
   pack?: string;
   youtubeId?: string;
+  thumbnail?: boolean;
   notified?: boolean;
 }
 
@@ -92,9 +95,24 @@ export interface PublishDeps {
   now: () => Date;
   /** The project root that relative archive paths start from. */
   root: string;
+  /** YouTube uploads, or null when there's no login. */
+  uploader: () => Uploader | null;
 }
 
-const defaultDeps = (): PublishDeps => ({ store: defaultStore, tg: () => telegramFromEnv(), now: () => new Date(), root: ROOT });
+/** An uploader when the OAuth client is in .env and `login` has been run. */
+export function uploaderFromEnv(dataDir: string): Uploader | null {
+  const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir });
+  if (!process.env.YT_CLIENT_ID || !process.env.YT_CLIENT_SECRET || !auth.loggedIn()) return null;
+  return createUploader({ accessToken: () => auth.accessToken() });
+}
+
+const defaultDeps = (): PublishDeps => ({
+  store: defaultStore,
+  tg: () => telegramFromEnv(),
+  now: () => new Date(),
+  root: ROOT,
+  uploader: () => uploaderFromEnv(defaultStore.dataDir),
+});
 
 const yearIn = (at: Date, timeZone: string) => Number(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(at));
 
@@ -127,6 +145,10 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   deps.store.posted.set(
     upsertPosted(posted, { ...mine, episode: id, title: meta.title, topic, hook: s.hook, hookType: s.hookType, style: typeof state.style === "string" ? state.style : undefined, postAt: postAt.toISOString(), archive: dir }),
   );
+
+  const uploader = cfg.publish.auditPassed ? deps.uploader() : null;
+  if (uploader) return upload(state, deps, uploader, { id, meta, mp4: render.mp4, postAt, label, dir, previous });
+  if (cfg.publish.auditPassed) state.note("publish: publish.auditPassed is true but there's no YouTube login (run `login`); making an upload pack instead");
 
   const pack = join(dir, "upload-pack.txt");
   writeFileSync(pack, packText({ episode: id, meta, mp4: render.mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids }));
@@ -170,4 +192,53 @@ export function recordPosted(store: Pick<Store, "posted">, episode: string, link
   if (other) throw new Error(`${youtubeId} is already recorded for ${other.episode}`);
   store.posted.set(upsertPosted(posted, { ...entry, youtubeId }));
   return `Recorded ${episode} = https://youtube.com/shorts/${youtubeId}`;
+}
+
+/** After the audit: upload once (scheduled), set the thumbnail, tell me. Every step is safe to repeat. */
+async function upload(
+  state: Run,
+  deps: PublishDeps,
+  uploader: Uploader,
+  o: { id: string; meta: Meta; mp4: string; postAt: Date; label: string; dir: string; previous?: PublishState },
+): Promise<void> {
+  const cfg = deps.store.cfg();
+  let youtubeId = deps.store.posted.get().find((p) => p.episode === o.id)?.youtubeId;
+  if (!youtubeId) {
+    youtubeId = await uploader.upload({
+      file: o.mp4,
+      title: o.meta.title,
+      description: fullDescription(o.meta),
+      tags: o.meta.tags,
+      publishAt: o.postAt,
+      madeForKids: cfg.publish.madeForKids,
+      syntheticMedia: true, // the voice is AI-generated
+    });
+    // Recorded at once: a crash after this never uploads the episode again.
+    const posted = deps.store.posted.get();
+    const entry = posted.find((p) => p.episode === o.id);
+    if (entry) deps.store.posted.set(upsertPosted(posted, { ...entry, youtubeId }));
+    state.note(`publish: uploaded ${o.id} as ${youtubeId}, scheduled for ${o.label}`);
+  } else state.note(`publish: ${o.id} is already on YouTube (${youtubeId})`);
+
+  const result: PublishState = { mode: "upload", postAt: o.postAt.toISOString(), archive: o.dir, youtubeId, thumbnail: o.previous?.thumbnail, notified: o.previous?.notified };
+  if (o.meta.cover && !result.thumbnail) {
+    try {
+      await uploader.setThumbnail(youtubeId, o.meta.cover);
+      result.thumbnail = true;
+    } catch (e) {
+      state.note(`publish: thumbnail not set (${e instanceof Error ? e.message : e}); the video is still scheduled`);
+    }
+  }
+  if (!result.notified) {
+    const tg = deps.tg();
+    if (tg.configured()) {
+      try {
+        await tg.notify(`Scheduled: ${o.meta.title} · ${o.label}\nhttps://youtube.com/shorts/${youtubeId}`);
+        result.notified = true;
+      } catch (e) {
+        state.note(`publish: Telegram send failed (${e instanceof Error ? e.message : e})`);
+      }
+    }
+  }
+  state.publish = result;
 }

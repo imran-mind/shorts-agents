@@ -325,10 +325,10 @@ Status: done (2026-12-04) · Depends on: S1.2
 - [x] Tests: timezone (Asia/Kolkata), taken slots, week wrap
 
 ### S6.3 Upload and thumbnail
-Status: todo · Depends on: S6.1, S6.2, S5.5
-- [ ] When `publish.auditPassed` is true: resumable `videos.insert` with title, description, tags, `privacyStatus: private` + `publishAt`, `selfDeclaredMadeForKids`, `containsSyntheticMedia` set honestly; then `thumbnails.set`
-- [ ] Idempotent: never uploads the same episode twice (checks `posted.json`)
-- [ ] Telegram: "Scheduled: <title> · <time>"
+Status: done (2026-12-04) · dormant until publish.auditPassed is true; tested against a fake YouTube · Depends on: S6.1, S6.2, S5.5
+- [x] When `publish.auditPassed` is true: resumable `videos.insert` with title, description, tags, `privacyStatus: private` + `publishAt`, `selfDeclaredMadeForKids`, `containsSyntheticMedia` set honestly; then `thumbnails.set`
+- [x] Idempotent: never uploads the same episode twice (checks `posted.json`)
+- [x] Telegram: "Scheduled: <title> · <time>"
 
 ### S6.4 Upload pack fallback
 Status: done (2026-12-04) · Depends on: S6.2, S6.5

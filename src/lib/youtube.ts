@@ -311,3 +311,75 @@ export const youtube = createYouTube({
   apiKey: () => process.env.YT_API_KEY,
   today: store.today,
 });
+
+// ---------- Upload (OAuth; only after the API audit passes) ----------
+
+const UPLOAD_API = "https://www.googleapis.com/upload/youtube/v3/";
+
+export interface UploadInput {
+  file: string;
+  title: string;
+  description: string;
+  tags: string[];
+  /** Scheduled publish time; the video stays private until then. */
+  publishAt: Date;
+  madeForKids: boolean;
+  /** AI-generated voice or visuals that look real: disclosed to YouTube. */
+  syntheticMedia: boolean;
+}
+
+/** The videos.insert body: private + publishAt is how YouTube schedules a video. */
+export const insertBody = (v: UploadInput) => ({
+  snippet: { title: v.title, description: v.description, tags: v.tags },
+  status: {
+    privacyStatus: "private",
+    publishAt: v.publishAt.toISOString(),
+    selfDeclaredMadeForKids: v.madeForKids,
+    containsSyntheticMedia: v.syntheticMedia,
+  },
+});
+
+async function uploadError(what: string, res: Response): Promise<Error> {
+  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; errors?: { reason?: string }[] } };
+  const reasons = body.error?.errors?.map((e) => e.reason) ?? [];
+  if (reasons.includes("quotaExceeded")) return new Error(`YouTube ${what}: today's quota is used up (an upload costs 1,600 units); it resets at midnight Pacific time`);
+  if (reasons.includes("uploadLimitExceeded")) return new Error(`YouTube ${what}: the channel's daily upload limit is reached`);
+  if (res.status === 401) return new Error(`YouTube ${what}: login rejected: run \`npx tsx src/cli.ts login\``);
+  if (res.status === 403 && /verif|phone/i.test(body.error?.message ?? "")) return new Error(`YouTube ${what}: ${body.error?.message} (custom thumbnails need a verified channel)`);
+  return new Error(`YouTube ${what} failed (HTTP ${res.status}): ${body.error?.message ?? "no details"}`);
+}
+
+/** Resumable videos.insert and thumbnails.set, with an OAuth access token. */
+export function createUploader(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch; readFile?: (path: string) => Promise<Uint8Array<ArrayBuffer>> }) {
+  const doFetch = deps.fetch ?? fetch;
+  const read = deps.readFile ?? (async (p: string) => new Uint8Array(await (await import("node:fs/promises")).readFile(p)));
+  const auth = async () => ({ authorization: `Bearer ${await deps.accessToken()}` });
+  return {
+    /** Uploads the video scheduled at publishAt. Returns the video ID. */
+    async upload(v: UploadInput): Promise<string> {
+      const bytes = await read(v.file);
+      const start = await doFetch(`${UPLOAD_API}videos?uploadType=resumable&part=snippet,status`, {
+        method: "POST",
+        headers: { ...(await auth()), "content-type": "application/json; charset=UTF-8", "x-upload-content-type": "video/mp4", "x-upload-content-length": String(bytes.length) },
+        body: JSON.stringify(insertBody(v)),
+      });
+      if (!start.ok) throw await uploadError("upload", start);
+      const session = start.headers.get("location");
+      if (!session) throw new Error("YouTube upload: no upload session URL returned");
+      const put = await doFetch(session, { method: "PUT", headers: { ...(await auth()), "content-type": "video/mp4" }, body: bytes });
+      if (!put.ok) throw await uploadError("upload", put);
+      const video = (await put.json()) as { id?: string };
+      if (!video.id) throw new Error("YouTube upload: no video ID returned");
+      return video.id;
+    },
+    async setThumbnail(videoId: string, jpg: string): Promise<void> {
+      const res = await doFetch(`${UPLOAD_API}thumbnails/set?videoId=${encodeURIComponent(videoId)}`, {
+        method: "POST",
+        headers: { ...(await auth()), "content-type": "image/jpeg" },
+        body: await read(jpg),
+      });
+      if (!res.ok) throw await uploadError("thumbnail", res);
+    },
+  };
+}
+export type Uploader = ReturnType<typeof createUploader>;

@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { packText, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import type { Telegram } from "../src/lib/telegram.ts";
+import { createUploader, insertBody } from "../src/lib/youtube.ts";
 
 const NOW = new Date("2026-12-04T10:00:00Z"); // Fri 15:30 IST
 const META: Meta = { title: "Your API leaks", description: "Line one.\nLine two.", hashtags: ["#shorts", "#api"], tags: ["api", "security"], pinnedComment: "Have you checked yours?" };
@@ -34,7 +35,7 @@ function setup(t: TestContext, opts: { configured?: boolean; approved?: boolean 
   state.save();
   const sent: string[] = [];
   const tg = { configured: () => opts.configured ?? true, notify: async (m: string) => (sent.push(m), 1) } as unknown as Telegram;
-  const deps: PublishDeps = { store: { cfg: () => config, posted: store.posted, contentMap: store.contentMap }, tg: () => tg, now: () => NOW, root };
+  const deps: PublishDeps = { store: { cfg: () => config, posted: store.posted, contentMap: store.contentMap }, tg: () => tg, now: () => NOW, root, uploader: () => null };
   return { root, store, state, deps, sent };
 }
 
@@ -98,4 +99,70 @@ test("youtubeIdFrom understands the usual link shapes", () => {
     assert.equal(youtubeIdFrom(l), "dQw4w9WgXcQ", l);
   assert.equal(youtubeIdFrom("https://youtu.be/short"), null);
   assert.match(packText({ episode: "e01", meta: META, mp4: "x.mp4", postAt: NOW, timezone: "Asia/Kolkata", madeForKids: true }), /Yes, it's made for kids/);
+});
+
+// ---------- After the audit: upload ----------
+
+function fakeYouTube(opts: { thumbnailFails?: boolean } = {}) {
+  const calls: { method: string; url: string; headers: Record<string, string>; body?: unknown }[] = [];
+  const f = (async (url: string | URL, init?: RequestInit) => {
+    const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
+    calls.push({ method: init?.method ?? "GET", url: String(url), headers, body: init?.body });
+    const u = String(url);
+    if (u.includes("/videos?uploadType=resumable")) return new Response(null, { status: 200, headers: { location: "https://upload.example/session-1" } });
+    if (u === "https://upload.example/session-1") return new Response(JSON.stringify({ id: "abcDEF12345" }), { status: 200 });
+    if (u.includes("/thumbnails/set"))
+      return opts.thumbnailFails ? new Response(JSON.stringify({ error: { message: "The channel isn't verified" } }), { status: 403 }) : new Response("{}", { status: 200 });
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const uploader = createUploader({ accessToken: async () => "AT", fetch: f, readFile: async () => new Uint8Array([1, 2, 3]) });
+  return { uploader, calls };
+}
+
+test("insertBody schedules a private video with honest flags", () => {
+  const b = insertBody({ file: "x", title: "T", description: "D", tags: ["a"], publishAt: NOW, madeForKids: false, syntheticMedia: true });
+  assert.deepEqual(b.status, { privacyStatus: "private", publishAt: "2026-12-04T10:00:00.000Z", selfDeclaredMadeForKids: false, containsSyntheticMedia: true });
+});
+
+test("after the audit: one resumable upload, thumbnail, 'Scheduled' message; never twice", async (t) => {
+  const s = setup(t);
+  const yt = fakeYouTube();
+  const deps: PublishDeps = { ...s.deps, store: { ...s.deps.store, cfg: () => ({ ...s.deps.store.cfg(), publish: { ...s.deps.store.cfg().publish, auditPassed: true } }) }, uploader: () => yt.uploader };
+  await run(s.state, deps);
+  assert.deepEqual(yt.calls.map((c) => c.method + " " + c.url.replace(/\?.*/, "")), [
+    "POST https://www.googleapis.com/upload/youtube/v3/videos",
+    "PUT https://upload.example/session-1",
+    "POST https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+  ]);
+  assert.equal(yt.calls[0]?.headers.authorization, "Bearer AT");
+  assert.equal(yt.calls[0]?.headers["x-upload-content-length"], "3");
+  const body = JSON.parse(String(yt.calls[0]?.body));
+  assert.equal(body.snippet.description, "Line one.\nLine two.\n\n#shorts #api");
+  assert.equal(body.status.publishAt, "2026-12-04T13:30:00.000Z");
+  const p = s.state.publish as PublishState;
+  assert.deepEqual([p.mode, p.youtubeId, p.thumbnail], ["upload", "abcDEF12345", true]);
+  assert.equal(s.store.posted.get()[0]?.youtubeId, "abcDEF12345");
+  assert.deepEqual(s.sent, ["Scheduled: Your API leaks · Fri 4 Dec, 19:00\nhttps://youtube.com/shorts/abcDEF12345"]);
+
+  await run(s.state, deps); // re-run: nothing uploaded or sent again
+  assert.equal(yt.calls.length, 3);
+  assert.equal(s.sent.length, 1);
+});
+
+test("a failed thumbnail doesn't fail the publish; no login falls back to the pack", async (t) => {
+  const s = setup(t);
+  const yt = fakeYouTube({ thumbnailFails: true });
+  const audit = (uploader: () => ReturnType<typeof fakeYouTube>["uploader"] | null): PublishDeps => ({
+    ...s.deps,
+    store: { ...s.deps.store, cfg: () => ({ ...s.deps.store.cfg(), publish: { ...s.deps.store.cfg().publish, auditPassed: true } }) },
+    uploader,
+  });
+  await run(s.state, audit(() => yt.uploader));
+  assert.equal((s.state.publish as PublishState).thumbnail, undefined);
+  assert.match(s.state.log.join("\n"), /thumbnail not set \(YouTube thumbnail: The channel isn't verified \(custom thumbnails need a verified channel\)\)/);
+
+  const s2 = setup(t);
+  await run(s2.state, { ...audit(() => null), store: { ...s2.deps.store, cfg: () => ({ ...s2.deps.store.cfg(), publish: { ...s2.deps.store.cfg().publish, auditPassed: true } }) } });
+  assert.equal((s2.state.publish as PublishState).mode, "pack");
+  assert.match(s2.state.log.join("\n"), /no YouTube login \(run `login`\); making an upload pack instead/);
 });
