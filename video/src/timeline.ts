@@ -87,3 +87,13 @@ export function chapterOf(line: number, lineCount: number): string {
   if (line < twist) return "How it works";
   return "The catch";
 }
+
+export const MUSIC = { under: 0.07, gaps: 0.16, fadeIn: 0.6, fadeOut: 1.5, pad: 0.15 } as const;
+
+/** Music volume at time t: ducked under the voice, louder in pauses, faded in and out. */
+export function musicVolume(timing: Timing, t: number, total: number): number {
+  const speaking = timing.lines.some((l) => t >= l.s - MUSIC.pad && t <= l.e + MUSIC.pad);
+  const base = speaking ? MUSIC.under : MUSIC.gaps;
+  const fade = Math.min(1, Math.max(0, t / MUSIC.fadeIn), Math.max(0, (total - t) / MUSIC.fadeOut));
+  return base * fade;
+}

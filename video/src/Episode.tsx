@@ -3,6 +3,7 @@ import { AbsoluteFill, Html5Audio, Sequence, staticFile } from "remotion";
 import { Background } from "./Background.tsx";
 import { Captions } from "./Captions.tsx";
 import { toFrames, TAIL_SECONDS } from "./layout.ts";
+import { Music } from "./Music.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { SceneView } from "./scenes/index.tsx";
 import { themeFor } from "./theme.ts";
@@ -42,6 +43,7 @@ export const Episode: React.FC<EpisodeProps> = (props) => {
       <Overlay timing={timing} theme={theme} lineCount={props.script.lines.length} />
       <Captions timing={timing} theme={theme} />
       {id !== "placeholder" && <Html5Audio src={staticFile(`voice/${id}.wav`)} />}
+      {props.script.music && <Music file={props.script.music} timing={timing} />}
     </AbsoluteFill>
   );
 };

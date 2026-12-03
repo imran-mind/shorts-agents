@@ -248,9 +248,9 @@ Status: done (2026-12-04) · Depends on: S4.0, S4.3, S4.4, S3.3
 - [x] Invalid plan → one retry with errors listed
 
 ### S4.6 Music and mix
-Status: todo · Depends on: S4.2 · Owner: S0.6
-- [ ] Mood chosen from the script (via the planner output), track picked from `public/music/<mood>/` avoiding the last 3 used
-- [ ] Music ducked under the voice, fade in/out, loudness consistent across episodes
+Status: blocked (code built 2026-12-04; needs the owner's music library, S0.6) · Depends on: S4.2 · Owner: S0.6
+- [x] Mood chosen from the script (via the planner output), track picked from `public/music/<mood>/` avoiding the last 3 used
+- [ ] Music ducked under the voice, fade in/out, loudness consistent across episodes (ducking and fades built and tested; loudness to check with real tracks)
 
 ### S4.7 Styles as themes
 Status: done (2026-12-04) · Depends on: S4.4
