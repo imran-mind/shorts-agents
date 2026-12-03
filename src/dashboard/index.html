@@ -74,6 +74,23 @@ select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:
 .cover{max-width:180px}
 .player{display:block;width:100%;max-height:520px;border-radius:10px;background:#000;margin-top:6px}
 a{color:var(--ink)}
+.prof{margin-top:18px;border:1.5px solid var(--ink);border-radius:14px;padding:16px;background:var(--card)}
+.pv{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.av{width:64px;height:64px;flex:none;border-radius:50%;background:var(--mint);color:#0b0b0b;display:grid;place-items:center;font:700 24px 'Space Grotesk',Inter,sans-serif;border:1.5px solid #0b0b0b}
+.pmain{flex:1 1 320px}
+.pmain h2{font-size:24px}
+.handle{color:var(--soft);font-size:15px;margin-left:6px;font-family:Inter,sans-serif;font-weight:500}
+.genre{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);font-size:13px;font-weight:600}
+.pdesc{margin:8px 0 0;max-width:760px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px 18px;margin:12px 0 0;flex:1 1 100%}
+.facts dt{font-size:13px;color:var(--soft)}.facts dd{margin:2px 0 0;font-size:15px}
+.blank{color:var(--soft);font-style:italic}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:14px}
+.kpi{border:1.5px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--card)}
+.kpi.lead{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
+.kpi span{display:block;font-size:13px;opacity:.75}
+.kpi b{display:block;font:700 clamp(22px,2.4vw,30px)/1.1 'Space Grotesk',Inter,sans-serif;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi small{display:block;font-size:13px;opacity:.75;margin-top:2px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.wire.live{animation:none}}
 </style>
@@ -84,6 +101,9 @@ a{color:var(--ink)}
 <h1>Shorts Agent</h1>
 <div class="pills" id="pills" aria-label="Connections"></div>
 </div>
+
+<section class="prof" aria-label="Channel profile"><div class="pv" id="pv"></div></section>
+<div class="kpis" id="kpis"></div>
 
 <div class="bar">
 <label class="small" for="date">Run</label>
@@ -274,6 +294,28 @@ async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+enco
 window.dash={esc,postJson,poll,say,get state(){return S}};
 const want=/^#node=(\w+)$/.exec(location.hash);if(want&&by[want[1]])sel=want[1];
 poll();setInterval(poll,2000);fit();
+}
+</script>
+<script>
+{
+const {esc}=window.dash;const $=id=>document.getElementById(id);
+const fmt=n=>n==null?"—":Math.round(n).toLocaleString("en-US");
+const val=(v,ph)=>v?esc(v):`<span class="blank">${esc(ph)}</span>`;
+const isBlank=v=>!v||/^\[.*\]$/.test(String(v).trim()); // config placeholders like "[Your channel]"
+function profile(P){const name=isBlank(P.name)?"":P.name;
+const ini=(name||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+const handle=isBlank(P.handle)?"":P.handle;
+$("pv").innerHTML=`<div class="av" aria-hidden="true">${esc(ini)}</div><div class="pmain"><h2>${val(name,"Channel name")}<span class="handle">${handle?esc(handle.startsWith("@")?handle:"@"+handle):"@handle (set it in config.json)"}</span></h2><span class="genre">${val(isBlank(P.niche)?"":P.niche,"Add your niche in config.json")}</span><p class="pdesc">${val(isBlank(P.description)?"":P.description,"What every video does: set description in config.json")}</p></div>
+<dl class="facts"><div><dt>Audience</dt><dd>${val(isBlank(P.audience)?"":P.audience,"Who it's for")}</dd></div><div><dt>Format</dt><dd>${esc(P.format)}</dd></div><div><dt>Posting schedule</dt><dd>${esc(P.schedule)}</dd></div><div><dt>Comment keyword</dt><dd>${P.keyword?"“"+esc(P.keyword)+"” → your guide":val("","Keyword for your guide")}</dd></div></dl>
+<p class="small" style="flex:1 1 100%">Edit these in config.json; every writing prompt uses them.</p>`}
+function kpis(K){const c=K.checked;
+$("kpis").innerHTML=
+`<div class="kpi lead"><span>Your normal</span><b>${K.normal.views==null?"—":fmt(K.normal.views)+" views"}</b><small>${esc(K.normal.views==null?"no history yet":"median: "+K.normal.basis)}</small></div>`+
+`<div class="kpi"><span>Subscribers, last 28 days</span><b>${K.subscribers28==null?"—":(K.subscribers28>=0?"+":"")+fmt(K.subscribers28)}</b><small>${K.subscribers28==null?"needs the YouTube login and a snapshot":"gained on videos posted in the last 28 days"}</small></div>`+
+`<div class="kpi"><span>${c.n?"Last "+c.n+" checked at day 3":"Checked at day 3"}</span><b>${c.n?c.hits+" hit"+(c.hits===1?"":"s")+" · "+c.flops+" flop"+(c.flops===1?"":"s"):"none yet"}</b><small>${c.n?c.normal+" normal":"results come 3 days after posting"}</small></div>`+
+`<div class="kpi"><span>Next upload</span><b>${esc(K.next?K.next.label:"—")}</b><small>${esc(K.next?K.next.note:"nothing waiting")}</small></div>`}
+window.renderMore=S=>{profile(S.profile);kpis(S.kpis);if(window.renderChannel)window.renderChannel(S);if(window.renderReplies)window.renderReplies(S)};
+if(window.dash.state)window.renderMore(window.dash.state);
 }
 </script>
 </body>

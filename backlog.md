@@ -410,9 +410,9 @@ Status: done (2026-12-04) · Depends on: S8.2
 - [x] All text rendered escaped
 
 ### S8.4 Channel profile and KPIs
-Status: todo · Depends on: S8.1, S7.2
-- [ ] Profile card from `config.json` (name, handle, genre, what every video does, audience, format, schedule, keyword)
-- [ ] Four numbers: my normal, subscribers in 28 days, hits and flops in the last checked videos, next upload
+Status: done (2026-12-04) · Depends on: S8.1, S7.2
+- [x] Profile card from `config.json` (name, handle, genre, what every video does, audience, format, schedule, keyword)
+- [x] Four numbers: my normal, subscribers in 28 days, hits and flops in the last checked videos, next upload
 
 ### S8.5 Channel section
 Status: todo · Depends on: S8.4

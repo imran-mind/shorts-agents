@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChildProcess } from "node:child_process";
 import { allowed, createDashboard, insideRoots, parseRange } from "../src/dashboard/server.ts";
-import { createStore, ROOT } from "../src/lib/store.ts";
+import { kpis, needsYou, shortRows, whatsWorking } from "../src/dashboard/data.ts";
+import { cfg, createStore, ROOT } from "../src/lib/store.ts";
 
 test("parseRange", () => {
   assert.deepEqual(parseRange("bytes=0-99", 1000), { start: 0, end: 99 });
@@ -92,4 +93,63 @@ test("media: only files under video/out, archive and data; range requests", asyn
   assert.equal((await fetch(`${s.base}/media?p=video/out/../../secret.txt`)).status, 404);
   assert.equal((await fetch(`${s.base}/media?p=config.json`)).status, 404);
   assert.ok(insideRoots(join(s.root, "video", "out", "e05.mp4"), [join(s.root, "video", "out")]));
+});
+
+// ---------- View model (KPIs, channel rows, what's working, needs you) ----------
+
+const NOW = new Date("2026-12-10T10:00:00Z");
+const snap = (views: number, extra = {}) => [{ day: 3, at: "x", views, source: "analytics" as const, ...extra }];
+const judged = (ep: string, postAt: string, views: number, kind: "hit" | "normal" | "flop", m: number, more = {}) => ({
+  episode: ep, title: ep.toUpperCase(), youtubeId: `${ep}aaaaaaaa`.slice(0, 11), postAt, stats: snap(views, { subscribersGained: 5 }),
+  verdict: { kind, day: 3, views, median: 1000, multiple: m, basis: "b", at: "x" }, ...more,
+});
+
+test("shortRows: earlier Shorts first (oldest first), then mine with their result", () => {
+  const posted = [
+    judged("e02", "2026-12-02T13:30:00Z", 3500, "hit", 3.5, { hookType: "Myth", style: "neon" }),
+    { episode: "e03", title: "E03", postAt: "2026-12-12T13:30:00Z" }, // upload pack, not uploaded
+    { episode: "e04", title: "E04", youtubeId: "e04aaaaaaaa", postAt: "2026-12-14T13:30:00Z" },
+  ];
+  const channel = { date: "2026-12-01", median: 200, shorts: [{ id: "new", title: "Newer", views: 300, multiple: 1.5 }, { id: "old", title: "Older", views: 100, multiple: 0.5 }] };
+  assert.deepEqual(shortRows(posted, channel, NOW).map((r) => [r.episode, r.title, r.views, r.result]), [
+    [null, "Older", 100, "before"],
+    [null, "Newer", 300, "before"],
+    ["e02", "E02", 3500, "hit"],
+    ["e03", "E03", null, "pack"],
+    ["e04", "E04", null, "scheduled"],
+  ]);
+});
+
+test("whatsWorking: average multiple and count per hook type, judged videos only", () => {
+  const posted = [
+    judged("e01", "2026-11-01T00:00:00Z", 1, "normal", 1, { hookType: "Question" }),
+    judged("e02", "2026-11-03T00:00:00Z", 1, "hit", 3, { hookType: "Question" }),
+    judged("e03", "2026-11-05T00:00:00Z", 1, "flop", 0.4, { hookType: "List" }),
+    { episode: "e04", title: "", hookType: "List" },
+  ];
+  assert.deepEqual(whatsWorking(posted, "hookType"), [{ k: "Question", avg: 2, n: 2 }, { k: "List", avg: 0.4, n: 1 }]);
+});
+
+test("kpis and needsYou from local data", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "shorts-kpi-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const db = createStore(root);
+  const store = { ...db, cfg };
+  db.posted.set([
+    judged("e01", "2026-11-20T13:30:00Z", 900, "normal", 0.9),
+    judged("e02", "2026-11-25T13:30:00Z", 3600, "hit", 3.6),
+    judged("e03", "2026-11-28T13:30:00Z", 400, "flop", 0.4),
+    judged("e04", "2026-12-02T13:30:00Z", 1100, "normal", 1.1),
+    { episode: "e05", title: "E05", postAt: "2026-12-11T13:30:00Z", archive: "x" },
+  ]);
+  db.replyDrafts.set([{ commentId: "c", draft: "hi", status: "draft" }]);
+  const k = kpis(store, NOW);
+  assert.equal(k.normal.views, 1000); // median of 900, 3600, 400, 1100
+  assert.equal(k.subscribers28, 20); // all four were posted within 28 days of 10 Dec
+  assert.deepEqual(k.checked, { n: 4, hits: 1, flops: 1, normal: 2 });
+  assert.deepEqual(k.next, { label: "Fri 11 Dec, 19:00", note: "e05, upload pack: upload by hand" });
+  const needs = needsYou(store, { youtubeKey: true, youtubeLogin: false, telegram: true }, NOW);
+  assert.ok(needs.includes("Upload e05 by hand from its upload pack, then run `posted e05 <link>`"));
+  assert.ok(needs.includes("1 reply draft is waiting for you to post or skip"));
+  assert.ok(needs.some((n) => /YouTube login missing/.test(n)));
 });
