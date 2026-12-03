@@ -165,12 +165,12 @@ Status: todo · Depends on: S2.3
 ## E3 · Text pipeline
 
 ### S3.1 Hooks agent
-Status: todo · Depends on: S2.4
-- [ ] `prompts/hooks.md` + schema `{ hooks:[{ hook, type, sourceTitle, topic }] }`; types: Story, Myth, Question, Shock-number, Personal-claim, Challenge, List
-- [ ] Hooks are rewritten as templates for my niche, under 18 words, not copied
-- [ ] The last 40 bank hooks are passed in the prompt so new ones don't repeat them
-- [ ] Appended to `hook-bank.json` with views/multiple/date; no duplicates (normalised text)
-- [ ] New topics added to the content map as `proven` with proof
+Status: done (2026-12-03) · Depends on: S2.4
+- [x] `prompts/hooks.md` + schema `{ hooks:[{ hook, type, sourceTitle, topic }] }`; types: Story, Myth, Question, Shock-number, Personal-claim, Challenge, List
+- [x] Hooks are rewritten as templates for my niche, under 18 words, not copied
+- [x] The last 40 bank hooks are passed in the prompt so new ones don't repeat them
+- [x] Appended to `hook-bank.json` with views/multiple/date; no duplicates (normalised text)
+- [x] New topics added to the content map as `proven` with proof
 
 ### S3.2 Content map seed and strategy agent
 Status: todo · Depends on: S3.1

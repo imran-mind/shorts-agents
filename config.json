@@ -1,15 +1,82 @@
 {
-  "channel": "[CHANNEL NAME]",
-  "handle": "@[HANDLE]",
-  "niche": "[GENRE / NICHE]",
-  "description": "[What every video does, one sentence]",
-  "audience": "[Who it's for]",
-  "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4 },
-  "script": { "targetSeconds": 55, "minWords": 170, "maxWords": 210, "maxRewrites": 2 },
-  "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
-  "video": { "project": "./video", "voice": "af_heart", "maxFixRounds": 2 },
-  "publish": { "platforms": ["youtube"], "schedule": ["Mon 19:00", "Wed 19:00", "Fri 19:00"], "timezone": "Asia/Kolkata", "notBefore": null, "requireApproval": true, "auditPassed": false, "madeForKids": false },
-  "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },
-  "analytics": { "checkAfterDays": [1, 3, 7, 30], "verdictDay": 3, "normalOverLast": 10, "hitMultiple": 3, "flopMultiple": 0.5 },
-  "models": { "text": "sonnet", "research": "sonnet", "video": "opus" }
+  "channel": "Imran Shaikh",
+  "handle": "@imranshaikh0404",
+  "niche": "Software Engineer, Techs",
+  "description": "Welcome to my comprehensive YouTube channel where we cover everything you need to know about software development. From frontend to backend, databases to DevOps and Cloud tech, we've got it all. Whether you're a beginner who's just starting out, or an experienced developer looking to sharpen your skills, this channel is designed to be your go-to resource. Subscribe now to join our community of learners and stay updated as we delve into the intricacies of various tech stacks. Get ready to level up your coding skills like never before!",
+  "audience": "Software Engineer",
+  "research": {
+    "mode": "api",
+    "showBrowser": false,
+    "maxPages": 14,
+    "searches": [
+      "software engineer tips",
+      "coding interview",
+      "system design explained"
+    ],
+    "channels": [],
+    "lastN": 30,
+    "maxSeconds": 180,
+    "outlierMultiple": 3,
+    "maxDiscover": 4
+  },
+  "script": {
+    "targetSeconds": 55,
+    "minWords": 170,
+    "maxWords": 210,
+    "maxRewrites": 2
+  },
+  "styles": [
+    {
+      "name": "box-world"
+    },
+    {
+      "name": "neon"
+    },
+    {
+      "name": "chapters"
+    }
+  ],
+  "video": {
+    "project": "./video",
+    "voice": "af_heart",
+    "maxFixRounds": 2
+  },
+  "publish": {
+    "platforms": [
+      "youtube"
+    ],
+    "schedule": [
+      "Mon 19:00",
+      "Wed 19:00",
+      "Fri 19:00"
+    ],
+    "timezone": "Asia/Kolkata",
+    "notBefore": null,
+    "requireApproval": true,
+    "auditPassed": false,
+    "madeForKids": false
+  },
+  "reply": {
+    "autoPost": false,
+    "guideKeyword": "GUIDE",
+    "guideLink": "",
+    "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences."
+  },
+  "analytics": {
+    "checkAfterDays": [
+      1,
+      3,
+      7,
+      30
+    ],
+    "verdictDay": 3,
+    "normalOverLast": 10,
+    "hitMultiple": 3,
+    "flopMultiple": 0.5
+  },
+  "models": {
+    "text": "sonnet",
+    "research": "sonnet",
+    "video": "opus"
+  }
 }

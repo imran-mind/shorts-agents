@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { run as hello } from "../src/agents/hello.ts";
 import type { ask } from "../src/lib/llm.ts";
-import { createStore } from "../src/lib/store.ts";
+import { cfg, createStore } from "../src/lib/store.ts";
 import { runPipeline } from "../src/pipeline.ts";
 
 test("run with [hello] twice calls Claude once and saves output and cost", async (t) => {
@@ -24,7 +24,7 @@ test("run with [hello] twice calls Claude once and saves output and cost", async
   await runPipeline(["hello"], "2026-11-28", deps);
 
   assert.equal(prompts.length, 1);
-  assert.match(prompts[0] ?? "", /Channel: \[CHANNEL NAME\] \(@\[HANDLE\]\)/); // the real prompt and profile
+  assert.ok(prompts[0]?.includes(`Channel: ${cfg().channel} (${cfg().handle})`)); // the real prompt and profile
   assert.doesNotMatch(prompts[0] ?? "", /\{\{/);
   const saved = store.runState("2026-11-28");
   assert.deepEqual(saved.hello, { greeting: "Hi there", channelIdea: "Why GPS drifts" });

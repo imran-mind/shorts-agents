@@ -189,7 +189,7 @@ test("research drops off-topic outliers, saves them with notes, and logs the cos
   assert.equal(s.asked.length, 1);
   const sent = s.asked[0]?.prompt ?? "";
   assert.equal(s.asked[0]?.model, "sonnet"); // config.models.research
-  assert.match(sent, /Channel: \[CHANNEL NAME\]/); // the channel profile is in the prompt
+  assert.ok(sent.includes(`Channel: ${cfg().channel}`)); // the channel profile is in the prompt
   for (const title of ["Five times", "Four times", "Three times"]) assert.ok(sent.includes(` | ${title}\n`) || sent.endsWith(` | ${title}`), title);
   assert.ok(!sent.includes("Why your phone gets hot")); // made topics are dropped before the call
 

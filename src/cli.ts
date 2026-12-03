@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as hello from "./agents/hello.ts";
+import * as hooks from "./agents/hooks.ts";
 import * as research from "./agents/research.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
@@ -14,6 +15,7 @@ const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 const agents = new Map<string, Agent>([
   ["hello", (state) => hello.run(state)],
   ["research", (state) => research.run(state)],
+  ["hooks", (state) => hooks.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };

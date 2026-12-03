@@ -68,13 +68,17 @@ export const hookBankSchema = z.array(
   z.looseObject({
     hook: z.string(),
     type: z.string(),
-    source: z.string().optional(),
+    source: z.string().optional(), // "Channel: original title", or "OUR HIT"
+    sourceId: z.string().optional(), // the outlier's video id
+    topic: z.string().optional(),
     views: z.number().optional(),
     multiple: z.number().optional(),
     added: z.string(),
   }),
 );
 export type HookBank = z.infer<typeof hookBankSchema>;
+
+export const HOOK_TYPES = ["Story", "Myth", "Question", "Shock-number", "Personal-claim", "Challenge", "List"] as const;
 
 export const contentMapSchema = z.array(
   z.looseObject({
@@ -153,6 +157,19 @@ export const topicLabelsSchema = z.object({
   labels: z.array(z.object({ id: z.string(), onTopic: z.boolean(), note: z.string() })),
 });
 export type TopicLabels = z.infer<typeof topicLabelsSchema>;
+
+export const hooksSchema = z.object({
+  hooks: z.array(
+    z.object({
+      hook: z.string(),
+      type: z.enum(HOOK_TYPES),
+      sourceId: z.string(), // the outlier's id, copied from the prompt
+      sourceTitle: z.string(),
+      topic: z.string(),
+    }),
+  ),
+});
+export type Hooks = z.infer<typeof hooksSchema>;
 
 export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
 export type Hello = z.infer<typeof helloSchema>;
