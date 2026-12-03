@@ -190,11 +190,11 @@ Status: done (2026-12-03) · Depends on: S3.2
 - [x] Tests for the validator
 
 ### S3.4 Fact-check loop
-Status: todo · Depends on: S3.3
-- [ ] `prompts/factcheck.md`; `ask()` with WebSearch + WebFetch allowed; schema with `pass`, `flags[{ line, problem, fix, severity }]`, `sources[]`
-- [ ] Major flags → script rewrite (revision prompt): change **only** the flagged lines using the suggested or softer supported wording (or cut the claim), keep every other line, slug and title, add no new facts, stay within `maxWords` (make fixed lines shorter); max `script.maxRewrites`, then fail
-- [ ] Minor-only flags are logged, not blocking
-- [ ] Sources stored in the run file
+Status: done (2026-12-04) · Depends on: S3.3
+- [x] `prompts/factcheck.md`; `ask()` with WebSearch + WebFetch allowed; schema with `pass`, `flags[{ line, problem, fix, severity }]`, `sources[]`
+- [x] Major flags → script rewrite (revision prompt): change **only** the flagged lines using the suggested or softer supported wording (or cut the claim), keep every other line, slug and title, add no new facts, stay within `maxWords` (make fixed lines shorter); max `script.maxRewrites`, then fail
+- [x] Minor-only flags are logged, not blocking
+- [x] Sources stored in the run file
 
 ### S3.5 Style agent
 Status: todo · Depends on: S1.5

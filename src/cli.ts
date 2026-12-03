@@ -1,6 +1,7 @@
 // Command router; owns the pipeline order.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import * as factcheck from "./agents/factcheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as research from "./agents/research.ts";
@@ -21,6 +22,7 @@ const agents = new Map<string, Agent>([
   ["hooks", (state) => hooks.run(state)],
   ["strategy", (state) => strategy.run(state)],
   ["script", (state) => script.run(state)],
+  ["factcheck", (state) => factcheck.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };

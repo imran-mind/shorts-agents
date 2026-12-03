@@ -192,6 +192,25 @@ export const scriptSchema = z.object({
 });
 export type ScriptOutput = z.infer<typeof scriptSchema>;
 
+export const factcheckSchema = z.object({
+  pass: z.boolean(),
+  flags: z.array(
+    z.object({
+      line: z.int(),
+      claim: z.string(),
+      problem: z.string(),
+      fix: z.string(), // a full replacement line that is true
+      severity: z.enum(["major", "minor"]),
+    }),
+  ),
+  sources: z.array(z.object({ url: z.string(), supports: z.string() })),
+});
+export type Factcheck = z.infer<typeof factcheckSchema>;
+
+export const revisionSchema = z.object({
+  lines: z.array(z.object({ line: z.int(), text: z.string() })),
+});
+
 export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
 export type Hello = z.infer<typeof helloSchema>;
 
