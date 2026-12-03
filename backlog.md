@@ -399,10 +399,10 @@ Status: done (2026-12-04) · Depends on: S1.5
 - [x] `dashboard` CLI command starts it and opens the browser (unless `NO_OPEN=1`)
 
 ### S8.2 Pipeline node graph
-Status: todo · Depends on: S8.1
-- [ ] Port the prototype's graph: nodes and edges arrays, SVG Bézier wires, groups, pan/zoom/fit, status classes, live wire
-- [ ] Polls `/api/state` every 2 s; date picker for past runs; Plan/Run/Tick buttons (Run asks for confirmation: it's the expensive one); connection pills (YouTube key, YouTube login, Telegram)
-- [ ] Approve button in a node panel also triggers a tick
+Status: done (2026-12-04) · Depends on: S8.1
+- [x] Port the prototype's graph: nodes and edges arrays, SVG Bézier wires, groups, pan/zoom/fit, status classes, live wire
+- [x] Polls `/api/state` every 2 s; date picker for past runs; Plan/Run/Tick buttons (Run asks for confirmation: it's the expensive one); connection pills (YouTube key, YouTube login, Telegram)
+- [x] Approve button in a node panel also triggers a tick
 
 ### S8.3 Node detail panels
 Status: todo · Depends on: S8.2
