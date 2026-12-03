@@ -11,16 +11,14 @@ import {
   type Outlier,
 } from "../lib/schemas.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
-import { matchesTopic, words } from "../lib/text.ts";
+import { matchesTopic, normalise, sameTopic, words } from "../lib/text.ts";
 
 const MAX_WORDS = 17; // "under 18 words"
 const RECENT_HOOKS = 40;
 
 // ---------- Pure helpers (tested directly) ----------
 
-/** Text for duplicate checks: lower case, letters/digits only, single spaces. */
-export const normalise = (text: string) =>
-  text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export { normalise };
 
 export const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
@@ -63,8 +61,7 @@ export function vetHooks(
 }
 
 /** True when the content map already has this topic (fuzzy, either direction). */
-export const hasTopic = (map: ContentMap, topic: string) =>
-  map.some((t) => normalise(t.topic) === normalise(topic) || matchesTopic(t.topic, topic, 0.8) || matchesTopic(topic, t.topic, 0.8));
+export const hasTopic = (map: ContentMap, topic: string) => map.some((t) => sameTopic(t.topic, topic));
 
 export const outlierLines = (outliers: Outlier[]) =>
   outliers

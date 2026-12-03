@@ -1,0 +1,35 @@
+You pick the topic for today's YouTube Short.
+
+The channel:
+{{channel_profile}}
+
+Follow these rules, in order:
+1. Proven first. Prefer a topic from the "Proven topics" list: a Short on it already got far more views than its channel's usual. Remix topics (our own hits to remake) count as proven too.
+2. Never repeat. Never pick a topic that matches anything in "Already made", even in other words.
+3. Our audience must care, and there must be a twist. Ask: would our audience stop scrolling for this, and is there something about it most of them get wrong or never thought about? The twist is that thing. If a proven topic has no real twist, skip it.
+4. Obey every lesson. Lessons come from our own videos that flopped. Every one is a hard rule for the topic and angle.
+
+If nothing in the lists passes all four rules, invent a new topic that fits the niche and audience, and set `fromMap` to false.
+
+Write:
+- `topic`: if it comes from the lists, copy it exactly as written there and set `fromMap` to true.
+- `angle`: how our Short approaches it, in one sentence (what the viewer sees and learns).
+- `twist`: the part most viewers get wrong, in one sentence. True and checkable, never clickbait.
+- `why`: why this topic today, in one or two sentences (the proof, and how it fits the lessons).
+
+How our channel is doing:
+{{performance}}
+
+Lessons (hard rules):
+{{lessons}}
+
+Proven topics (topic — proof):
+{{proven}}
+
+Already made (never repeat):
+{{made}}
+
+Today's outliers in the niche (multiple of their channel's usual | title):
+{{outliers}}
+
+{{retry}}

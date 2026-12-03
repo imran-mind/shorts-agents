@@ -1,0 +1,146 @@
+// Strategy agent: picks today's topic from the content map (or invents one) and marks it "today".
+import { z } from "zod";
+import { ask } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import {
+  outlierSchema,
+  strategySchema,
+  type ChannelStats,
+  type ContentMap,
+  type Lessons,
+  type Outlier,
+  type Strategy,
+} from "../lib/schemas.ts";
+import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
+import { normalise, sameTopic } from "../lib/text.ts";
+
+// ---------- Seed: my posted Shorts become "made" ----------
+
+/**
+ * Adds each of my Shorts in channel-stats.json to the content map as "made" (once per video).
+ * Returns how many were added.
+ */
+export function seedMadeTopics(store: Pick<Store, "channelStats" | "contentMap" | "today">): number {
+  const stats = store.channelStats.get();
+  if (!stats) return 0;
+  const map = store.contentMap.get();
+  const known = new Set(map.flatMap((t) => (typeof t.videoId === "string" ? [t.videoId] : [])));
+  let added = 0;
+  for (const short of stats.shorts) {
+    if (known.has(short.id)) continue;
+    map.push({
+      topic: short.title,
+      status: "made",
+      videoId: short.id,
+      proof: `my Short https://www.youtube.com/shorts/${short.id} (${short.views} views)`,
+      added: store.today(),
+    });
+    added++;
+  }
+  if (added > 0) store.contentMap.set(map);
+  return added;
+}
+
+// ---------- Prompt inputs (pure) ----------
+
+export function performanceSummary(stats: ChannelStats): string {
+  if (!stats || stats.median === null || stats.shorts.length === 0)
+    return "No history yet: this is a new channel, so rely on proven topics from other channels.";
+  const ranked = stats.shorts.filter((s) => s.multiple !== null).toSorted((a, b) => (b.multiple ?? 0) - (a.multiple ?? 0));
+  const line = (s: (typeof ranked)[number]) => `- ${s.multiple}× (${s.views} views): ${s.title}`;
+  return [
+    `Our normal is ${Math.round(stats.median)} views (median of our newest ${String(stats.basedOn ?? stats.shorts.length)} Shorts).`,
+    "Our best recent Shorts:",
+    ...ranked.slice(0, 3).map(line),
+    "Our weakest recent Shorts:",
+    ...ranked.slice(-3).toReversed().map(line),
+  ].join("\n");
+}
+
+const list = (lines: string[], none: string) => (lines.length ? lines.join("\n") : none);
+
+export const lessonLines = (lessons: Lessons) =>
+  list(lessons.map((l) => `- ${l.lesson} (from ${l.from})`), "(none yet)");
+
+/** Topics that may be picked: proven and remix. */
+export const provenLines = (map: ContentMap) =>
+  list(
+    map.filter((t) => t.status === "proven" || t.status === "remix").map((t) => `- ${t.topic} — ${t.proof ?? t.status}`),
+    "(none yet)",
+  );
+
+/** Topics that must not be repeated: made, and topics another run picked today. */
+export const madeLines = (map: ContentMap, runId: string) =>
+  list(
+    map.filter((t) => t.status === "made" || (t.status === "today" && t.run !== runId)).map((t) => `- ${t.topic}`),
+    "(nothing yet)",
+  );
+
+const outlierLines = (outliers: Outlier[]) =>
+  list(outliers.map((o) => `- ${o.multiple}× | ${o.title}`.replace(/[\r\n]+/g, " ")), "(none today)");
+
+/** True when the topic is something I've already made. */
+export const isMade = (map: ContentMap, topic: string) =>
+  map.some((t) => t.status === "made" && sameTopic(t.topic, topic));
+
+/**
+ * Marks the chosen topic "today" for this run. Any other topic marked "today" goes back to
+ * what it was. A topic not in the map is added as an invented one.
+ */
+export function markToday(map: ContentMap, choice: Strategy, runId: string, today: string): ContentMap {
+  const next: ContentMap = map.map((t) => {
+    if (t.status !== "today") return t;
+    const { run: _run, was, ...rest } = t;
+    return { ...rest, status: was ?? "proven" };
+  });
+  const pickable = (t: ContentMap[number]) => t.status !== "made";
+  const exact = next.findIndex((t) => pickable(t) && normalise(t.topic) === normalise(choice.topic));
+  const index = exact >= 0 ? exact : next.findIndex((t) => pickable(t) && sameTopic(t.topic, choice.topic));
+  const found = next[index];
+  if (found) next[index] = { ...found, status: "today", was: found.status, run: runId };
+  else next.push({ topic: choice.topic, status: "today", was: "idea", run: runId, proof: "invented by strategy", added: today });
+  return next;
+}
+
+// ---------- The strategy step ----------
+
+export interface StrategyDeps {
+  store: Pick<Store, "cfg" | "channelStats" | "contentMap" | "lessons" | "today">;
+  ask: typeof ask;
+}
+
+export async function run(state: Run, deps: StrategyDeps = { store: defaultStore, ask }): Promise<void> {
+  const { store } = deps;
+  const seeded = seedMadeTopics(store);
+  if (seeded > 0) state.note(`strategy: added ${seeded} of my Shorts to the content map as made`);
+
+  const map = store.contentMap.get();
+  const outliers = z.array(outlierSchema).parse(state.outliers ?? []);
+  const vars = {
+    performance: performanceSummary(store.channelStats.get()),
+    lessons: lessonLines(store.lessons.get()),
+    proven: provenLines(map),
+    made: madeLines(map, state.date),
+    outliers: outlierLines(outliers),
+  };
+
+  let choice: Strategy | undefined;
+  let retry = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { data, usage } = await deps.ask(prompt("strategy", { ...vars, retry }), strategySchema, {
+      model: store.cfg().models.text,
+    });
+    state.addCost(usage.usd, usage.ms, "strategy");
+    if (!isMade(map, data.topic)) {
+      choice = data;
+      break;
+    }
+    retry = `Your previous pick, "${data.topic}", repeats a topic in "Already made". Pick a different topic.`;
+    state.note(`strategy: "${data.topic}" was already made, asking again`);
+  }
+  if (!choice) throw new Error("Strategy picked an already-made topic twice: check the content map and prompts/strategy.md");
+
+  store.contentMap.set(markToday(map, choice, state.date, store.today()));
+  state.topic = choice;
+  state.note(`strategy: "${choice.topic}" ${choice.fromMap ? "(proven)" : "(new idea)"} — twist: ${choice.twist}`);
+}

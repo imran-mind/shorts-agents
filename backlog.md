@@ -173,12 +173,12 @@ Status: done (2026-12-03) · Depends on: S2.4
 - [x] New topics added to the content map as `proven` with proof
 
 ### S3.2 Content map seed and strategy agent
-Status: todo · Depends on: S3.1
-- [ ] `seed` command adds my already-posted videos (from S2.2) as `made`
-- [ ] `prompts/strategy.md` follows the 4 rules (proven first, never repeat, "would a non-engineer care?" with a twist, obey all lessons)
-- [ ] Inputs: content map, lessons, today's outliers, my performance summary; output `{ topic, angle, twist, why }`
-- [ ] If nothing in the map is good, it may invent a new topic that fits the niche
-- [ ] Chosen topic set to `today` in the content map
+Status: done (2026-12-03) · Depends on: S3.1
+- [x] `seed` command adds my already-posted videos (from S2.2) as `made`
+- [x] `prompts/strategy.md` follows the 4 rules (proven first, never repeat, "would a non-engineer care?" with a twist, obey all lessons)
+- [x] Inputs: content map, lessons, today's outliers, my performance summary; output `{ topic, angle, twist, why }`
+- [x] If nothing in the map is good, it may invent a new topic that fits the niche
+- [x] Chosen topic set to `today` in the content map
 
 ### S3.3 Script agent and validator
 Status: todo · Depends on: S3.2

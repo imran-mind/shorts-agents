@@ -4,7 +4,9 @@ import { join } from "node:path";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as research from "./agents/research.ts";
+import * as strategy from "./agents/strategy.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
+import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { statusText } from "./status.ts";
 
@@ -16,6 +18,7 @@ const agents = new Map<string, Agent>([
   ["hello", (state) => hello.run(state)],
   ["research", (state) => research.run(state)],
   ["hooks", (state) => hooks.run(state)],
+  ["strategy", (state) => strategy.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };
@@ -26,7 +29,6 @@ const LATER = new Map([
   ["approve", "S5.5"],
   ["replies", "S7.5"],
   ["analytics", "S7.1"],
-  ["seed", "S3.2"],
   ["posted", "S6.4"],
   ["login", "S6.1"],
   ["telegram-id", "S5.4"],
@@ -73,6 +75,13 @@ async function main([command, ...args]: string[]): Promise<void> {
             : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...PIPE])].join(", ")}`,
         );
       await runStep(name, currentRunId(), deps);
+      return;
+    }
+    case "seed": {
+      // Refresh my channel's Shorts first when YouTube is available, then record them as made.
+      if (youtube.hasKey()) await research.measureMyChannel({ store, yt: youtube });
+      else console.log("No YT_API_KEY: using the saved channel-stats.json");
+      console.log(`Added ${strategy.seedMadeTopics(store)} of my Shorts to the content map as made.`);
       return;
     }
     case undefined:

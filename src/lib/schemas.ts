@@ -80,16 +80,21 @@ export type HookBank = z.infer<typeof hookBankSchema>;
 
 export const HOOK_TYPES = ["Story", "Myth", "Question", "Shock-number", "Personal-claim", "Challenge", "List"] as const;
 
+export const TOPIC_STATUSES = ["idea", "proven", "today", "made", "remix"] as const;
+
 export const contentMapSchema = z.array(
   z.looseObject({
     topic: z.string(),
-    status: z.enum(["idea", "proven", "today", "made", "remix"]),
+    status: z.enum(TOPIC_STATUSES),
     proof: z.string().optional(),
     episode: z.string().optional(),
     added: z.string(),
+    run: z.string().optional(), // for "today": the run that picked it
+    was: z.enum(TOPIC_STATUSES).optional(), // for "today": the status to return to if another topic is picked
   }),
 );
 export type ContentMap = z.infer<typeof contentMapSchema>;
+export type TopicStatus = (typeof TOPIC_STATUSES)[number];
 
 export const lessonsSchema = z.array(z.looseObject({ lesson: z.string(), from: z.string(), date: z.string() }));
 export type Lessons = z.infer<typeof lessonsSchema>;
@@ -170,6 +175,15 @@ export const hooksSchema = z.object({
   ),
 });
 export type Hooks = z.infer<typeof hooksSchema>;
+
+export const strategySchema = z.object({
+  topic: z.string().min(1), // copied exactly from the content map, or a new one
+  fromMap: z.boolean(),
+  angle: z.string().min(1),
+  twist: z.string().min(1),
+  why: z.string().min(1),
+});
+export type Strategy = z.infer<typeof strategySchema>;
 
 export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
 export type Hello = z.infer<typeof helloSchema>;

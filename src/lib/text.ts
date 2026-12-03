@@ -15,6 +15,14 @@ export function words(text: string): Set<string> {
   return out;
 }
 
+/** Text for duplicate checks: lower case, letters/digits only, single spaces. */
+export const normalise = (text: string) =>
+  text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Two topics are the same if equal after normalising, or if either mostly contains the other. */
+export const sameTopic = (a: string, b: string) =>
+  normalise(a) === normalise(b) || matchesTopic(a, b, 0.8) || matchesTopic(b, a, 0.8);
+
 /** True when at least `share` of the topic's content words appear in the title. */
 export function matchesTopic(title: string, topic: string, share = 0.6): boolean {
   const need = words(topic);
