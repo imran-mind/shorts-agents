@@ -90,13 +90,13 @@ Status: done (2026-12-03) · Depends on: S1.1
 - [x] Tests: atomic write, run id naming, `mark` is idempotent, notes keep order
 
 ### S1.3 Claude wrapper
-Status: todo · Depends on: S1.1
-- [ ] `lib/llm.ts`: `ask<T>(prompt, zodSchema, opts)` and `work(prompt, { cwd, allowedTools, model, addDirs })` exactly as described in CLAUDE.md
-- [ ] Prompt sent on stdin; schema from `z.toJSONSchema()`; result re-validated with `schema.parse(structured_output)`
-- [ ] Errors are actionable: CLI missing, not signed in, `is_error`, invalid JSON, schema mismatch (include first 500 chars)
-- [ ] Returns cost (`total_cost_usd`) and duration so callers can log them
-- [ ] Spawn function is injectable so tests use a fake `claude`
-- [ ] Tests with the fake: success, `is_error`, malformed output, schema mismatch
+Status: done (2026-12-03) · Depends on: S1.1
+- [x] `lib/llm.ts`: `ask<T>(prompt, zodSchema, opts)` and `work(prompt, { cwd, allowedTools, model, addDirs })` exactly as described in CLAUDE.md
+- [x] Prompt sent on stdin; schema from `z.toJSONSchema()`; result re-validated with `schema.parse(structured_output)`
+- [x] Errors are actionable: CLI missing, not signed in, `is_error`, invalid JSON, schema mismatch (include first 500 chars)
+- [x] Returns cost (`total_cost_usd`) and duration so callers can log them
+- [x] Spawn function is injectable so tests use a fake `claude`
+- [x] Tests with the fake: success, `is_error`, malformed output, schema mismatch
 
 ### S1.4 Prompt loader
 Status: todo · Depends on: S1.1
