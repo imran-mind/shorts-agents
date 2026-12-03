@@ -12,6 +12,7 @@ import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
+import { telegramFromEnv } from "./lib/telegram.ts";
 import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
@@ -33,7 +34,15 @@ const agents = new Map<string, Agent>([
   ["cover", (state) => cover.run(state)],
 ]);
 
-const deps: PipelineDeps = { store, agents };
+const deps: PipelineDeps = {
+  store,
+  agents,
+  // Failures go to Telegram when it's set up; otherwise they're only in the run log.
+  notify: async (text) => {
+    const tg = telegramFromEnv();
+    if (tg.configured()) await tg.notify(text);
+  },
+};
 
 // Commands that exist but are built later: name -> story in backlog.md.
 const LATER = new Map([
@@ -43,7 +52,6 @@ const LATER = new Map([
   ["analytics", "S7.1"],
   ["posted", "S6.4"],
   ["login", "S6.1"],
-  ["telegram-id", "S5.4"],
   ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
@@ -96,6 +104,15 @@ async function main([command, ...args]: string[]): Promise<void> {
       if (youtube.hasKey()) await research.measureMyChannel({ store, yt: youtube });
       else console.log("No YT_API_KEY: using the saved channel-stats.json");
       console.log(`Added ${strategy.seedMadeTopics(store)} of my Shorts to the content map as made.`);
+      return;
+    }
+    case "telegram-id": {
+      const tg = telegramFromEnv();
+      if (!process.env.TELEGRAM_BOT_TOKEN) throw new Error("Add TELEGRAM_BOT_TOKEN to .env first (from @BotFather)");
+      const chats = await tg.chats();
+      if (!chats.length) console.log("No messages yet: send your bot any message on Telegram, then run this again.");
+      for (const c of chats) console.log(`TELEGRAM_CHAT_ID=${c.id}   (${c.name})`);
+      if (process.env.TELEGRAM_CHAT_ID) console.log(`.env has TELEGRAM_CHAT_ID=${process.env.TELEGRAM_CHAT_ID}`);
       return;
     }
     case undefined:

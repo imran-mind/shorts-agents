@@ -289,12 +289,12 @@ Status: done (2026-12-04) · Depends on: S5.2
 - [x] Past 6 titles passed for tone; stored in `run.meta`
 
 ### S5.4 Telegram client
-Status: todo · Depends on: S1.2 · Owner: S0.4
-- [ ] `lib/telegram.ts`: `notify(text)`, `sendVideo(file, caption, buttons)` (cover image if > 49 MB), `getUpdates()` with offset persisted in `telegram-offset.json`, `answerCallback()`
-- [ ] Only updates from `TELEGRAM_CHAT_ID` are accepted (messages **and** button taps)
-- [ ] `telegram-id` command prints the chat ID
-- [ ] Pipeline failures now send a Telegram message (hook from S1.5)
-- [ ] Tests: update parsing, offset handling, foreign chat ignored
+Status: done (2026-12-04) · owner: set TELEGRAM_CHAT_ID to your own chat (it holds the bot's ID) · Depends on: S1.2 · Owner: S0.4
+- [x] `lib/telegram.ts`: `notify(text)`, `sendVideo(file, caption, buttons)` (cover image if > 49 MB), `getUpdates()` with offset persisted in `telegram-offset.json`, `answerCallback()`
+- [x] Only updates from `TELEGRAM_CHAT_ID` are accepted (messages **and** button taps)
+- [x] `telegram-id` command prints the chat ID
+- [x] Pipeline failures now send a Telegram message (hook from S1.5)
+- [x] Tests: update parsing, offset handling, foreign chat ignored
 
 ### S5.5 Approval step
 Status: todo · Depends on: S5.3, S5.4
