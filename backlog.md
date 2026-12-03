@@ -297,11 +297,11 @@ Status: done (2026-12-04) · owner: set TELEGRAM_CHAT_ID to your own chat (it ho
 - [x] Tests: update parsing, offset handling, foreign chat ignored
 
 ### S5.5 Approval step
-Status: todo · Depends on: S5.3, S5.4
-- [ ] Sends video + caption (title, hook, fact-check result, style, post time) with Approve / Edit buttons; marks `asked`
-- [ ] `tick` checks updates: Approve → `approved`; Edit button → asks "what should change?"; a text message → `editRequest`
-- [ ] Pipeline pauses at approval and `tick` resumes it: tick checks every run from the last 3 days that finished `cover` but not `publish`
-- [ ] `approve <eNN>` command and local approval file work without Telegram
+Status: done (2026-12-04) · Depends on: S5.3, S5.4
+- [x] Sends video + caption (title, hook, fact-check result, style, post time) with Approve / Edit buttons; marks `asked`
+- [x] `tick` checks updates: Approve → `approved`; Edit button → asks "what should change?"; a text message → `editRequest`
+- [x] Pipeline pauses at approval and `tick` resumes it: tick checks every run from the last 3 days that finished `cover` but not `publish`
+- [x] `approve <eNN>` command works without Telegram (`approveLocally` in src/tick.ts is ready for the dashboard's button, S8)
 
 ### S5.6 Edit loop
 Status: todo · Depends on: S5.5

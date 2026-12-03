@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { approvalCaption, approvalOf, buttons, run, type ApprovalDeps } from "../src/agents/approval.ts";
+import { cfg, createStore } from "../src/lib/store.ts";
+import type { Telegram, TgEvent } from "../src/lib/telegram.ts";
+import { Paused } from "../src/pipeline.ts";
+import { approveLocally, processUpdates, recentRuns } from "../src/tick.ts";
+
+const NOW = new Date("2026-12-04T10:00:00Z"); // Fri 15:30 IST
+
+function fakeTg(events: TgEvent[] = [], configured = true) {
+  const sent: { kind: string; text: string }[] = [];
+  const tg = {
+    configured: () => configured,
+    notify: async (text: string) => (sent.push({ kind: "message", text }), 1),
+    sendVideo: async (file: string, caption: string) => (sent.push({ kind: "video", text: `${file}\n${caption}` }), { messageId: 77, asPhoto: false }),
+    getUpdates: async () => ({ events: events.splice(0), ignored: 0 }),
+    answerCallback: async (_id: string, text?: string) => void sent.push({ kind: "toast", text: text ?? "" }),
+    chats: async () => [],
+  } satisfies Telegram;
+  return { tg, sent };
+}
+
+function setup(t: TestContext, opts: { configured?: boolean; requireApproval?: boolean } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-approval-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root, () => NOW);
+  const config = { ...cfg(), publish: { ...cfg().publish, requireApproval: opts.requireApproval ?? true, notBefore: null, timezone: "Asia/Kolkata", schedule: ["Mon 19:00", "Wed 19:00", "Fri 19:00"] } };
+  const mp4 = join(root, "e03.mp4");
+  writeFileSync(mp4, "video");
+  const state = store.runState("2026-12-04");
+  Object.assign(state, {
+    episode: "e03",
+    style: "neon",
+    script: { slug: "s-s", title: "T", lines: ["Your [A P I|API] leaks. Why?", "end"] },
+    factcheck: { pass: true, sources: [1, 2], rewrites: [] },
+    video: { duration: 61.4, music: null },
+    meta: { title: "Your API leaks", description: "Line one.\nLine two.", hashtags: ["#shorts", "#api"], cover: join(root, "c.jpg") },
+    render: { mp4 },
+  });
+  state.save();
+  const fake = fakeTg([], opts.configured ?? true);
+  const deps: ApprovalDeps = { store: { cfg: () => config }, tg: () => fake.tg, now: () => NOW, edit: async (_s, req) => `applied: ${req}` };
+  return { store, state, deps, fake, mp4 };
+}
+
+test("the caption has title, hook, fact check, style, length and the next post time", (t) => {
+  const s = setup(t);
+  const text = approvalCaption(s.state, { version: 1, postAt: "Fri 4 Dec, 19:00" });
+  assert.equal(text.split("\n")[0], "e03 v1 · Your API leaks");
+  for (const part of ["Hook: Your API leaks. Why?", "Fact check: PASS (2 sources, 0 lines rewritten)", "Style: neon · 61 s · no music", "Post time: Fri 4 Dec, 19:00", "#shorts #api"])
+    assert.ok(text.includes(part), part);
+  assert.deepEqual(buttons("e03", 2)[0]?.map((b) => b.data), ["approve:e03:2", "edit:e03:2"]);
+});
+
+test("approval sends the video once and pauses until a decision", async (t) => {
+  const s = setup(t);
+  await assert.rejects(run(s.state, s.deps), Paused);
+  assert.equal(s.fake.sent.length, 1);
+  assert.match(s.fake.sent[0]?.text ?? "", /Post time: Fri 4 Dec, 19:00/);
+  assert.deepEqual([approvalOf(s.state)?.status, approvalOf(s.state)?.version, approvalOf(s.state)?.messageId], ["asked", 1, 77]);
+  await assert.rejects(run(s.state, s.deps), Paused); // still waiting: nothing re-sent
+  assert.equal(s.fake.sent.length, 1);
+});
+
+test("tick: Approve on Telegram approves; the next approval run passes", async (t) => {
+  const s = setup(t);
+  await assert.rejects(run(s.state, s.deps), Paused);
+  const tg = fakeTg([{ kind: "button", data: "approve:e03:1", callbackId: "c1", chatId: "1" }]);
+  assert.deepEqual(await processUpdates(s.store, tg.tg, NOW), ["approved e03 v1"]);
+  assert.deepEqual(tg.sent, [{ kind: "toast", text: "Approved ✅ e03 v1" }]);
+  const fresh = s.store.runState("2026-12-04");
+  assert.equal(approvalOf(fresh)?.by, "telegram");
+  await run(fresh, s.deps); // no Paused: done
+});
+
+test("tick: Edit asks what to change; the next message becomes the edit; old buttons are refused", async (t) => {
+  const s = setup(t);
+  await assert.rejects(run(s.state, s.deps), Paused);
+  const tg = fakeTg([
+    { kind: "button", data: "edit:e03:1", callbackId: "c1", chatId: "1" },
+    { kind: "text", text: "  make line 1 show a lock ", messageId: 9, chatId: "1" },
+    { kind: "button", data: "approve:e03:0", callbackId: "c2", chatId: "1" },
+  ]);
+  await processUpdates(s.store, tg.tg, NOW);
+  assert.deepEqual(tg.sent.map((m) => m.text), [
+    "",
+    'What should change in e03? Reply with one message (e.g. "make line 3 show a server icon").',
+    'Got it. Making e03 v2: "make line 1 show a lock"',
+    "That's an old version (v0); the latest is v1",
+  ]);
+  const edited = s.store.runState("2026-12-04");
+  assert.deepEqual([approvalOf(edited)?.status, approvalOf(edited)?.editRequest], ["edit", "make line 1 show a lock"]);
+
+  // The approval step applies the edit and asks again with v2.
+  await assert.rejects(run(edited, s.deps), Paused);
+  assert.match(s.fake.sent.at(-1)?.text ?? "", /e03 v2 · Your API leaks\nWhat changed: applied: make line 1 show a lock/);
+  assert.deepEqual([approvalOf(edited)?.status, approvalOf(edited)?.version], ["asked", 2]);
+});
+
+test("a message with nothing waiting gets a short answer", async (t) => {
+  const s = setup(t);
+  const tg = fakeTg([{ kind: "text", text: "hello", messageId: 1, chatId: "1" }]);
+  await processUpdates(s.store, tg.tg, NOW);
+  assert.deepEqual(tg.sent, [{ kind: "message", text: "Nothing is waiting for you right now." }]);
+});
+
+test("without Telegram: pauses with a local note; approve <eNN> approves", async (t) => {
+  const s = setup(t, { configured: false });
+  await assert.rejects(run(s.state, s.deps), Paused);
+  assert.match(s.state.log.join("\n"), /Telegram isn't set up; watch .*e03\.mp4 and run `approve e03`/);
+  assert.match(approveLocally(s.store, "e03", "cli", NOW), /^Approved e03 v1\./);
+  assert.match(approveLocally(s.store, "e03", "cli", NOW), /already approved/);
+  assert.throws(() => approveLocally(s.store, "e99", "cli", NOW), /No run made e99/);
+});
+
+test("approval off in config: approved by config", async (t) => {
+  const s = setup(t, { requireApproval: false });
+  await run(s.state, s.deps);
+  assert.equal(approvalOf(s.state)?.by, "config");
+  assert.equal(s.fake.sent.length, 0);
+});
+
+test("recentRuns: the last days' runs, newest first", (t) => {
+  const s = setup(t);
+  for (const id of ["2026-11-25", "2026-12-01", "2026-12-04-2"]) s.store.runState(id).save();
+  assert.deepEqual(recentRuns(s.store, "2026-12-04", 3).map((r) => r.date), ["2026-12-04-2", "2026-12-04", "2026-12-01"]);
+});

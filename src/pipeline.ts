@@ -13,6 +13,9 @@ export interface PipelineDeps {
   notify?: (text: string) => Promise<void>;
 }
 
+/** Thrown by a step that must wait (e.g. for approval): the run stops without failing; `tick` resumes it. */
+export class Paused extends Error {}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lockPath = (store: Store) => join(store.dataDir, "run.lock");
 
@@ -31,6 +34,10 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
     return true;
   } catch (e) {
     run.current = null;
+    if (e instanceof Paused) {
+      run.note(`${step}: waiting: ${e.message}`);
+      return false;
+    }
     run.failed = step;
     // Agents log the cost of calls that succeed; a failed call's cost arrives on the error.
     if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step);

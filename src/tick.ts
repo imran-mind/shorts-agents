@@ -1,0 +1,97 @@
+// tick: read my Telegram decisions, record them on the right run, and resume paused runs.
+import { approvalOf, type Approval } from "./agents/approval.ts";
+import type { Run, Store } from "./lib/store.ts";
+import type { Telegram } from "./lib/telegram.ts";
+
+/** Runs from the last `days` days (by run ID date), newest first. */
+export function recentRuns(store: Pick<Store, "allRuns" | "runState">, today: string, days = 3): Run[] {
+  const from = new Date(`${today}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - days);
+  const cutoff = from.toISOString().slice(0, 10);
+  return store
+    .allRuns()
+    .filter((id) => id.slice(0, 10) >= cutoff)
+    .toReversed()
+    .map((id) => store.runState(id));
+}
+
+/** The newest run that made this episode. */
+export function runForEpisode(store: Pick<Store, "allRuns" | "runState">, episode: string): Run | undefined {
+  return store
+    .allRuns()
+    .toReversed()
+    .map((id) => store.runState(id))
+    .find((r) => r.episode === episode);
+}
+
+function decide(run: Run, a: Approval, status: Approval["status"], at: Date, extra: Partial<Approval> = {}): void {
+  run.approval = { ...a, ...extra, status, history: [...a.history, { version: a.version, status, at: at.toISOString(), ...(extra.editRequest ? { note: extra.editRequest } : {}) }] };
+  run.save();
+}
+
+/** Marks an episode's current version approved (for `approve <eNN>` and the dashboard). */
+export function approveLocally(store: Pick<Store, "allRuns" | "runState">, episode: string, by: "cli" | "dashboard", now: Date): string {
+  const run = runForEpisode(store, episode);
+  if (!run) throw new Error(`No run made ${episode}`);
+  const a: Approval = approvalOf(run) ?? { episode, version: 1, status: "asked", channel: "local", history: [] };
+  if (a.status === "approved") return `${episode} v${a.version} was already approved`;
+  decide(run, a, "approved", now, { by, decidedAt: now.toISOString() });
+  run.note(`approval: ${episode} v${a.version} approved (${by})`);
+  return `Approved ${episode} v${a.version}. Run \`tick\` (or \`run\`) to continue.`;
+}
+
+/** Applies my Telegram button taps and messages. Returns log lines. */
+export async function processUpdates(store: Pick<Store, "allRuns" | "runState">, tg: Telegram, now: Date): Promise<string[]> {
+  const out: string[] = [];
+  const { events, ignored } = await tg.getUpdates();
+  if (ignored) out.push(`telegram: ignored ${ignored} update(s) from other chats or without text`);
+
+  for (const ev of events) {
+    if (ev.kind === "button") {
+      const [action, episode = "", v] = ev.data.split(":");
+      const run = runForEpisode(store, episode);
+      const a = run && approvalOf(run);
+      if (!run || !a) {
+        await tg.answerCallback(ev.callbackId, `No video ${episode} is waiting`);
+        continue;
+      }
+      if (Number(v) !== a.version) {
+        await tg.answerCallback(ev.callbackId, `That's an old version (v${v}); the latest is v${a.version}`);
+        continue;
+      }
+      if (a.status === "approved") {
+        await tg.answerCallback(ev.callbackId, `${episode} v${a.version} is already approved`);
+        continue;
+      }
+      if (action === "approve") {
+        decide(run, a, "approved", now, { by: "telegram", decidedAt: now.toISOString() });
+        run.note(`approval: ${episode} v${a.version} approved on Telegram`);
+        await tg.answerCallback(ev.callbackId, `Approved ✅ ${episode} v${a.version}`);
+        out.push(`approved ${episode} v${a.version}`);
+      } else if (action === "edit") {
+        decide(run, a, "edit-asked", now);
+        await tg.answerCallback(ev.callbackId);
+        await tg.notify(`What should change in ${episode}? Reply with one message (e.g. "make line 3 show a server icon").`);
+        out.push(`asked what to change in ${episode}`);
+      }
+      continue;
+    }
+
+    // A text message is an edit request for the video that asked for one (or the one waiting).
+    const waiting = recentRuns(store, now.toISOString().slice(0, 10), 7).filter((r) => {
+      const s = approvalOf(r)?.status;
+      return s === "edit-asked" || s === "asked";
+    });
+    const target = waiting.find((r) => approvalOf(r)?.status === "edit-asked") ?? waiting[0];
+    const a = target && approvalOf(target);
+    if (!target || !a) {
+      await tg.notify("Nothing is waiting for you right now.");
+      continue;
+    }
+    decide(target, a, "edit", now, { editRequest: ev.text.trim() });
+    target.note(`approval: edit requested for ${a.episode} v${a.version}: ${ev.text.trim()}`);
+    await tg.notify(`Got it. Making ${a.episode} v${a.version + 1}: "${ev.text.trim()}"`);
+    out.push(`edit request for ${a.episode}`);
+  }
+  return out;
+}

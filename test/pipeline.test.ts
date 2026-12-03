@@ -129,3 +129,29 @@ test("a lock is cleared when older than 2 hours or when its process is gone", as
   await runPipeline(["b"], ID, s.deps);
   assert.deepEqual(s.calls, ["a", "b"]);
 });
+
+test("a paused step stops the run without failing it, and the next run retries it", async (t) => {
+  const { Paused, runPipeline } = await import("../src/pipeline.ts");
+  const { createStore } = await import("../src/lib/store.ts");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "shorts-pause-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root);
+  let approved = false;
+  const ran: string[] = [];
+  const agents = new Map([
+    ["a", async () => void ran.push("a")],
+    ["wait", async () => { if (!approved) throw new Paused("waiting for approval"); }],
+    ["b", async () => void ran.push("b")],
+  ]);
+  const before = process.exitCode;
+  const run1 = await runPipeline(["a", "wait", "b"], "2026-12-05", { store, agents, notify: async () => assert.fail("no notification for a pause") });
+  assert.deepEqual([run1.done, run1.failed, run1.current, ran], [["a"], null, null, ["a"]]);
+  assert.match(run1.log.at(-1) ?? "", /wait: waiting: waiting for approval/);
+  assert.equal(process.exitCode, before);
+  approved = true;
+  const run2 = await runPipeline(["a", "wait", "b"], "2026-12-05", { store, agents });
+  assert.deepEqual([run2.done, ran], [["a", "wait", "b"], ["a", "b"]]);
+});

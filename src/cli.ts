@@ -1,6 +1,7 @@
 // Command router; owns the pipeline order.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
 import * as framecheck from "./agents/framecheck.ts";
@@ -16,6 +17,7 @@ import { telegramFromEnv } from "./lib/telegram.ts";
 import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
+import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
@@ -32,6 +34,7 @@ const agents = new Map<string, Agent>([
   ["video", (state) => video.run(state)],
   ["framecheck", (state) => framecheck.run(state)],
   ["cover", (state) => cover.run(state)],
+  ["approval", (state) => approval.run(state)],
 ]);
 
 const deps: PipelineDeps = {
@@ -46,8 +49,6 @@ const deps: PipelineDeps = {
 
 // Commands that exist but are built later: name -> story in backlog.md.
 const LATER = new Map([
-  ["tick", "S5.5"],
-  ["approve", "S5.5"],
   ["replies", "S7.5"],
   ["analytics", "S7.1"],
   ["posted", "S6.4"],
@@ -104,6 +105,29 @@ async function main([command, ...args]: string[]): Promise<void> {
       if (youtube.hasKey()) await research.measureMyChannel({ store, yt: youtube });
       else console.log("No YT_API_KEY: using the saved channel-stats.json");
       console.log(`Added ${strategy.seedMadeTopics(store)} of my Shorts to the content map as made.`);
+      return;
+    }
+    case "tick": {
+      // 1. My decisions from Telegram.
+      const tg = telegramFromEnv();
+      if (tg.configured()) {
+        try {
+          for (const line of await processUpdates(store, tg, new Date())) console.log(line);
+        } catch (e) {
+          console.log(`telegram: ${e instanceof Error ? e.message : e}`);
+        }
+      } else console.log("Telegram isn't set up: approve with `approve <eNN>`");
+      // 2. Resume runs from the last 3 days that are past the cover but not published, up to the last built step.
+      const missing = PIPE.findIndex((s) => !agents.has(s));
+      const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
+      for (const run of recentRuns(store, store.today(), 3).toReversed())
+        if (run.done.includes("cover") && !run.done.includes("publish") && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
+      return;
+    }
+    case "approve": {
+      const episode = args[0];
+      if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");
+      console.log(approveLocally(store, episode, "cli", new Date()));
       return;
     }
     case "telegram-id": {
