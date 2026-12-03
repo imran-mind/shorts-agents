@@ -1,6 +1,7 @@
 // Command router; owns the pipeline order.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import * as hello from "./agents/hello.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { statusText } from "./status.ts";
@@ -9,7 +10,7 @@ const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 
 // Each agent is added here by its own story.
-const agents = new Map<string, Agent>();
+const agents = new Map<string, Agent>([["hello", (state) => hello.run(state)]]);
 
 const deps: PipelineDeps = { store, agents };
 

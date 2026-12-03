@@ -126,6 +126,11 @@ export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
 export const telegramOffsetSchema = z.looseObject({ offset: z.int().nonnegative() });
 export type TelegramOffset = z.infer<typeof telegramOffsetSchema>;
 
+// ---------- Claude outputs ----------
+
+export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
+export type Hello = z.infer<typeof helloSchema>;
+
 // ---------- Run file ----------
 // Loose: each agent adds its own outputs (outliers, topic, script, ...).
 

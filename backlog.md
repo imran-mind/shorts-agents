@@ -114,11 +114,11 @@ Status: done (2026-12-03) · Depends on: S1.2
 - [x] Tests: resume skips done steps; failure stops and records; lock prevents a second run
 
 ### S1.6 Hello step end to end
-Status: todo · Depends on: S1.3, S1.4, S1.5
-- [ ] `agents/hello.ts` asks Claude for `{ greeting: string, channelIdea: string }` using a prompt with `{{channel_profile}}`
-- [ ] `npx tsx src/cli.ts step hello` saves the output and cost in today's run file
-- [ ] Running `run` with `["hello"]` twice does not call Claude the second time
-- [ ] **Owner check:** run it once with the real CLI
+Status: done (2026-12-03) · Depends on: S1.3, S1.4, S1.5
+- [x] `agents/hello.ts` asks Claude for `{ greeting: string, channelIdea: string }` using a prompt with `{{channel_profile}}`
+- [x] `npx tsx src/cli.ts step hello` saves the output and cost in today's run file
+- [x] Running `run` with `["hello"]` twice does not call Claude the second time
+- [x] **Owner check:** run it once with the real CLI
 
 ---
 
