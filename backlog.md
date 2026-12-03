@@ -222,11 +222,11 @@ Status: done (2026-12-04) · Depends on: S1.1
 - [x] Safe area rule: art stays above y ≈ 1380 so captions are never covered
 
 ### S4.2 Voice with word timings
-Status: todo · Depends on: S4.1 · Owner: S0.5
-- [ ] `video/tts/voice.py <eNN>` reads the script lines, applies `[spoken|SHOWN]` (speaks the left side), generates WAV with Kokoro `af_heart`
-- [ ] Writes `src/timing/<eNN>.json`: `{ words:[{ text, shown, start, end }], lines:[{ s, e }] }` in seconds
-- [ ] Short pause between lines; total length reported
-- [ ] Fallback: if timestamps are missing, run whisper.cpp alignment and log it
+Status: done (2026-12-04) · Depends on: S4.1 · Owner: S0.5
+- [x] `video/tts/voice.py <eNN>` reads the script lines, applies `[spoken|SHOWN]` (speaks the left side), generates WAV with Kokoro `af_heart`
+- [x] Writes `src/timing/<eNN>.json`: `{ words:[{ text, shown, start, end }], lines:[{ s, e }] }` in seconds
+- [x] Short pause between lines; total length reported
+- [ ] Fallback: if timestamps are missing, run whisper.cpp alignment and log it (built: proportional-by-length fallback per line, reported in `fallbackLines`; whisper.cpp not installed yet)
 
 ### S4.3 Captions
 Status: todo · Depends on: S4.2
