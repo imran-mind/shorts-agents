@@ -26,7 +26,7 @@ function setup(t: TestContext, opts: { configured?: boolean; approved?: boolean 
     episode: "e03",
     style: "neon",
     topic: { topic: "api keys in git" },
-    script: { slug: "api-leak", title: "T", lines: ["a", "b"], hook: "Your key is public. Why?", hookType: "Question" },
+    script: { slug: "api-leak", title: "T", lines: ["Your [A P I|API] key is public. Why?", "b"], hook: "Your [thing] is public. Why?", hookType: "Question" },
     factcheck: { pass: true },
     video: { duration: 58.6 },
     meta: { ...META, cover },
@@ -60,7 +60,7 @@ test("before the audit: archive, upload pack, posted.json slot and one set of ph
   assert.equal(s.sent.length, 4);
   assert.match(s.sent[0] ?? "", /^Upload pack ready\n[\s\S]*e03-api-leak\.mp4 · 12\.3 MB · 0:59[\s\S]*4\. Schedule: Fri 4 Dec, 19:00/);
   assert.deepEqual(s.sent.slice(1), ["Your API leaks", "Line one.\nLine two.\n\n#shorts #api\n\nTags: api, security", "Have you checked yours?"]);
-  assert.deepEqual(s.store.posted.get().map((x) => [x.episode, x.postAt, x.hook, x.hookType, x.topic]), [["e03", p.postAt, "Your key is public. Why?", "Question", "api keys in git"]]);
+  assert.deepEqual(s.store.posted.get().map((x) => [x.episode, x.postAt, x.hook, x.hookType, x.topic]), [["e03", p.postAt, "Your API key is public. Why?", "Question", "api keys in git"]]);
 
   // Safe twice: same slot, one posted entry, no second set of messages.
   await run(s.state, s.deps);
@@ -187,7 +187,7 @@ test("publish: posted entry has every field, the topic is made, other platforms 
   const withTikTok: PublishDeps = { ...s.deps, store: { ...s.deps.store, cfg: () => ({ ...s.deps.store.cfg(), publish: { ...s.deps.store.cfg().publish, platforms: ["youtube", "tiktok"] } }) } };
   await run(s.state, withTikTok);
   const entry = s.store.posted.get()[0];
-  assert.deepEqual(Object.keys(entry ?? {}).sort(), ["archive", "episode", "hook", "hookType", "postAt", "style", "title", "topic"]);
+  assert.deepEqual(Object.keys(entry ?? {}).sort(), ["archive", "episode", "hook", "hookTemplate", "hookType", "postAt", "style", "title", "topic"]);
   assert.deepEqual([s.store.contentMap.get()[0]?.status, s.store.contentMap.get()[0]?.episode], ["made", "e03"]);
   assert.match(s.sent[0] ?? "", /^Post e03 by hand on tiktok \(not automated\): .*e03-api-leak\.mp4$/);
   await run(s.state, withTikTok);

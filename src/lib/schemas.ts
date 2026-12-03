@@ -106,7 +106,8 @@ export const postedSchema = z.array(
     episode: z.string(),
     title: z.string(),
     topic: z.string().optional(),
-    hook: z.string().optional(),
+    hook: z.string().optional(), // the opening line as shown
+    hookTemplate: z.string().optional(), // the hook-bank template it came from
     hookType: z.string().optional(),
     style: z.string().optional(),
     youtubeId: z.string().optional(), // missing until an upload pack is posted by hand

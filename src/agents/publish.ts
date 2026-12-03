@@ -6,6 +6,7 @@ import { archiveEpisode } from "../lib/archive.ts";
 import { createAuth } from "../lib/oauth.ts";
 import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import { scriptSchema, type Posted } from "../lib/schemas.ts";
+import { shown } from "../lib/scriptCheck.ts";
 import { localDate, ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
 import { createUploader, type Uploader } from "../lib/youtube.ts";
@@ -144,7 +145,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   const topic = (state.topic as { topic?: string } | undefined)?.topic;
   const s = state.script as { hook?: string; hookType?: string };
   deps.store.posted.set(
-    upsertPosted(posted, { ...mine, episode: id, title: meta.title, topic, hook: s.hook, hookType: s.hookType, style: typeof state.style === "string" ? state.style : undefined, postAt: postAt.toISOString(), archive: dir }),
+    upsertPosted(posted, { ...mine, episode: id, title: meta.title, topic, hook: shown(script.lines[0] ?? ""), hookTemplate: s.hook, hookType: s.hookType, style: typeof state.style === "string" ? state.style : undefined, postAt: postAt.toISOString(), archive: dir }),
   );
 
   deps.store.contentMap.set(markMade(deps.store.contentMap.get(), state.date, topic, id, localDate(deps.now())));
