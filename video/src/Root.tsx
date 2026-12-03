@@ -3,6 +3,8 @@ import { Composition } from "remotion";
 import { Episode } from "./Episode.tsx";
 import { GALLERY_SECONDS, Gallery } from "./Gallery.tsx";
 import { SAMPLE_SCENES } from "./scenes/samples.ts";
+import { Sheet, type SheetProps } from "./Sheet.tsx";
+import { sheetSize } from "./sheetLayout.ts";
 import { FPS, HEIGHT, TAIL_SECONDS, toFrames, WIDTH } from "./layout.ts";
 import { SAMPLE } from "./sample.ts";
 import type { EpisodeProps, ScenePlan, ScriptEntry, Timing } from "./types.ts";
@@ -31,6 +33,20 @@ export const Root: React.FC = () => (
   <>
     {episodes.map((p) => (
       <Composition key={p.id} id={p.id} component={Episode} defaultProps={p} durationInFrames={durationOf(p)} fps={FPS} width={WIDTH} height={HEIGHT} />
+    ))}
+    {episodes.map((p) => (
+      <Composition
+        key={`${p.id}-sheet`}
+        id={`${p.id}-sheet`}
+        component={Sheet}
+        defaultProps={{ episode: p, total: durationOf(p), n: 36 } satisfies SheetProps}
+        // The episode's full length, so frozen frames aren't clamped; only frame 0 is ever rendered.
+        calculateMetadata={({ props }) => ({ ...sheetSize(props.n), durationInFrames: props.total })}
+        durationInFrames={durationOf(p)}
+        fps={FPS}
+        width={sheetSize(36).width}
+        height={sheetSize(36).height}
+      />
     ))}
     {["box-world", "neon", "chapters"].map((style) => (
       <Composition key={style} id={`gallery-${style}`} component={Gallery} defaultProps={{ style }} durationInFrames={SAMPLE_SCENES.length * GALLERY_SECONDS * FPS} fps={FPS} width={WIDTH} height={HEIGHT} />

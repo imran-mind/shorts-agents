@@ -36,7 +36,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 | word timing fallback | **`@remotion/install-whisper-cpp`** (`transcribe` with token-level timestamps + `toCaptions`) | Only if Kokoro timestamps are missing or off |
 | pronunciation | Kokoro's G2P (`pipeline.g2p()`) to check odd words; script markup `[spoken|SHOWN]` | e.g. `[G P S|GPS]`, `[nineteen eighty one|1981]` |
 | music | Royalty-free tracks the owner downloads (e.g. YouTube Audio Library) into `video/public/music/<mood>/` | Picked by mood, ducked under the voice. **No AI music generation** in v1. The reference generated music procedurally (`make-audio.mjs` with a seed per episode) |
-| contact sheet | Render a low-res draft (`npx remotion render --scale=0.25`) → tile frames with **ffmpeg** (`npx remotion ffmpeg … -vf "fps=…,tile=6x6"`) | Output `video/out/review/<eNN>.jpg` |
+| contact sheet | A Remotion **`<eNN>-sheet` composition** freezes the episode at n evenly spaced frames (`<Freeze>`) and tiles them at ¼ scale; `npx remotion still` renders it (~5 s) | Output `video/out/review/<eNN>.jpg`. Changed 2026-12-04: Remotion's bundled ffmpeg has no `select`/`tile` filters, so the planned `npx remotion ffmpeg … tile=6x6` recipe can't work |
 | framecheck | **`work()`** with Sonnet (or Opus if Sonnet misses issues), reads the contact sheet image, edits the scene file, `npx tsc --noEmit` | Max `video.maxFixRounds` rounds, then render the final MP4 |
 | render | `npx remotion render` via `video/scripts/render.mjs <eNN>` | Output `video/out/<eNN>-<slug>.mp4` (H.264) |
 | cover image | `npx remotion still --frame=<n>` at the middle of the chosen line | Output `video/out/<eNN>-cover.jpg` |

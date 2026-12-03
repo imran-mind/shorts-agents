@@ -257,9 +257,9 @@ Status: done (2026-12-04) · Depends on: S4.4
 - [x] The 3 configured styles are themes (colors, background, optional progress bar/chapters) passed as props; no separate scene code per style
 
 ### S4.8 Contact sheet and render scripts
-Status: todo · Depends on: S4.5
-- [ ] `scripts/sheet.mjs <eNN> [n=36]`: low-res draft render → ffmpeg tile → `out/review/<eNN>.jpg`
-- [ ] `scripts/render.mjs <eNN>`: final H.264 MP4 → `out/<eNN>-<slug>.mp4`; retries once on a temp-folder error
+Status: done (2026-12-04) · Depends on: S4.5
+- [x] `scripts/sheet.mjs <eNN> [n=36]` → `out/review/<eNN>.jpg` (tiled in Remotion: an `<eNN>-sheet` composition freezes the episode at n frames; Remotion's bundled ffmpeg has no select/tile filters)
+- [x] `scripts/render.mjs <eNN>`: final H.264 MP4 → `out/<eNN>-<slug>.mp4`; retries once on a temp-folder error
 
 ### S4.9 Video agent (pipeline step)
 Status: todo · Depends on: S4.5, S4.6, S4.7, S4.8
