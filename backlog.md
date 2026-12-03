@@ -125,12 +125,12 @@ Status: done (2026-12-03) · Depends on: S1.3, S1.4, S1.5
 ## E2 · Research
 
 ### S2.1 YouTube read client
-Status: todo · Depends on: S1.2 · Owner: S0.3
-- [ ] `lib/youtube.ts` (read part): `channelByHandle`, `uploadsPlaylist`, `lastUploads(playlistId, n)`, `videoStats(ids)` (batches of 50), `search(query, { shorts: true })`
-- [ ] ISO 8601 duration parser; Shorts filter `seconds <= research.maxSeconds`
-- [ ] Quota-aware: daily cache in `data/cache/youtube-<date>.json` keyed by request; a counter of units used today shown by `status`
-- [ ] Clear error when `YT_API_KEY` is missing; research falls back to "no outliers today"
-- [ ] Tests (recorded fixtures, no network): duration parsing, batching, cache hit
+Status: done (2026-12-03) · Depends on: S1.2 · Owner: S0.3
+- [x] `lib/youtube.ts` (read part): `channelByHandle`, `uploadsPlaylist`, `lastUploads(playlistId, n)`, `videoStats(ids)` (batches of 50), `search(query, { shorts: true })`
+- [x] ISO 8601 duration parser; Shorts filter `seconds <= research.maxSeconds`
+- [x] Quota-aware: daily cache in `data/cache/youtube-<date>.json` keyed by request; a counter of units used today shown by `status`
+- [x] Clear error when `YT_API_KEY` is missing; research falls back to "no outliers today"
+- [x] Tests (recorded fixtures, no network): duration parsing, batching, cache hit
 
 ### S2.2 My channel's normal
 Status: todo · Depends on: S2.1

@@ -1,0 +1,298 @@
+// YouTube Data API v3 (read part): channels, uploads, video stats, search.
+// Every response is cached for the day, and the quota units used today are counted.
+import { join } from "node:path";
+import { z } from "zod";
+import { readJSON, store, writeJSON } from "./store.ts";
+
+const API = "https://www.googleapis.com/youtube/v3/";
+/** Google's default daily quota per project. */
+export const DAILY_QUOTA = 10_000;
+/** Units per call, from Google's quota table. search.list is the expensive one. */
+const COST = { channels: 1, playlistItems: 1, videos: 1, search: 100 } as const;
+type Endpoint = keyof typeof COST;
+
+export interface Channel {
+  id: string;
+  title: string;
+  handle: string | null;
+  uploadsPlaylistId: string;
+  subscribers: number | null; // null when the channel hides it
+  videoCount: number;
+}
+
+export interface Video {
+  id: string;
+  url: string;
+  title: string;
+  channelId: string;
+  channelTitle: string;
+  publishedAt: string;
+  seconds: number | null; // null if YouTube sent no usable duration
+  views: number;
+  likes: number | null; // null when hidden
+  comments: number | null; // null when comments are off
+}
+
+/** Thrown before any request when YT_API_KEY isn't set. Research treats it as "no outliers today". */
+export class YouTubeKeyMissing extends Error {
+  override name = "YouTubeKeyMissing";
+  constructor() {
+    super("YouTube API key missing: add YT_API_KEY to .env (see .env.example)");
+  }
+}
+
+// ---------- Pure helpers ----------
+
+/** ISO 8601 duration ("PT1M5S", "P1DT2H") to seconds; null if it isn't one. */
+export function parseDuration(iso: string): number | null {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso);
+  if (!m || iso === "P" || iso.endsWith("T")) return null;
+  const [d = 0, h = 0, min = 0, s = 0] = m.slice(1).map((v) => Number(v ?? 0));
+  return d * 86_400 + h * 3_600 + min * 60 + s;
+}
+
+export const isShort = (video: Pick<Video, "seconds">, maxSeconds: number): boolean =>
+  video.seconds !== null && video.seconds > 0 && video.seconds <= maxSeconds;
+
+const count = (v: string | undefined) => (v === undefined ? null : Number(v));
+
+const chunks = <T>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
+// ---------- Response shapes (only the fields we read) ----------
+
+const channelsResponse = z.looseObject({
+  items: z
+    .array(
+      z.looseObject({
+        id: z.string(),
+        snippet: z.looseObject({ title: z.string(), customUrl: z.string().optional() }),
+        contentDetails: z.looseObject({ relatedPlaylists: z.looseObject({ uploads: z.string() }) }),
+        statistics: z
+          .looseObject({ subscriberCount: z.string().optional(), videoCount: z.string().optional() })
+          .optional(),
+      }),
+    )
+    .default([]),
+});
+
+const playlistItemsResponse = z.looseObject({
+  nextPageToken: z.string().optional(),
+  items: z.array(z.looseObject({ contentDetails: z.looseObject({ videoId: z.string() }) })).default([]),
+});
+
+const videosResponse = z.looseObject({
+  items: z
+    .array(
+      z.looseObject({
+        id: z.string(),
+        snippet: z.looseObject({
+          title: z.string(),
+          channelId: z.string(),
+          channelTitle: z.string(),
+          publishedAt: z.string(),
+        }),
+        contentDetails: z.looseObject({ duration: z.string().default("") }),
+        statistics: z
+          .looseObject({
+            viewCount: z.string().optional(),
+            likeCount: z.string().optional(),
+            commentCount: z.string().optional(),
+          })
+          .default({}),
+      }),
+    )
+    .default([]),
+});
+
+const searchResponse = z.looseObject({
+  items: z.array(z.looseObject({ id: z.looseObject({ videoId: z.string().optional() }) })).default([]),
+});
+
+const errorResponse = z.looseObject({
+  error: z.looseObject({
+    message: z.string().default(""),
+    errors: z.array(z.looseObject({ reason: z.string().optional() })).default([]),
+  }),
+});
+
+const cacheFile = z.looseObject({ units: z.number().default(0), responses: z.record(z.string(), z.unknown()).default({}) });
+
+// ---------- Client ----------
+
+export interface YouTubeDeps {
+  dataDir: string;
+  /** Read at call time, because .env is loaded after imports. */
+  apiKey: () => string | undefined;
+  today: () => string;
+  fetch?: typeof fetch;
+}
+
+export const cachePath = (dataDir: string, date: string) => join(dataDir, "cache", `youtube-${date}.json`);
+
+/** Quota units this project used on `date` (local), from the day's cache file. */
+export function unitsUsed(dataDir: string, date: string): number {
+  const path = cachePath(dataDir, date);
+  return cacheFile.parse(readJSON(path, {})).units;
+}
+
+function apiError(endpoint: Endpoint, status: number, body: unknown): Error {
+  const parsed = errorResponse.safeParse(body);
+  const message = parsed.data?.error.message ?? "";
+  const reasons = parsed.data?.error.errors.map((e) => e.reason) ?? [];
+  if (reasons.includes("quotaExceeded") || reasons.includes("dailyLimitExceeded"))
+    return new Error("YouTube quota for today is used up (it resets at midnight Pacific time). Try again after that.");
+  if (reasons.includes("keyInvalid") || /API key not valid/i.test(message))
+    return new Error("YT_API_KEY is not valid: copy it again from Google Cloud console > Credentials");
+  if (reasons.includes("accessNotConfigured") || /has not been used|is disabled/i.test(message))
+    return new Error("YouTube Data API v3 isn't enabled for this Google Cloud project: enable it in the API Library");
+  if (reasons.includes("ipRefererBlocked") || reasons.includes("forbidden"))
+    return new Error(`YouTube refused the request (${message}): check the API key's restrictions`);
+  return new Error(`YouTube ${endpoint} request failed (HTTP ${status}): ${message || "no details"}`);
+}
+
+export function createYouTube(deps: YouTubeDeps) {
+  const fetchFn = deps.fetch ?? fetch;
+
+  async function get(endpoint: Endpoint, params: Record<string, string>): Promise<unknown> {
+    // The key never goes into the cache key, the cache file or an error message.
+    const query = new URLSearchParams(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
+    const cacheKey = `${endpoint}?${query}`;
+    const path = cachePath(deps.dataDir, deps.today());
+    const cache = cacheFile.parse(readJSON(path, {}));
+    if (Object.hasOwn(cache.responses, cacheKey)) return cache.responses[cacheKey];
+
+    const key = deps.apiKey();
+    if (!key) throw new YouTubeKeyMissing();
+    const cost = COST[endpoint];
+    if (cache.units + cost > DAILY_QUOTA)
+      throw new Error(
+        `YouTube quota guard: ${cache.units} of ${DAILY_QUOTA} units used today, and ${endpoint} costs ${cost}. Try again tomorrow.`,
+      );
+
+    // Google counts a request even if it fails, so count it before sending.
+    cache.units += cost;
+    writeJSON(path, cache);
+
+    const response = await fetchFn(`${API}${endpoint}?${query}&key=${encodeURIComponent(key)}`);
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw apiError(endpoint, response.status, body);
+
+    cache.responses[cacheKey] = body;
+    writeJSON(path, cache);
+    return body;
+  }
+
+  function toChannel(item: z.infer<typeof channelsResponse>["items"][number]): Channel {
+    return {
+      id: item.id,
+      title: item.snippet.title,
+      handle: item.snippet.customUrl ?? null,
+      uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads,
+      subscribers: count(item.statistics?.subscriberCount),
+      videoCount: count(item.statistics?.videoCount) ?? 0,
+    };
+  }
+
+  const CHANNEL_PARTS = "snippet,contentDetails,statistics";
+
+  /** The channel for "@handle" (with or without the @), or null if there is none. */
+  async function channelByHandle(handle: string): Promise<Channel | null> {
+    const forHandle = handle.trim().startsWith("@") ? handle.trim() : `@${handle.trim()}`;
+    const body = channelsResponse.parse(await get("channels", { part: CHANNEL_PARTS, forHandle }));
+    const item = body.items[0];
+    return item ? toChannel(item) : null;
+  }
+
+  /** The id of a channel's "uploads" playlist, or null if the channel doesn't exist. */
+  async function uploadsPlaylist(channelId: string): Promise<string | null> {
+    const body = channelsResponse.parse(await get("channels", { part: CHANNEL_PARTS, id: channelId }));
+    return body.items[0]?.contentDetails.relatedPlaylists.uploads ?? null;
+  }
+
+  /** Ids of the newest `n` uploads, newest first (long videos included). */
+  async function lastUploads(playlistId: string, n: number): Promise<string[]> {
+    const ids: string[] = [];
+    let pageToken: string | undefined;
+    while (ids.length < n) {
+      const params: Record<string, string> = { part: "contentDetails", playlistId, maxResults: "50" };
+      if (pageToken) params.pageToken = pageToken;
+      let body;
+      try {
+        body = playlistItemsResponse.parse(await get("playlistItems", params));
+      } catch (e) {
+        // A channel with no uploads has no uploads playlist.
+        if (e instanceof Error && /HTTP 404/.test(e.message)) return ids;
+        throw e;
+      }
+      ids.push(...body.items.map((i) => i.contentDetails.videoId));
+      pageToken = body.nextPageToken;
+      if (!pageToken) break;
+    }
+    return ids.slice(0, n);
+  }
+
+  /** Details and stats for each id, in the order given; unknown or private videos are left out. */
+  async function videoStats(ids: string[]): Promise<Video[]> {
+    const unique = [...new Set(ids)];
+    const found = new Map<string, Video>();
+    for (const batch of chunks(unique, 50)) {
+      const body = videosResponse.parse(
+        await get("videos", { part: "snippet,contentDetails,statistics", id: batch.join(","), maxResults: "50" }),
+      );
+      for (const v of body.items)
+        found.set(v.id, {
+          id: v.id,
+          url: `https://www.youtube.com/shorts/${v.id}`,
+          title: v.snippet.title,
+          channelId: v.snippet.channelId,
+          channelTitle: v.snippet.channelTitle,
+          publishedAt: v.snippet.publishedAt,
+          seconds: parseDuration(v.contentDetails.duration),
+          views: count(v.statistics.viewCount) ?? 0,
+          likes: count(v.statistics.likeCount),
+          comments: count(v.statistics.commentCount),
+        });
+    }
+    return unique.flatMap((id) => found.get(id) ?? []);
+  }
+
+  /**
+   * Videos matching `query`, with stats. Costs 100 units, so results are cached for the day.
+   * With `shorts`, asks YouTube for short videos and keeps only those up to `maxSeconds`.
+   */
+  async function search(
+    query: string,
+    opts: { shorts?: boolean; maxSeconds?: number; maxResults?: number } = {},
+  ): Promise<Video[]> {
+    const params: Record<string, string> = {
+      part: "id",
+      type: "video",
+      q: query,
+      maxResults: String(opts.maxResults ?? 50),
+    };
+    if (opts.shorts) params.videoDuration = "short"; // YouTube's "short" means under 4 minutes
+    const body = searchResponse.parse(await get("search", params));
+    const videos = await videoStats(body.items.flatMap((i) => i.id.videoId ?? []));
+    const maxSeconds = opts.maxSeconds ?? 180;
+    return opts.shorts ? videos.filter((v) => isShort(v, maxSeconds)) : videos;
+  }
+
+  return {
+    hasKey: () => Boolean(deps.apiKey()),
+    unitsUsedToday: () => unitsUsed(deps.dataDir, deps.today()),
+    channelByHandle,
+    uploadsPlaylist,
+    lastUploads,
+    videoStats,
+    search,
+  };
+}
+
+export type YouTube = ReturnType<typeof createYouTube>;
+
+export const youtube = createYouTube({
+  dataDir: store.dataDir,
+  apiKey: () => process.env.YT_API_KEY,
+  today: store.today,
+});

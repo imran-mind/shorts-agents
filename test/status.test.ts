@@ -16,6 +16,7 @@ test("status on a fresh project", (t) => {
   assert.equal(
     statusText(tempStore(t), {}),
     "Keys: YouTube API NO | YouTube OAuth client NO | YouTube login NO | Telegram NO\n" +
+      "YouTube quota today: 0 of 10000 units\n" +
       "Hook bank: 0 | Content map: 0 (0 proven, 0 made) | Lessons: 0 | Posted: 0\n" +
       "No runs yet.",
   );

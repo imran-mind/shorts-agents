@@ -1,0 +1,10 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "fixture",
+  "prevPageToken": "PAGE1",
+  "pageInfo": { "totalResults": 4, "resultsPerPage": 2 },
+  "items": [
+    { "kind": "youtube#playlistItem", "id": "p3", "contentDetails": { "videoId": "vid00000003", "videoPublishedAt": "2026-11-25T12:00:00Z" } },
+    { "kind": "youtube#playlistItem", "id": "p4", "contentDetails": { "videoId": "vid00000004", "videoPublishedAt": "2026-11-20T12:00:00Z" } }
+  ]
+}

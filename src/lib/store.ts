@@ -173,6 +173,8 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
 
   return {
     dataDir: data,
+    /** Today's local date, YYYY-MM-DD. */
+    today,
     cfg,
     hookBank: collection("hook-bank", hookBankSchema, []),
     contentMap: collection("content-map", contentMapSchema, []),

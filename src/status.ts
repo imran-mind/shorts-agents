@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Store } from "./lib/store.ts";
+import { DAILY_QUOTA, unitsUsed } from "./lib/youtube.ts";
 
 export function statusText(store: Store, env: NodeJS.ProcessEnv): string {
   const has = (...keys: string[]) => (keys.every((k) => env[k]) ? "yes" : "NO");
@@ -12,6 +13,7 @@ export function statusText(store: Store, env: NodeJS.ProcessEnv): string {
   const lines = [
     `Keys: YouTube API ${has("YT_API_KEY")} | YouTube OAuth client ${has("YT_CLIENT_ID", "YT_CLIENT_SECRET")} | ` +
       `YouTube login ${loggedIn} | Telegram ${has("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")}`,
+    `YouTube quota today: ${unitsUsed(store.dataDir, store.today())} of ${DAILY_QUOTA} units`,
     `Hook bank: ${store.hookBank.get().length} | Content map: ${topics.length} ` +
       `(${count("proven")} proven, ${count("made")} made) | ` +
       `Lessons: ${store.lessons.get().length} | Posted: ${store.posted.get().length}`,
