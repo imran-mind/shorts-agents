@@ -262,10 +262,10 @@ Status: done (2026-12-04) · Depends on: S4.5
 - [x] `scripts/render.mjs <eNN>`: final H.264 MP4 → `out/<eNN>-<slug>.mp4`; retries once on a temp-folder error
 
 ### S4.9 Video agent (pipeline step)
-Status: todo · Depends on: S4.5, S4.6, S4.7, S4.8
-- [ ] Assigns the next episode ID, writes the script to `video/src/scripts.json`, runs voice → plan → contact sheet
-- [ ] Never changes the script's words
-- [ ] **Owner check (M2):** script → reviewable contact sheet + MP4 in under 5 minutes with no manual steps
+Status: done (2026-12-04) · owner check M2 pending · Depends on: S4.5, S4.6, S4.7, S4.8
+- [x] Assigns the next episode ID, writes the script to `video/src/scripts.json`, runs voice → plan → contact sheet
+- [x] Never changes the script's words
+- [ ] **Owner check (M2):** script → reviewable contact sheet + MP4 in under 5 minutes with no manual steps (measured 2026-12-04: 177 s for e01; owner to review the video)
 
 ---
 

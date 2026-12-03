@@ -14,7 +14,7 @@ Guidance for Claude Code working in this repository. Read `prod-vision.md` for t
 
 ## Current phase
 
-**Phase 3 · Video engine (Epic E4 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 2 built and verified 2026-12-04 (owner check M1 pending, S3.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
+**Phase 4 · QA + approval (Epic E5 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 2 built 2026-12-04 (owner check M1 pending, S3.6). Phase 3 built 2026-12-04 (owner check M2 pending, S4.9; music waits for S0.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
 
 ## Commands
 
@@ -37,11 +37,15 @@ npx tsc --noEmit                     # type check; must be clean before finishin
 Video engine (separate package in `video/`):
 ```bash
 cd video && npm install
-brew install espeak-ng               # once (Kokoro dependency); Linux: apt install espeak-ng
-python3 -m venv tts/.venv && tts/.venv/bin/pip install "kokoro>=0.9.4" soundfile "misaki[en]"
-tts/.venv/bin/python tts/voice.py <eNN>   # voice WAV + word timings
-npx remotion studio                  # preview episodes
-node scripts/render.mjs <eNN>        # render MP4 to video/out/
+# Kokoro needs Python 3.10–3.12. Windows: no system espeak-ng needed (misaki ships espeakng-loader).
+# macOS: brew install espeak-ng · Linux: apt install espeak-ng
+py -3.12 -m venv tts/.venv                       # macOS/Linux: python3 -m venv tts/.venv
+tts/.venv/Scripts/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # macOS/Linux: tts/.venv/bin/python
+tts/.venv/Scripts/python -m pip install "kokoro>=0.9.4" soundfile "misaki[en]"
+tts/.venv/Scripts/python tts/voice.py <eNN>      # voice WAV + word timings
+npx remotion studio                              # preview episodes and the scene galleries
+node scripts/sheet.mjs <eNN>                     # contact sheet to out/review/<eNN>.jpg
+node scripts/render.mjs <eNN>                    # render MP4 to video/out/
 ```
 
 ## Repository layout

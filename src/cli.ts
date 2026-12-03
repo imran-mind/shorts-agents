@@ -8,6 +8,7 @@ import * as research from "./agents/research.ts";
 import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
+import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
@@ -25,6 +26,7 @@ const agents = new Map<string, Agent>([
   ["script", (state) => script.run(state)],
   ["factcheck", (state) => factcheck.run(state)],
   ["style", (state) => style.run(state)],
+  ["video", (state) => video.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };
