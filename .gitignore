@@ -1,0 +1,15 @@
+node_modules
+
+# Secrets
+.env
+
+# Runtime state
+/data/
+
+# Masters (kept in Google Drive, not Git)
+archive/**/*.mp4
+archive/**/*.jpg
+
+# Video engine output and Python venv
+video/out/
+video/tts/.venv
