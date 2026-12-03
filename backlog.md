@@ -99,11 +99,11 @@ Status: done (2026-12-03) · Depends on: S1.1
 - [x] Tests with the fake: success, `is_error`, malformed output, schema mismatch
 
 ### S1.4 Prompt loader
-Status: todo · Depends on: S1.1
-- [ ] `lib/prompts.ts`: `prompt(name, vars)` reads `prompts/<name>.md`, replaces `{{var}}`
-- [ ] Throws if a placeholder in the file has no value (catches typos); a `vars` key not used in the file is allowed
-- [ ] Shared partial `prompts/_channel.md` (channel, handle, niche, description, audience) injectable as `{{channel_profile}}`
-- [ ] Tests: replacement, missing variable error, partial include
+Status: done (2026-12-03) · Depends on: S1.1
+- [x] `lib/prompts.ts`: `prompt(name, vars)` reads `prompts/<name>.md`, replaces `{{var}}`
+- [x] Throws if a placeholder in the file has no value (catches typos); a `vars` key not used in the file is allowed
+- [x] Shared partial `prompts/_channel.md` (channel, handle, niche, description, audience) injectable as `{{channel_profile}}`
+- [x] Tests: replacement, missing variable error, partial include
 
 ### S1.5 CLI and pipeline runner
 Status: todo · Depends on: S1.2
