@@ -141,6 +141,7 @@ export const postedSchema = z.array(
     archive: z.string().optional(), // the episode's archive folder
     stats: z.array(snapshotSchema).optional(), // appended, never overwritten
     verdict: verdictSchema.optional(), // set once, at analytics.verdictDay
+    followedUp: z.boolean().optional(), // remix / lesson / message done for the verdict
   }),
 );
 export type Posted = z.infer<typeof postedSchema>;
@@ -269,3 +270,16 @@ export const runDataSchema = z.looseObject({
   costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number() })).default([]),
 });
 export type RunData = z.infer<typeof runDataSchema>;
+
+export const remixSchema = z.object({
+  hooks: z.array(z.object({ hook: z.string().min(1), type: z.enum(HOOK_TYPES) })).length(3),
+});
+export type Remix = z.infer<typeof remixSchema>;
+
+export const lessonSchema = z.object({
+  action: z.enum(["add", "refine"]),
+  refines: z.int().positive().nullable(), // 1-based number of the lesson it replaces
+  lesson: z.string().min(1),
+  why: z.string().min(1),
+});
+export type LessonOutput = z.infer<typeof lessonSchema>;

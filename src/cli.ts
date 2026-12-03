@@ -5,6 +5,7 @@ import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
+import * as feedback from "./agents/feedback.ts";
 import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
@@ -74,7 +75,7 @@ function runId(args: string[]): string {
   return args.includes("--new") ? newRunId() : currentRunId();
 }
 
-/** Stats snapshots and day-3 verdicts of my posted videos. */
+/** Stats snapshots, day-3 verdicts and what follows them (remix, lesson). */
 async function checkStats(): Promise<void> {
   const lines = await analytics.snapshotAll({
     store,
@@ -83,6 +84,7 @@ async function checkStats(): Promise<void> {
     now: () => new Date(),
   });
   for (const { episode, verdict } of analytics.judgeAll(store, new Date())) lines.push(`analytics: ${analytics.verdictLine(episode, verdict)}`);
+  lines.push(...(await feedback.followUp()));
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("analytics: no stats due");
 }

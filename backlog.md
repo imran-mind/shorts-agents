@@ -364,9 +364,9 @@ Status: done (2026-12-04) · Depends on: S7.1
 - [x] Tests for the verdict math
 
 ### S7.3 Remix on a hit
-Status: todo · Depends on: S7.2
-- [ ] `prompts/remix.md`: 3 new hooks with different types, same topic and twist
-- [ ] Added to the hook bank (source "OUR HIT") and content map as `remix`; Telegram notification
+Status: done (2026-12-04) · Depends on: S7.2
+- [x] `prompts/remix.md`: 3 new hooks with different types, same topic and twist
+- [x] Added to the hook bank (source "OUR HIT") and content map as `remix`; Telegram notification
 
 ### S7.4 Lesson on a flop
 Status: todo · Depends on: S7.2
