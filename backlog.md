@@ -229,9 +229,9 @@ Status: done (2026-12-04) · Depends on: S4.1 · Owner: S0.5
 - [ ] Fallback: if timestamps are missing, run whisper.cpp alignment and log it (built: proportional-by-length fallback per line, reported in `fallbackLines`; whisper.cpp not installed yet)
 
 ### S4.3 Captions
-Status: todo · Depends on: S4.2
-- [ ] Caption component shows the current line with the spoken word highlighted, using `shown` text
-- [ ] Readable on a phone: large, high contrast, never under the art area
+Status: done (2026-12-04) · Depends on: S4.2
+- [x] Caption component shows the current line with the spoken word highlighted, using `shown` text
+- [x] Readable on a phone: large, high contrast, never under the art area
 
 ### S4.4 Scene library v1
 Status: done (2026-12-04) · Depends on: S4.1

@@ -26,6 +26,11 @@ export type Theme = {
   progressBar: boolean;
   /** A chapter label at the top (The problem, How it works, The catch...). */
   chapters: boolean;
+  /** Caption box and the highlighted word. */
+  captionBg: string;
+  captionFg: string;
+  hiBg: string;
+  hiFg: string;
 };
 
 const FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
@@ -53,6 +58,10 @@ export const THEMES: Record<string, Theme> = {
     mono: MONO,
     progressBar: false,
     chapters: false,
+    captionBg: "#FFFFFF",
+    captionFg: "#1E1E24",
+    hiBg: "#FF6B35",
+    hiFg: "#FFFFFF",
   },
   neon: {
     name: "neon",
@@ -75,6 +84,10 @@ export const THEMES: Record<string, Theme> = {
     mono: MONO,
     progressBar: true,
     chapters: false,
+    captionBg: "rgba(11, 13, 23, 0.85)",
+    captionFg: "#F2F4FF",
+    hiBg: "#00E5FF",
+    hiFg: "#0B0D17",
   },
   chapters: {
     name: "chapters",
@@ -97,6 +110,10 @@ export const THEMES: Record<string, Theme> = {
     mono: MONO,
     progressBar: false,
     chapters: true,
+    captionBg: "rgba(10, 22, 40, 0.9)",
+    captionFg: "#FFFFFF",
+    hiBg: "#FFC93C",
+    hiFg: "#10213A",
   },
 };
 

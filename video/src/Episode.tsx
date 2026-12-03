@@ -1,25 +1,45 @@
-// The generic episode: every episode renders through this one component.
-import { AbsoluteFill, Sequence, useCurrentFrame } from "remotion";
-import { toFrames } from "./layout.ts";
-import type { EpisodeProps } from "./types.ts";
+// The generic episode: every episode renders through this one component from its script, timing and plan.
+import { AbsoluteFill, Html5Audio, Sequence, staticFile } from "remotion";
+import { Background } from "./Background.tsx";
+import { Captions } from "./Captions.tsx";
+import { toFrames, TAIL_SECONDS } from "./layout.ts";
+import { SceneView } from "./scenes/index.tsx";
+import { themeFor } from "./theme.ts";
+import { cueTime } from "./timeline.ts";
+import type { EpisodeProps, SceneEntry } from "./types.ts";
 
-export const Episode: React.FC<EpisodeProps> = ({ script, timing }) => {
-  const frame = useCurrentFrame();
+const MARKUP = /\[([^\]|]*)\|([^\]]*)\]/g;
+
+/** The scene for a line: the plan's, or the line's own text, big, when there's no plan yet. */
+function sceneFor(props: EpisodeProps, line: number): SceneEntry {
+  const planned = props.plan?.scenes.find((s) => s.line === line);
+  if (planned) return planned;
+  const text = (props.script.lines[line] ?? "").replace(MARKUP, "$2");
+  return { line, scene: "BigText", cueWord: "", props: { text } };
+}
+
+export const Episode: React.FC<EpisodeProps> = (props) => {
+  const { id, timing } = props;
+  const theme = themeFor(props.script.style);
+  const end = toFrames(timing.duration + TAIL_SECONDS);
   return (
-    <AbsoluteFill style={{ backgroundColor: "#F4EFE6", color: "#1E1E24", fontFamily: "Segoe UI, Arial, sans-serif" }}>
+    <AbsoluteFill style={{ fontFamily: theme.font, color: theme.fg }}>
+      <Background theme={theme} />
       {timing.lines.map((span, i) => {
+        // Line 0's scene starts at frame 0 so the first frame is never empty.
         const from = i === 0 ? 0 : toFrames(span.s);
         const next = timing.lines[i + 1];
-        const to = next ? toFrames(next.s) : toFrames(timing.duration) + 30;
+        const to = next ? toFrames(next.s) : end;
+        const entry = sceneFor(props, i);
+        const cue = Math.max(0, toFrames(cueTime(timing, i, entry.cueWord)) - from);
         return (
-          <Sequence key={i} from={from} durationInFrames={Math.max(1, to - from)}>
-            <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", padding: 80, fontSize: 72, fontWeight: 800, textAlign: "center" }}>
-              {script.lines[i]}
-            </AbsoluteFill>
+          <Sequence key={i} from={from} durationInFrames={Math.max(1, to - from)} name={`${i} ${entry.scene}`}>
+            <SceneView entry={entry} theme={theme} cue={cue} duration={to - from} />
           </Sequence>
         );
       })}
-      <div style={{ position: "absolute", top: 60, left: 80, fontSize: 32, opacity: 0.5 }}>{(frame / 30).toFixed(1)} s</div>
+      <Captions timing={timing} theme={theme} />
+      {id !== "placeholder" && <Html5Audio src={staticFile(`voice/${id}.wav`)} />}
     </AbsoluteFill>
   );
 };
