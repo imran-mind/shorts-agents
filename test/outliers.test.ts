@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { dropMadeTopics, findOutliers, rankOutliers, run, type ResearchDeps } from "../src/agents/research.ts";
+import {
+  applyTopicLabels, dropMadeTopics, findOutliers, outlierLines, rankOutliers, run, type ResearchDeps,
+} from "../src/agents/research.ts";
+import type { ask } from "../src/lib/llm.ts";
 import type { Outlier } from "../src/lib/schemas.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import type { Video } from "../src/lib/youtube.ts";
@@ -52,7 +55,8 @@ test("dropMadeTopics drops only topics I've made, by fuzzy title", () => {
 
 interface FakeChannel { title: string; shorts: Video[] }
 
-function setup(t: TestContext, { key = true } = {}) {
+/** `offTopic` titles get labelled off-topic by the fake Claude; `unlabelled` titles get no label. */
+function setup(t: TestContext, { key = true, offTopic = [] as string[], unlabelled = [] as string[] } = {}) {
   const root = mkdtempSync(join(tmpdir(), "shorts-outliers-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const store = createStore(root, () => new Date(2026, 10, 28, 9));
@@ -80,6 +84,16 @@ function setup(t: TestContext, { key = true } = {}) {
 
   const scanned: string[] = [];
   const searched: string[] = [];
+  const asked: { prompt: string; model?: string }[] = [];
+  const titleOf = new Map(Object.values(channels).flatMap((c) => c.shorts.map((v) => [v.id, v.title] as const)));
+  const fakeAsk = (async (text: string, schema: { parse(v: unknown): unknown }, opts?: { model?: string }) => {
+    asked.push({ prompt: text, model: opts?.model });
+    const ids = [...text.matchAll(/^(\S+) \| /gm)].map((m) => m[1] ?? "");
+    const labels = ids
+      .filter((id) => !unlabelled.includes(titleOf.get(id) ?? ""))
+      .map((id) => ({ id, onTopic: !offTopic.includes(titleOf.get(id) ?? ""), note: "fake note" }));
+    return { data: schema.parse({ labels }), usage: { usd: 0.02, ms: 500 } };
+  }) as typeof ask;
   const handles: Record<string, string> = { "@me": "UCme", "@cfgchan": "UCcfg" };
   const deps: ResearchDeps = {
     store: { ...store, cfg: () => config },
@@ -104,8 +118,9 @@ function setup(t: TestContext, { key = true } = {}) {
         );
       },
     },
+    ask: fakeAsk,
   };
-  return { deps, store, scanned, searched };
+  return { deps, store, scanned, searched, asked };
 }
 
 test("research finds outliers across config, kept and newly discovered channels", async (t) => {
@@ -127,7 +142,7 @@ test("research finds outliers across config, kept and newly discovered channels"
   ]);
   assert.match(discovered[2]?.why ?? "", /^search "phone heat": ".*" \(9,000 views\)$/);
   assert.equal(s.store.channelStats.get()?.median, 100); // my channel was measured first
-  assert.match(state.log.at(-1) ?? "", /3 outliers from 4 channels \(2 new, 1 under a median of 50, 1 already made\)/);
+  assert.match(state.log.at(-1) ?? "", /3 outliers from 4 channels \(2 new, 1 under a median of 50, 1 already made, 0 off-topic\)/);
 });
 
 test("running research again the same day adds no duplicate channels", async (t) => {
@@ -146,4 +161,54 @@ test("without a YouTube key: no outliers today, and no calls", async (t) => {
   assert.deepEqual(state.outliers, []);
   assert.match(state.log.at(-1) ?? "", /no YT_API_KEY in \.env, so no outliers today/);
   assert.deepEqual([s.scanned, s.searched], [[], []]);
+});
+
+// ---------- Off-topic filter (S2.4) ----------
+
+test("applyTopicLabels drops off-topic outliers and keeps unlabelled ones", () => {
+  const os = [outlier("a", 9), outlier("b", 8), outlier("c", 7)];
+  const r = applyTopicLabels(os, [
+    { id: "a", onTopic: true, note: "fits" },
+    { id: "b", onTopic: false, note: "politics" },
+    { id: "zzz", onTopic: false, note: "not one of ours" },
+  ]);
+  assert.deepEqual(r.onTopic.map((o) => o.id), ["a", "c"]);
+  assert.deepEqual(r.offTopic, [{ id: "b", title: "b", channel: "c", note: "politics" }]);
+  assert.equal(r.unlabelled, 1);
+});
+
+test("outlierLines puts each outlier on one line", () => {
+  assert.equal(outlierLines([{ ...outlier("x1", 3), title: "Two\nlines", channel: "Ch" }]), "x1 | Ch | Two lines");
+});
+
+test("research drops off-topic outliers, saves them with notes, and logs the cost", async (t) => {
+  const s = setup(t, { offTopic: ["Four times"] });
+  const state = s.store.runState("2026-11-28");
+  await run(state, s.deps);
+
+  assert.equal(s.asked.length, 1);
+  const sent = s.asked[0]?.prompt ?? "";
+  assert.equal(s.asked[0]?.model, "sonnet"); // config.models.research
+  assert.match(sent, /Channel: \[CHANNEL NAME\]/); // the channel profile is in the prompt
+  for (const title of ["Five times", "Four times", "Three times"]) assert.ok(sent.includes(` | ${title}\n`) || sent.endsWith(` | ${title}`), title);
+  assert.ok(!sent.includes("Why your phone gets hot")); // made topics are dropped before the call
+
+  assert.deepEqual((state.outliers as Outlier[]).map((o) => o.title), ["Five times", "Three times"]);
+  assert.deepEqual((state.offTopic as { title: string; note: string }[]).map((o) => [o.title, o.note]), [["Four times", "fake note"]]);
+  assert.deepEqual([state.costUsd, state.costs], [0.02, [{ step: "research", usd: 0.02, ms: 500 }]]);
+  assert.match(state.log.at(-1) ?? "", /2 outliers .* 1 off-topic\)/);
+});
+
+test("an outlier Claude didn't label is kept, and noted", async (t) => {
+  const s = setup(t, { unlabelled: ["Three times"] });
+  const state = s.store.runState("2026-11-28");
+  await run(state, s.deps);
+  assert.equal((state.outliers as Outlier[]).length, 3);
+  assert.ok(state.log.some((l) => l.includes("1 outliers got no topic label and were kept")));
+});
+
+test("no outliers means no Claude call", async (t) => {
+  const s = setup(t, { key: false });
+  await run(s.store.runState("2026-11-28"), s.deps);
+  assert.equal(s.asked.length, 0);
 });

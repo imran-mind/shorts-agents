@@ -148,9 +148,9 @@ Status: done (2026-12-03) · Depends on: S2.1, S2.2
 - [x] Tests: outlier math, dedupe, made-topic filter
 
 ### S2.4 Off-topic filter
-Status: todo · Depends on: S2.3, S1.3
-- [ ] One `ask()` call labels each outlier `onTopic` for my niche (vlogs, unboxings, memes → false) with a short note
-- [ ] Off-topic outliers dropped and counted in the log
+Status: done (2026-12-03) · Depends on: S2.3, S1.3
+- [x] One `ask()` call labels each outlier `onTopic` for my niche (vlogs, unboxings, memes → false) with a short note
+- [x] Off-topic outliers dropped and counted in the log
 
 ### S2.5 Browser research mode (optional)
 Status: todo · Depends on: S2.3

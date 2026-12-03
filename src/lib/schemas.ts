@@ -149,6 +149,11 @@ export type Outlier = z.infer<typeof outlierSchema>;
 
 // ---------- Claude outputs ----------
 
+export const topicLabelsSchema = z.object({
+  labels: z.array(z.object({ id: z.string(), onTopic: z.boolean(), note: z.string() })),
+});
+export type TopicLabels = z.infer<typeof topicLabelsSchema>;
+
 export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
 export type Hello = z.infer<typeof helloSchema>;
 

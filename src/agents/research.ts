@@ -1,5 +1,7 @@
 // Research agent: my channel's normal, then outlier Shorts in the niche.
-import type { Config, ContentMap, DiscoveredChannels, Outlier } from "../lib/schemas.ts";
+import { ask } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import { topicLabelsSchema, type Config, type ContentMap, type DiscoveredChannels, type Outlier } from "../lib/schemas.ts";
 import { median, multiple } from "../lib/stats.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { matchesTopic } from "../lib/text.ts";
@@ -7,6 +9,8 @@ import { youtube, type Video, type YouTube } from "../lib/youtube.ts";
 
 const MAX_OUTLIERS = 15;
 const MIN_CHANNEL_MEDIAN = 50;
+/** How many of the best candidates the off-topic check looks at, to keep the prompt small. */
+const MAX_CHECKED = 40;
 
 // ---------- My channel (S2.2) ----------
 
@@ -83,6 +87,38 @@ export function rankOutliers(outliers: Outlier[], max = MAX_OUTLIERS): Outlier[]
   return [...best.values()].toSorted((a, b) => b.multiple - a.multiple).slice(0, max);
 }
 
+export interface OffTopic {
+  id: string;
+  title: string;
+  channel: string;
+  note: string;
+}
+
+/**
+ * Applies Claude's labels. An outlier without a label is kept (and counted), so a
+ * sloppy answer can't silently empty the list.
+ */
+export function applyTopicLabels(
+  outliers: Outlier[],
+  labels: { id: string; onTopic: boolean; note: string }[],
+): { onTopic: Outlier[]; offTopic: OffTopic[]; unlabelled: number } {
+  const byId = new Map(labels.map((l) => [l.id, l]));
+  const onTopic: Outlier[] = [];
+  const offTopic: OffTopic[] = [];
+  let unlabelled = 0;
+  for (const o of outliers) {
+    const label = byId.get(o.id);
+    if (!label) unlabelled++;
+    if (label && !label.onTopic) offTopic.push({ id: o.id, title: o.title, channel: o.channel, note: label.note });
+    else onTopic.push(o);
+  }
+  return { onTopic, offTopic, unlabelled };
+}
+
+/** One line per outlier for the prompt; "|" and line breaks in titles can't break the format. */
+export const outlierLines = (outliers: Outlier[]) =>
+  outliers.map((o) => `${o.id} | ${o.channel} | ${o.title}`.replace(/[\r\n]+/g, " ")).join("\n");
+
 /** Search queries that are real (the config template has "..."). */
 export const realQueries = (cfg: Config) => cfg.research.searches.map((q) => q.trim()).filter((q) => q && q !== "...");
 
@@ -91,6 +127,7 @@ export const realQueries = (cfg: Config) => cfg.research.searches.map((q) => q.t
 export interface ResearchDeps {
   store: Pick<Store, "cfg" | "channelStats" | "contentMap" | "discoveredChannels" | "today">;
   yt: Pick<YouTube, "hasKey" | "channelByHandle" | "uploadsPlaylist" | "lastShorts" | "search">;
+  ask: typeof ask;
 }
 
 interface Target {
@@ -103,7 +140,7 @@ interface Target {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const num = (n: number) => Math.round(n).toLocaleString("en-US");
 
-export async function run(state: Run, deps: ResearchDeps = { store: defaultStore, yt: youtube }): Promise<void> {
+export async function run(state: Run, deps: ResearchDeps = { store: defaultStore, yt: youtube, ask }): Promise<void> {
   const { store, yt } = deps;
   const cfg = store.cfg();
   const r = cfg.research;
@@ -190,13 +227,29 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   }
   if (added.length > 0) store.discoveredChannels.set([...discovered, ...added]);
 
-  // 4. Drop topics I've made, keep the best 15.
+  // 4. Drop topics I've made, then off-topic ones (one Claude call), and keep the best 15.
   const { kept, dropped } = dropMadeTopics(found, store.contentMap.get());
-  const outliers = rankOutliers(kept);
+  const toCheck = rankOutliers(kept, MAX_CHECKED);
+  let onTopic = toCheck;
+  let offTopic: OffTopic[] = [];
+  if (toCheck.length > 0) {
+    const { data, usage } = await deps.ask(
+      prompt("offtopic", { outliers: outlierLines(toCheck) }),
+      topicLabelsSchema,
+      { model: cfg.models.research },
+    );
+    state.addCost(usage.usd, usage.ms, "research");
+    const labelled = applyTopicLabels(toCheck, data.labels);
+    ({ onTopic, offTopic } = labelled);
+    if (labelled.unlabelled > 0) state.note(`research: ${labelled.unlabelled} outliers got no topic label and were kept`);
+  }
+  const outliers = rankOutliers(onTopic);
   state.outliers = outliers;
+  state.offTopic = offTopic;
   state.note(
     `research: ${outliers.length} outliers from ${targets.size} channels ` +
-      `(${added.length} new, ${lowMedian} under a median of ${MIN_CHANNEL_MEDIAN}, ${dropped.length} already made)`,
+      `(${added.length} new, ${lowMedian} under a median of ${MIN_CHANNEL_MEDIAN}, ` +
+      `${dropped.length} already made, ${offTopic.length} off-topic)`,
   );
 }
 
