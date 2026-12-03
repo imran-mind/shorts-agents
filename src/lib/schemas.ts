@@ -207,6 +207,16 @@ export const factcheckSchema = z.object({
 });
 export type Factcheck = z.infer<typeof factcheckSchema>;
 
+export const metaSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  hashtags: z.array(z.string()),
+  tags: z.array(z.string()),
+  pinnedComment: z.string(),
+  coverLine: z.int(),
+});
+export type Meta = z.infer<typeof metaSchema>;
+
 export const revisionSchema = z.object({
   lines: z.array(z.object({ line: z.int(), text: z.string() })),
 });

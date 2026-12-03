@@ -283,10 +283,10 @@ Status: done (2026-12-04) · Depends on: S5.1
 - [x] Cover still at the middle of the chosen line via `remotion still`
 
 ### S5.3 Cover + caption agent
-Status: todo · Depends on: S5.2
-- [ ] `prompts/caption.md`: title < 60 chars, 2-line description + 3–5 hashtags incl. #shorts, 8–12 tags, pinned comment (with the keyword CTA if `guideLink` set), `coverLine`
-- [ ] Title: curiosity gap, no clickbait lies, no ALL-CAPS words except acronyms. Description teases the twist without giving it away
-- [ ] Past 6 titles passed for tone; stored in `run.meta`
+Status: done (2026-12-04) · Depends on: S5.2
+- [x] `prompts/caption.md`: title < 60 chars, 2-line description + 3–5 hashtags incl. #shorts, 8–12 tags, pinned comment (with the keyword CTA if `guideLink` set), `coverLine`
+- [x] Title: curiosity gap, no clickbait lies, no ALL-CAPS words except acronyms. Description teases the twist without giving it away
+- [x] Past 6 titles passed for tone; stored in `run.meta`
 
 ### S5.4 Telegram client
 Status: todo · Depends on: S1.2 · Owner: S0.4

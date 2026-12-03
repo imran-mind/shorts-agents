@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { checkMeta, run, tidyMeta, type CoverDeps } from "../src/agents/cover.ts";
+import type { ask } from "../src/lib/llm.ts";
+import type { Meta } from "../src/lib/schemas.ts";
+import { cfg, createStore } from "../src/lib/store.ts";
+
+const LINES = ["Your [jason web token|JWT] is readable. Why?", "It only reads.", "Use VERIFY instead.", "and that's how I knew"];
+const NO_GUIDE = { keyword: "GUIDE", link: "" };
+const GOOD: Meta = {
+  title: "Your JWT check accepts forged tokens",
+  description: "One pasted line lets anyone be admin.\nThe fix isn't where you'd look.",
+  hashtags: ["#shorts", "#jwt", "#webdev"],
+  tags: ["jwt", "node", "express", "auth", "security", "jsonwebtoken", "backend", "web development"],
+  pinnedComment: "Have you ever shipped jwt.decode by mistake?",
+  coverLine: 1,
+};
+
+test("good metadata passes; acronyms and the script's own capitals are allowed", () => {
+  assert.deepEqual(checkMeta(GOOD, LINES, NO_GUIDE), []);
+  assert.deepEqual(checkMeta({ ...GOOD, title: "Use VERIFY, not decode, for your JWT" }, LINES, NO_GUIDE), []);
+});
+
+test("every rule is checked", () => {
+  const bad: Meta = {
+    title: "This SHOCKING bug lets ANYONE become admin on your server in seconds flat",
+    description: "Just one line.",
+    hashtags: ["#jwt", "web dev"],
+    tags: ["a", "b"],
+    pinnedComment: " ",
+    coverLine: 3,
+  };
+  assert.deepEqual(checkMeta(bad, LINES, { keyword: "GUIDE", link: "https://x" }), [
+    "title has 73 characters; it must be under 60",
+    "title has ALL-CAPS words that aren't acronyms: SHOCKING, ANYONE",
+    "description has 1 lines; it must have exactly 2",
+    "2 hashtags; use 3 to 5",
+    "hashtags must be # plus one word: web dev",
+    "hashtags must include #shorts",
+    "2 tags; use 8 to 12",
+    "pinned comment is empty",
+    'pinned comment must invite viewers to comment "GUIDE" for the guide',
+    "coverLine 3 must be a line from 0 to 2 (not the last line)",
+  ]);
+});
+
+test("tidyMeta trims, adds # and lower-cases tags without duplicates", () => {
+  const t = tidyMeta({ ...GOOD, title: "  A  title ", hashtags: ["shorts", "#jwt"], tags: ["JWT", "#jwt", " node "] });
+  assert.deepEqual([t.title, t.hashtags, t.tags], ["A title", ["#shorts", "#jwt"], ["jwt", "node"]]);
+});
+
+function setup(t: TestContext, answers: Meta[]) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-cover-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root);
+  store.posted.set([{ episode: "e01", title: "Old title one" }]);
+  const prompts: string[] = [];
+  const calls: string[][] = [];
+  const fakeAsk = (async (text: string, schema: { parse(v: unknown): unknown }) => {
+    prompts.push(text);
+    return { data: schema.parse(answers[prompts.length - 1] ?? answers.at(-1)), usage: { usd: 0.02, ms: 3 } };
+  }) as typeof ask;
+  const fakeExec = (async (_c: string, args: string[]) => {
+    calls.push(args);
+    return JSON.stringify({ cover: "C:/video/out/e02-cover.jpg", frame: 333, kb: 90 });
+  }) as CoverDeps["exec"];
+  const state = store.runState("2026-12-05");
+  state.episode = "e02";
+  state.script = { slug: "s-s", title: "T", lines: LINES };
+  state.topic = { topic: "jwt decode", fromMap: true, angle: "a", twist: "decode doesn't verify", why: "w" };
+  return { state, deps: { store: { ...store, cfg }, ask: fakeAsk, exec: fakeExec, videoDir: root } as CoverDeps, prompts, calls };
+}
+
+test("cover writes the metadata and renders the cover from the chosen line, with one retry", async (t) => {
+  const s = setup(t, [{ ...GOOD, hashtags: ["#jwt"] }, GOOD]);
+  await run(s.state, s.deps);
+  assert.equal(s.prompts.length, 2);
+  assert.match(s.prompts[0] ?? "", /^0: Your JWT is readable\. Why\?$/m);
+  assert.match(s.prompts[0] ?? "", /- Old title one/);
+  assert.match(s.prompts[1] ?? "", /- 1 hashtags; use 3 to 5/);
+  assert.deepEqual(s.calls, [["scripts/cover.mjs", "e02", "1"]]);
+  const meta = s.state.meta as Meta & { cover: string; coverFrame: number };
+  assert.deepEqual([meta.title, meta.cover, meta.coverFrame], [GOOD.title, "C:/video/out/e02-cover.jpg", 333]);
+});
