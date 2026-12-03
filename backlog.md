@@ -415,9 +415,9 @@ Status: done (2026-12-04) · Depends on: S8.1, S7.2
 - [x] Four numbers: my normal, subscribers in 28 days, hits and flops in the last checked videos, next upload
 
 ### S8.5 Channel section
-Status: todo · Depends on: S8.4
-- [ ] Views-per-Short chart with median and 3× lines; "what's working" by hook type and style with video counts; every-Short table; "needs you" list
-- [ ] Data only from local snapshots, never live YouTube calls
+Status: done (2026-12-04) · screenshot check pending · Depends on: S8.4
+- [x] Views-per-Short chart with median and 3× lines; "what's working" by hook type and style with video counts; every-Short table; "needs you" list
+- [x] Data only from local snapshots, never live YouTube calls
 
 ### S8.6 Replies page
 Status: todo · Depends on: S8.1, S7.5

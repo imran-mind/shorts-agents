@@ -91,6 +91,30 @@ a{color:var(--ink)}
 .kpi span{display:block;font-size:13px;opacity:.75}
 .kpi b{display:block;font:700 clamp(22px,2.4vw,30px)/1.1 'Space Grotesk',Inter,sans-serif;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi small{display:block;font-size:13px;opacity:.75;margin-top:2px}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:20px}
+.chgrid>.panel:first-child{grid-column:span 2}
+@media(max-width:760px){.chgrid>.panel:first-child{grid-column:auto}}
+.fig2{position:relative;height:300px;margin-top:8px}.fig2>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft);margin-top:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid var(--ink)}
+.sw.hit{background:var(--mint)}.sw.norm{background:var(--ink)}.sw.flop{background:transparent}.sw.pend{background:transparent;border-style:dashed}.sw.before{background:var(--line);border-color:var(--line)}
+.wrow{display:grid;grid-template-columns:7.5em 1fr 4.8em;gap:10px;align-items:center;font-size:14px;margin-top:8px}
+.wrow .tr{height:12px;border-radius:6px;background:var(--line);position:relative}
+.wrow .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--ink)}
+.wrow .tr i.hi{background:var(--mint);outline:1.5px solid var(--ink)}
+.wrow .tr .one{position:absolute;top:-3px;bottom:-3px;width:0;border-left:1.5px dashed var(--soft)}
+.wrow em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wh{font:600 13px Inter,sans-serif;color:var(--soft);margin:14px 0 0}
+table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.vt th{text-align:left;font-weight:500;color:var(--soft);font-size:13px;padding:8px 10px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+.vt td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.vt td:first-child{min-width:220px}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.res{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1.5px solid var(--ink);white-space:nowrap}
+.res.hit{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}.res.flop{border-style:dashed}.res.pend{border-color:var(--line);color:var(--soft)}
+.needs{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.scroll{overflow-x:auto}
+.b-hit{fill:var(--mint);stroke:var(--ink);stroke-width:1.5}.b-norm{fill:var(--ink)}.b-flop{fill:none;stroke:var(--ink);stroke-width:1.5}.b-pend{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}.b-before{fill:var(--line)}
+.g-line{stroke:var(--line)}.t-soft{fill:var(--soft)}.t-ink{fill:var(--ink)}.l-norm{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:6 4}.l-hit{stroke:var(--soft);stroke-dasharray:2 4}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.wire.live{animation:none}}
 </style>
@@ -125,6 +149,20 @@ a{color:var(--ink)}
 <div class="panel"><h3>Run log</h3><ol id="log"></ol></div>
 </div>
 </div>
+</section>
+
+<section class="band" id="channel" style="border-top:1.5px solid var(--line)">
+<h2 style="font-size:clamp(24px,2.8vw,34px)">Channel</h2>
+<p class="small" id="ch-lede" style="font-size:15px;margin-top:8px"></p>
+<div class="chgrid">
+<div class="panel"><h3>Views per Short</h3><div class="fig2"><svg id="bars" role="img" aria-label="Views per Short compared with your normal"></svg></div>
+<div class="legend"><span><i class="sw hit"></i>Hit</span><span><i class="sw norm"></i>Normal</span><span><i class="sw flop"></i>Flop</span><span><i class="sw pend"></i>Day 3 not reached</span><span><i class="sw before"></i>Before Shorts Agent</span></div></div>
+<div class="panel"><h3>What's working</h3><p class="small">Average × your normal at day 3. The count is shown because one video proves little.</p><div id="work"></div></div>
+</div>
+<div class="panel" style="margin-top:16px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline"><h3>Every Short</h3><span class="small">Views are the latest saved snapshot; × is taken at day 3</span></div>
+<div class="scroll"><table class="vt"><thead><tr><th>Video</th><th>Posted</th><th>Hook</th><th>Style</th><th class="num">Views</th><th class="num">× normal</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+<div class="panel" style="margin-top:16px"><h3>Needs you</h3><ul class="needs" id="needs"></ul></div>
+<p class="small" style="margin-top:10px">Read from saved snapshots in data/ (the tick job saves them); this page never calls YouTube.</p>
 </section>
 
 <script>
@@ -314,6 +352,38 @@ $("kpis").innerHTML=
 `<div class="kpi"><span>Subscribers, last 28 days</span><b>${K.subscribers28==null?"—":(K.subscribers28>=0?"+":"")+fmt(K.subscribers28)}</b><small>${K.subscribers28==null?"needs the YouTube login and a snapshot":"gained on videos posted in the last 28 days"}</small></div>`+
 `<div class="kpi"><span>${c.n?"Last "+c.n+" checked at day 3":"Checked at day 3"}</span><b>${c.n?c.hits+" hit"+(c.hits===1?"":"s")+" · "+c.flops+" flop"+(c.flops===1?"":"s"):"none yet"}</b><small>${c.n?c.normal+" normal":"results come 3 days after posting"}</small></div>`+
 `<div class="kpi"><span>Next upload</span><b>${esc(K.next?K.next.label:"—")}</b><small>${esc(K.next?K.next.note:"nothing waiting")}</small></div>`}
+// ---- Channel section ----
+let CH=null;
+function drawBars(){const bars=$("bars");const V=CH?CH.rows.slice(-24):[];const W=bars.clientWidth,H=bars.clientHeight;if(!W||!H)return;
+if(!V.length){bars.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="t-soft" font-size="14">No Shorts measured yet: run \`seed\` or wait for the first snapshot</text>`;return}
+const narrow=W<520,NORMAL=CH.normal||0;
+const L=narrow?34:46,R=narrow?8:70,T=18,B=28,pw=W-L-R,ph=H-T-B;
+const top=Math.max(1,...V.map(v=>v.views||0),NORMAL*3.3);const nice=Math.pow(10,Math.floor(Math.log10(top)));const maxY=Math.ceil(top/nice)*nice;
+const y=v=>T+ph-(v/maxY)*ph,bw=pw/V.length,gap=Math.max(3,bw*.28);
+const k=n=>n>=1e6?(n/1e6)+"M":n>=1e3?(n/1e3)+"k":String(n);
+let s="";for(let i=0;i<=4;i++){const t=maxY*i/4;s+=`<line x1="${L}" x2="${L+pw}" y1="${y(t)}" y2="${y(t)}" class="g-line"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="11" class="t-soft">${k(Math.round(t))}</text>`}
+V.forEach((v,i)=>{const x=L+i*bw+gap/2,w=Math.max(2,bw-gap);const lab=v.episode||"";
+if(v.views!=null){const cls=v.result==="hit"?"b-hit":v.result==="flop"?"b-flop":v.result==="before"?"b-before":v.result==="normal"||v.result==="unknown"?"b-norm":"b-pend";
+s+=`<rect x="${x}" y="${y(v.views)}" width="${w}" height="${T+ph-y(v.views)}" rx="3" class="${cls}"><title>${esc((v.episode?v.episode+" · ":"")+v.title+" · "+fmt(v.views)+" views")}</title></rect>`;
+if(v.result==="hit"&&v.multiple!=null&&!narrow)s+=`<text x="${x+w/2}" y="${y(v.views)-6}" text-anchor="middle" font-size="12" font-weight="600" class="t-ink">${esc(v.multiple)}×</text>`}
+else s+=`<text x="${x+w/2}" y="${T+ph-8}" text-anchor="middle" font-size="11" class="t-soft">${narrow?"…":"soon"}</text>`;
+if(lab&&(!narrow||i%2===0))s+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="11" class="t-soft">${esc(lab)}</text>`});
+if(NORMAL){s+=`<line x1="${L}" x2="${L+pw}" y1="${y(NORMAL)}" y2="${y(NORMAL)}" class="l-norm"/><line x1="${L}" x2="${L+pw}" y1="${y(NORMAL*3)}" y2="${y(NORMAL*3)}" class="l-hit"/>`;
+if(!narrow)s+=`<text x="${L+pw+6}" y="${y(NORMAL)+4}" font-size="12" class="t-ink">normal</text><text x="${L+pw+6}" y="${y(NORMAL*3)+4}" font-size="12" class="t-soft">3× hit</text>`}
+bars.innerHTML=s}
+new ResizeObserver(drawBars).observe($("bars"));
+const RES={hit:"Hit → remake",flop:"Flop → lesson",normal:"Normal",unknown:"No history yet",pending:"Waiting for day 3",scheduled:"Scheduled",pack:"Upload pack",before:"Before Shorts Agent"};
+function channel(S){CH=S.channel;const n=CH.normal;
+$("ch-lede").textContent=n?`Views per Short against your normal of ${fmt(n)} (dashed line) and the 3× hit line.${CH.measured?" Channel stats measured "+CH.measured+".":""}`:"No views measured yet.";
+const MAXX=3.5;const wrows=g=>g.length?g.map(r=>`<div class="wrow"><span>${esc(r.k)}</span><div class="tr"><i class="${r.avg>=S.rules.hit?"hi":""}" style="width:${Math.min(r.avg/MAXX,1)*100}%"></i><span class="one" style="left:${100/MAXX}%"></span></div><em>${r.avg.toFixed(1)}× · ${r.n}</em></div>`).join(""):'<p class="small">No day-3 results yet.</p>';
+$("work").innerHTML=`<p class="wh">By hook type</p>${wrows(CH.byHook)}<p class="wh">By style</p>${wrows(CH.byStyle)}<p class="small" style="margin-top:12px">Dashed line = your normal (1×). Last number = how many videos.</p>`;
+const day=d=>d?new Date(d).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}):"—";
+$("rows").innerHTML=CH.rows.slice().reverse().map(v=>{const cls=v.result==="hit"?"hit":v.result==="flop"?"flop":["normal","unknown"].includes(v.result)?"":"pend";
+const title=v.youtubeId?`<a href="https://www.youtube.com/shorts/${encodeURIComponent(v.youtubeId)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`:esc(v.title);
+return `<tr><td><b>${title}</b><br><span class="small">${esc(v.episode||"earlier Short")}</span></td><td style="white-space:nowrap">${esc(day(v.postAt))}</td><td style="white-space:nowrap">${esc(v.hookType||"—")}</td><td style="white-space:nowrap">${esc(v.style||"—")}</td><td class="num">${fmt(v.views)}</td><td class="num">${v.multiple==null?"—":Number(v.multiple).toFixed(1)+"×"}</td><td><span class="res ${cls}">${esc(RES[v.result]||v.result)}</span></td></tr>`}).join("")||'<tr><td colspan="7" class="small">No Shorts yet.</td></tr>';
+$("needs").innerHTML=S.needs.length?S.needs.map(t=>`<li>${esc(t)}</li>`).join(""):"<li>Nothing: all caught up.</li>";
+drawBars()}
+window.renderChannel=channel;
 window.renderMore=S=>{profile(S.profile);kpis(S.kpis);if(window.renderChannel)window.renderChannel(S);if(window.renderReplies)window.renderReplies(S)};
 if(window.dash.state)window.renderMore(window.dash.state);
 }
