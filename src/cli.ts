@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as factcheck from "./agents/factcheck.ts";
+import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as research from "./agents/research.ts";
@@ -27,6 +28,7 @@ const agents = new Map<string, Agent>([
   ["factcheck", (state) => factcheck.run(state)],
   ["style", (state) => style.run(state)],
   ["video", (state) => video.run(state)],
+  ["framecheck", (state) => framecheck.run(state)],
 ]);
 
 const deps: PipelineDeps = { store, agents };

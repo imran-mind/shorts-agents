@@ -272,14 +272,14 @@ Status: done (2026-12-04) · owner check M2 pending · Depends on: S4.5, S4.6, S
 ## E5 · QA and approval
 
 ### S5.1 Frame check
-Status: todo · Depends on: S4.9
-- [ ] `work()` call reads the contact sheet and plan; looks for empty, overlapping, cut-off, unreadable or mismatched scenes
-- [ ] Fixes by editing the plan's props (preferred) or a scene component; re-renders the sheet; max `video.maxFixRounds`
-- [ ] Answers `CLEAN` or `FIXED: <what>`, logged per round
+Status: done (2026-12-04) · Depends on: S4.9
+- [x] `work()` call reads the contact sheet and plan; looks for empty, overlapping, cut-off, unreadable or mismatched scenes
+- [x] Fixes by editing the plan's props (preferred) or a scene component; re-renders the sheet; max `video.maxFixRounds`
+- [x] Answers `CLEAN` or `FIXED: <what>`, logged per round
 
 ### S5.2 Final render and cover
-Status: todo · Depends on: S5.1
-- [ ] Renders the MP4; records path and size
+Status: in progress · Depends on: S5.1
+- [x] Renders the MP4; records path and size
 - [ ] Cover still at the middle of the chosen line via `remotion still`
 
 ### S5.3 Cover + caption agent
