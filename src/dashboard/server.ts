@@ -1,0 +1,189 @@
+// Dashboard server: node:http on 127.0.0.1 only. Serves index.html, local state, media files, and starts CLI commands.
+import { spawn, type ChildProcess } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { approveLocally } from "../tick.ts";
+import type { Store } from "../lib/store.ts";
+import { dashboardState } from "./data.ts";
+
+export const PORT = 4777;
+export const COMMANDS = ["plan", "run", "tick", "replies"] as const;
+export type Command = (typeof COMMANDS)[number];
+
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const TYPES: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".wav": "audio/wav",
+};
+
+/** True when `file` is inside one of `roots` (after resolving symlinks). */
+export function insideRoots(file: string, roots: string[]): boolean {
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    return false;
+  }
+  return roots.some((root) => {
+    let r: string;
+    try {
+      r = realpathSync(root);
+    } catch {
+      return false;
+    }
+    const rel = relative(r, real);
+    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  });
+}
+
+/** "bytes=START-END" → the byte range to send, or null for a bad range. */
+export function parseRange(header: string, size: number): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  return start <= end && start < size ? { start, end } : null;
+}
+
+/**
+ * Requests must come from this page: the Host must be this server (stops DNS rebinding), and a POST must
+ * carry our header and, when the browser sends one, our Origin (stops other sites from starting runs).
+ */
+export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: number): boolean {
+  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (!hosts.includes(String(req.headers.host ?? ""))) return false;
+  if (req.method === "GET" || req.method === "HEAD") return true;
+  if (req.headers["x-shorts-dashboard"] !== "1") return false;
+  const origin = req.headers.origin;
+  return origin === undefined || hosts.some((h) => origin === `http://${h}`);
+}
+
+export interface ServerDeps {
+  store: Store;
+  root: string;
+  env: NodeJS.ProcessEnv;
+  now?: () => Date;
+  /** Starts `npx tsx src/cli.ts <args>` in the background (replaced in tests). */
+  spawnCli?: (args: string[], log: string) => ChildProcess;
+}
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+};
+
+export function createDashboard(deps: ServerDeps): Server {
+  const now = deps.now ?? (() => new Date());
+  const logDir = join(deps.store.dataDir, "logs");
+  let job: { cmd: string; pid?: number; started: string; log: string } | null = null;
+  let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
+
+  const spawnCli =
+    deps.spawnCli ??
+    ((args: string[], log: string) => {
+      const out = openSync(log, "a");
+      return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env: deps.env, stdio: ["ignore", out, out], windowsHide: true });
+    });
+
+  function start(cmd: Command): { ok: true; log: string } | { ok: false; running: string } {
+    if (job) return { ok: false, running: job.cmd };
+    mkdirSync(logDir, { recursive: true });
+    const log = join(logDir, `dashboard-${cmd}.log`);
+    const child = spawnCli([cmd], log);
+    job = { cmd, pid: child.pid, started: now().toISOString(), log };
+    child.on("exit", (code) => {
+      last = { cmd, code, ended: now().toISOString(), log };
+      job = null;
+    });
+    child.on("error", () => {
+      last = { cmd, code: -1, ended: now().toISOString(), log };
+      job = null;
+    });
+    return { ok: true, log };
+  }
+
+  function mediaRoots(): string[] {
+    const cfg = deps.store.cfg();
+    return [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.archive.root), deps.store.dataDir];
+  }
+
+  function media(req: IncomingMessage, res: ServerResponse, p: string): void {
+    const file = isAbsolute(p) ? p : resolve(deps.root, p);
+    if (!p || !existsSync(file) || !statSync(file).isFile() || !insideRoots(file, mediaRoots())) return json(res, 404, { error: "not found" });
+    const size = statSync(file).size;
+    const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+    const range = req.headers.range;
+    if (range) {
+      const r = parseRange(range, size);
+      if (!r) {
+        res.writeHead(416, { "content-range": `bytes */${size}` });
+        return void res.end();
+      }
+      res.writeHead(206, { "content-type": type, "content-length": r.end - r.start + 1, "content-range": `bytes ${r.start}-${r.end}/${size}`, "accept-ranges": "bytes" });
+      return void createReadStream(file, r).pipe(res);
+    }
+    res.writeHead(200, { "content-type": type, "content-length": size, "accept-ranges": "bytes" });
+    createReadStream(file).pipe(res);
+  }
+
+  return createServer((req, res) => {
+    try {
+      const port = (req.socket.localPort ?? PORT) as number;
+      if (!allowed(req, port)) return json(res, 403, { error: "forbidden" });
+      const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      const get = req.method === "GET" || req.method === "HEAD";
+
+      if (get && url.pathname === "/") {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'" });
+        return void res.end(readFileSync(join(HERE, "index.html")));
+      }
+      if (get && url.pathname === "/api/state") {
+        const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
+        return json(res, 200, { ...state, job, last });
+      }
+      if (get && url.pathname === "/media") return media(req, res, url.searchParams.get("p") ?? "");
+      if (req.method === "POST" && url.pathname === "/api/cmd") {
+        const c = url.searchParams.get("c") ?? "";
+        if (!(COMMANDS as readonly string[]).includes(c)) return json(res, 400, { error: `unknown command "${c}"` });
+        const r = start(c as Command);
+        return r.ok ? json(res, 202, { started: c }) : json(res, 409, { error: `"${r.running}" is still running` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/approve") {
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        const message = approveLocally(deps.store, ep, "dashboard", now());
+        // Approving continues the run: the tick publishes it.
+        const t = start("tick");
+        return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+      }
+      return json(res, 404, { error: "not found" });
+    } catch (e) {
+      return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+}
+
+/** `dashboard` command: listen on 127.0.0.1 only. */
+export function serve(deps: ServerDeps, port = PORT): Promise<Server> {
+  const server = createDashboard(deps);
+  return new Promise((done, fail) => {
+    server.once("error", (e: NodeJS.ErrnoException) =>
+      fail(e.code === "EADDRINUSE" ? new Error(`Port ${port} is busy: is the dashboard already running? Open http://127.0.0.1:${port}`) : e),
+    );
+    server.listen(port, "127.0.0.1", () => done(server));
+  });
+}

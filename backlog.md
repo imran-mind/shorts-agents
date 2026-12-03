@@ -393,10 +393,10 @@ Status: done (2026-12-04) · approving in the dashboard comes with S8.6 · Depen
 Prototype to match: https://claude.ai/artifact/J7TTGgdkMxHC9UCjXg8MZL · Mockups: https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1
 
 ### S8.1 Dashboard server
-Status: todo · Depends on: S1.5
-- [ ] `dashboard/server.ts` on `127.0.0.1:4777`: `GET /` (HTML), `GET /api/state?date=`, `POST /api/cmd?c=plan|run|tick`, `POST /api/approve?ep=`, `GET /media?p=` (only files under `video/out`, `archive`, `data`; range requests for video)
-- [ ] Commands spawn the CLI in the background; a command already running returns 409
-- [ ] `dashboard` CLI command starts it and opens the browser (unless `NO_OPEN=1`)
+Status: done (2026-12-04) · Depends on: S1.5
+- [x] `dashboard/server.ts` on `127.0.0.1:4777`: `GET /` (HTML), `GET /api/state?date=`, `POST /api/cmd?c=plan|run|tick`, `POST /api/approve?ep=`, `GET /media?p=` (only files under `video/out`, `archive`, `data`; range requests for video)
+- [x] Commands spawn the CLI in the background; a command already running returns 409
+- [x] `dashboard` CLI command starts it and opens the browser (unless `NO_OPEN=1`)
 
 ### S8.2 Pipeline node graph
 Status: todo · Depends on: S8.1

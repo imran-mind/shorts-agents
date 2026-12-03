@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Agent</title>
+</head>
+<body>
+<h1>Shorts Agent</h1>
+<pre id="state">Loading…</pre>
+<script>
+fetch("/api/state").then(r => r.json()).then(s => {
+  document.getElementById("state").textContent = JSON.stringify({ run: s.run && s.run.date, done: s.run && s.run.done, connections: s.connections }, null, 2);
+});
+</script>
+</body>
+</html>

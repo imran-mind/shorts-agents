@@ -1,0 +1,193 @@
+// The dashboard's view of local data: one JSON object for /api/state. Pure reads, no YouTube calls.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { baseline, verdictSnapshot } from "../agents/analytics.ts";
+import { approvalOf } from "../agents/approval.ts";
+import { median } from "../lib/stats.ts";
+import { publishSlot, slotLabel } from "../lib/schedule.ts";
+import type { Posted } from "../lib/schemas.ts";
+import type { Store } from "../lib/store.ts";
+
+export interface Connections {
+  youtubeKey: boolean;
+  youtubeLogin: boolean;
+  telegram: boolean;
+}
+
+export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connections {
+  return {
+    youtubeKey: !!env.YT_API_KEY,
+    youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && existsSync(join(dataDir, "youtube-token.json")),
+    telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
+  };
+}
+
+/** One row of the channel section: a Short with its latest views and, once judged, its day-3 result. */
+export interface ShortRow {
+  episode: string | null; // null = made before Shorts Agent
+  title: string;
+  youtubeId?: string;
+  postAt?: string;
+  hookType?: string;
+  style?: string;
+  views: number | null; // latest snapshot
+  multiple: number | null; // at the verdict day
+  result: "hit" | "normal" | "flop" | "unknown" | "pending" | "scheduled" | "pack" | "before";
+}
+
+const latestViews = (p: Posted[number]) => (p.stats ?? []).toSorted((a, b) => a.day - b.day).at(-1)?.views ?? null;
+
+export function shortRows(posted: Posted, channel: ReturnType<Store["channelStats"]["get"]>, now: Date): ShortRow[] {
+  const mine = new Set(posted.flatMap((p) => (p.youtubeId ? [p.youtubeId] : [])));
+  const before: ShortRow[] = (channel?.shorts ?? [])
+    .filter((s) => !mine.has(s.id))
+    .toReversed() // channel-stats lists newest first
+    .map((s) => ({ episode: null, title: s.title, youtubeId: s.id, views: s.views, multiple: s.multiple, result: "before" }));
+  const made: ShortRow[] = posted
+    .toSorted((a, b) => Date.parse(a.postAt ?? "") - Date.parse(b.postAt ?? ""))
+    .map((p) => ({
+      episode: p.episode,
+      title: p.title,
+      youtubeId: p.youtubeId,
+      postAt: p.postAt,
+      hookType: p.hookType,
+      style: p.style,
+      views: latestViews(p),
+      multiple: p.verdict?.multiple ?? null,
+      result: p.verdict
+        ? p.verdict.kind
+        : !p.youtubeId
+          ? "pack"
+          : p.postAt && Date.parse(p.postAt) > now.getTime()
+            ? "scheduled"
+            : "pending",
+    }));
+  return [...before, ...made];
+}
+
+/** Average multiple per hook type or style, over judged videos, with how many videos. */
+export function whatsWorking(posted: Posted, key: "hookType" | "style"): { k: string; avg: number; n: number }[] {
+  const groups = new Map<string, number[]>();
+  for (const p of posted) {
+    const m = p.verdict?.multiple;
+    const k = p[key];
+    if (m === null || m === undefined || !k) continue;
+    groups.set(k, [...(groups.get(k) ?? []), m]);
+  }
+  return [...groups].map(([k, a]) => ({ k, avg: Math.round((a.reduce((s, x) => s + x, 0) / a.length) * 100) / 100, n: a.length })).sort((a, b) => b.avg - a.avg);
+}
+
+export interface Kpis {
+  normal: { views: number | null; basis: string };
+  subscribers28: number | null; // gained on my videos posted in the last 28 days (Analytics snapshots)
+  checked: { n: number; hits: number; flops: number; normal: number };
+  next: { label: string; note: string } | null;
+}
+
+export function kpis(store: Pick<Store, "cfg" | "posted" | "channelStats" | "allRuns" | "runState">, now: Date): Kpis {
+  const cfg = store.cfg();
+  const posted = store.posted.get();
+  const rules = cfg.analytics;
+  const base = baseline("", posted, store.channelStats.get(), rules);
+  const recent = posted.filter((p) => p.postAt && now.getTime() - Date.parse(p.postAt) <= 28 * 86_400_000);
+  const subs = recent.flatMap((p) => {
+    const s = (p.stats ?? []).toSorted((a, b) => a.day - b.day).at(-1)?.subscribersGained;
+    return s === undefined ? [] : [s];
+  });
+  const judged = posted.filter((p) => p.verdict && p.verdict.kind !== "unknown").slice(-rules.normalOverLast);
+  const count = (k: string) => judged.filter((p) => p.verdict?.kind === k).length;
+
+  // Next upload: the earliest future slot already taken, else the episode waiting for approval.
+  const upcoming = posted.filter((p) => p.postAt && Date.parse(p.postAt) > now.getTime()).sort((a, b) => Date.parse(a.postAt ?? "") - Date.parse(b.postAt ?? ""))[0];
+  let next: Kpis["next"] = null;
+  if (upcoming?.postAt) next = { label: slotLabel(new Date(upcoming.postAt), cfg.publish.timezone), note: `${upcoming.episode}, ${upcoming.youtubeId ? "scheduled on YouTube" : "upload pack: upload by hand"}` };
+  else {
+    const waiting = store
+      .allRuns()
+      .toReversed()
+      .map((id) => store.runState(id))
+      .find((r) => approvalOf(r) && approvalOf(r)?.status !== "approved");
+    if (waiting) next = { label: slotLabel(publishSlot(cfg.publish, posted, now), cfg.publish.timezone), note: `${String(waiting.episode)}, after you approve` };
+  }
+  return {
+    normal: { views: base.median, basis: base.basis },
+    subscribers28: subs.length ? subs.reduce((a, b) => a + b, 0) : null,
+    checked: { n: judged.length, hits: count("hit"), flops: count("flop"), normal: count("normal") },
+    next,
+  };
+}
+
+/** What's waiting for me, in plain sentences. */
+export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "allRuns" | "runState">, conn: Connections, now: Date): string[] {
+  const cfg = store.cfg();
+  const out: string[] = [];
+  const last = store.allRuns().at(-1);
+  const run = last ? store.runState(last) : undefined;
+  const a = run ? approvalOf(run) : undefined;
+  if (run?.failed) out.push(`Run ${run.date} failed at ${run.failed}: see the run log, then press Run to resume`);
+  if (a && a.status !== "approved") out.push(`${a.episode} v${a.version} is waiting for your approval${a.status === "edit" ? " (your edit is being made)" : ""}`);
+  for (const p of store.posted.get()) if (!p.youtubeId && p.postAt) out.push(`Upload ${p.episode} by hand from its upload pack, then run \`posted ${p.episode} <link>\``);
+  const drafts = store.replyDrafts.get().filter((d) => d.status === "draft").length;
+  if (drafts) out.push(`${drafts} reply draft${drafts === 1 ? " is" : "s are"} waiting for you to post or skip`);
+  const failed = store.replyDrafts.get().filter((d) => d.status === "failed").length;
+  if (failed) out.push(`${failed} repl${failed === 1 ? "y" : "ies"} failed to post`);
+  for (const p of store.posted.get()) {
+    if (p.verdict || !p.youtubeId || !p.postAt) continue;
+    const day3 = new Date(Date.parse(p.postAt) + cfg.analytics.verdictDay * 86_400_000);
+    if (day3 > now) out.push(`${p.episode} reaches day ${cfg.analytics.verdictDay} on ${slotLabel(day3, cfg.publish.timezone).split(",")[0]}; its result is added then`);
+  }
+  if (!cfg.publish.auditPassed) out.push("The YouTube API audit is still pending, so videos come as upload packs");
+  if (!conn.telegram) out.push("Telegram isn't set up: approvals happen here or with `approve <eNN>`");
+  if (!conn.youtubeLogin) out.push("YouTube login missing: run `npx tsx src/cli.ts login` for Analytics and replies");
+  if (!cfg.reply.guideLink) out.push(`reply.guideLink is empty, so "${cfg.reply.guideKeyword}" comments are skipped`);
+  return out;
+}
+
+/** Everything the page shows, for one run (default: the latest). */
+export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, date?: string) {
+  const cfg = store.cfg();
+  const runs = store.allRuns();
+  const id = date && runs.includes(date) ? date : runs.at(-1);
+  const run = id ? JSON.parse(JSON.stringify(store.runState(id))) : null; // plain data, no methods
+  const posted = store.posted.get();
+  const conn = connections(store.dataDir, env);
+  const channel = store.channelStats.get();
+  const rows = shortRows(posted, channel, now);
+  const views = rows.flatMap((r) => (r.views === null ? [] : [r.views]));
+  const k = kpis(store, now);
+  return {
+    now: now.toISOString(),
+    runs: runs.toReversed(),
+    run,
+    connections: conn,
+    profile: {
+      name: cfg.channel,
+      handle: cfg.handle,
+      niche: cfg.niche,
+      description: cfg.description,
+      audience: cfg.audience,
+      format: `${cfg.script.minWords}–${cfg.script.maxWords} word loop Short, animated scenes, AI voice`,
+      schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
+      keyword: cfg.reply.guideKeyword,
+    },
+    rules: { hit: cfg.analytics.hitMultiple, flop: cfg.analytics.flopMultiple, verdictDay: cfg.analytics.verdictDay },
+    kpis: k,
+    channel: {
+      normal: k.normal.views ?? median(views),
+      rows,
+      byHook: whatsWorking(posted, "hookType"),
+      byStyle: whatsWorking(posted, "style"),
+      measured: channel?.date ?? null,
+    },
+    needs: needsYou(store, conn, now),
+    stores: {
+      hookBank: store.hookBank.get().toReversed().slice(0, 30),
+      hookBankCount: store.hookBank.get().length,
+      contentMap: store.contentMap.get(),
+      lessons: store.lessons.get(),
+      posted: posted.map((p) => ({ ...p, verdictViews: verdictSnapshot(p.stats, cfg.analytics.verdictDay)?.views ?? null })),
+    },
+    replies: store.replyDrafts.get().toReversed(),
+  };
+}
+export type DashboardState = ReturnType<typeof dashboardState>;

@@ -18,7 +18,8 @@ import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
-import { createAuth, login } from "./lib/oauth.ts";
+import { createAuth, login, openBrowser } from "./lib/oauth.ts";
+import { PORT, serve } from "./dashboard/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
 import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
@@ -56,7 +57,6 @@ const deps: PipelineDeps = {
 
 // Commands that exist but are built later: name -> story in backlog.md.
 const LATER = new Map([
-  ["dashboard", "S8.1"],
   ["schedule", "S9.1"],
 ]);
 
@@ -178,6 +178,13 @@ async function main([command, ...args]: string[]): Promise<void> {
     case "login": {
       const token = await login({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
       console.log(`Signed in to YouTube (${token.scope.split(" ").length} permissions). Token saved to data/youtube-token.json`);
+      return;
+    }
+    case "dashboard": {
+      await serve({ store, root: ROOT, env: process.env });
+      const url = `http://127.0.0.1:${PORT}`;
+      console.log(`Dashboard: ${url} (local only; Ctrl+C to stop)`);
+      if (process.env.NO_OPEN !== "1") openBrowser(url);
       return;
     }
     case "telegram-id": {
