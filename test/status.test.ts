@@ -4,7 +4,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createStore, writeJSON } from "../src/lib/store.ts";
-import { statusText } from "../src/status.ts";
+import { planReport, statusText } from "../src/status.ts";
+
+test("plan report: title, numbered caption lines, fact check and cost", () => {
+  const text = planReport({
+    costUsd: 0.234,
+    style: "neon",
+    topic: { topic: "double orders", twist: "the button isn't enough" },
+    script: { title: "One Button", slug: "one-button", hookType: "Story", words: 190, lines: ["Your [A P I|API] retried", "and then"] },
+    factcheck: { pass: true, rounds: 2, sources: [1, 2, 3], rewrites: [1], flags: [{ severity: "minor", line: 1, problem: "vague" }] },
+  });
+  assert.equal(
+    text,
+    [
+      "",
+      "One Button   [one-button]",
+      "Topic: double orders · style neon · hook Story · 190 words",
+      "Twist: the button isn't enough",
+      "",
+      " 0  Your API retried",
+      " 1  and then",
+      "",
+      "Fact check: PASS after 2 check(s), 1 line(s) rewritten, 3 sources",
+      "  minor · line 1: vague",
+      "Claude cost: $0.23",
+    ].join("\n"),
+  );
+  assert.equal(planReport({ costUsd: 0.05 }), "No script yet. Claude cost so far: $0.05");
+});
 
 function tempStore(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "shorts-status-"));

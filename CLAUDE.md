@@ -14,7 +14,7 @@ Guidance for Claude Code working in this repository. Read `prod-vision.md` for t
 
 ## Current phase
 
-**Phase 2 · Text pipeline (Epics E2 and E3 in `backlog.md`).** Phase 1 done 2026-12-03. Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
+**Phase 3 · Video engine (Epic E4 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 2 built and verified 2026-12-04 (owner check M1 pending, S3.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
 
 ## Commands
 

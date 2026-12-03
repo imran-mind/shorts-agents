@@ -11,7 +11,7 @@ import * as style from "./agents/style.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
-import { statusText } from "./status.ts";
+import { planReport, statusText } from "./status.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
@@ -66,9 +66,11 @@ async function main([command, ...args]: string[]): Promise<void> {
     case "status":
       console.log(statusText(store, process.env));
       return;
-    case "plan":
-      await runPipeline(PLAN, runId(args), deps);
+    case "plan": {
+      const run = await runPipeline(PLAN, runId(args), deps);
+      console.log(planReport(run));
       return;
+    }
     case "run":
       await runPipeline(PIPE, runId(args), deps);
       return;

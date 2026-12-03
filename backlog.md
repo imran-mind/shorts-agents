@@ -201,8 +201,8 @@ Status: done (2026-12-04) · Depends on: S1.5
 - [x] Picks the configured style least used in the last `styles.length` posts; plain code; logged
 
 ### S3.6 Plan command and prompt tuning
-Status: todo · Depends on: S3.4, S3.5
-- [ ] `plan` runs research → hooks → strategy → script → factcheck → style and prints title + numbered lines + fact-check summary + cost
+Status: blocked (owner check M1: run `plan` on 3 different days; built and verified 2026-12-04) · Depends on: S3.4, S3.5
+- [x] `plan` runs research → hooks → strategy → script → factcheck → style and prints title + numbered lines + fact-check summary + cost
 - [ ] **Owner check (M1):** run `plan` on 3 different days; iterate prompts until the owner would post the script
 
 ---
