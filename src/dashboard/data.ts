@@ -8,12 +8,13 @@ import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
-import { LENGTH_PRESETS } from "../lib/settings.ts";
+import { LENGTH_PRESETS, VOICES } from "../lib/settings.ts";
 
 export interface Connections {
   youtubeKey: boolean;
   youtubeLogin: boolean;
   telegram: boolean;
+  googleVoice: boolean;
 }
 
 export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connections {
@@ -21,6 +22,7 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
     youtubeKey: !!env.YT_API_KEY,
     youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && existsSync(join(dataDir, "youtube-token.json")),
     telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
+    googleVoice: !!env.GOOGLE_TTS_API_KEY,
   };
 }
 
@@ -175,6 +177,10 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       language: cfg.language,
       targetSeconds: cfg.script.targetSeconds,
       lengths: [...LENGTH_PRESETS],
+      voice: cfg.video.voice,
+      hinglishVoice: cfg.video.hinglishVoice,
+      voices: VOICES,
+      engine: cfg.video.engine,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       keyword: cfg.reply.guideKeyword,
     },

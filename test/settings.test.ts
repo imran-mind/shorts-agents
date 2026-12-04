@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkScript, scriptShape } from "../src/lib/scriptCheck.ts";
-import { applySettings, LEGACY_SHAPE, languageRule, pinSettings, settingsInputSchema, settingsOf } from "../src/lib/settings.ts";
+import { applySettings, LEGACY_SHAPE, languageRule, pinSettings, settingsInputSchema, settingsOf, VOICES } from "../src/lib/settings.ts";
 
 const cfg = (language: "english" | "hinglish", targetSeconds: number) => ({
   language,
@@ -56,4 +56,16 @@ test("languageRule: Hinglish is Roman script with English tech terms", () => {
   assert.match(languageRule("hinglish"), /Roman script only \(never Devanagari\)/);
   assert.match(languageRule("hinglish"), /Tech terms, code and product names stay in English/);
   assert.equal(languageRule("english"), "Write everything viewers hear or see in simple English.");
+});
+
+test("voices: only the listed ones; saved under video", () => {
+  assert.ok(settingsInputSchema.safeParse({ voice: "en-IN-Chirp3-HD-Charon" }).success);
+  assert.ok(settingsInputSchema.safeParse({ hinglishVoice: "hi-IN-Chirp3-HD-Orus" }).success);
+  for (const bad of [{ voice: "hi-IN-Chirp3-HD-Orus" }, { hinglishVoice: "en-IN-Chirp3-HD-Fenrir" }, { voice: "af_heart" }])
+    assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+  assert.ok(VOICES.english.every((v) => v.startsWith("en-IN-")) && VOICES.hinglish.every((v) => v.startsWith("hi-IN-")));
+
+  const raw: Record<string, unknown> = { video: { engine: "google", voice: "en-IN-Chirp3-HD-Fenrir", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" } };
+  applySettings(raw, { voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
+  assert.deepEqual(raw.video, { engine: "google", voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
 });

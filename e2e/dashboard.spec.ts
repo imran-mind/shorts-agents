@@ -142,3 +142,26 @@ test("the page runs no inline script (CSP script-src 'self')", async ({ page, re
   expect((await request.get("/static/../server.ts")).status()).toBe(404);
   expect((await request.get("/static/index.html")).status()).toBe(404);
 });
+
+test("profile: voice dropdowns save; connections say what's missing and how to fix it", async ({ page }) => {
+  await page.goto("/#/profile");
+  const voice = page.locator("#set-voice");
+  await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
+  await expect(voice.locator("option")).toHaveCount(5);
+  await voice.selectOption("en-IN-Chirp3-HD-Charon");
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
+  await page.reload();
+  await expect(page.locator("#set-voice")).toHaveValue("en-IN-Chirp3-HD-Charon");
+  await expect(page.locator("#set-hvoice")).toHaveValue("hi-IN-Chirp3-HD-Orus");
+  // Put them back.
+  await page.locator("#set-voice").selectOption("en-IN-Chirp3-HD-Fenrir");
+  await expect(page.locator("#set-msg")).toHaveText(/Saved/);
+  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Fenrir");
+
+  // The fixture has only the YouTube key.
+  await expect(page.locator('#conns li[data-conn="youtubeKey"]')).toContainText("Connected");
+  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("Not set up");
+  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
+  await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
+});

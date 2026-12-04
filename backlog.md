@@ -483,6 +483,11 @@ Status: done (2026-12-04) · Depends on: S8.6
 - [x] Left sidebar (active page, live dot while a video is made, connections), top icon bar under 860 px; breadcrumb `Shorts Agent › <page>`
 - [x] Split into `index.html` + `static/` (app.css, core.js, one script per page); the page runs no inline script (CSP `script-src 'self'`)
 
+### S10.2 Voice picker and connections
+Status: done (2026-12-04) · Depends on: S10.1, S9.6
+- [x] Profile & settings: **English voice** and **Hinglish voice** dropdowns (Google Chirp3-HD male voices, `VOICES` in settings.ts), saved to `video.voice` / `video.hinglishVoice`
+- [x] Connections cards (YouTube key, YouTube login, Telegram, Google voice): what each is for and how to fix a missing one
+
 ---
 
 ## Appendix: coverage of the reference repo

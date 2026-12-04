@@ -8,7 +8,15 @@ export const LANGUAGES = ["english", "hinglish"] as const satisfies readonly Lan
 /** The video lengths the dashboard offers, in seconds. */
 export const LENGTH_PRESETS = [10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150, 170] as const;
 
-/** What the dashboard may change (both optional; at least one). */
+/** The voices the profile page offers (Google Chirp3-HD male voices, picked from Google's en-IN / hi-IN lists). */
+export const VOICES = {
+  english: ["en-IN-Chirp3-HD-Fenrir", "en-IN-Chirp3-HD-Charon", "en-IN-Chirp3-HD-Orus", "en-IN-Chirp3-HD-Puck", "en-IN-Chirp3-HD-Iapetus"],
+  hinglish: ["hi-IN-Chirp3-HD-Fenrir", "hi-IN-Chirp3-HD-Orus", "hi-IN-Chirp3-HD-Charon", "hi-IN-Chirp3-HD-Puck"],
+} as const satisfies Record<Language, readonly string[]>;
+
+const oneOf = (list: readonly string[]) => z.string().refine((v) => list.includes(v), { message: `pick one of ${list.join(", ")}` });
+
+/** What the dashboard may change (all optional; at least one). */
 export const settingsInputSchema = z
   .strictObject({
     language: z.enum(LANGUAGES).optional(),
@@ -16,8 +24,10 @@ export const settingsInputSchema = z
       .int()
       .refine((s) => (LENGTH_PRESETS as readonly number[]).includes(s), { message: `pick one of ${LENGTH_PRESETS.join(", ")} seconds` })
       .optional(),
+    voice: oneOf(VOICES.english).optional(),
+    hinglishVoice: oneOf(VOICES.hinglish).optional(),
   })
-  .refine((v) => v.language !== undefined || v.targetSeconds !== undefined, { message: "nothing to change" });
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
 
 const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(170) });
@@ -55,4 +65,6 @@ export function languageRule(language: Language): string {
 export function applySettings(raw: Record<string, unknown>, input: SettingsInput): void {
   if (input.language) raw.language = input.language;
   if (input.targetSeconds !== undefined) raw.script = { ...(raw.script as object), targetSeconds: input.targetSeconds };
+  if (input.voice) raw.video = { ...(raw.video as object), voice: input.voice };
+  if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
 }

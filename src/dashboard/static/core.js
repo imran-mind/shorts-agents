@@ -28,7 +28,7 @@ const crumbTail={};
 // ---- State ----
 function render(){
   const c=S.connections;
-  $("pills").innerHTML=[["YouTube key",c.youtubeKey],["YouTube login",c.youtubeLogin],["Telegram",c.telegram]].map(([t,on])=>`<span class="pill ${on?"on":"off"}">${esc(t)}${on?"":": off"}</span>`).join("");
+  $("pills").innerHTML=[["YouTube key",c.youtubeKey],["YouTube login",c.youtubeLogin],["Telegram",c.telegram],["Google voice",c.googleVoice]].map(([t,on])=>`<span class="pill ${on?"on":"off"}">${esc(t)}${on?"":": off"}</span>`).join("");
   const busy=!!(S.job||(S.autorun&&S.autorun.running));
   const dot=document.querySelector('.nav a[data-page="runs"] .live');if(dot)dot.hidden=!busy;
   for(const f of subs){try{f(S)}catch(e){console.error(e)}}

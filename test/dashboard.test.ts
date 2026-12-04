@@ -149,7 +149,7 @@ test("kpis and needsYou from local data", (t) => {
   assert.equal(k.subscribers28, 20); // all four were posted within 28 days of 10 Dec
   assert.deepEqual(k.checked, { n: 4, hits: 1, flops: 1, normal: 2 });
   assert.deepEqual(k.next, { label: "Fri 11 Dec, 19:00", note: "e05, upload pack: upload by hand" });
-  const needs = needsYou(store, { youtubeKey: true, youtubeLogin: false, telegram: true }, NOW);
+  const needs = needsYou(store, { youtubeKey: true, youtubeLogin: false, telegram: true, googleVoice: true }, NOW);
   assert.ok(needs.includes("Upload e05 by hand from its upload pack, then run `posted e05 <link>`"));
   assert.ok(needs.includes("1 reply draft is waiting for you to post or skip"));
   assert.ok(needs.some((n) => /YouTube login missing/.test(n)));
