@@ -22,7 +22,7 @@ import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
 import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
-import { createAuth, login, openBrowser } from "./lib/oauth.ts";
+import { createAuth, login } from "./lib/oauth.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
@@ -295,9 +295,7 @@ async function main([command, ...args]: string[]): Promise<void> {
       const port = i >= 0 ? Number(args[i + 1]) : PORT;
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");
       await serve({ store, root: ROOT, env: process.env }, port);
-      const url = `http://127.0.0.1:${port}`;
-      console.log(`Dashboard: ${url} (local only; Ctrl+C to stop)`);
-      if (process.env.NO_OPEN !== "1") openBrowser(url);
+      console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       return;
     }
     case "telegram-id": {

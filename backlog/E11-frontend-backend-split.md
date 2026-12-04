@@ -42,6 +42,7 @@ Status: done (2026-12-05) · Depends on: S11.3
 Status: done (2026-12-05) · Depends on: S11.3
 - [x] Node graph with states and live wires, step panels (approve here), Plan / Run / Tick, Reset view, live terminal
 - [x] Graph data, wire geometry, step status and terminal parsing are pure helpers in `src/lib` with tests; the contract now has the real fact-check flag fields and `followedUp`
+
 ### S11.7 Video drafts, Analytics, Comments (React)
 Status: done (2026-12-05) · Depends on: S11.3
 - [x] Video drafts: calendar, cards with cost and time, play, approve, reject
@@ -50,10 +51,12 @@ Status: done (2026-12-05) · Depends on: S11.3
 - [x] Chart layout and calendar keys are pure helpers with tests; 23 of 24 e2e tests pass on React (the CSP one needs the built preview: S11.8)
 
 ### S11.8 Cut over
-Status: todo · Depends on: S11.4, S11.5, S11.6, S11.7
-- [ ] The backend serves only `/api/*` and `/media` (no HTML, no static files); the old `static/` dashboard is deleted
-- [ ] Playwright e2e moves to `frontend/e2e/`, runs a fixture backend + the frontend, and every existing test passes (same names, labels and ids)
-- [ ] Phone width, no inline script (CSP), no console errors
+Status: done (2026-12-05) · Depends on: S11.4, S11.5, S11.6, S11.7
+- [x] The backend serves only `/api/*` and `/media` (no HTML, no static files); the old `static/` dashboard is deleted
+- [x] Playwright e2e moves to `frontend/e2e/`, runs a fixture backend + the frontend, and every existing test passes (same names, labels and ids)
+- [x] Phone width, no inline script (CSP), no console errors
+- [x] The fixture API lives in `backend/test/fixture-server.ts` (`npm run fixture -w backend`), so the frontend never imports backend code; the tests run the built app (`dist-e2e`, `vite preview`) so the CSP is real
+- [x] `cli dashboard` is the API alone; README, tunnel notes (now on 4789, `DASHBOARD_HOSTS`) and the CLAUDE.md files updated
 
 ### S11.9 Project skills
 Status: todo · Depends on: S11.8

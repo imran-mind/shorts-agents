@@ -1,4 +1,4 @@
-// End to end: the real dashboard page in Chrome, against fixture data (e2e/fixture-server.ts).
+// End to end: the built React dashboard in Chrome, against the fixture API (backend/test/fixture-server.ts).
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -160,10 +160,12 @@ test("sidebar: every page has its own address, breadcrumb and title", async ({ p
 test("the page runs no inline script (CSP script-src 'self')", async ({ page, request }) => {
   const r = await request.get("/");
   expect(r.headers()["content-security-policy"]).toContain("script-src 'self';");
-  expect(await r.text()).not.toMatch(/<script>(?!<)/);
-  expect((await request.get("/static/core.js")).status()).toBe(200);
-  expect((await request.get("/static/../server.ts")).status()).toBe(404);
-  expect((await request.get("/static/index.html")).status()).toBe(404);
+  const html = await r.text();
+  expect(html).not.toMatch(/<script>(?!<)/);
+  expect(html).toMatch(/<script type="module"[^>]* src="\/assets\/[^"]+\.js"/);
+  // Through the proxy the API still refuses files outside its media folders.
+  expect((await request.get("/media?p=../src/api/server.ts")).status()).toBe(404);
+  expect((await request.get("/media?p=.env")).status()).toBe(404);
 });
 
 test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {

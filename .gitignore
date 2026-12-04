@@ -25,6 +25,7 @@ backend/video/src/timing/*.json
 
 # Frontend build and test output
 frontend/dist/
+frontend/dist-e2e/
 /test-results/
 
 # Left over after the move to backend/ (delete once Windows releases it)

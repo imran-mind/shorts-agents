@@ -1,12 +1,12 @@
-// A dashboard on fixture data for the Playwright tests: a temp project folder, fake CLI commands, fake Claude.
+// The API on fixture data for the dashboard's Playwright tests (frontend/e2e): a temp project folder, fake CLI commands, fake Claude.
 // Nothing here touches the real data/, YouTube, Telegram or Claude.
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDashboard } from "../backend/src/api/server.ts";
-import { createStore, ROOT } from "../backend/src/lib/store.ts";
+import { createDashboard } from "../src/api/server.ts";
+import { createStore, ROOT } from "../src/lib/store.ts";
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
 

@@ -44,10 +44,11 @@ A local pipeline that researches, writes, fact-checks, renders and schedules one
 | `cli seed` | Seeds the content map with your past videos |
 | `cli login` | YouTube OAuth in the browser; saves the refresh token to `data/` |
 | `cli telegram-id` | Prints chat IDs that messaged the bot |
-| `cli dashboard` | http://127.0.0.1:4788: the dashboard and its JSON API. Local only. (From E11: the API here, the React UI on 4789; see `frontend/CLAUDE.md`) |
+| `npm run dashboard` | (repository root) The dashboard: http://127.0.0.1:4789, with its JSON API on 4788. Ctrl+C stops both. Local only |
+| `cli dashboard` | The JSON API alone on http://127.0.0.1:4788 (the dashboard is `frontend/`) |
 | `cli schedule [--print]` / `cli unschedule` | Installs or removes the OS jobs |
 | `cli cleanup [--dry-run]` | Deletes render temp files, contact sheets > 14 days, screenshots > 30 days, voices of archived episodes. Never `archive/` or `data/*.json` |
-| `npm test` · `npm run e2e` | Unit tests · dashboard end-to-end tests (Playwright, installed Chrome, fixture data) |
+| `npm test` · `npm run e2e` | Unit tests · dashboard end-to-end tests (Playwright, installed Chrome, the built frontend on fixture data) |
 
 Settings worth knowing: `publish.requireApproval` (keep `true`), `publish.auditPassed` (`false` = upload packs instead of API uploads), `reply.autoPost` (`false` = you press Post), `limits.dailyUsd` (optional Claude spend cap, checked before the video step), `AGENT_DEBUG=1` in `backend/.env` (prints every Claude call's cost).
 
@@ -56,7 +57,7 @@ Settings worth knowing: `publish.requireApproval` (keep `true`), `publish.auditP
 When a video is ready you get it on Telegram with **Approve** and **Edit** buttons.
 - **Approve:** the next tick schedules it in the next free slot (`publish.schedule`). Until the YouTube API audit passes, you get an upload pack in `archive/<year>/<eNN-slug>/upload-pack.txt` instead. Upload by hand, then run `cli posted <eNN> <link>`.
 - **Edit:** press Edit and type what to change (“make line 3 shorter”, “slower music”). Claude edits, re-renders, and sends v2.
-- Without Telegram, use `cli approve <eNN>` or the Approve button in the dashboard (click the *Approval* node).
+- Without Telegram, approve on the dashboard's **Video drafts** page (or click the *Approval* node on Video generation), or run `cli approve <eNN>`. Every approval also uploads a private copy to YouTube when you're signed in.
 
 Nothing is ever published without your approval, and comment replies are never posted unless you press Post (or set `reply.autoPost`).
 
@@ -76,7 +77,7 @@ A failure stops the run, records `failed` and a log line in `backend/data/runs/<
 
 ## 5. Remote access: tunnel + Cloudflare Access
 
-The dashboard listens on `127.0.0.1` only and has no login of its own. To open it from your phone:
+The dashboard (`npm run dashboard`: the frontend on 4789, the API on 4788) listens on `127.0.0.1` only and has no login of its own. The tunnel points at the frontend; it passes `/api` and `/media` on to the API. To open it from your phone:
 
 1. Install `cloudflared` and log in: `cloudflared tunnel login`.
 2. Create a tunnel: `cloudflared tunnel create shorts` and route a hostname: `cloudflared tunnel route dns shorts shorts.<your-domain>`.
@@ -86,15 +87,15 @@ The dashboard listens on `127.0.0.1` only and has no login of its own. To open i
    credentials-file: <path printed by create>
    ingress:
      - hostname: shorts.<your-domain>
-       service: http://127.0.0.1:4788
-       originRequest: { httpHostHeader: "127.0.0.1:4788" }
+       service: http://127.0.0.1:4789
+       originRequest: { httpHostHeader: "127.0.0.1:4789" }
      - service: http_status:404
    ```
-   The dashboard refuses requests whose Host isn't `127.0.0.1:4788`, so `httpHostHeader` is required. Also add `DASHBOARD_ORIGIN=https://shorts.<your-domain>` to `backend/.env` and restart `cli dashboard`: buttons (Plan, Run, Approve, Post) only work from origins it knows.
+   The frontend refuses unknown Host headers, so `httpHostHeader` is required (or list the host in `DASHBOARD_HOSTS` for the frontend). Also add `DASHBOARD_ORIGIN=https://shorts.<your-domain>` to `backend/.env` and restart `npm run dashboard`: buttons (Plan, Run, Approve, Post) only work from origins the API knows. Keys can't be shown through the tunnel (only on this computer).
 4. **Before** starting the tunnel, protect it: Cloudflare Zero Trust → Access → Applications → *Self-hosted* → `shorts.<your-domain>`. Add a policy *Allow* → *Emails* → only your email, with a one-time PIN or Google login.
 5. `cloudflared tunnel run shorts` (or install it as a service). Open `https://shorts.<your-domain>` and sign in through Access.
 
-Never expose port 4788 directly, and never run the tunnel without the Access policy.
+Never expose ports 4788 or 4789 directly, and never run the tunnel without the Access policy.
 
 ## 6. Rotating keys
 

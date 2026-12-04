@@ -14,11 +14,12 @@ npm run build                        # (frontend/) production build into dist/
 npm run preview                      # (frontend/) serve dist/ on 4789 with the CSP headers
 npm test                             # (frontend/) node:test for the pure helpers in src/lib
 npx tsc --noEmit                     # (frontend/) type check; must be clean before finishing a task
-npm run e2e                          # (root) Playwright: fixture backend + this app, installed Chrome
+npm run e2e                          # (root) Playwright: the built app + the fixture API, installed Chrome
 ```
 
 `API_URL` (default `http://127.0.0.1:4788`) is where Vite proxies `/api` and `/media`. `VITE_API_URL` makes the built
 app call another API origin directly (that API must list this app in `DASHBOARD_ORIGINS`). `FRONTEND_PORT` changes 4789.
+`DASHBOARD_HOSTS` lists host names a tunnel may serve this app under (Vite refuses other Host headers).
 
 ## Layout
 
@@ -40,7 +41,8 @@ src/
     Button.tsx           # every action button: spinner + "Saving…" while its promise runs
     app.css              # the design (same classes as the prototype)
   lib/                   # pure helpers (format, calendar math) + their node:test files
-e2e/ (root, until S11.8) # Playwright tests and the fixture backend
+e2e/                     # Playwright tests (dashboard.spec.ts); the fixture API is ../backend/test/fixture-server.ts
+playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + the fixture API
 ```
 
 ## Rules

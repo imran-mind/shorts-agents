@@ -12,8 +12,8 @@
   ],
   "scripts": {
     "test": "npm test --workspaces",
-    "typecheck": "npm run typecheck --workspaces && tsc --noEmit",
-    "e2e": "playwright test",
+    "typecheck": "npm run typecheck --workspaces",
+    "e2e": "playwright test -c frontend/playwright.config.ts",
     "dashboard": "node scripts/dashboard.mjs",
     "cli": "npm run cli -w backend --"
   },

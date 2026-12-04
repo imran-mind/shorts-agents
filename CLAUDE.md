@@ -28,7 +28,6 @@ backend/        pipeline + agents + JSON API + video engine (Node 22, TypeScript
 frontend/       the dashboard (React + Vite + TypeScript), talks to the backend only via the API → frontend/CLAUDE.md
 archive/        masters per episode (Google Drive synced; MP4/JPG git-ignored)
 backlog/        one file per epic; backlog.md is the index
-e2e/            Playwright dashboard tests (move to frontend/e2e in E11 S11.8)
 .claude/skills/ project skills for the jobs done here again and again (E11 S11.9)
 package.json    npm workspaces: root scripts run both packages
 scripts/        dashboard.mjs: builds the frontend and runs both servers together

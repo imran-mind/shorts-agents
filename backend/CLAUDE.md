@@ -66,10 +66,9 @@ src/
     state.ts             # GET /api/state: what the pages show
     drafts.ts            # GET /api/drafts: finished videos by day
     types.ts             # THE CONTRACT: request/response types, imported by ../frontend as types only
-  dashboard/             # the old plain-JS UI, served until the React frontend takes over (E11, S11.8)
 prompts/                 # one .md per agent; edited far more than code
 video/                   # Remotion project (own package.json): scenes, episodes, voice, render
-test/                    # node:test unit + API tests (LLM calls mocked)
+test/                    # node:test unit + API tests (LLM calls mocked); fixture-server.ts = the API on fixture data for ../frontend/e2e (npm run fixture)
 config.json              # channel profile + settings (committed, no secrets)
 .env                     # secrets (never committed); .env.example is committed
 data/                    # runtime state, git-ignored

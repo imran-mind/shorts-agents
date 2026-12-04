@@ -10,7 +10,8 @@
     "cli": "tsx src/cli.ts",
     "api": "tsx src/cli.ts dashboard",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "fixture": "node --import tsx test/fixture-server.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

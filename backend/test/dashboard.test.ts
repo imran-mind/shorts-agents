@@ -63,9 +63,13 @@ function setup(t: TestContext) {
 
 const post = (url: string) => fetch(url, { method: "POST", headers: { "x-shorts-dashboard": "1" } });
 
-test("server: page, state, commands (409 while one runs), approve starts a tick", async (t) => {
+test("server: API only (no pages), state, commands (409 while one runs), approve starts a tick", async (t) => {
   const s = await setup(t);
-  assert.match(await (await fetch(s.base + "/")).text(), /Shorts Agent/);
+  for (const path of ["/", "/static/core.js", "/index.html"]) {
+    const r = await fetch(s.base + path);
+    assert.equal(r.status, 404, path);
+    assert.match((await r.json()).hint, /npm run dashboard/);
+  }
   const state = await (await fetch(s.base + "/api/state")).json();
   assert.deepEqual([state.run.date, state.run.done, state.runs, state.job], ["2026-12-04", ["research", "cover"], ["2026-12-04"], null]);
   assert.ok(state.needs.some((n: string) => /e05 v1 is waiting for your approval/.test(n)));

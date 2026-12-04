@@ -1,9 +1,8 @@
-// Dashboard server: node:http on 127.0.0.1 only. Serves index.html, local state, media files, and starts CLI commands.
+// The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally, rejectLocally } from "../tick.ts";
@@ -37,11 +36,6 @@ export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
 export type Command = (typeof COMMANDS)[number];
 
-const HERE = fileURLToPath(new URL(".", import.meta.url));
-/** The page loads only its own scripts (no inline script); styles may be inline. */
-const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; " +
-  "img-src 'self' data: https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
 const TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".jpg": "image/jpeg",
@@ -261,18 +255,6 @@ export function createDashboard(deps: ServerDeps): Server {
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       const get = req.method === "GET" || req.method === "HEAD";
 
-      if (get && url.pathname === "/") {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": CSP });
-        return void res.end(readFileSync(join(HERE, "..", "dashboard", "index.html")));
-      }
-      const asset = get ? /^\/static\/([a-z][a-z0-9-]*)\.(js|css)$/.exec(url.pathname) : null;
-      if (asset) {
-        // Only plain names from src/dashboard/static (the old UI, until the React frontend takes over): no folders, no other file types.
-        const file = join(HERE, "..", "dashboard", "static", `${asset[1]}.${asset[2]}`);
-        if (!existsSync(file)) return json(res, 404, { error: "not found" });
-        res.writeHead(200, { "content-type": asset[2] === "js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "cache-control": "no-store" });
-        return void res.end(readFileSync(file));
-      }
       if (get && url.pathname === "/api/state") {
         const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
         return json(res, 200, { ...state, job, last });
@@ -436,7 +418,7 @@ export function createDashboard(deps: ServerDeps): Server {
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
-      return json(res, 404, { error: "not found" });
+      return json(res, 404, { error: "not found", hint: "This is the API; the dashboard is the frontend: run npm run dashboard in the repository root." });
     } catch (e) {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
