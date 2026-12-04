@@ -72,7 +72,8 @@ export async function processUpdates(store: Pick<Store, "allRuns" | "runState">,
     // A tap gets a toast; a typed command gets a message.
     const toast = async (text?: string) => {
       if (ev.kind !== "button") return;
-      if (ev.callbackId) await tg.answerCallback(ev.callbackId, text);
+      // An old tap can't be answered any more ("query is too old"); the decision still counts.
+      if (ev.callbackId) await tg.answerCallback(ev.callbackId, text).catch(() => {});
       else if (text) await tg.notify(text);
     };
     if (ev.kind === "button") {
