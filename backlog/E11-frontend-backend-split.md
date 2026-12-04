@@ -59,6 +59,6 @@ Status: done (2026-12-05) · Depends on: S11.4, S11.5, S11.6, S11.7
 - [x] `cli dashboard` is the API alone; README, tunnel notes (now on 4789, `DASHBOARD_HOSTS`) and the CLAUDE.md files updated
 
 ### S11.9 Project skills
-Status: todo · Depends on: S11.8
-- [ ] `.claude/skills/`: build-story (pick, restate, build, check, record), new-agent (schema → prompt → agent → test → pipeline), new-api-route (contract → server → client → tests), new-page (route, nav, page, e2e), checks (typecheck, unit, e2e, what to look at)
-- [ ] Root `CLAUDE.md` lists them
+Status: done (2026-12-05) · Depends on: S11.8
+- [x] `.claude/skills/`: build-story (pick, restate, build, check, record), new-agent (schema → prompt → agent → test → pipeline), new-api-route (contract → server → client → tests), new-page (route, nav, page, e2e), checks (typecheck, unit, e2e, what to look at)
+- [x] Root `CLAUDE.md` lists them

@@ -28,14 +28,14 @@ backend/        pipeline + agents + JSON API + video engine (Node 22, TypeScript
 frontend/       the dashboard (React + Vite + TypeScript), talks to the backend only via the API → frontend/CLAUDE.md
 archive/        masters per episode (Google Drive synced; MP4/JPG git-ignored)
 backlog/        one file per epic; backlog.md is the index
-.claude/skills/ project skills for the jobs done here again and again (E11 S11.9)
+.claude/skills/ project skills for the jobs done here again and again (see below)
 package.json    npm workspaces: root scripts run both packages
 scripts/        dashboard.mjs: builds the frontend and runs both servers together
 ```
 
 ## Current phase
 
-**E11 · Frontend / backend split** in progress (see `backlog/E11-frontend-backend-split.md`). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
+**E11 · Frontend / backend split** done 2026-12-05: `backend/` (API on 4788) + `frontend/` (React on 4789). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
 
 ## Commands (repository root)
 
@@ -49,6 +49,16 @@ npm run cli -- <command>             # the backend CLI from the root, e.g. npm r
 ```
 
 Backend and video-engine commands: `backend/CLAUDE.md`. Frontend commands: `frontend/CLAUDE.md`.
+
+## Project skills (`.claude/skills/`)
+
+| Skill | Use it to |
+|---|---|
+| `build-story` | pick the next story, restate its criteria, build, check, record it done, commit |
+| `new-agent` | add a pipeline step: schema → prompt → agent → test → pipeline → dashboard graph |
+| `new-api-route` | add or change an API route: contract → server (security checks) → tests → frontend call |
+| `new-page` | add a dashboard page: route → sidebar → page → helpers + tests → e2e |
+| `checks` | run typecheck, unit and e2e tests, and read their failures |
 
 ## Shared rules
 
