@@ -34,6 +34,7 @@ function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "shorts-dash-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(join(ROOT, "config.json"), join(root, "config.json"));
+  cpSync(join(ROOT, "prompts"), join(root, "prompts"), { recursive: true });
   mkdirSync(join(root, "video", "out"), { recursive: true });
   writeFileSync(join(root, "video", "out", "e05.mp4"), Buffer.from("0123456789"));
   writeFileSync(join(root, "secret.txt"), "no");
@@ -152,4 +153,21 @@ test("kpis and needsYou from local data", (t) => {
   assert.ok(needs.includes("Upload e05 by hand from its upload pack, then run `posted e05 <link>`"));
   assert.ok(needs.includes("1 reply draft is waiting for you to post or skip"));
   assert.ok(needs.some((n) => /YouTube login missing/.test(n)));
+});
+
+test("replies: skip, rewrite (fresh draft from Claude), post (approves, then starts `replies`)", async (t) => {
+  const s = await setup(t);
+  s.store.replyDrafts.set([
+    { commentId: "c1", draft: "first draft", status: "draft", episode: "e05", author: "@a", comment: "Is decode ever OK?" },
+    { commentId: "c2", draft: "x", status: "draft", episode: "e05", author: "@b", comment: "spam" },
+  ]);
+  const body = (b: unknown) => ({ method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(b) });
+  assert.equal((await (await fetch(s.base + "/api/reply?id=c2&action=skip", body({}))).json()).message, "Skipped");
+  const post = await (await fetch(s.base + "/api/reply?id=c1&action=post", body({ text: "  edited by me " }))).json();
+  assert.equal(post.message, "Approved: posting now");
+  assert.deepEqual(s.spawned, ["replies"]);
+  assert.deepEqual(s.store.replyDrafts.get().map((d) => [d.commentId, d.status, d.draft]), [["c1", "approved", "edited by me"], ["c2", "skip", "x"]]);
+  const bad = await fetch(s.base + "/api/reply?id=zz&action=skip", body({}));
+  assert.deepEqual([bad.status, (await bad.json()).error], [400, "No reply draft for comment zz"]);
+  assert.equal((await fetch(s.base + "/api/reply?id=c1&action=boom", body({}))).status, 400);
 });

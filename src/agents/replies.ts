@@ -58,6 +58,68 @@ export function toDrafts(
   });
 }
 
+type Comment = Pick<CommentThread, "id" | "author" | "text">;
+
+/** The reply prompt for some comments on one of my videos. */
+export function replyPrompt(
+  cfg: ReturnType<Store["cfg"]>,
+  p: Pick<Posted[number], "episode" | "title">,
+  run: object | undefined,
+  comments: Comment[],
+  extra = "",
+): string {
+  const script = scriptSchema.safeParse((run as { script?: unknown } | undefined)?.script);
+  return (
+    prompt("reply", {
+      voice: cfg.reply.voice,
+      episode: p.episode,
+      title: p.title,
+      script: script.success ? script.data.lines.map((l, i) => `${i}. ${shown(l)}`).join("\n") : "(not available)",
+      comments: comments.map((t) => `${t.id} | ${t.author} | ${t.text.replace(/\s+/g, " ").slice(0, 600)}`).join("\n"),
+      keyword: cfg.reply.guideKeyword,
+      guide_rule: cfg.reply.guideLink
+        ? `Reply briefly and include this link exactly once: ${cfg.reply.guideLink}`
+        : `We have no guide link yet: set action "skip" for those (why: "no guide link set").`,
+    }) + extra
+  );
+}
+
+/** Rewrite (the dashboard button): a fresh draft for one comment, different from the current one. */
+export async function redraftReply(deps: Pick<RepliesDeps, "store" | "ask" | "now">, commentId: string): Promise<string> {
+  const { store } = deps;
+  const cfg = store.cfg();
+  const d = store.replyDrafts.get().find((x) => x.commentId === commentId);
+  if (!d) throw new Error(`No reply draft for comment ${commentId}`);
+  if (d.status === "posted") throw new Error(`The reply to ${commentId} is already posted`);
+  const entry = store.posted.get().find((p) => p.episode === d.episode);
+  const run = d.episode ? runForEpisode(store, d.episode) : undefined;
+  const comment = { id: d.commentId, author: d.author ?? "someone", text: d.comment ?? "" };
+  const extra = d.draft
+    ? `\n\nThe owner wants a different reply from this one; write a new one (action "reply"):\n${d.draft}`
+    : `\n\nThe owner wants a reply to this comment (action "reply").`;
+  const { data, usage } = await deps.ask(replyPrompt(cfg, { episode: d.episode ?? "?", title: entry?.title ?? "" }, run, [comment], extra), replyBatchSchema, {
+    model: cfg.models.text,
+  });
+  run?.addCost(usage.usd, usage.ms, "replies");
+  run?.save();
+  const thread = { ...comment, videoId: d.videoId ?? "", channelId: "", publishedAt: d.at ?? "", repliedBy: [], replyCount: 0 };
+  const [fresh] = toDrafts(data, [thread], { episode: d.episode ?? "", keyword: cfg.reply.guideKeyword, guideLink: cfg.reply.guideLink, at: deps.now().toISOString() });
+  if (!fresh?.draft) throw new Error("Claude suggested skipping this comment; edit the draft by hand or press Skip");
+  store.replyDrafts.set(
+    store.replyDrafts.get().map((x) => (x.commentId === commentId ? { ...x, draft: fresh.draft, status: "draft" as const, kind: fresh.kind, why: fresh.why, error: undefined } : x)),
+  );
+  return fresh.draft;
+}
+
+/** Skip (the dashboard button). */
+export function skipReply(store: Pick<Store, "replyDrafts">, commentId: string): void {
+  const drafts = store.replyDrafts.get();
+  const d = drafts.find((x) => x.commentId === commentId);
+  if (!d) throw new Error(`No reply draft for comment ${commentId}`);
+  if (d.status === "posted") throw new Error(`The reply to ${commentId} is already posted`);
+  store.replyDrafts.set(drafts.map((x) => (x.commentId === commentId ? { ...x, status: "skip" as const, why: "skipped by you" } : x)));
+}
+
 export interface RepliesDeps {
   store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "allRuns" | "runState">;
   comments: Comments | null;
@@ -91,22 +153,7 @@ export async function draftReplies(deps: RepliesDeps): Promise<string[]> {
     const fresh = newComments(threads, store.replyDrafts.get(), now).slice(0, BATCH);
     if (fresh.length) {
       const run = runForEpisode(store, p.episode);
-      const script = scriptSchema.safeParse(run?.script);
-      const { data, usage } = await deps.ask(
-        prompt("reply", {
-          voice: cfg.reply.voice,
-          episode: p.episode,
-          title: p.title,
-          script: script.success ? script.data.lines.map((l, i) => `${i}. ${shown(l)}`).join("\n") : "(not available)",
-          comments: fresh.map((t) => `${t.id} | ${t.author} | ${t.text.replace(/\s+/g, " ").slice(0, 600)}`).join("\n"),
-          keyword: cfg.reply.guideKeyword,
-          guide_rule: cfg.reply.guideLink
-            ? `Reply briefly and include this link exactly once: ${cfg.reply.guideLink}`
-            : `We have no guide link yet: set action "skip" for those (why: "no guide link set").`,
-        }),
-        replyBatchSchema,
-        { model: cfg.models.text },
-      );
+      const { data, usage } = await deps.ask(replyPrompt(cfg, p, run, fresh), replyBatchSchema, { model: cfg.models.text });
       run?.addCost(usage.usd, usage.ms, "replies");
       run?.save();
       const drafts = toDrafts(data, fresh, { episode: p.episode, keyword: cfg.reply.guideKeyword, guideLink: cfg.reply.guideLink, at: now.toISOString() });

@@ -4,6 +4,8 @@ import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpa
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
+import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
@@ -77,8 +79,36 @@ export interface ServerDeps {
   root: string;
   env: NodeJS.ProcessEnv;
   now?: () => Date;
+  /** Claude, for Rewrite (replaced in tests). */
+  ask?: typeof realAsk;
   /** Starts `npx tsx src/cli.ts <args>` in the background (replaced in tests). */
   spawnCli?: (args: string[], log: string) => ChildProcess;
+}
+
+/** A small JSON body (at most 64 KB); {} when empty. */
+function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((done, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 65_536) {
+        fail(new Error("request body too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8").trim();
+      if (!text) return done({});
+      try {
+        const v: unknown = JSON.parse(text);
+        done(v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+      } catch {
+        fail(new Error("the request body isn't JSON"));
+      }
+    });
+    req.on("error", fail);
+  });
 }
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
@@ -169,6 +199,30 @@ export function createDashboard(deps: ServerDeps): Server {
         // Approving continues the run: the tick publishes it.
         const t = start("tick");
         return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/reply") {
+        const id = url.searchParams.get("id") ?? "";
+        const action = url.searchParams.get("action") ?? "";
+        return void readBody(req)
+          .then(async (body) => {
+            if (action === "skip") {
+              skipReply(deps.store, id);
+              return json(res, 200, { message: "Skipped" });
+            }
+            if (action === "rewrite") {
+              const draft = await redraftReply({ store: deps.store, ask: deps.ask ?? realAsk, now }, id);
+              return json(res, 200, { message: "New draft ready", draft });
+            }
+            if (action === "post") {
+              const text = typeof body.text === "string" ? body.text : undefined;
+              approveReply(deps.store, id, text);
+              // The replies command posts approved drafts (it needs the YouTube login).
+              const t = start("replies");
+              return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
+            }
+            return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       return json(res, 404, { error: "not found" });
     } catch (e) {

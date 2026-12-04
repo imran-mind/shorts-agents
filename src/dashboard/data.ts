@@ -170,6 +170,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       keyword: cfg.reply.guideKeyword,
     },
+    reply: { voice: cfg.reply.voice, guideLink: cfg.reply.guideLink, autoPost: cfg.reply.autoPost },
     rules: { hit: cfg.analytics.hitMultiple, flop: cfg.analytics.flopMultiple, verdictDay: cfg.analytics.verdictDay },
     kpis: k,
     channel: {

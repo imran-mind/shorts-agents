@@ -144,3 +144,15 @@ test("posting: autoPost off posts nothing until approved; results and failures r
   assert.deepEqual(await postReplies(deps), []); // never twice
   assert.throws(() => approveReply(s.store, "c1"), /already posted/);
 });
+
+test("redraftReply: a fresh draft for one comment, told what to avoid; skipReply", async (t) => {
+  const s = setup(t, [], { replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "Decode is fine for display; verify before you trust it.", why: "q" }] });
+  s.store.replyDrafts.set([{ commentId: "c1", draft: "old draft", status: "failed", error: "x", episode: "e05", author: "@a", comment: "Is decode ever OK?" }]);
+  const { redraftReply, skipReply } = await import("../src/agents/replies.ts");
+  assert.equal(await redraftReply(s.deps, "c1"), "Decode is fine for display; verify before you trust it.");
+  assert.match(s.prompts[0] ?? "", /c1 \| @a \| Is decode ever OK\?/);
+  assert.match(s.prompts[0] ?? "", /different reply from this one[\s\S]*old draft/);
+  assert.deepEqual([s.store.replyDrafts.get()[0]?.status, s.store.replyDrafts.get()[0]?.error], ["draft", undefined]);
+  skipReply(s.store, "c1");
+  assert.equal(s.store.replyDrafts.get()[0]?.status, "skip");
+});

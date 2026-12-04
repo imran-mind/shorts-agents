@@ -420,8 +420,8 @@ Status: done (2026-12-04) · screenshot check pending · Depends on: S8.4
 - [x] Data only from local snapshots, never live YouTube calls
 
 ### S8.6 Replies page
-Status: todo · Depends on: S8.1, S7.5
-- [ ] Draft list with Post, Rewrite, Skip (as in mockup screen 7); Post calls S7.6
+Status: done (2026-12-04) · Depends on: S8.1, S7.5
+- [x] Draft list with Post, Rewrite, Skip (as in mockup screen 7); Post calls S7.6
 
 ---
 
