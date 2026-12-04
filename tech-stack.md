@@ -77,4 +77,4 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
 }
 ```
 
-Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops.runAt` is the daily run time on the computer's own clock (`schedule`). `AGENT_DEBUG=1` prints each Claude call's cost as it happens.
+Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops.runAt` is the daily run time on the computer's own clock (`schedule`). `AGENT_DEBUG=1` prints each Claude call's cost as it happens. `DASHBOARD_ORIGIN` (optional, `.env`): the https address of the Cloudflare-Access-protected tunnel, so the dashboard's buttons work through it.

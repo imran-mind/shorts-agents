@@ -14,7 +14,7 @@ Guidance for Claude Code working in this repository. Read `prod-vision.md` for t
 
 ## Current phase
 
-**Phase 7 · Dashboard + schedule (Epics E8–E9 in `backlog.md`).** Phase 1 done 2026-12-03. Phase 6 built 2026-12-04 (owner check pending: needs real day-3 results). Phase 5 built 2026-12-04 (owner: `login`, M3 pending; uploads wait for the API audit). Phase 4 built 2026-12-04 (phone check pending: TELEGRAM_CHAT_ID holds the bot's own ID). Phase 2 built 2026-12-04 (owner check M1 pending, S3.6). Phase 3 built 2026-12-04 (owner check M2 pending, S4.9; music waits for S0.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
+**All phases built.** Phase 7 built 2026-12-04 (owner check M4 pending: a full week with only phone approvals, after `schedule`). Phase 1 done 2026-12-03. Phase 6 built 2026-12-04 (owner check pending: needs real day-3 results). Phase 5 built 2026-12-04 (owner: `login`, M3 pending; uploads wait for the API audit). Phase 4 built 2026-12-04 (phone check pending: TELEGRAM_CHAT_ID holds the bot's own ID). Phase 2 built 2026-12-04 (owner check M1 pending, S3.6). Phase 3 built 2026-12-04 (owner check M2 pending, S4.9; music waits for S0.6). Update this line when a phase is done. Only build what the current phase needs. See "Phases" at the bottom.
 
 ## Commands
 
@@ -30,6 +30,9 @@ npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts dashboard         # http://127.0.0.1:4777
+npx tsx src/cli.ts schedule          # install the daily run + 30-min tick (--print to preview); unschedule removes
+npx tsx src/cli.ts cleanup           # temp files, old sheets, archived voices (--dry-run)
+npm run e2e                          # dashboard end-to-end tests (Playwright)
 npm test                             # node:test unit tests
 npx tsc --noEmit                     # type check; must be clean before finishing a task
 ```

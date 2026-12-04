@@ -450,8 +450,8 @@ Status: done (2026-12-04) · Depends on: S6.5
 - [x] Never touches `archive/` masters or `data/*.json`
 
 ### S9.5 Runbook
-Status: todo · Depends on: all
-- [ ] `README.md`: setup from zero, every command, how to approve, how to recover a failed run, tunnel + Cloudflare Access steps, how to rotate keys
+Status: done (2026-12-04) · owner check M4 pending · Depends on: all
+- [x] `README.md`: setup from zero, every command, how to approve, how to recover a failed run, tunnel + Cloudflare Access steps, how to rotate keys
 - [ ] **Owner check (M4):** one full week runs with only phone approvals
 
 ---

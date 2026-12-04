@@ -65,13 +65,13 @@ export function parseRange(header: string, size: number): { start: number; end: 
  * Requests must come from this page: the Host must be this server (stops DNS rebinding), and a POST must
  * carry our header and, when the browser sends one, our Origin (stops other sites from starting runs).
  */
-export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: number): boolean {
+export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: number, extraOrigins: string[] = []): boolean {
   const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   if (!hosts.includes(String(req.headers.host ?? ""))) return false;
   if (req.method === "GET" || req.method === "HEAD") return true;
   if (req.headers["x-shorts-dashboard"] !== "1") return false;
   const origin = req.headers.origin;
-  return origin === undefined || hosts.some((h) => origin === `http://${h}`);
+  return origin === undefined || hosts.some((h) => origin === `http://${h}`) || extraOrigins.includes(origin);
 }
 
 export interface ServerDeps {
@@ -119,6 +119,8 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 export function createDashboard(deps: ServerDeps): Server {
   const now = deps.now ?? (() => new Date());
   const logDir = join(deps.store.dataDir, "logs");
+  // DASHBOARD_ORIGIN: the tunnel's https address (behind Cloudflare Access), whose pages may press buttons.
+  const origins = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
   let job: { cmd: string; pid?: number; started: string; log: string } | null = null;
   let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
 
@@ -173,7 +175,7 @@ export function createDashboard(deps: ServerDeps): Server {
   return createServer((req, res) => {
     try {
       const port = (req.socket.localPort ?? PORT) as number;
-      if (!allowed(req, port)) return json(res, 403, { error: "forbidden" });
+      if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       const get = req.method === "GET" || req.method === "HEAD";
 

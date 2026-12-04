@@ -171,3 +171,10 @@ test("replies: skip, rewrite (fresh draft from Claude), post (approves, then sta
   assert.deepEqual([bad.status, (await bad.json()).error], [400, "No reply draft for comment zz"]);
   assert.equal((await fetch(s.base + "/api/reply?id=c1&action=boom", body({}))).status, 400);
 });
+
+test("allowed: a configured tunnel origin may press buttons; others still can't", () => {
+  const post = (origin: string) => ({ method: "POST", headers: { host: "127.0.0.1:4777", "x-shorts-dashboard": "1", origin } });
+  assert.equal(allowed(post("https://shorts.example.com"), 4777), false);
+  assert.equal(allowed(post("https://shorts.example.com"), 4777, ["https://shorts.example.com"]), true);
+  assert.equal(allowed(post("https://evil.example"), 4777, ["https://shorts.example.com"]), false);
+});
