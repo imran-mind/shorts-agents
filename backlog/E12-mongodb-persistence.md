@@ -14,10 +14,10 @@ Status: done (2026-12-05) · Depends on: S11.9
 - [x] Tests: settings parsing, profile document round trip, unreachable database; database tests against a throwaway database when `MONGODB_TEST_URI` is set
 
 ### S12.2 Users, profile and settings in MongoDB
-Status: todo · Depends on: S12.1
-- [ ] `store.open()` at every entry point: with MongoDB, the user's profile + settings load from it (seeded from `config.json` the first time); without it, nothing changes
-- [ ] Saving on the dashboard (profile sections, video settings, run mode) writes to MongoDB, or `config.json` in file mode, before it answers "Saved"
-- [ ] `cli db export` writes the MongoDB profile back to `config.json`
+Status: done (2026-12-05) · Depends on: S12.1
+- [x] `store.open()` at every entry point: with MongoDB, the user's profile + settings load from it (seeded from `config.json` the first time); without it, nothing changes
+- [x] Saving on the dashboard (profile sections, video settings, run mode) writes to MongoDB, or `config.json` in file mode, before it answers "Saved"
+- [x] `cli db export` writes the MongoDB profile back to `config.json`
 
 ### S12.3 Videos index
 Status: todo · Depends on: S12.2

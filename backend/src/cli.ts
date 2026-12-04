@@ -30,6 +30,7 @@ import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
+import { exportConfig, openStore } from "./lib/persist.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
@@ -79,6 +80,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   schedule [--print]         install the 30-min tick as an OS job; the tick starts autorun on the days and time set in the dashboard
   unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
+  db export                  MongoDB profile + settings → config.json (MONGODB_URI set)
   replies | analytics | seed | login | telegram-id | dashboard`;
 
 function runId(args: string[]): string {
@@ -168,7 +170,29 @@ async function main([command, ...args]: string[]): Promise<void> {
   const envFile = join(ROOT, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
 
+  // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
+  // status and db connect on their own; the dashboard keeps the store open while it serves.
+  if (!["status", "db", "help", "--help", undefined].includes(command)) await openStore(store, process.env);
+  try {
+    await command_(command, args);
+  } finally {
+    if (command !== "dashboard") await store.close();
+  }
+}
+
+async function command_(command: string | undefined, args: string[]): Promise<void> {
   switch (command) {
+    case "db": {
+      // db export: the MongoDB profile + settings → config.json. (db sync: E12 S12.3.)
+      const db = await connectDb(process.env);
+      if (!db) throw new Error("MONGODB_URI isn't set in backend/.env: profile and settings are already in config.json");
+      try {
+        if (args[0] === "export") return console.log(`Wrote ${await exportConfig(db, ROOT)} from MongoDB (user ${db.info.user})`);
+        throw new Error("Usage: db export");
+      } finally {
+        await db.close();
+      }
+    }
     case "status": {
       console.log(statusText(store, process.env));
       const db = await connectDb(process.env).catch((e: unknown) => (console.log(`Storage: ${e instanceof Error ? e.message : e}`), undefined));

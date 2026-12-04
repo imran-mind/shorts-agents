@@ -386,20 +386,20 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (req.method === "POST" && url.pathname === "/api/profile") {
         return void readBody(req)
-          .then((body) => {
+          .then(async (body) => {
             const input = profileInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${String(i.path.at(-1) ?? "input")}: ${i.message}`).join("; ") });
-            deps.store.updateConfig((raw) => applyProfile(raw, input.data));
+            await deps.store.updateConfig((raw) => applyProfile(raw, input.data));
             return json(res, 200, { message: "Saved: every new script uses it" });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/schedule") {
         return void readBody(req)
-          .then((body) => {
+          .then(async (body) => {
             const input = scheduleInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => i.message).join("; ") });
-            deps.store.updateConfig((raw) => applySchedule(raw, input.data));
+            await deps.store.updateConfig((raw) => applySchedule(raw, input.data));
             const o = deps.store.cfg().ops;
             return json(res, 200, {
               message: o.mode === "scheduled" ? `Saved: videos ${o.days.length === 7 ? "every day" : o.days.join(", ") || "on no days"} at ${o.runAt}, up to ${o.maxPerDay} a day` : "Saved: videos only when you press Generate",
@@ -408,12 +408,12 @@ export function createDashboard(deps: ServerDeps): Server {
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/settings") {
-        // The profile card's dropdowns: video language and length, saved to config.json for the next new video.
+        // The profile card's dropdowns: video language and length, saved (MongoDB or config.json) for the next new video.
         return void readBody(req)
-          .then((body) => {
+          .then(async (body) => {
             const input = settingsInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
-            const cfg = deps.store.updateConfig((raw) => applySettings(raw, input.data));
+            const cfg = await deps.store.updateConfig((raw) => applySettings(raw, input.data));
             return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));

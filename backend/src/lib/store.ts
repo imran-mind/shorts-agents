@@ -1,4 +1,5 @@
-// Tiny JSON-file database: config, shared collections, and one state file per run.
+// The data access layer: config (config.json, or MongoDB once attached: lib/persist.ts), shared collections, and one
+// state file per run. Agents use it synchronously; a database attaches behind the same calls.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -97,6 +98,23 @@ export interface Collection<T> {
   set(value: T): void;
 }
 
+/** Where profile, settings and videos live (lib/db.ts fills it in for MongoDB). */
+export interface StorageInfo {
+  kind: "mongodb" | "file";
+  db: string | null;
+  host: string | null;
+  user: string;
+}
+
+/** A database behind the store: it holds the config and hears about every run save. */
+export interface StoreBackend {
+  info: StorageInfo;
+  config: Config;
+  saveConfig(config: Config): Promise<void>;
+  onRunSaved?(run: RunData): Promise<void>;
+  close(): Promise<void>;
+}
+
 /** Everything that lives under one project root. Tests pass a temp folder and a fixed clock. */
 export function createStore(root: string, now: () => Date = () => new Date()) {
   const data = join(root, "data");
@@ -111,6 +129,34 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
   }
 
   let config: Config | undefined;
+  let backend: StoreBackend | null = null;
+  let info: StorageInfo = { kind: "file", db: null, host: null, user: "owner" };
+  const pending = new Set<Promise<void>>();
+
+  /** Hands config and run saves to a database from now on (lib/persist.ts). */
+  function attach(b: StoreBackend): void {
+    backend = b;
+    info = b.info;
+    config = b.config;
+  }
+  /** File mode, for a user other than the default. */
+  const setUser = (user: string) => void (info = { ...info, user });
+  const storage = (): StorageInfo => info;
+
+  /** Waits for queued database writes (run saves). A failed write was already logged. */
+  async function flush(): Promise<void> {
+    while (pending.size) await Promise.all([...pending]);
+  }
+  async function close(): Promise<void> {
+    await flush();
+    await backend?.close();
+    backend = null;
+  }
+  function queue(work: Promise<void>, what: string): void {
+    const p = work.catch((e: unknown) => console.error(`  ${what} not saved to the database: ${e instanceof Error ? e.message : e}`)).finally(() => pending.delete(p));
+    pending.add(p);
+  }
+
   function cfg(): Config {
     const path = join(root, "config.json");
     if (!config) {
@@ -121,10 +167,18 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
   }
 
   /**
-   * Changes config.json: `change` edits the parsed file, which must still be a valid config.
-   * Only the keys it touches change; the cached config is replaced.
+   * Changes the config: `change` edits a copy, which must still be a valid config. It's saved (MongoDB, or
+   * config.json in file mode) before this resolves; only the keys it touches change; the cache is replaced.
    */
-  function updateConfig(change: (raw: Record<string, unknown>) => void): Config {
+  async function updateConfig(change: (raw: Record<string, unknown>) => void): Promise<Config> {
+    if (backend) {
+      const raw = structuredClone(cfg()) as Record<string, unknown>;
+      change(raw);
+      const next = parseAs(configSchema, raw, `the MongoDB profile of ${info.user}`);
+      await backend.saveConfig(next);
+      config = next;
+      return next;
+    }
     const path = join(root, "config.json");
     const raw = readJSON(path) as Record<string, unknown>;
     change(raw);
@@ -165,7 +219,10 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
     const path = join(runs, `${id}.json`);
     const state: RunData = parseAs(runDataSchema, readJSON(path, { date: id }), path);
     const methods: RunMethods = {
-      save: () => writeJSON(path, run), // JSON.stringify leaves the methods out
+      save() {
+        writeJSON(path, run); // JSON.stringify leaves the methods out
+        if (backend?.onRunSaved) queue(backend.onRunSaved(structuredClone(state)), `run ${id}`);
+      },
       mark(step) {
         if (!run.done.includes(step)) run.done.push(step);
         run.save();
@@ -191,6 +248,11 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
     today,
     cfg,
     updateConfig,
+    attach,
+    setUser,
+    storage,
+    flush,
+    close,
     hookBank: collection("hook-bank", hookBankSchema, []),
     contentMap: collection("content-map", contentMapSchema, []),
     lessons: collection("lessons", lessonsSchema, []),
