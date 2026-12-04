@@ -1,0 +1,84 @@
+// End to end: the real dashboard page in Chrome, against fixture data (e2e/fixture-server.ts).
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/");
+  await expect(page.locator("#n-research")).toBeVisible();
+});
+
+test("profile, KPIs and connection pills come from local data", async ({ page }) => {
+  await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
+  await expect(page.locator("#kpis")).toContainText("Your normal");
+  await expect(page.locator("#kpis")).toContainText("1 hit");
+  await expect(page.locator("#pills")).toContainText("YouTube key");
+});
+
+test("node graph: states and detail panels", async ({ page }) => {
+  await expect(page.locator("#n-script")).toHaveAttribute("data-s", "done");
+  await expect(page.locator("#n-approval")).toHaveAttribute("data-s", "you");
+  await page.locator("#n-factcheck").click();
+  await expect(page.locator("#info")).toContainText("arxiv.org");
+  // a javascript: source URL must not become a link
+  await expect(page.locator('#info a[href^="javascript:"]')).toHaveCount(0);
+  await page.locator("#n-video").click();
+  await expect(page.locator("#info img.sheet")).toHaveCount(1);
+  await page.locator("#n-framecheck").click();
+  await expect(page.locator("#info video")).toHaveCount(1);
+});
+
+test("approve from the approval panel, then a tick starts", async ({ page }) => {
+  await page.locator("#n-approval").click();
+  await page.locator("#p-approve").click();
+  await expect(page.locator("#job")).toContainText(/tick/i);
+  await expect(page.locator("#n-approval")).not.toHaveAttribute("data-s", "you", { timeout: 10_000 });
+});
+
+test("plan button starts a job; a second command is refused while it runs", async ({ page, request }) => {
+  await page.locator("#b-plan").click();
+  await expect(page.locator("#job")).toContainText(/plan/i);
+  const r = await request.post("/api/cmd?c=tick", { headers: { "x-shorts-dashboard": "1" } });
+  expect(r.status()).toBe(409);
+});
+
+test("channel section: chart, what's working, every Short, needs you", async ({ page }) => {
+  await expect(page.locator("#bars rect")).toHaveCount(5);
+  await expect(page.locator("#work")).toContainText("Myth");
+  await expect(page.locator("#rows tr")).toHaveCount(5);
+  await expect(page.locator("#rows")).toContainText("Hit → remake");
+  // titles are escaped, never HTML
+  await expect(page.locator("#rows b b")).toHaveCount(0);
+  await expect(page.locator("#needs")).toContainText("reply draft"); // state is shared across tests: e07 may already be approved
+});
+
+test("replies: escaped comment, rewrite, skip, post", async ({ page }) => {
+  const list = page.locator("#r-list");
+  await expect(page.locator("#r-tabs")).toContainText("Drafts · 2");
+  await expect(list).toContainText("<script>alert(1)</script>");
+  const c1 = list.locator('article[data-id="c1"]');
+  await c1.getByRole("button", { name: "Rewrite" }).click();
+  await expect(c1.locator("textarea")).toHaveValue("A fresh take: decode reads, verify checks.");
+  await list.locator('article[data-id="c2"]').getByRole("button", { name: "Skip" }).click();
+  await expect(page.locator("#r-tabs")).toContainText("Skipped · 2");
+  await c1.locator("textarea").fill("My own words.");
+  await c1.getByRole("button", { name: "Post reply" }).click();
+  await expect(c1).toContainText(/Approved/);
+});
+
+test("the API refuses other sites and unknown files", async ({ request }) => {
+  expect((await request.post("/api/cmd?c=run")).status()).toBe(403); // no dashboard header
+  expect((await request.post("/api/cmd?c=run", { headers: { "x-shorts-dashboard": "1", origin: "https://evil.example" } })).status()).toBe(403);
+  expect((await request.get("/media?p=.env")).status()).toBe(404);
+  expect((await request.get("/media?p=config.json")).status()).toBe(404);
+});
+
+test("narrow phone width: no horizontal page scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.locator("#n-research")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});

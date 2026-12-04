@@ -17,6 +17,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 | Dashboard server | Built-in **`node:http`** | **No** Express/Fastify/Next |
 | Dashboard UI | **One plain HTML file** with inline JS + SVG (see prototype) | **No** React/Vue/Tailwind build. React Flow only if the owner later asks for a full editor |
 | Tests | **`node:test`** + `node:assert`, run via `node --import tsx --test` | **No** Jest/Vitest |
+| Dashboard E2E tests | **`@playwright/test`** (dev only), `npm run e2e`, against a fixture server (`e2e/fixture-server.ts`) in the installed Chrome (`channel: "chrome"`, no browser download) | Owner-approved 2026-12-04. Never runs against real `data/`, YouTube or Telegram |
 | State | JSON files through `lib/store.ts` | SQLite only in Phase 6 if needed (`better-sqlite3`), and only after asking |
 | Secrets | `.env` loaded with `process.loadEnvFile()` (Node built-in) | **No** `dotenv` |
 | Scheduling | **launchd** (macOS) or **cron** (Linux), installed by a `schedule` command | The reference used Windows Task Scheduler (`schtasks`) |

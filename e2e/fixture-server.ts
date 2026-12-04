@@ -1,0 +1,95 @@
+// A dashboard on fixture data for the Playwright tests: a temp project folder, fake CLI commands, fake Claude.
+// Nothing here touches the real data/, YouTube, Telegram or Claude.
+import { EventEmitter } from "node:events";
+import type { ChildProcess } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createDashboard } from "../src/dashboard/server.ts";
+import { createStore, ROOT } from "../src/lib/store.ts";
+
+export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
+
+// A 1×1 PNG (browsers sniff the type, so it also works as the .jpg cover and sheet).
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+export function makeFixture(): { root: string; store: ReturnType<typeof createStore> } {
+  const root = mkdtempSync(join(tmpdir(), "shorts-e2e-"));
+  cpSync(join(ROOT, "config.json"), join(root, "config.json"));
+  cpSync(join(ROOT, "prompts"), join(root, "prompts"), { recursive: true });
+  const out = join(root, "video", "out");
+  mkdirSync(join(out, "review"), { recursive: true });
+  writeFileSync(join(out, "e07-rag-pipeline.mp4"), Buffer.alloc(2048, 1));
+  writeFileSync(join(out, "e07-cover.jpg"), PIXEL);
+  writeFileSync(join(out, "review", "e07.jpg"), PIXEL);
+  const store = createStore(root, () => new Date("2026-12-04T04:00:00Z"));
+
+  const day3 = (views: number, avp: number) => [{ day: 3, at: "2026-11-30T10:00:00Z", views, averageViewPercentage: avp, likes: Math.round(views / 20), source: "analytics" as const }];
+  const verdict = (kind: "hit" | "normal" | "flop", views: number, m: number) => ({ kind, day: 3, views, median: 1000, multiple: m, basis: "day-3 views of my last 4 videos", at: "x" });
+  store.channelStats.set({ date: "2026-12-01", median: 900, shorts: [{ id: "old111aaaaa", title: "An earlier Short <b>not bold</b>", views: 850, multiple: 0.94 }] });
+  store.posted.set([
+    { episode: "e03", title: "Why your API key leaks", youtubeId: "e03aaaaaaaa", postAt: "2026-11-23T13:30:00.000Z", hookType: "Question", style: "neon", stats: day3(950, 70), verdict: verdict("normal", 950, 0.95) },
+    { episode: "e04", title: "Decode is not verify", youtubeId: "e04aaaaaaaa", postAt: "2026-11-25T13:30:00.000Z", hookType: "Myth", style: "box-world", stats: day3(3600, 81), verdict: verdict("hit", 3600, 3.6), followedUp: true },
+    { episode: "e05", title: "DNS in 50 seconds", youtubeId: "e05aaaaaaaa", postAt: "2026-11-27T13:30:00.000Z", hookType: "List", style: "chapters", stats: day3(400, 38), verdict: verdict("flop", 400, 0.4), followedUp: true },
+    { episode: "e06", title: "Your cache is lying", youtubeId: "e06aaaaaaaa", postAt: "2026-12-02T13:30:00.000Z", hookType: "Question", style: "neon", stats: [{ day: 1, at: "x", views: 700, source: "public" }] },
+  ]);
+  store.lessons.set([{ lesson: "Show the broken result in the first second, before naming any tool.", from: "e05", date: "2026-11-30" }]);
+  store.hookBank.set([
+    { hook: "Your [tool] says OK. It isn't. Why?", type: "Myth", added: "2026-11-20" },
+    { hook: "I forged a token in one edit. Should that work?", type: "Story", source: "OUR HIT", sourceId: "e04aaaaaaaa", topic: "jwt", added: "2026-11-28" },
+  ]);
+  store.contentMap.set([
+    { topic: "what is a RAG pipeline", status: "today", was: "idea", run: "2026-12-04", added: "2026-12-04" },
+    { topic: "jwt decode vs verify", status: "remix", proof: "our hit e04", episode: "e04", added: "2026-11-28" },
+  ]);
+  store.replyDrafts.set([
+    { commentId: "c1", draft: "Decode just reads it; verify checks the signature.", status: "draft", kind: "question", episode: "e04", author: "@dev_ana", comment: "Is <script>alert(1)</script> decode ever OK?", at: "2026-12-03T10:00:00Z" },
+    { commentId: "c2", draft: "Here you go: https://example.com/guide", status: "draft", kind: "guide", episode: "e04", author: "@sam", comment: "GUIDE", at: "2026-12-03T11:00:00Z" },
+    { commentId: "c3", draft: "", status: "skip", kind: "other", episode: "e04", author: "@promo", comment: "free crypto", why: "spam" },
+  ]);
+
+  const run = store.runState("2026-12-04");
+  Object.assign(run, {
+    episode: "e07",
+    outliers: [{ id: "o1", url: "https://www.youtube.com/shorts/o1aaaaaaaaa", title: "RAG explained fast", channel: "Some Channel", views: 120000, multiple: 6.1 }],
+    hooks: [{ hook: "Your chatbot forgets everything. Here's the fix?", type: "Question" }],
+    topic: { topic: "what is a RAG pipeline", fromMap: true, angle: "Show a chatbot failing, then retrieval fixing it", twist: "The model never learns your docs; it reads them each time", why: "proven" },
+    script: { slug: "rag-pipeline", title: "What Is a RAG Pipeline?", lines: ["Your [A I|AI] bot can't read your docs. Or can it?", "It looks things up first.", "and that is why your bot"], hook: "Your [tool] can't [x]. Or can it?", hookType: "Question", words: 180 },
+    factcheck: { pass: true, rounds: 1, flags: [], sources: [{ url: "https://arxiv.org/abs/2005.11401", supports: "RAG combines retrieval with generation" }, { url: "javascript:alert(1)", supports: "must not become a link" }], rewrites: [] },
+    style: "neon",
+    video: { episode: "e07", slug: "rag-pipeline", style: "neon", mood: "calm", music: null, duration: 58.2, scenes: ["BigText", "IconPop", "LoopEnd"], sheet: join(out, "review", "e07.jpg") },
+    framecheck: { rounds: [{ round: 1, verdict: "PASS" }] },
+    render: { mp4: join(out, "e07-rag-pipeline.mp4"), mb: 0.1, sheet: join(out, "review", "e07.jpg") },
+    meta: { title: "What Is a RAG Pipeline?", description: "Line one.\nLine two.", hashtags: ["#shorts", "#ai"], tags: ["rag"], pinnedComment: "Would you trust it?", cover: join(out, "e07-cover.jpg"), coverLine: 1 },
+    approval: { episode: "e07", version: 1, status: "asked", channel: "local", askedAt: "2026-12-04T04:00:00Z", history: [{ version: 1, status: "asked", at: "2026-12-04T04:00:00Z" }] },
+  });
+  run.done.push("research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover");
+  run.note("cover: What Is a RAG Pipeline?");
+  run.note("approval: waiting: e07 v1 is waiting for your decision");
+  run.save();
+  store.runState("2026-12-01").save(); // an older, empty run for the picker
+  return { root, store };
+}
+
+// Run directly: serve the fixture until killed (Playwright's webServer).
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").pop() ?? "")) {
+  const { root, store } = makeFixture();
+  const spawnCli = (args: string[]) => {
+    const child = Object.assign(new EventEmitter(), { pid: 4242 });
+    setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
+    return child as unknown as ChildProcess;
+  };
+  const ask = (async (_p: string, schema: { parse(v: unknown): unknown }) => ({
+    data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
+    usage: { usd: 0, ms: 1 },
+  })) as never;
+  const server = createDashboard({ store, root, env: { YT_API_KEY: "x" }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z") });
+  server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`));
+  const stop = () => {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+    process.exit(0);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}
