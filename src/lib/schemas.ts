@@ -29,7 +29,10 @@ export const configSchema = z.strictObject({
   styles: z.array(z.strictObject({ name: z.string() })).min(1),
   video: z.strictObject({
     project: z.string(),
+    /** "google" needs GOOGLE_TTS_API_KEY; without it Kokoro `kokoroVoice` is used. */
+    engine: z.enum(["kokoro", "google"]),
     voice: z.string(),
+    kokoroVoice: z.string(),
     maxFixRounds: z.int().nonnegative(),
   }),
   /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */

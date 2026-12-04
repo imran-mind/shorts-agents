@@ -9,7 +9,7 @@ import { scenePlanSchema } from "../lib/scenes.ts";
 import { scriptSchema, strategySchema } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
-import { venvPython } from "../lib/video.ts";
+import { venvPython, voiceArgs } from "../lib/video.ts";
 import * as factcheck from "./factcheck.ts";
 import { changedFiles, restore, snapshot, validateEpisode } from "./framecheck.ts";
 import { exec, lastJson, type ScriptsFile } from "./video.ts";
@@ -89,7 +89,9 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       if (!latest[id]) throw new Error(`${id} vanished from scripts.json`);
       latest[id].lines = checked;
       writeJSON(scriptsFile, latest);
-      lastJson(await deps.exec(venvPython(videoDir), ["tts/voice.py", id, "--voice", cfg.video.voice], videoDir));
+      const say = voiceArgs(id, cfg.video, process.env);
+      if (say.note) state.note(`edit: ${say.note}`);
+      lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
       const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));
       if (!plan.success || checkPlan(plan.data, checked).length) {
         const topic = strategySchema.safeParse(state.topic);

@@ -1,4 +1,4 @@
-// Video agent: episode ID → scripts.json → Kokoro voice + timing → scene plan → music → contact sheet.
+// Video agent: episode ID → scripts.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
 // It never changes the script's words.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -8,7 +8,7 @@ import { pickTrack, tracksFor } from "../lib/music.ts";
 import { planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, strategySchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
-import { venvPython } from "../lib/video.ts";
+import { venvPython, voiceArgs } from "../lib/video.ts";
 
 export type ScriptsFile = Record<string, { slug: string; title: string; lines: string[]; style: string; music: string | null }>;
 
@@ -52,6 +52,8 @@ export interface VideoDeps {
   exec: typeof exec;
   /** The video project folder (default: config video.project from the repo root). */
   videoDir?: string;
+  /** Where GOOGLE_TTS_API_KEY is read (default: process.env). */
+  env?: Record<string, string | undefined>;
 }
 
 export async function run(state: Run, deps: VideoDeps = { store: defaultStore, ask, exec }): Promise<void> {
@@ -87,9 +89,9 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   const python = venvPython(videoDir);
   if (!existsSync(python))
     throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
-  const voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(
-    await deps.exec(python, ["tts/voice.py", id, "--voice", cfg.video.voice], videoDir),
-  );
+  const say = voiceArgs(id, cfg.video, deps.env ?? process.env);
+  if (say.note) state.note(`video: ${say.note}`);
+  const voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
   state.note(
     `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
       (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),

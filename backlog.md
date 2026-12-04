@@ -454,6 +454,14 @@ Status: done (2026-12-04) · owner check M4 pending · Depends on: all
 - [x] `README.md`: setup from zero, every command, how to approve, how to recover a failed run, tunnel + Cloudflare Access steps, how to rotate keys
 - [ ] **Owner check (M4):** one full week runs with only phone approvals
 
+### S9.6 Indian male voice
+Status: done (2026-12-04) · Depends on: S3.2
+- [x] Samples sent to the owner (Kokoro hm_omega/hm_psi, Google en-IN Chirp3-HD and Neural2); owner picked Google **Chirp3-HD Fenrir**
+- [x] `voice.py --engine google`: per-line synthesis, silence trimmed, word timing from pauses matched to punctuation; normal speed, no music
+- [x] Config `video.engine` / `video.voice` / `video.kokoroVoice`; a missing `GOOGLE_TTS_API_KEY` falls back to Kokoro with a log line
+- [x] e02 re-voiced and re-rendered, preview sent to Telegram
+- [ ] **Owner check:** the Fenrir e02 sounds natural and the captions stay in sync
+
 ---
 
 ## Appendix: coverage of the reference repo

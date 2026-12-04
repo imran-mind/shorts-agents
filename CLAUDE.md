@@ -45,7 +45,8 @@ cd video && npm install
 py -3.12 -m venv tts/.venv                       # macOS/Linux: python3 -m venv tts/.venv
 tts/.venv/Scripts/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # macOS/Linux: tts/.venv/bin/python
 tts/.venv/Scripts/python -m pip install "kokoro>=0.9.4" soundfile "misaki[en]"
-tts/.venv/Scripts/python tts/voice.py <eNN>      # voice WAV + word timings
+tts/.venv/Scripts/python tts/voice.py <eNN>      # voice WAV + word timings (Kokoro)
+# add --engine google --voice en-IN-Chirp3-HD-Fenrir for Google (needs GOOGLE_TTS_API_KEY in the environment)
 npx remotion studio                              # preview episodes and the scene galleries
 node scripts/sheet.mjs <eNN>                     # contact sheet to out/review/<eNN>.jpg
 node scripts/render.mjs <eNN>                    # render MP4 to video/out/
@@ -113,7 +114,7 @@ The stack is decided and listed per agent in **`tech-stack.md`**, along with wha
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
 7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`. Read and write them only through `lib/store.ts`.
-8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
+8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`. Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The dashboard never calls YouTube.** The tick job saves stats snapshots; the dashboard reads local data only.
 
 ## Agent contract

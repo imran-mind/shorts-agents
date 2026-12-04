@@ -1,12 +1,14 @@
-"""Kokoro voice with word timings for one episode.
+"""Voice (Kokoro, or Google Text-to-Speech) with word timings for one episode.
 
-Usage: python tts/voice.py <eNN> [--voice af_heart] [--gap 0.25] [--speed 1.15]
+Usage: python tts/voice.py <eNN> [--engine kokoro|google] [--voice af_heart] [--gap 0.25] [--speed 1.15] [--rate 1.0]
 
 Reads the lines of <eNN> from src/scripts.json, speaks the left side of [spoken|SHOWN] markup,
 and writes public/voice/<eNN>.wav plus src/timing/<eNN>.json:
   { words: [{ text, shown, start, end, line }], lines: [{ s, e }], duration }   (seconds)
 Captions show `shown`. If Kokoro's timestamps are missing or don't line up for a line, that line
 falls back to timing proportional to word length, and the fallback is reported.
+Google (needs GOOGLE_TTS_API_KEY) gives no word timestamps for Chirp voices: each line's pauses are
+matched to its punctuation and words are spread by length between them (see pause_timing).
 """
 
 from __future__ import annotations
@@ -108,12 +110,129 @@ def proportional(words: list[dict], start: float, end: float) -> list[tuple[floa
     return out
 
 
+BREAK = re.compile(r"[,.;:?!—–-]$")
+
+
+def breaks_after(words: list[dict]) -> list[int]:
+    """Indices of words followed by punctuation (where the voice may pause); never the last word.
+
+    A [spoken|SHOWN] group breaks after its last spoken word, since its punctuation sits on the shown text.
+    """
+    out = []
+    for i in range(len(words) - 1):
+        nxt = words[i + 1]
+        if not nxt["shown"]:
+            continue  # the group carries on
+        j = i
+        while j > 0 and not words[j]["shown"]:
+            j -= 1
+        if BREAK.search(words[j]["shown"]) or BREAK.search(words[i]["text"]):
+            out.append(i)
+    return out
+
+
+def voiced_spans(clip, rate: int = SAMPLE_RATE, frame: float = 0.01, min_pause: float = 0.12) -> list[tuple[float, float]]:
+    """Stretches of speech (seconds), split at silences of at least `min_pause`. Empty if all silent."""
+    import numpy as np
+
+    n = max(1, int(frame * rate))
+    frames = len(clip) // n
+    if frames == 0:
+        return []
+    rms = np.sqrt(np.mean(np.square(clip[: frames * n].reshape(frames, n).astype(np.float64)), axis=1))
+    loud = rms > max(rms.max() * 0.06, 1e-4)
+    spans: list[list[int]] = []
+    for f, on in enumerate(loud):
+        if not on:
+            continue
+        if spans and (f - spans[-1][1]) * frame < min_pause:
+            spans[-1][1] = f + 1
+        else:
+            spans.append([f, f + 1])
+    return [(s * frame, e * frame) for s, e in spans]
+
+
+def pause_timing(words: list[dict], spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Word times for audio without timestamps (Google Chirp): pauses in the audio are matched to
+    punctuation in the line (by how far into the line each falls), then words are spread by length
+    inside each stretch of speech between matched pauses."""
+    if not spans:
+        return proportional(words, 0.0, 0.3)
+    weights = [max(1, len(norm(w["text"]))) + 1 for w in words]
+    total = sum(weights)
+    frac, acc = [], 0
+    for wt in weights:
+        acc += wt
+        frac.append(acc / total)
+    talk = sum(e - s for s, e in spans)
+    cuts: list[tuple[int, int]] = []  # (break word index, span index after the pause)
+    brks = breaks_after(words)
+    said, last = 0.0, -1
+    for k in range(len(spans) - 1):
+        said += spans[k][1] - spans[k][0]
+        p = said / talk
+        options = [b for b in brks if b > last and abs(frac[b] - p) < 0.12]
+        if options:
+            b = min(options, key=lambda b: abs(frac[b] - p))
+            cuts.append((b, k + 1))
+            last = b
+    out: list[tuple[float, float]] = []
+    first_word, first_span = 0, 0
+    for b, span_after in [*cuts, (len(words) - 1, len(spans))]:
+        start, end = spans[first_span][0], spans[span_after - 1][1]
+        out += proportional(words[first_word : b + 1], start, end)
+        first_word, first_span = b + 1, span_after
+    return out
+
+
+def google_line(text: str, voice: str, key: str, rate: float):
+    """One line from Google Text-to-Speech as float32 samples at SAMPLE_RATE. Retries busy/5xx answers."""
+    import base64
+    import io
+    import time
+    import urllib.error
+    import urllib.request
+
+    import numpy as np
+    import soundfile as sf
+
+    body = {
+        "input": {"text": text},
+        "voice": {"languageCode": "-".join(voice.split("-")[:2]), "name": voice},
+        "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": SAMPLE_RATE, "speakingRate": rate},
+    }
+    req = urllib.request.Request(
+        "https://texttospeech.googleapis.com/v1/text:synthesize",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "X-Goog-Api-Key": key},
+    )
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                wav = base64.b64decode(json.loads(r.read())["audioContent"])
+            data, sr = sf.read(io.BytesIO(wav), dtype="float32")
+            if sr != SAMPLE_RATE:
+                raise RuntimeError(f"Google sent {sr} Hz audio, expected {SAMPLE_RATE}")
+            return data if data.ndim == 1 else data.mean(axis=1).astype(np.float32)
+        except urllib.error.HTTPError as e:
+            msg = json.loads(e.read() or b"{}").get("error", {}).get("message", "")[:300]
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise SystemExit(f"Google Text-to-Speech said HTTP {e.code}: {msg}")
+        except urllib.error.URLError as e:
+            if attempt == 3:
+                raise SystemExit(f"Google Text-to-Speech unreachable: {e.reason}")
+        time.sleep(2 ** attempt)
+    raise SystemExit("Google Text-to-Speech failed")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode")
-    ap.add_argument("--voice", default="af_heart")
+    ap.add_argument("--engine", choices=["kokoro", "google"], default="kokoro")
+    ap.add_argument("--voice", default="af_heart", help="Kokoro voice, or a Google voice name like en-IN-Chirp3-HD-Fenrir")
     ap.add_argument("--gap", type=float, default=0.25, help="seconds of silence between lines")
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
+    ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
     args = ap.parse_args()
 
     scripts = json.loads((VIDEO / "src" / "scripts.json").read_text(encoding="utf-8"))
@@ -127,9 +246,19 @@ def main() -> int:
     warnings.filterwarnings("ignore")
     import numpy as np
     import soundfile as sf
-    from kokoro import KPipeline
+    google_key = ""
+    if args.engine == "google":
+        import os
 
-    pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
+        google_key = os.environ.get("GOOGLE_TTS_API_KEY", "")
+        if not google_key:
+            print("GOOGLE_TTS_API_KEY is not set: add it to .env, or use --engine kokoro", file=sys.stderr)
+            return 1
+        pipeline = None
+    else:
+        from kokoro import KPipeline
+
+        pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
     gap = np.zeros(int(args.gap * SAMPLE_RATE), dtype=np.float32)
     audio: list[np.ndarray] = []
     offset = 0.0
@@ -139,6 +268,24 @@ def main() -> int:
 
     for i, line in enumerate(entry["lines"]):
         words = caption_words(line)
+        if pipeline is None:
+            clip = google_line(spoken(line), args.voice, google_key, args.rate)
+            voiced = voiced_spans(clip)
+            if voiced:
+                head = max(0.0, voiced[0][0] - HEAD_PAD)
+                tail = min(len(clip) / SAMPLE_RATE, voiced[-1][1] + TAIL_PAD)
+                clip = clip[int(head * SAMPLE_RATE) : int(tail * SAMPLE_RATE)]
+                voiced = [(s - head, e - head) for s, e in voiced]
+            times = pause_timing(words, voiced)
+            for w, (s, e) in zip(words, times):
+                out_words.append({"text": w["text"], "shown": w["shown"], "start": round(offset + s, 3), "end": round(offset + e, 3), "line": i})
+            spans.append({"s": round(offset + times[0][0], 3), "e": round(offset + times[-1][1], 3)})
+            audio.append(clip.astype(np.float32))
+            offset += len(clip) / SAMPLE_RATE
+            if i < len(entry["lines"]) - 1:
+                audio.append(gap)
+                offset += args.gap
+            continue
         tokens: list[tuple[str, float | None, float | None]] = []
         line_audio: list[np.ndarray] = []
         chunk_offset = 0.0
@@ -183,7 +330,7 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(timing, indent=1), encoding="utf-8")
 
-    summary = {"episode": args.episode, "duration": timing["duration"], "words": len(out_words), "lines": len(spans), "fallbackLines": fallbacks}
+    summary = {"episode": args.episode, "duration": timing["duration"], "words": len(out_words), "lines": len(spans), "fallbackLines": fallbacks, "engine": args.engine, "voice": args.voice}
     print(json.dumps(summary))
     return 0
 

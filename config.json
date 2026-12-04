@@ -38,7 +38,9 @@
   ],
   "video": {
     "project": "./video",
-    "voice": "af_heart",
+    "engine": "google",
+    "voice": "en-IN-Chirp3-HD-Fenrir",
+    "kokoroVoice": "af_heart",
     "maxFixRounds": 2
   },
   "archive": {

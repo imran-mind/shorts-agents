@@ -33,7 +33,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 | style | Plain TypeScript | No AI |
 | video (scene plan) | **`ask()`** with Sonnet returns a **scene plan** (one scene type + props + cue word per line) validated against the scene library's Zod schemas; a generic `Episode` component renders it | No hand-written TSX per episode. **`work()`** with Opus (`cwd: video/`, `--permission-mode acceptEdits`, `--allowedTools "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(npx tsc:*),Bash(npx remotion:*),Bash(python:*)"`) is used only to fix a scene or apply an edit request. It never changes the script's words |
 | video engine | **Remotion v4** (`remotion`, `@remotion/cli`, `@remotion/renderer`; all `@remotion/*` packages on the **same exact version, no `^`**) | Composition 1080×1920, 30 fps. Free license applies (individual / ≤ 3 people) |
-| voice | **Kokoro TTS** via the Python **`kokoro`** package (`KPipeline`, voice `af_heart`, `lang_code='a'`) + `soundfile` + `misaki[en]`; system dependency **`espeak-ng`** | Script: `video/tts/voice.py <eNN>` writes `public/voice/<eNN>.wav` and `src/timing/<eNN>.json` with **word-level start/end times** from Kokoro's tokens (`start_ts`/`end_ts`). Python venv lives in `video/tts/.venv` |
+| voice | **Google Cloud Text-to-Speech** (owner-approved 2026-12-04), voice **`en-IN-Chirp3-HD-Fenrir`** (Indian-English male), REST `v1/text:synthesize` via Python `urllib` (LINEAR16, 24 kHz, `speakingRate` 1.0), key `GOOGLE_TTS_API_KEY`. Fallback and alternative: **Kokoro TTS** via the Python **`kokoro`** package (`KPipeline`, voice `af_heart`, `lang_code='a'`) + `soundfile` + `misaki[en]`; system dependency **`espeak-ng`** | Script: `video/tts/voice.py <eNN> [--engine google --voice <name>]` writes `public/voice/<eNN>.wav` and `src/timing/<eNN>.json` with **word-level start/end times**: from Kokoro's tokens (`start_ts`/`end_ts`), or for Google (Chirp gives no timestamps) from each line's pauses matched to its punctuation, words spread by length between them. Config `video.engine` / `video.voice`; without `GOOGLE_TTS_API_KEY` the episode is voiced with Kokoro `video.kokoroVoice` and the run log says so. Python venv lives in `video/tts/.venv` |
 | word timing fallback | **`@remotion/install-whisper-cpp`** (`transcribe` with token-level timestamps + `toCaptions`) | Only if Kokoro timestamps are missing or off |
 | pronunciation | Kokoro's G2P (`pipeline.g2p()`) to check odd words; script markup `[spoken|SHOWN]` | e.g. `[G P S|GPS]`, `[nineteen eighty one|1981]` |
 | music | Royalty-free tracks the owner downloads (e.g. YouTube Audio Library) into `video/public/music/<mood>/` | Picked by mood, ducked under the voice. **No AI music generation** in v1. The reference generated music procedurally (`make-audio.mjs` with a seed per episode) |
@@ -49,7 +49,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 
 ## Not used (don't add)
 
-LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · paid TTS (ElevenLabs etc.) · stock-footage or AI image/video generators · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, React (for the dashboard), Tailwind · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
+LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · other paid TTS (ElevenLabs etc.; Google TTS is the one approved exception) · stock-footage or AI image/video generators · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, React (for the dashboard), Tailwind · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
 
 ## Reference project (what it used, for context)
 
@@ -67,7 +67,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4 },
   "script": { "targetSeconds": 55, "minWords": 170, "maxWords": 210, "maxRewrites": 2 },
   "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
-  "video": { "project": "./video", "voice": "af_heart", "maxFixRounds": 2 },
+  "video": { "project": "./video", "engine": "google", "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "maxFixRounds": 2 },
   "archive": { "root": "./archive" },
   "publish": { "platforms": ["youtube"], "schedule": ["Mon 19:00", "Wed 19:00", "Fri 19:00"], "timezone": "Asia/Kolkata", "notBefore": null, "requireApproval": true, "auditPassed": false, "madeForKids": false },
   "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },
