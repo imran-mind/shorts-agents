@@ -512,6 +512,11 @@ Status: done (2026-12-04) · Depends on: S10.5
 - [x] LIVE header with what's running and since when, blinking cursor, steps bright, errors red, costs dim; follows the output unless you scroll up ("Jump to latest"), Copy; 1 s polls while live, 4 s idle
 - [x] Phone width: no page scrolls sideways (e2e)
 
+### S10.7 Cleaner sidebar and Video generation
+Status: done (2026-12-04) · Depends on: S10.6
+- [x] No connection pills in the sidebar (they live on Profile & settings)
+- [x] Video generation: no run date picker (the schedule is on Create videos; the page shows the latest run); **Reset view** clears the selected step, fits the graph and goes back to the latest run
+
 ---
 
 ## Appendix: coverage of the reference repo

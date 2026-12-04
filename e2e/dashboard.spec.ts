@@ -10,11 +10,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#n-research")).toBeVisible();
 });
 
-test("profile, KPIs and connection pills come from local data", async ({ page }) => {
+test("profile and KPIs come from local data; the sidebar has no connection pills", async ({ page }) => {
   await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
   await expect(page.locator("#kpis")).toContainText("Your normal");
   await expect(page.locator("#kpis")).toContainText("1 hit");
-  await expect(page.locator("#pills")).toContainText("YouTube key");
+  await expect(page.locator("#pills")).toHaveCount(0);
+  await expect(page.locator(".sidebar")).not.toContainText("YouTube key");
 });
 
 test("node graph: states and detail panels", async ({ page }) => {
@@ -280,4 +281,22 @@ test("phone width: no page scrolls sideways", async ({ page }) => {
     const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     expect(scroll, p).toBeLessThanOrEqual(client);
   }
+});
+
+test("video generation: no run picker; Reset view clears the selected step and fits the graph", async ({ page }) => {
+  await expect(page.locator("#date")).toHaveCount(0);
+  await expect(page.locator("#fit")).toHaveCount(0);
+  await page.locator("#n-script").click();
+  await expect(page.locator("#n-script")).toHaveClass(/sel/);
+  await expect(page.locator("#info h3")).toHaveText("Script");
+  await page.locator("#zin").click();
+  const zoomed = await page.locator("#world").getAttribute("style");
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect(page.locator("#info h3")).toHaveText("Click any node");
+  await expect(page.locator(".node.sel, [id^=n-].sel")).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/runs$/);
+  expect(await page.locator("#world").getAttribute("style")).not.toBe(zoomed);
+  // Still showing a run after polls (the panel stays reset).
+  await page.waitForTimeout(2500);
+  await expect(page.locator("#info h3")).toHaveText("Click any node");
 });

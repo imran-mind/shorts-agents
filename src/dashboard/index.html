@@ -19,7 +19,6 @@
 <a href="#/analytics" data-page="analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analytics</span></a>
 <a href="#/comments" data-page="comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Comments</span></a>
 </nav>
-<div class="sidefoot"><span class="small">Connections</span><div class="pills" id="pills" aria-label="Connections"></div></div>
 </aside>
 
 <main class="main">
@@ -45,12 +44,10 @@
 <section class="page band" data-page="runs">
 <div class="phead"><div><h1>Video generation</h1><p>Every step of a run. Click a step to see what it made.</p></div></div>
 <div class="bar">
-<label class="small" for="date">Run</label>
-<select id="date"></select>
 <button class="main" id="b-plan" type="button">Plan</button>
 <button id="b-run" type="button">Run</button>
 <button id="b-tick" type="button">Tick</button>
-<button id="fit" type="button">Fit to screen</button>
+<button id="reset" type="button" title="Fit the graph, clear the selected step, show the latest run">Reset view</button>
 <span class="job" id="job" role="status" aria-live="polite"></span>
 </div>
 <div class="wrap">

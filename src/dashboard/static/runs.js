@@ -132,7 +132,14 @@ stage.addEventListener("pointerup",()=>{pan=null;stage.classList.remove("drag")}
 stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.deltaY<0?1.1:1/1.1,e.clientX-r.left,e.clientY-r.top)},{passive:false});
 $("zin").onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.15,r.width/2,r.height/2)};
 $("zout").onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1/1.15,r.width/2,r.height/2)};
-$("fit").onclick=fit;new ResizeObserver(fit).observe(stage);
+const EMPTY_INFO=info.innerHTML;
+/** Back to how the page opens: no step selected, graph fitted, the latest run, the terminal at its end. */
+function resetView(){sel=null;info.innerHTML=EMPTY_INFO;delete info.dataset.html;
+for(const m of N)$("n-"+m.id).classList.remove("sel");
+if(location.hash!=="#/runs")history.replaceState(null,"","#/runs");
+fit();say("");window.dash.pick("");
+const t=$("term-out");if(t)t.scrollTop=t.scrollHeight}
+$("reset").onclick=resetView;new ResizeObserver(fit).observe(stage);
 function bindNode(el,n){let start=null,moved=false;
 el.addEventListener("pointerdown",e=>{e.stopPropagation();start=[e.clientX,e.clientY,n.x,n.y];moved=false;el.setPointerCapture(e.pointerId)});
 el.addEventListener("pointermove",e=>{if(!start)return;const dx=(e.clientX-start[0])/view.s,dy=(e.clientY-start[1])/view.s;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){n.x=Math.round(start[2]+dx);n.y=Math.round(start[3]+dy);el.style.left=n.x+"px";el.style.top=n.y+"px";draw()}});
@@ -145,9 +152,7 @@ try{await postJson("/api/cmd?c="+c);say(c+" started");window.dash.poll()}catch(e
 async function approve(ep){if(!confirm("Approve "+ep+" for publishing?"))return;
 try{const r=await postJson("/api/approve?ep="+encodeURIComponent(ep));say(r.message+" Tick "+r.tick+".");window.dash.poll()}catch(e){say(e.message,true)}}
 $("b-plan").onclick=()=>cmd("plan");$("b-run").onclick=()=>cmd("run");$("b-tick").onclick=()=>cmd("tick");
-$("date").onchange=e=>{picked=e.target.value;lastJson="";window.dash.poll()};
 function render(s){S=s;
-const dates=S.runs;$("date").innerHTML=dates.length?dates.map(d=>`<option ${d===(S.run&&S.run.date)?"selected":""}>${esc(d)}</option>`).join(""):"<option>no runs yet</option>";
 const busy=!!S.job;for(const b of ["b-plan","b-run","b-tick"])$(b).disabled=busy;
 if(S.job)say(`${S.job.cmd} is running (since ${new Date(S.job.started).toLocaleTimeString()})`);
 else if(S.last&&!$("job").textContent.includes("Approved"))say(`last: ${S.last.cmd} ${S.last.code===0?"finished":"stopped (exit "+S.last.code+")"} at ${new Date(S.last.ended).toLocaleTimeString()}`);

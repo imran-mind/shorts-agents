@@ -2,7 +2,7 @@
 // Nothing here touches the real data/, YouTube, Telegram or Claude.
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDashboard } from "../src/dashboard/server.ts";
@@ -15,7 +15,13 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 
 export function makeFixture(): { root: string; store: ReturnType<typeof createStore> } {
   const root = mkdtempSync(join(tmpdir(), "shorts-e2e-"));
-  cpSync(join(ROOT, "config.json"), join(root, "config.json"));
+  // The owner's config, with the settings the tests change put back to their defaults.
+  const cfg = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf8"));
+  cfg.ops = { ...cfg.ops, mode: "scheduled", days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], runAt: "09:15", maxPerDay: 3 };
+  cfg.language = "english";
+  cfg.script = { ...cfg.script, targetSeconds: 55 };
+  cfg.video = { ...cfg.video, engine: "google", voice: "en-IN-Chirp3-HD-Fenrir", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };
+  writeFileSync(join(root, "config.json"), JSON.stringify(cfg, null, 2));
   cpSync(join(ROOT, "prompts"), join(root, "prompts"), { recursive: true });
   const out = join(root, "video", "out");
   mkdirSync(join(out, "review"), { recursive: true });
