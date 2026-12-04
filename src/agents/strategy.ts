@@ -120,6 +120,13 @@ export function markMade(map: ContentMap, runId: string, topic: string | undefin
 
 // ---------- The strategy step ----------
 
+/** `run --new --topic "..."`: the owner's topic for this run, as a prompt line (empty when none). */
+export function requestLine(topic: unknown): string {
+  return typeof topic === "string" && topic.trim()
+    ? `The owner asked for this topic today: "${topic.trim()}". Use exactly this topic (even if it is in "Already made"); choose the best angle and twist for it, following the lessons.`
+    : "";
+}
+
 export interface StrategyDeps {
   store: Pick<Store, "cfg" | "channelStats" | "contentMap" | "lessons" | "today">;
   ask: typeof ask;
@@ -138,6 +145,7 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
     proven: provenLines(map),
     made: madeLines(map, state.date),
     outliers: outlierLines(outliers),
+    request: requestLine(state.requestedTopic),
   };
 
   let choice: Strategy | undefined;
@@ -147,6 +155,12 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
       model: store.cfg().models.text,
     });
     state.addCost(usage.usd, usage.ms, "strategy");
+    const requested = typeof state.requestedTopic === "string" ? state.requestedTopic : undefined;
+    if (requested) {
+      // The owner named the topic: keep their words; the model only chooses the angle and twist.
+      choice = { ...data, topic: requested, fromMap: map.some((t) => (t.status === "proven" || t.status === "remix") && sameTopic(t.topic, requested)) };
+      break;
+    }
     if (!isMade(map, data.topic)) {
       choice = data;
       break;

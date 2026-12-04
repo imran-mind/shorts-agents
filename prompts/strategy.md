@@ -32,4 +32,6 @@ Already made (never repeat):
 Today's outliers in the niche (multiple of their channel's usual | title):
 {{outliers}}
 
+{{request}}
+
 {{retry}}

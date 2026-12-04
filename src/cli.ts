@@ -16,6 +16,7 @@ import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
+import { parseRunArgs } from "./lib/args.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
@@ -62,8 +63,8 @@ const LATER = new Map<string, string>();
 
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
-  plan [--new]               research to fact-checked script, no video
-  run [--new]                full pipeline; resumes from the last finished step
+  plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
+  run [--new] [--topic "t"]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   approve <eNN>              approve without Telegram
@@ -74,9 +75,15 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   replies | analytics | seed | login | telegram-id | dashboard`;
 
 function runId(args: string[]): string {
-  const unknown = args.find((a) => a !== "--new");
-  if (unknown) throw new Error(`Unknown option "${unknown}": only --new is allowed here`);
-  return args.includes("--new") ? newRunId() : currentRunId();
+  const { fresh, topic } = parseRunArgs(args);
+  const id = fresh ? newRunId() : currentRunId();
+  if (topic) {
+    const run = store.runState(id);
+    if (run.done.includes("strategy")) throw new Error(`Run ${id} already picked its topic: add --new to start another run with "${topic}"`);
+    run.requestedTopic = topic;
+    run.save();
+  }
+  return id;
 }
 
 /** Stats snapshots, day-3 verdicts and what follows them (remix, lesson). */
