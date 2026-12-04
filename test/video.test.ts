@@ -90,12 +90,14 @@ test("video explains a missing Python venv", async (t) => {
 });
 
 test("voice: Google with GOOGLE_TTS_API_KEY, Kokoro (with a note) without it", () => {
-  const v = { engine: "google" as const, voice: "en-IN-Chirp3-HD-Fenrir", kokoroVoice: "af_heart" };
+  const v = { engine: "google" as const, voice: "en-IN-Chirp3-HD-Fenrir", kokoroVoice: "af_heart", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };
   assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }), { args: ["tts/voice.py", "e05", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir"] });
   const none = voiceArgs("e05", v, {});
   assert.deepEqual(none.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
   assert.match(none.note ?? "", /GOOGLE_TTS_API_KEY missing.*Kokoro af_heart/);
   assert.deepEqual(voiceArgs("e05", { ...v, engine: "kokoro", voice: "hm_omega" }, {}), { args: ["tts/voice.py", "e05", "--voice", "hm_omega"] });
+  // Hinglish videos use the Hinglish voice.
+  assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }, "hinglish").args.slice(-1), ["hi-IN-Chirp3-HD-Fenrir"]);
 });
 
 test("video: without the Google key the run notes the Kokoro fallback", async (t) => {

@@ -4,6 +4,7 @@
   "niche": "Software Engineer, Techs",
   "description": "Welcome to my comprehensive YouTube channel where we cover everything you need to know about software development. From frontend to backend, databases to DevOps and Cloud tech, we've got it all. Whether you're a beginner who's just starting out, or an experienced developer looking to sharpen your skills, this channel is designed to be your go-to resource. Subscribe now to join our community of learners and stay updated as we delve into the intricacies of various tech stacks. Get ready to level up your coding skills like never before!",
   "audience": "Software Engineer",
+  "language": "english",
   "research": {
     "mode": "api",
     "showBrowser": false,
@@ -21,8 +22,7 @@
   },
   "script": {
     "targetSeconds": 55,
-    "minWords": 170,
-    "maxWords": 210,
+    "wordsPerSecond": 2.6,
     "maxRewrites": 2
   },
   "styles": [
@@ -41,6 +41,7 @@
     "engine": "google",
     "voice": "en-IN-Chirp3-HD-Fenrir",
     "kokoroVoice": "af_heart",
+    "hinglishVoice": "en-IN-Chirp3-HD-Fenrir",
     "maxFixRounds": 2
   },
   "archive": {

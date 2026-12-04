@@ -6,6 +6,7 @@ import { prompt } from "./prompts.ts";
 import { ICONS, MOODS, SCENE_NAMES, scenePlanSchema, type ScenePlan } from "./scenes.ts";
 import { shown, spoken } from "./scriptCheck.ts";
 import type { Config } from "./schemas.ts";
+import type { Language } from "./settings.ts";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -47,6 +48,8 @@ export interface PlanInput {
   lines: string[];
   topic?: string;
   twist?: string;
+  /** The run's language, for the on-screen text. */
+  language?: Language;
 }
 
 export interface PlanDeps {
@@ -60,6 +63,7 @@ export interface PlanDeps {
 export async function planScenes(input: PlanInput, deps: PlanDeps): Promise<ScenePlan> {
   const guide = readFileSync(join(deps.videoDir, "PRODUCTION-GUIDE.md"), "utf8");
   const vars = {
+    ...(input.language ? { language: input.language } : {}),
     guide,
     title: input.title,
     topic: input.topic ?? input.title,

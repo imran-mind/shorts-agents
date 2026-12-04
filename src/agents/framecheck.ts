@@ -7,6 +7,7 @@ import { prompt } from "../lib/prompts.ts";
 import { checkPlan } from "../lib/scenePlan.ts";
 import { scenePlanSchema } from "../lib/scenes.ts";
 import { scriptSchema } from "../lib/schemas.ts";
+import { languageRule, settingsOf } from "../lib/settings.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
 
@@ -82,6 +83,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
         max_rounds: cfg.video.maxFixRounds,
         sheet: relative(videoDir, sheetFile).replaceAll("\\", "/"),
         plan: relative(videoDir, planFile).replaceAll("\\", "/"),
+        language_rule: languageRule(settingsOf(state, cfg).language),
       }),
       { cwd: videoDir, allowedTools: FRAMECHECK_TOOLS, model: cfg.models.text },
     );

@@ -136,7 +136,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 ## Key domain rules
 
 - **Outlier** = views ≥ `research.outlierMultiple` (default 3) × that channel's median of its last `research.lastN` (default 30) Shorts. Shorts only (≤ 180 s).
-- **Script**: 12–16 lines, 170–210 words, ~55 s. Line 0 is the hook (claim + question). The twist lands around line 9. The last line is a half sentence that runs back into line 0. One line = one scene. Never claim more than the sources support.
+- **Script**: length from `script.targetSeconds` (10–170 s, picked in the dashboard): `scriptShape()` derives words (± 10% of seconds × `wordsPerSecond`), lines (seconds/5 to seconds/3.5, at least 3) and the twist line (~60% in); 55 s = 11–16 lines, 129–157 words. Language from `language` (english, or hinglish in Roman script); the script step pins both on the run (`run.settings`) so later steps and edits match. Line 0 is the hook (claim + question). The last line is a half sentence that runs back into line 0. One line = one scene. Never claim more than the sources support.
 - **Fact check**: web search for every claim. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
 - **Lessons** are mandatory constraints for strategy and script prompts.
 - **Hit** ≥ 3×, **flop** ≤ 0.5× of my median at day 3 (`analytics.*`). Hit → 3 remix hooks + content-map entry `remix`. Flop → exactly one specific, testable lesson.

@@ -3,6 +3,7 @@ import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { factcheckSchema, revisionSchema, scriptSchema, type Factcheck } from "../lib/schemas.ts";
 import { checkScript, shown, totalWords } from "../lib/scriptCheck.ts";
+import { settingsOf } from "../lib/settings.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
 type Flag = Factcheck["flags"][number];
@@ -54,14 +55,14 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
   if (!parsedScript.success) throw new Error("No script in this run yet: run `step script` first");
   let lines = parsedScript.data.lines;
   const topic = (state.topic as { topic?: string } | undefined)?.topic ?? parsedScript.data.title;
-  const limits = { minWords: cfg.script.minWords, maxWords: cfg.script.maxWords };
+  const { language, shape: limits } = settingsOf(state, cfg);
   const maxRewrites = cfg.script.maxRewrites;
 
   let sources: Source[] = [];
   const rewrites: Rewrite[] = [];
   for (let round = 0; ; round++) {
     const check = await deps.ask(
-      prompt("factcheck", { topic, script: numbered(lines, shown) }),
+      prompt("factcheck", { topic, script: numbered(lines, shown), language }),
       factcheckSchema,
       { model: cfg.models.text, tools: ["WebSearch", "WebFetch"] },
     );
@@ -92,7 +93,8 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
       prompt("revise", {
         script: numbered(lines, (l) => l),
         flags: majors.map((f) => `- line ${f.line}: "${f.claim}" — ${f.problem} Suggested: ${f.fix}`).join("\n"),
-        max_words: cfg.script.maxWords,
+        max_words: limits.maxWords,
+        language,
       }),
       revisionSchema,
       { model: cfg.models.text },

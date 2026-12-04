@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
+import { settingsOf } from "../lib/settings.ts";
 import { metaSchema, scriptSchema, strategySchema, type Meta } from "../lib/schemas.ts";
 import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -71,6 +72,7 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   const past = deps.store.posted.get().slice(-6).map((p) => `- ${p.title}`);
 
   const vars = {
+    language: settingsOf(state, cfg).language,
     script_title: script.title,
     topic: topic.success ? topic.data.topic : script.title,
     twist: topic.success ? topic.data.twist : "(see the script)",

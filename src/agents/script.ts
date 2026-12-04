@@ -2,7 +2,8 @@
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { scriptSchema, strategySchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
-import { checkScript, MAX_LINES, MIN_LINES, totalWords } from "../lib/scriptCheck.ts";
+import { checkScript, totalWords } from "../lib/scriptCheck.ts";
+import { pinSettings, settingsOf } from "../lib/settings.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
 export const FALLBACK_HOOK = { hook: "Almost every developer gets [this] wrong. Do you?", type: "Question" };
@@ -41,20 +42,25 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
   const topic = parsed.data;
 
   const hook = pickHook(store.hookBank.get(), deps.random);
+  // Today's language and length are pinned on the run, so fact check, video and edits use the same ones.
+  const settings = pinSettings(state, cfg);
+  const { shape } = settingsOf(state, cfg);
   const vars = {
-    target_seconds: cfg.script.targetSeconds,
+    language: settings.language,
+    target_seconds: settings.targetSeconds,
     topic: topic.topic,
     angle: topic.angle,
     twist: topic.twist,
     hook: hook.hook,
     hook_type: hook.type,
-    min_lines: MIN_LINES,
-    max_lines: MAX_LINES,
-    min_words: cfg.script.minWords,
-    max_words: cfg.script.maxWords,
+    min_lines: shape.minLines,
+    max_lines: shape.maxLines,
+    twist_line: shape.twistLine,
+    min_words: shape.minWords,
+    max_words: shape.maxWords,
     lessons: lessonLines(store.lessons.get()),
   };
-  const limits = { minWords: cfg.script.minWords, maxWords: cfg.script.maxWords };
+  const limits = shape;
 
   let retry = "";
   let failures: string[] = [];

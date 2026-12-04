@@ -82,3 +82,28 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("profile settings: language and length dropdowns save and survive a reload", async ({ page }) => {
+  const lang = page.locator("#set-lang");
+  const len = page.locator("#set-len");
+  await expect(lang).toHaveValue("english");
+  await expect(len).toHaveValue("55");
+  await expect(len.locator("option")).toHaveCount(12);
+
+  await lang.selectOption("hinglish");
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  await len.selectOption("30");
+  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (70–86 words)");
+  // The 3-second refresh doesn't reset the choice.
+  await page.waitForTimeout(3500);
+  await expect(lang).toHaveValue("hinglish");
+
+  await page.reload();
+  await expect(page.locator("#set-lang")).toHaveValue("hinglish");
+  await expect(page.locator("#set-len")).toHaveValue("30");
+
+  // Put the fixture back for the other tests.
+  await page.locator("#set-lang").selectOption("english");
+  await page.locator("#set-len").selectOption("55");
+  await expect(page.locator("#p-format")).toContainText("≈55 s");
+});

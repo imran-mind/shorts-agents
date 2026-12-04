@@ -16,3 +16,5 @@ Rules:
 - Don't touch the timing, the voice or anything in out/.
 
 Finish with exactly one last line: `CHANGED: <one short sentence the owner will read on their phone>`
+
+Language of any words viewers hear or see that you write or change: {{language_rule}}

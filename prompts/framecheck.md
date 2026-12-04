@@ -24,3 +24,5 @@ How to fix:
 Finish with exactly one last line:
 - `CLEAN` if you found nothing to fix, or
 - `FIXED: <one short sentence per fix, separated by "; ">`
+
+Language of any words viewers hear or see that you write or change: {{language_rule}}

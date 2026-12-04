@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { createPrompts } from "../src/lib/prompts.ts";
 import { ROOT } from "../src/lib/store.ts";
 
-const profile = { channel: "Chan", handle: "@chan", niche: "Tech", description: "Explains things", audience: "Everyone" };
+const profile: { channel: string; handle: string; niche: string; description: string; audience: string; language: "english" | "hinglish" } = { channel: "Chan", handle: "@chan", niche: "Tech", description: "Explains things", audience: "Everyone", language: "english" };
 
 /** A prompt loader over a temp folder holding `files` plus the real _channel.md. */
 function loader(t: TestContext, files: Record<string, string>) {
@@ -36,8 +36,10 @@ test("{{channel_profile}} includes the filled _channel.md", (t) => {
   const prompt = loader(t, { a: "Profile:\n{{channel_profile}}\nEnd" });
   assert.equal(
     prompt("a"),
-    "Profile:\nChannel: Chan (@chan)\nNiche: Tech\nWhat every video does: Explains things\nAudience: Everyone\nEnd",
+    "Profile:\nChannel: Chan (@chan)\nNiche: Tech\nWhat every video does: Explains things\nAudience: Everyone\nLanguage: Write everything viewers hear or see in simple English.\nEnd",
   );
+  // A run's pinned language overrides the configured one.
+  assert.match(prompt("a", { language: "hinglish" }), /Language: Write everything viewers hear or see in Hinglish: .*Roman script only/);
 });
 
 test("a missing prompt file is named", (t) => {

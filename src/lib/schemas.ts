@@ -9,6 +9,8 @@ export const configSchema = z.strictObject({
   niche: z.string(),
   description: z.string(),
   audience: z.string(),
+  /** The language of every new video (set from the dashboard's profile card). */
+  language: z.enum(["english", "hinglish"]),
   research: z.strictObject({
     mode: z.enum(["api", "browser"]),
     showBrowser: z.boolean(),
@@ -21,9 +23,10 @@ export const configSchema = z.strictObject({
     maxDiscover: z.int().nonnegative(),
   }),
   script: z.strictObject({
-    targetSeconds: z.number().positive(),
-    minWords: z.int().positive(),
-    maxWords: z.int().positive(),
+    /** Video length; word and line limits are derived from it (scriptShape). */
+    targetSeconds: z.int().min(10).max(170),
+    /** Spoken pace incl. pauses between lines, measured on the real voice. */
+    wordsPerSecond: z.number().positive(),
     maxRewrites: z.int().nonnegative(),
   }),
   styles: z.array(z.strictObject({ name: z.string() })).min(1),
@@ -33,6 +36,8 @@ export const configSchema = z.strictObject({
     engine: z.enum(["kokoro", "google"]),
     voice: z.string(),
     kokoroVoice: z.string(),
+    /** The Google voice for Hinglish videos. */
+    hinglishVoice: z.string(),
     maxFixRounds: z.int().nonnegative(),
   }),
   /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */

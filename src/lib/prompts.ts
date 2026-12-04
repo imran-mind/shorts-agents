@@ -2,10 +2,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./schemas.ts";
+import { LANGUAGES, languageRule, type Language } from "./settings.ts";
 import { cfg, ROOT } from "./store.ts";
 
 export type PromptVars = Record<string, string | number>;
-type ChannelProfile = Pick<Config, "channel" | "handle" | "niche" | "description" | "audience">;
+type ChannelProfile = Pick<Config, "channel" | "handle" | "niche" | "description" | "audience" | "language">;
 
 /** Tests pass their own folder and channel profile. */
 export function createPrompts(dir: string, profile: () => ChannelProfile) {
@@ -29,15 +30,20 @@ export function createPrompts(dir: string, profile: () => ChannelProfile) {
 
   const lookup = (vars: PromptVars) => (key: string) => (Object.hasOwn(vars, key) ? vars[key] : undefined);
 
-  function channelProfile(): string {
+  function channelProfile(language: Language): string {
     const { channel, handle, niche, description, audience } = profile();
-    return fill("_channel", lookup({ channel, handle, niche, description, audience }));
+    return fill("_channel", lookup({ channel, handle, niche, description, audience, language_rule: languageRule(language) }));
   }
 
-  /** {{channel_profile}} is always available; every other placeholder must be in `vars`. */
+  /**
+   * {{channel_profile}} is always available; every other placeholder must be in `vars`.
+   * `vars.language` (the run's pinned language) overrides the configured one in the profile.
+   */
   return function prompt(name: string, vars: PromptVars = {}): string {
     const own = lookup(vars);
-    return fill(name, (key) => (key === "channel_profile" ? channelProfile() : own(key)));
+    const asked = vars.language;
+    const language = (LANGUAGES as readonly unknown[]).includes(asked) ? (asked as Language) : profile().language;
+    return fill(name, (key) => (key === "channel_profile" ? channelProfile(language) : own(key)));
   };
 }
 

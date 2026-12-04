@@ -7,6 +7,8 @@ import { median } from "../lib/stats.ts";
 import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
+import { scriptShape } from "../lib/scriptCheck.ts";
+import { LENGTH_PRESETS } from "../lib/settings.ts";
 
 export interface Connections {
   youtubeKey: boolean;
@@ -166,7 +168,13 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       niche: cfg.niche,
       description: cfg.description,
       audience: cfg.audience,
-      format: `${cfg.script.minWords}–${cfg.script.maxWords} word loop Short, animated scenes, AI voice`,
+      format: (() => {
+        const shape = scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond);
+        return `≈${cfg.script.targetSeconds} s loop Short (${shape.minWords}–${shape.maxWords} words), animated scenes, AI voice`;
+      })(),
+      language: cfg.language,
+      targetSeconds: cfg.script.targetSeconds,
+      lengths: [...LENGTH_PRESETS],
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       keyword: cfg.reply.guideKeyword,
     },

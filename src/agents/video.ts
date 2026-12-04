@@ -8,6 +8,7 @@ import { pickTrack, tracksFor } from "../lib/music.ts";
 import { planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, strategySchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
+import { settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 
 export type ScriptsFile = Record<string, { slug: string; title: string; lines: string[]; style: string; music: string | null }>;
@@ -89,7 +90,8 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   const python = venvPython(videoDir);
   if (!existsSync(python))
     throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
-  const say = voiceArgs(id, cfg.video, deps.env ?? process.env);
+  const { language } = settingsOf(state, cfg);
+  const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
   if (say.note) state.note(`video: ${say.note}`);
   const voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
   state.note(
@@ -99,7 +101,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
 
   // 4. Scene plan.
   const plan = await planScenes(
-    { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined },
+    { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
     { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "video") },
   );
   writeJSON(join(videoDir, "src", "plans", `${id}.json`), plan);

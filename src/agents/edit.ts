@@ -9,6 +9,7 @@ import { scenePlanSchema } from "../lib/scenes.ts";
 import { scriptSchema, strategySchema } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
+import { languageRule, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import * as factcheck from "./factcheck.ts";
 import { changedFiles, restore, snapshot, validateEpisode } from "./framecheck.ts";
@@ -50,6 +51,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
   const scenesDir = join(videoDir, "src", "scenes");
   const snap = snapshot([planFile, scriptsFile, ...readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f))]);
   const posix = (p: string) => relative(videoDir, p).replaceAll("\\", "/");
+  const { language, shape } = settingsOf(state, cfg);
 
   const { text, usage } = await deps.work(
     prompt("edit", {
@@ -57,8 +59,9 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       request: request.trim(),
       plan: posix(planFile),
       sheet: posix(join(videoDir, "out", "review", `${id}.jpg`)),
-      min_words: cfg.script.minWords,
-      max_words: cfg.script.maxWords,
+      min_words: shape.minWords,
+      max_words: shape.maxWords,
+      language_rule: languageRule(language),
     }),
     { cwd: videoDir, allowedTools: EDIT_TOOLS, model: cfg.models.video },
   );
@@ -78,7 +81,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
 
     if (wordsChanged) {
       // New words: script rules, then a new fact check (which may rewrite lines), the voice and the plan.
-      const failures = checkScript({ ...before, lines }, { minWords: cfg.script.minWords, maxWords: cfg.script.maxWords });
+      const failures = checkScript({ ...before, lines }, shape);
       if (lines.length !== before.lines.length) failures.push(`the script now has ${lines.length} lines instead of ${before.lines.length}`);
       if (failures.length) throw new Error(`the new script breaks the rules: ${failures.join("; ")}`);
       state.script = { ...(state.script as object), lines, words: totalWords(lines) };
@@ -89,14 +92,14 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       if (!latest[id]) throw new Error(`${id} vanished from scripts.json`);
       latest[id].lines = checked;
       writeJSON(scriptsFile, latest);
-      const say = voiceArgs(id, cfg.video, process.env);
+      const say = voiceArgs(id, cfg.video, process.env, language);
       if (say.note) state.note(`edit: ${say.note}`);
       lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
       const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));
       if (!plan.success || checkPlan(plan.data, checked).length) {
         const topic = strategySchema.safeParse(state.topic);
         const fresh = await planScenes(
-          { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined },
+          { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
           { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "edit") },
         );
         writeJSON(planFile, fresh);

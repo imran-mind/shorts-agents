@@ -14,10 +14,10 @@ Open with this hook ({{hook_type}}), adapted to the topic. Fill every [slot] wit
 
 - {{min_lines}} to {{max_lines}} lines, {{min_words}} to {{max_words}} spoken words in total. One line = one scene, at most 22 words, usually 8 to 16.
 - Line 0 is the hook, 4–5 seconds: an impossible or personal claim, then a question.
-- Lines 1–2 put the viewer inside the problem with a physical picture they can see.
-- Lines 3–8 are the mechanism, one tiny visual step per line.
-- Around line 9 comes the twist, e.g. "But here's the part everybody gets wrong."
-- Then proof or the consequence.
+- The next line or two put the viewer inside the problem with a physical picture they can see.
+- Then the mechanism, one tiny visual step per line.
+- Around line {{twist_line}} comes the twist, e.g. "But here's the part everybody gets wrong."
+- Then proof or the consequence (skip it if the Short is too short for it).
 - The last line is a half sentence that runs straight back into line 0, so the Short loops. It must not end with a full stop, "!" or "?".
 
 ## Voice

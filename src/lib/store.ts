@@ -119,6 +119,19 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
     return config;
   }
 
+  /**
+   * Changes config.json: `change` edits the parsed file, which must still be a valid config.
+   * Only the keys it touches change; the cached config is replaced.
+   */
+  function updateConfig(change: (raw: Record<string, unknown>) => void): Config {
+    const path = join(root, "config.json");
+    const raw = readJSON(path) as Record<string, unknown>;
+    change(raw);
+    config = parseAs(configSchema, raw, path);
+    writeJSON(path, raw);
+    return config;
+  }
+
   const today = () => localDate(now());
 
   /** Run ids, oldest first: "2026-11-28" < "2026-11-28-2" < "2026-11-28-10". */
@@ -176,6 +189,7 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
     /** Today's local date, YYYY-MM-DD. */
     today,
     cfg,
+    updateConfig,
     hookBank: collection("hook-bank", hookBankSchema, []),
     contentMap: collection("content-map", contentMapSchema, []),
     lessons: collection("lessons", lessonsSchema, []),

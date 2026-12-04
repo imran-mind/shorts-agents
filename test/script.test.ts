@@ -9,7 +9,7 @@ import type { ScriptOutput } from "../src/lib/schemas.ts";
 import { checkScript, shown, spoken, spokenWords, totalWords } from "../src/lib/scriptCheck.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 
-const LIMITS = { minWords: 170, maxWords: 210 };
+const LIMITS = { minWords: 170, maxWords: 210, minLines: 12, maxLines: 16 };
 
 /** A valid 14-line script of 182 spoken words (13 per line). */
 function goodScript(): ScriptOutput {
@@ -55,7 +55,7 @@ test("no line over 22 words; no empty lines", () => {
   const s = goodScript();
   s.lines[3] = Array.from({ length: 23 }, (_, i) => `w${i}`).join(" ");
   s.lines[4] = " ";
-  const failures = checkScript(s, { minWords: 0, maxWords: 999 });
+  const failures = checkScript(s, { minWords: 0, maxWords: 999, minLines: 12, maxLines: 16 });
   assert.ok(failures.includes("line 3 has 23 words; at most 22"));
   assert.ok(failures.includes("line 4 is empty"));
 });
@@ -78,7 +78,7 @@ test("unfilled hook slots, unmatched brackets and bad slugs are caught", () => {
   s.lines[0] = "Almost every developer gets [this] wrong, so why does nobody ever talk about it here?";
   s.lines[2] = "one two three four five six [seven eight nine ten eleven twelve thirteen";
   s.slug = "Junior_vs_Senior";
-  const failures = checkScript(s, { minWords: 0, maxWords: 999 });
+  const failures = checkScript(s, { minWords: 0, maxWords: 999, minLines: 12, maxLines: 16 });
   assert.match(failures.join("\n"), /line 0 has an unfilled \[slot\]/);
   assert.match(failures.join("\n"), /line 2 has an unmatched bracket/);
   assert.match(failures.join("\n"), /slug "Junior_vs_Senior" must be kebab-case/);
@@ -106,7 +106,8 @@ function setup(t: TestContext, answers: ScriptOutput[]) {
     prompts.push(text);
     return { data: schema.parse(answers[prompts.length - 1] ?? answers.at(-1)), usage: { usd: 0.02, ms: 400 } };
   }) as typeof ask;
-  const deps: ScriptDeps = { store: { ...store, cfg }, ask: fakeAsk, random: () => 0 };
+  const seventy = () => ({ ...cfg(), language: "hinglish" as const, script: { ...cfg().script, targetSeconds: 70, wordsPerSecond: 2.6 } });
+  const deps: ScriptDeps = { store: { ...store, cfg: seventy }, ask: fakeAsk, random: () => 0 };
   const state = store.runState("2026-11-28");
   state.topic = { topic: "double orders", fromMap: true, angle: "split screen", twist: "disabling the button isn't enough", why: "w" };
   return { state, deps, prompts };
@@ -116,11 +117,13 @@ test("script sends topic, hook, lessons and limits, and saves a valid script", a
   const s = setup(t, [goodScript()]);
   await run(s.state, s.deps);
   const sent = s.prompts[0] ?? "";
-  for (const part of ["Today's topic: double orders", "disabling the button isn't enough", "Your [code] has a bug you can't see", "- Show code in the first second", "12 to 16 lines, 170 to 210 spoken words"])
+  for (const part of ["Today's topic: double orders", "disabling the button isn't enough", "Your [code] has a bug you can't see", "- Show code in the first second", "14 to 20 lines, 164 to 200 spoken words", "Around line 10 comes the twist", "Language: Write everything viewers hear or see in Hinglish"])
     assert.ok(sent.includes(part), part);
   assert.doesNotMatch(sent, /\{\{/);
   const saved = s.state.script as ScriptOutput & { hookType: string; words: number };
   assert.deepEqual([saved.slug, saved.lines.length, saved.words, saved.hookType], ["junior-vs-senior", 14, 182, "Question"]);
+  // The run keeps the settings it was written with.
+  assert.deepEqual(s.state.settings, { language: "hinglish", targetSeconds: 70 });
 });
 
 test("a failing script gets one retry with the failures listed, then the step fails", async (t) => {
@@ -128,7 +131,7 @@ test("a failing script gets one retry with the failures listed, then the step fa
   const fixed = setup(t, [bad, goodScript()]);
   await run(fixed.state, fixed.deps);
   assert.equal(fixed.prompts.length, 2);
-  assert.match(fixed.prompts[1] ?? "", /broke these rules[\s\S]*- 10 lines; it must have 12 to 16[\s\S]*Previous script:\n0: You shipped/);
+  assert.match(fixed.prompts[1] ?? "", /broke these rules[\s\S]*- 10 lines; it must have 14 to 20[\s\S]*Previous script:\n0: You shipped/);
   assert.equal(fixed.state.costUsd, 0.04);
 
   const failing = setup(t, [bad]);

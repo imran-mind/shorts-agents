@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkScript, scriptShape } from "../src/lib/scriptCheck.ts";
+import { applySettings, LEGACY_SHAPE, languageRule, pinSettings, settingsInputSchema, settingsOf } from "../src/lib/settings.ts";
+
+const cfg = (language: "english" | "hinglish", targetSeconds: number) => ({
+  language,
+  script: { targetSeconds, wordsPerSecond: 2.6, maxRewrites: 2 },
+});
+
+test("scriptShape: words and lines grow with the length; the twist sits ~60% in", () => {
+  assert.deepEqual(scriptShape(10, 2.6), { minWords: 23, maxWords: 29, minLines: 3, maxLines: 4, twistLine: 2 });
+  assert.deepEqual(scriptShape(55, 2.6), { minWords: 129, maxWords: 157, minLines: 11, maxLines: 16, twistLine: 8 });
+  assert.deepEqual(scriptShape(170, 2.6), { minWords: 398, maxWords: 486, minLines: 34, maxLines: 49, twistLine: 24 });
+  for (const s of [10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150, 170]) {
+    const sh = scriptShape(s, 2.6);
+    assert.ok(sh.minLines >= 3 && sh.maxLines > sh.minLines && sh.minWords < sh.maxWords, `${s}s`);
+    assert.ok(sh.twistLine > 0 && sh.twistLine < sh.maxLines, `${s}s twist`);
+    // Every line fits the 22-word cap at the top of the range.
+    assert.ok(sh.maxWords / sh.minLines <= 22, `${s}s fits`);
+  }
+});
+
+test("checkScript uses the shape's line limits", () => {
+  const lines = ["You think this works, right? Does it?", "It does.", "and that is why"];
+  const shape = scriptShape(10, 2.6);
+  assert.match(checkScript({ slug: "a-b", title: "T", lines }, shape).join(), /spoken words; it must have 23 to 29/);
+  assert.match(checkScript({ slug: "a-b", title: "T", lines: lines.slice(0, 2) }, shape).join(), /2 lines; it must have 3 to 4/);
+});
+
+test("settings: the script step pins them; later changes don't touch that run; old runs keep the old limits", () => {
+  const run: Record<string, unknown> = {};
+  assert.deepEqual(settingsOf(run, cfg("hinglish", 30)).language, "hinglish"); // nothing pinned yet: today's config
+  pinSettings(run, cfg("hinglish", 30));
+  assert.deepEqual(run.settings, { language: "hinglish", targetSeconds: 30 });
+  run.script = { lines: [] };
+  const later = settingsOf(run, cfg("english", 90));
+  assert.deepEqual([later.language, later.shape.minWords, later.legacy], ["hinglish", 70, false]);
+
+  const old = settingsOf({ script: { lines: [] } }, cfg("hinglish", 30));
+  assert.deepEqual([old.language, old.shape, old.legacy], ["english", LEGACY_SHAPE, true]);
+});
+
+test("settings input: presets and the two languages only", () => {
+  assert.ok(settingsInputSchema.safeParse({ language: "hinglish" }).success);
+  assert.ok(settingsInputSchema.safeParse({ targetSeconds: 170 }).success);
+  for (const bad of [{}, { targetSeconds: 25 }, { targetSeconds: 180 }, { language: "hindi" }, { language: "english", x: 1 }])
+    assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+
+  const raw: Record<string, unknown> = { language: "english", script: { targetSeconds: 55, wordsPerSecond: 2.6, maxRewrites: 2 } };
+  applySettings(raw, { targetSeconds: 90 });
+  assert.deepEqual(raw, { language: "english", script: { targetSeconds: 90, wordsPerSecond: 2.6, maxRewrites: 2 } });
+});
+
+test("languageRule: Hinglish is Roman script with English tech terms", () => {
+  assert.match(languageRule("hinglish"), /Roman script only \(never Devanagari\)/);
+  assert.match(languageRule("hinglish"), /Tech terms, code and product names stay in English/);
+  assert.equal(languageRule("english"), "Write everything viewers hear or see in simple English.");
+});

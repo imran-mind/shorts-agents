@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
+import { applySettings, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
 
@@ -223,6 +224,17 @@ export function createDashboard(deps: ServerDeps): Server {
               return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/settings") {
+        // The profile card's dropdowns: video language and length, saved to config.json for the next new video.
+        return void readBody(req)
+          .then((body) => {
+            const input = settingsInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
+            const cfg = deps.store.updateConfig((raw) => applySettings(raw, input.data));
+            return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }

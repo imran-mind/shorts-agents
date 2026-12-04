@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -177,4 +177,28 @@ test("allowed: a configured tunnel origin may press buttons; others still can't"
   assert.equal(allowed(post("https://shorts.example.com"), 4777), false);
   assert.equal(allowed(post("https://shorts.example.com"), 4777, ["https://shorts.example.com"]), true);
   assert.equal(allowed(post("https://evil.example"), 4777, ["https://shorts.example.com"]), false);
+});
+
+test("settings: the profile dropdowns save language and length to config.json", async (t) => {
+  const s = await setup(t);
+  const send = (b: unknown, headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>
+    fetch(`${s.base}/api/settings`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(b) });
+
+  const ok = await send({ language: "hinglish", targetSeconds: 30 });
+  assert.equal(ok.status, 200);
+  assert.match(((await ok.json()) as { message: string }).message, /next new video/);
+  const saved = JSON.parse(readFileSync(join(s.root, "config.json"), "utf8"));
+  assert.deepEqual([saved.language, saved.script.targetSeconds, saved.script.maxRewrites], ["hinglish", 30, 2]); // other keys kept
+  assert.deepEqual([s.store.cfg().language, s.store.cfg().script.targetSeconds], ["hinglish", 30]); // the cache follows
+
+  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { profile: { language: string; targetSeconds: number; lengths: number[]; format: string } };
+  assert.deepEqual([state.profile.language, state.profile.targetSeconds, state.profile.lengths.length], ["hinglish", 30, 12]);
+  assert.match(state.profile.format, /≈30 s loop Short \(70–86 words\)/);
+
+  for (const bad of [{ targetSeconds: 25 }, { language: "tamil" }, {}, { language: "english", extra: 1 }]) {
+    const r = await send(bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await send({ language: "english" }, {})).status, 403); // no dashboard header
+  assert.equal(JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).language, "hinglish"); // rejected ones changed nothing
 });
