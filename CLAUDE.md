@@ -29,7 +29,7 @@ npx tsx src/cli.ts tick              # publish approved, replies, analytics (eve
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
-npx tsx src/cli.ts dashboard         # http://127.0.0.1:4777
+npx tsx src/cli.ts dashboard         # http://127.0.0.1:4777 (--port 4788 if 4777 is taken)
 npx tsx src/cli.ts schedule          # install the daily run + 30-min tick (--print to preview); unschedule removes
 npx tsx src/cli.ts cleanup           # temp files, old sheets, archived voices (--dry-run)
 npm run e2e                          # dashboard end-to-end tests (Playwright)

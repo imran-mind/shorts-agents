@@ -226,8 +226,12 @@ async function main([command, ...args]: string[]): Promise<void> {
       return;
     }
     case "dashboard": {
-      await serve({ store, root: ROOT, env: process.env });
-      const url = `http://127.0.0.1:${PORT}`;
+      // --port <n> when 4777 is taken by another app.
+      const i = args.indexOf("--port");
+      const port = i >= 0 ? Number(args[i + 1]) : PORT;
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");
+      await serve({ store, root: ROOT, env: process.env }, port);
+      const url = `http://127.0.0.1:${port}`;
       console.log(`Dashboard: ${url} (local only; Ctrl+C to stop)`);
       if (process.env.NO_OPEN !== "1") openBrowser(url);
       return;
