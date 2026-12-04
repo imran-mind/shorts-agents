@@ -7,12 +7,14 @@
     "node": ">=22 <23"
   },
   "workspaces": [
-    "backend"
+    "backend",
+    "frontend"
   ],
   "scripts": {
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces && tsc --noEmit",
     "e2e": "playwright test",
+    "dashboard": "node scripts/dashboard.mjs",
     "cli": "npm run cli -w backend --"
   },
   "devDependencies": {

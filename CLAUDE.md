@@ -14,7 +14,7 @@ Each package has its own CLAUDE.md with its commands, layout and rules: **read t
 | `tech-stack.md` | which tool for what, what not to use, the `config.json` shape |
 | `backlog.md` + `backlog/E<nn>-*.md` | epics → stories with acceptance criteria; the build order |
 | `backend/CLAUDE.md` | pipeline, agents, API, video engine: commands, layout, rules, agent contract, domain rules |
-| `frontend/CLAUDE.md` | the React dashboard: commands, layout, rules (from E11 S11.3) |
+| `frontend/CLAUDE.md` | the React dashboard: commands, layout, rules |
 
 - Mockups (8 screens): https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1
 - Dashboard prototype: https://claude.ai/artifact/J7TTGgdkMxHC9UCjXg8MZL
@@ -31,6 +31,7 @@ backlog/        one file per epic; backlog.md is the index
 e2e/            Playwright dashboard tests (move to frontend/e2e in E11 S11.8)
 .claude/skills/ project skills for the jobs done here again and again (E11 S11.9)
 package.json    npm workspaces: root scripts run both packages
+scripts/        dashboard.mjs: builds the frontend and runs both servers together
 ```
 
 ## Current phase
@@ -44,6 +45,7 @@ npm install                          # both packages (npm workspaces)
 npm test                             # every package's unit tests
 npm run typecheck                    # tsc in every package (+ e2e); must be clean before finishing a task
 npm run e2e                          # dashboard end-to-end tests (Playwright, installed Chrome)
+npm run dashboard                    # API on 127.0.0.1:4788 + React dashboard on 127.0.0.1:4789 (Ctrl+C stops both)
 npm run cli -- <command>             # the backend CLI from the root, e.g. npm run cli -- status
 ```
 

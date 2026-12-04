@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChildProcess } from "node:child_process";
-import { allowed, createDashboard, insideRoots, isLocal, parseRange, readLogFrom } from "../src/api/server.ts";
+import { allowed, corsHeaders, createDashboard, frontendOrigins, insideRoots, isLocal, parseRange, readLogFrom } from "../src/api/server.ts";
 import { maskSecret } from "../src/api/state.ts";
 import { kpis, needsYou, shortRows, whatsWorking } from "../src/api/state.ts";
 import { cfg, createStore, ROOT } from "../src/lib/store.ts";
@@ -431,4 +431,32 @@ test("POST /api/reject: rejects a waiting video with a reason; refuses approved,
   const approved = await reject("e05");
   assert.equal(approved.status, 400);
   assert.equal(((await approved.json()) as { error: string }).error, "e05 v1 is already approved");
+});
+
+test("frontend origins: the local React dashboard by default; DASHBOARD_ORIGINS replaces it; no plain-http remote origins", () => {
+  assert.deepEqual(frontendOrigins({}), ["http://127.0.0.1:4789", "http://localhost:4789"]);
+  assert.deepEqual(frontendOrigins({ DASHBOARD_ORIGINS: "https://dash.example.com/, http://evil.example, http://127.0.0.1:5173" }), ["https://dash.example.com", "http://127.0.0.1:5173"]);
+  assert.deepEqual(corsHeaders("http://127.0.0.1:4789", frontendOrigins({}))["access-control-allow-origin"], "http://127.0.0.1:4789");
+  assert.deepEqual(corsHeaders("https://evil.example", frontendOrigins({})), {});
+  assert.deepEqual(corsHeaders(undefined, frontendOrigins({})), {});
+  // Keys: the local frontend (through its proxy) counts as this computer; an https frontend never does.
+  const req = (origin: string) => ({ headers: { origin }, socket: { remoteAddress: "127.0.0.1" } });
+  assert.equal(isLocal(req("http://127.0.0.1:4789"), 4788, frontendOrigins({})), true);
+  assert.equal(isLocal(req("https://dash.example.com"), 4788, ["https://dash.example.com"]), false);
+});
+
+test("API from the React frontend: writes through its proxy, CORS preflight, other sites refused", async (t) => {
+  const s = await setup(t);
+  const port = new URL(s.base).port;
+  const fromFrontend = await fetch(`${s.base}/api/ideas`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json", origin: "http://127.0.0.1:4789" }, body: JSON.stringify({ date: "2026-12-10", text: "Why GPUs love matrices" }) });
+  assert.equal(fromFrontend.status, 200);
+  assert.equal(fromFrontend.headers.get("access-control-allow-origin"), "http://127.0.0.1:4789");
+  const pre = await fetch(`${s.base}/api/settings`, { method: "OPTIONS", headers: { origin: "http://localhost:4789", "access-control-request-method": "POST" } });
+  assert.equal(pre.status, 204);
+  assert.match(pre.headers.get("access-control-allow-headers") ?? "", /x-shorts-dashboard/);
+  const evil = await fetch(`${s.base}/api/settings`, { method: "OPTIONS", headers: { origin: "https://evil.example" } });
+  assert.equal(evil.headers.get("access-control-allow-origin"), null);
+  const evilPost = await fetch(`${s.base}/api/cmd?c=plan`, { method: "POST", headers: { "x-shorts-dashboard": "1", origin: "https://evil.example" } });
+  assert.equal(evilPost.status, 403);
+  assert.ok(port);
 });

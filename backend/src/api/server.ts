@@ -104,12 +104,32 @@ export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /** A request from a browser on this computer, not through the tunnel (which adds proxy headers and its https Origin). */
-export function isLocal(req: Pick<IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined } }, port: number): boolean {
+/** The frontends that may call the API: the local React dashboard (127.0.0.1/localhost:4789) unless DASHBOARD_ORIGINS
+ * lists others (comma-separated; http only for loopback hosts, else https). */
+export function frontendOrigins(env: NodeJS.ProcessEnv): string[] {
+  const listed = (env.DASHBOARD_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+  const list = listed.length ? listed : ["http://127.0.0.1:4789", "http://localhost:4789"];
+  return list.filter((o) => /^https:\/\/[^/]+$/.test(o) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o));
+}
+
+/** CORS headers for a request from another allowed origin (a frontend hosted apart from the API); none otherwise. */
+export function corsHeaders(origin: string | undefined, allowedOrigins: string[]): Record<string, string> {
+  if (!origin || !allowedOrigins.includes(origin)) return {};
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST",
+    "access-control-allow-headers": "content-type, x-shorts-dashboard",
+    "access-control-max-age": "600",
+    vary: "origin",
+  };
+}
+
+export function isLocal(req: Pick<IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined } }, port: number, localFrontends: string[] = []): boolean {
   if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
   const h = req.headers;
   if (h["cf-connecting-ip"] || h["cf-ray"] || h["x-forwarded-for"] || h["forwarded"]) return false;
   const origin = h.origin;
-  return origin === undefined || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+  return origin === undefined || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}` || (localFrontends.includes(origin) && origin.startsWith("http://"));
 }
 
 export interface ServerDeps {
@@ -169,7 +189,10 @@ export function createDashboard(deps: ServerDeps): Server {
   const now = deps.now ?? (() => new Date());
   const logDir = join(deps.store.dataDir, "logs");
   // DASHBOARD_ORIGIN: the tunnel's https address (behind Cloudflare Access), whose pages may press buttons.
-  const origins = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
+  const tunnels = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
+  // The React frontend (E11): its pages call the API through its proxy (Origin = the frontend) or directly with CORS.
+  const frontends = frontendOrigins(deps.env);
+  const origins = [...tunnels, ...frontends];
   let job: { cmd: string; pid?: number; started: string; log: string; topic?: string } | null = null;
   let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
 
@@ -227,6 +250,13 @@ export function createDashboard(deps: ServerDeps): Server {
   return createServer((req, res) => {
     try {
       const port = (req.socket.localPort ?? PORT) as number;
+      const cors = corsHeaders(req.headers.origin, frontends);
+      for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+      // CORS preflight from an allowed frontend: say which methods and headers it may use.
+      if (req.method === "OPTIONS" && cors["access-control-allow-origin"] && String(req.headers.host ?? "") === `127.0.0.1:${port}`) {
+        res.writeHead(204);
+        return void res.end();
+      }
       if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       const get = req.method === "GET" || req.method === "HEAD";
@@ -367,7 +397,7 @@ export function createDashboard(deps: ServerDeps): Server {
         // Show on the Connections card: one key from .env, only to a browser on this computer.
         const name = url.searchParams.get("name") ?? "";
         if (!(SECRET_NAMES as readonly string[]).includes(name)) return json(res, 400, { error: `"${name}" isn't one of the keys shown here` });
-        if (!isLocal(req, port)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
+        if (!isLocal(req, port, frontends)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
         const value = deps.env[name]?.trim() ?? "";
         if (!value) return json(res, 404, { error: `${name} isn't set in .env` });
         return json(res, 200, { name, value });

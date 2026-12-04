@@ -1,0 +1,19 @@
+// Every page, by route id. A page gets the route's query params (e.g. #/drafts?ep=e04).
+import { createElement, type FC } from "react";
+import type { PageId } from "../app/router.ts";
+import { Placeholder } from "./Placeholder.tsx";
+
+export interface PageProps {
+  params: URLSearchParams;
+}
+const todo = (page: PageId): FC<PageProps> => () => createElement(Placeholder, { page });
+
+export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
+  profile: todo("profile"),
+  setup: todo("setup"),
+  create: todo("create"),
+  runs: todo("runs"),
+  drafts: todo("drafts"),
+  analytics: todo("analytics"),
+  comments: todo("comments"),
+};

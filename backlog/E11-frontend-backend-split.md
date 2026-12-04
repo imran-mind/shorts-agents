@@ -21,11 +21,12 @@ Status: done (2026-12-04) · Depends on: S11.1
 - [x] Unit tests and e2e pass from the root; `npx tsx src/cli.ts status` works from `backend/`
 
 ### S11.3 Frontend shell
-Status: todo · Depends on: S11.2
-- [ ] `frontend/` Vite + React + TypeScript (strict): sidebar (collapsible, remembered), breadcrumb, hash routes for every page, first-visit setup redirect
-- [ ] API client: typed calls from the contract, the `x-shorts-dashboard` header, a loader on the button that started a write and a top progress bar, state polling that pauses during writes
-- [ ] Vite proxies `/api` and `/media` to the backend (dev and preview); the backend accepts the frontend origins and CORS from `DASHBOARD_ORIGINS`
-- [ ] `npm run dashboard` starts the API (4788) and the frontend (4789) together; `frontend/CLAUDE.md`
+Status: done (2026-12-05) · Depends on: S11.2
+- [x] `frontend/` Vite + React + TypeScript (strict): sidebar (collapsible, remembered), breadcrumb, hash routes for every page, first-visit setup redirect
+- [x] API client: typed calls from the contract, the `x-shorts-dashboard` header, a loader on the button that started a write and a top progress bar, state polling that pauses during writes
+- [x] Vite proxies `/api` and `/media` to the backend (dev and preview); the backend accepts the frontend origins and CORS from `DASHBOARD_ORIGINS`
+- [x] `npm run dashboard` starts the API (4788) and the frontend (4789) together; `frontend/CLAUDE.md`
+- [x] The built app sends a strict CSP (preview), proxies keep "this computer only" for keys (a tunnel header is still refused); unit tests for the helpers (`src/lib`) and the API's origin/CORS rules
 
 ### S11.4 Profile & settings, Set up connections (React)
 Status: todo · Depends on: S11.3
