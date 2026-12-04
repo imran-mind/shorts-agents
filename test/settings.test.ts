@@ -5,7 +5,7 @@ import { applySettings, LEGACY_SHAPE, languageRule, pinSettings, settingsInputSc
 
 const cfg = (language: "english" | "hinglish", targetSeconds: number) => ({
   language,
-  script: { targetSeconds, wordsPerSecond: 2.6, maxRewrites: 2 },
+  script: { targetSeconds, wordsPerSecond: { english: 2.6, hinglish: 3.2 }, maxRewrites: 2 },
 });
 
 test("scriptShape: words and lines grow with the length; the twist sits ~60% in", () => {
@@ -35,7 +35,7 @@ test("settings: the script step pins them; later changes don't touch that run; o
   assert.deepEqual(run.settings, { language: "hinglish", targetSeconds: 30 });
   run.script = { lines: [] };
   const later = settingsOf(run, cfg("english", 90));
-  assert.deepEqual([later.language, later.shape.minWords, later.legacy], ["hinglish", 70, false]);
+  assert.deepEqual([later.language, later.shape.minWords, later.legacy], ["hinglish", 86, false]); // 30 s × 3.2 words/s − 10%
 
   const old = settingsOf({ script: { lines: [] } }, cfg("hinglish", 30));
   assert.deepEqual([old.language, old.shape, old.legacy], ["english", LEGACY_SHAPE, true]);
@@ -47,9 +47,9 @@ test("settings input: presets and the two languages only", () => {
   for (const bad of [{}, { targetSeconds: 25 }, { targetSeconds: 180 }, { language: "hindi" }, { language: "english", x: 1 }])
     assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
 
-  const raw: Record<string, unknown> = { language: "english", script: { targetSeconds: 55, wordsPerSecond: 2.6, maxRewrites: 2 } };
+  const raw: Record<string, unknown> = { language: "english", script: { targetSeconds: 55, wordsPerSecond: { english: 2.6, hinglish: 3.2 }, maxRewrites: 2 } };
   applySettings(raw, { targetSeconds: 90 });
-  assert.deepEqual(raw, { language: "english", script: { targetSeconds: 90, wordsPerSecond: 2.6, maxRewrites: 2 } });
+  assert.deepEqual(raw, { language: "english", script: { targetSeconds: 90, wordsPerSecond: { english: 2.6, hinglish: 3.2 }, maxRewrites: 2 } });
 });
 
 test("languageRule: Hinglish is Roman script with English tech terms", () => {

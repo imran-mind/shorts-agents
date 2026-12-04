@@ -66,7 +66,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "audience": "[Who it's for]",
   "language": "english",
   "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4 },
-  "script": { "targetSeconds": 55, "wordsPerSecond": 2.6, "maxRewrites": 2 },
+  "script": { "targetSeconds": 55, "wordsPerSecond": { "english": 2.6, "hinglish": 3.2 }, "maxRewrites": 2 },
   "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
   "video": { "project": "./video", "engine": "google", "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir", "maxFixRounds": 2 },
   "archive": { "root": "./archive" },
@@ -78,6 +78,6 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
 }
 ```
 
-`language` (english | hinglish) and `script.targetSeconds` (10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150 or 170) are set from the dashboard's profile card (`POST /api/settings`) and apply to the next new run; word and line limits come from `scriptShape(targetSeconds, wordsPerSecond)`. Hinglish videos are written in Roman script and voiced with `video.hinglishVoice`.
+`language` (english | hinglish) and `script.targetSeconds` (10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150 or 170) are set from the dashboard's profile card (`POST /api/settings`) and apply to the next new run; word and line limits come from `scriptShape(targetSeconds, wordsPerSecond[language])` (measured: en-IN Fenrir 2.6, hi-IN Fenrir 3.2 words/s). Hinglish videos are written in Roman script and voiced with `video.hinglishVoice`.
 
 Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops.runAt` is the daily run time on the computer's own clock (`schedule`). `AGENT_DEBUG=1` prints each Claude call's cost as it happens. `DASHBOARD_ORIGIN` (optional, `.env`): the https address of the Cloudflare-Access-protected tunnel, so the dashboard's buttons work through it.

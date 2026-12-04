@@ -93,7 +93,7 @@ test("profile settings: language and length dropdowns save and survive a reload"
   await lang.selectOption("hinglish");
   await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
   await len.selectOption("30");
-  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (70–86 words)");
+  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (86–106 words)");
   // The 3-second refresh doesn't reset the choice.
   await page.waitForTimeout(3500);
   await expect(lang).toHaveValue("hinglish");

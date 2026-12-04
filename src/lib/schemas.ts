@@ -25,8 +25,8 @@ export const configSchema = z.strictObject({
   script: z.strictObject({
     /** Video length; word and line limits are derived from it (scriptShape). */
     targetSeconds: z.int().min(10).max(170),
-    /** Spoken pace incl. pauses between lines, measured on the real voice. */
-    wordsPerSecond: z.number().positive(),
+    /** Spoken pace per language, pauses between lines included, measured on the real voices. */
+    wordsPerSecond: z.strictObject({ english: z.number().positive(), hinglish: z.number().positive() }),
     maxRewrites: z.int().nonnegative(),
   }),
   styles: z.array(z.strictObject({ name: z.string() })).min(1),

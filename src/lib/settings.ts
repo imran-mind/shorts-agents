@@ -38,9 +38,9 @@ export function pinSettings(run: RunLike, cfg: Pick<Config, "language" | "script
 /** The language and script shape a run was made with: pinned, legacy (an older script), or today's config. */
 export function settingsOf(run: RunLike, cfg: Pick<Config, "language" | "script">): { language: Language; shape: ScriptShape; legacy: boolean } {
   const pinned = pinnedSchema.safeParse(run.settings);
-  if (pinned.success) return { language: pinned.data.language, shape: scriptShape(pinned.data.targetSeconds, cfg.script.wordsPerSecond), legacy: false };
+  if (pinned.success) return { language: pinned.data.language, shape: scriptShape(pinned.data.targetSeconds, cfg.script.wordsPerSecond[pinned.data.language]), legacy: false };
   if (run.script !== undefined) return { language: "english", shape: LEGACY_SHAPE, legacy: true };
-  return { language: cfg.language, shape: scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond), legacy: false };
+  return { language: cfg.language, shape: scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond[cfg.language]), legacy: false };
 }
 
 /** The line every content prompt gets about the language. */

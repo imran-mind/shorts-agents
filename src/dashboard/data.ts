@@ -169,7 +169,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       description: cfg.description,
       audience: cfg.audience,
       format: (() => {
-        const shape = scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond);
+        const shape = scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond[cfg.language]);
         return `≈${cfg.script.targetSeconds} s loop Short (${shape.minWords}–${shape.maxWords} words), animated scenes, AI voice`;
       })(),
       language: cfg.language,

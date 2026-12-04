@@ -106,7 +106,7 @@ function setup(t: TestContext, answers: ScriptOutput[]) {
     prompts.push(text);
     return { data: schema.parse(answers[prompts.length - 1] ?? answers.at(-1)), usage: { usd: 0.02, ms: 400 } };
   }) as typeof ask;
-  const seventy = () => ({ ...cfg(), language: "hinglish" as const, script: { ...cfg().script, targetSeconds: 70, wordsPerSecond: 2.6 } });
+  const seventy = () => ({ ...cfg(), language: "hinglish" as const, script: { ...cfg().script, targetSeconds: 70, wordsPerSecond: { english: 2.6, hinglish: 2.6 } } });
   const deps: ScriptDeps = { store: { ...store, cfg: seventy }, ask: fakeAsk, random: () => 0 };
   const state = store.runState("2026-11-28");
   state.topic = { topic: "double orders", fromMap: true, angle: "split screen", twist: "disabling the button isn't enough", why: "w" };
