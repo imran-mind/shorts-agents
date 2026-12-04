@@ -20,9 +20,9 @@ Status: done (2026-12-05) · Depends on: S12.1
 - [x] `cli db export` writes the MongoDB profile back to `config.json`
 
 ### S12.3 Videos index
-Status: todo · Depends on: S12.2
-- [ ] Every save of a run with a rendered video upserts its `videos` document: title, status, version, length, cost, time to make, YouTube id, and paths (MP4, cover, contact sheet, archive folder, upload pack); a failed write is logged and never fails the run
-- [ ] `cli db sync` (idempotent) seeds the user and profile and backfills `videos` from every run file
+Status: done (2026-12-05) · Depends on: S12.2
+- [x] Every save of a run with a rendered video upserts its `videos` document: title, status, version, length, cost, time to make, YouTube id, and paths (MP4, cover, contact sheet, archive folder, upload pack); a failed write is logged and never fails the run
+- [x] `cli db sync` (idempotent) seeds the user and profile and backfills `videos` from every run file
 
 ### S12.4 Dashboard and docs
 Status: todo · Depends on: S12.2

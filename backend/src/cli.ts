@@ -30,7 +30,7 @@ import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
-import { exportConfig, openStore } from "./lib/persist.ts";
+import { exportConfig, openStore, syncVideos } from "./lib/persist.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
@@ -80,7 +80,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   schedule [--print]         install the 30-min tick as an OS job; the tick starts autorun on the days and time set in the dashboard
   unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
-  db export                  MongoDB profile + settings → config.json (MONGODB_URI set)
+  db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
   replies | analytics | seed | login | telegram-id | dashboard`;
 
 function runId(args: string[]): string {
@@ -183,15 +183,21 @@ async function main([command, ...args]: string[]): Promise<void> {
 async function command_(command: string | undefined, args: string[]): Promise<void> {
   switch (command) {
     case "db": {
-      // db export: the MongoDB profile + settings → config.json. (db sync: E12 S12.3.)
-      const db = await connectDb(process.env);
-      if (!db) throw new Error("MONGODB_URI isn't set in backend/.env: profile and settings are already in config.json");
+      // db sync: seed the user's profile (from config.json, once) and every video from the run files.
+      // db export: the MongoDB profile + settings → config.json.
+      if (args[0] !== "sync" && args[0] !== "export") throw new Error("Usage: db sync | db export");
+      if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI isn't set in backend/.env: profile and settings are in config.json");
+      const opened = await openStore(store, process.env);
       try {
+        const db = opened.db!;
         if (args[0] === "export") return console.log(`Wrote ${await exportConfig(db, ROOT)} from MongoDB (user ${db.info.user})`);
-        throw new Error("Usage: db export");
+        console.log(opened.seeded ? `Profile + settings of ${db.info.user}: copied from config.json` : `Profile + settings of ${db.info.user}: already in MongoDB`);
+        const n = await syncVideos(store, db);
+        console.log(`Videos: ${n} synced · ${storageLine(db.info, await db.countVideos(db.info.user))}`);
       } finally {
-        await db.close();
+        await store.close();
       }
+      return;
     }
     case "status": {
       console.log(statusText(store, process.env));

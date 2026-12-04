@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { connectDb, userIdOf, type Database, type DbEnv } from "./db.ts";
 import { configSchema } from "./schemas.ts";
+import { videoDocOf } from "./videos.ts";
 import { writeJSON, type Store, type StorageInfo } from "./store.ts";
 
 export interface Opened {
@@ -31,6 +32,11 @@ export async function openStore(store: Store, env: DbEnv): Promise<Opened> {
     info: db.info,
     config,
     saveConfig: (c) => db.saveConfig(user, c),
+    // Every run save keeps the user's video document (paths, status, cost) up to date.
+    onRunSaved: async (run) => {
+      const doc = videoDocOf(user, run);
+      if (doc) await db.upsertVideo(doc);
+    },
     close: () => db.close(),
   });
   return { info: db.info, db, seeded };
@@ -44,4 +50,17 @@ export async function exportConfig(db: Database, root: string): Promise<string> 
   const path = join(root, "config.json");
   writeJSON(path, configSchema.parse(config));
   return path;
+}
+
+/** `db sync`: every run file's video → the `videos` collection (idempotent). Returns how many videos it wrote. */
+export async function syncVideos(store: Store, db: Database): Promise<number> {
+  let n = 0;
+  for (const id of store.allRuns()) {
+    const doc = videoDocOf(db.info.user, store.runState(id));
+    if (doc) {
+      await db.upsertVideo(doc);
+      n++;
+    }
+  }
+  return n;
 }

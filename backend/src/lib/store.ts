@@ -221,7 +221,8 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
     const methods: RunMethods = {
       save() {
         writeJSON(path, run); // JSON.stringify leaves the methods out
-        if (backend?.onRunSaved) queue(backend.onRunSaved(structuredClone(state)), `run ${id}`);
+        // A snapshot as the file has it (JSON drops the methods), so later edits don't change what's being written.
+        if (backend?.onRunSaved) queue(backend.onRunSaved(JSON.parse(JSON.stringify(run)) as RunData), `run ${id}`);
       },
       mark(step) {
         if (!run.done.includes(step)) run.done.push(step);
