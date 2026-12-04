@@ -181,6 +181,24 @@ export const discoveredChannelsSchema = z.array(
 );
 export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
 
+// ---------- ideas.json: the owner's video ideas, by date ----------
+export const IDEA_STATUSES = ["queued", "making", "made", "failed"] as const;
+export const ideasSchema = z.array(
+  z.object({
+    id: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), // the day it should be made (local)
+    text: z.string().min(1).max(300),
+    status: z.enum(IDEA_STATUSES),
+    added: z.string(),
+    runId: z.string().optional(),
+    episode: z.string().optional(),
+    error: z.string().optional(),
+    movedFrom: z.string().optional(), // the date it was planned for before the day's cap pushed it on
+  }),
+);
+export type Ideas = z.infer<typeof ideasSchema>;
+export type Idea = Ideas[number];
+
 export const REPLY_STATUSES = ["draft", "skip", "approved", "posted", "failed"] as const;
 export const replyDraftsSchema = z.array(
   z.looseObject({

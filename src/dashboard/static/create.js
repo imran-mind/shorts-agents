@@ -1,0 +1,78 @@
+// Create videos page: ideas by date (this file), run mode and "make a video now" (added by later stories).
+{
+const {esc,postBody,poll}=window.dash;const $=id=>document.getElementById(id);
+let day="",editing="",lastKey="",lastCrumb="";const notes={};
+
+const addDays=(d,n)=>{const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const label=(d,today)=>d===today?"Today":d===addDays(today,1)?"Tomorrow":new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+const STATUS={queued:"Waiting",making:"Making now",made:"Made",failed:"Failed"};
+
+$("create").innerHTML=`
+<section class="panel" id="ideas" aria-labelledby="ideas-h">
+<div class="phead"><div><h2 id="ideas-h" style="font-size:22px">Video ideas by date</h2><p class="small" id="ideas-rule"></p></div>
+<label class="small" style="display:flex;align-items:center;gap:8px">Any date <input type="date" id="idea-date"></label></div>
+<div class="days" id="idea-days" role="tablist" aria-label="Pick a day"></div>
+<h3 id="idea-day-h" style="font-size:18px;margin-top:16px"></h3>
+<ol class="ideas" id="idea-list"></ol>
+<div class="addidea">
+<label for="idea-text">Add ideas for this day: one per line</label>
+<textarea id="idea-text" rows="3" placeholder="What is a REST API, explained with a restaurant&#10;Why your Docker image is 2 GB"></textarea>
+<div class="bar" style="margin-top:8px"><button class="main" type="button" id="idea-add">Add ideas</button><span class="small" id="idea-msg" role="status"></span></div>
+</div>
+</section>`;
+
+function pickDay(d){day=d;editing="";lastKey="";window.dash.crumb("create","Ideas · "+label(d,window.dash.state.today));render(window.dash.state)}
+
+function render(S){
+  if(!S)return;
+  const today=S.today;if(!day)day=addDays(today,1);
+  const tail="Ideas · "+label(day,today);if(tail!==lastCrumb){lastCrumb=tail;window.dash.crumb("create",tail)}
+  const ideas=S.ideas||[];
+  const key=JSON.stringify([ideas,day,editing,notes,S.schedule]);if(key===lastKey)return;
+  // Don't redraw under the owner's typing.
+  const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#idea-list input");if(typing)return;
+  lastKey=key;
+  const max=(S.schedule&&S.schedule.maxPerDay)||3;
+  $("ideas-rule").textContent=`A scheduled day makes up to ${max} of its ideas, in this order; the rest move to the next day. A day with no ideas: the AI picks a topic.`;
+  $("idea-date").value=day;$("idea-date").min=addDays(today,-7);
+  const strip=Array.from({length:7},(_,i)=>addDays(today,i));if(!strip.includes(day))strip.push(day);
+  $("idea-days").innerHTML=strip.map(d=>{const n=ideas.filter(i=>i.date===d).length;return `<button type="button" role="tab" aria-selected="${d===day}" data-day="${d}"><b>${esc(label(d,today))}</b><small>${n?n+" idea"+(n===1?"":"s"):"AI picks"}</small></button>`}).join("");
+  for(const b of $("idea-days").querySelectorAll("button"))b.onclick=()=>pickDay(b.dataset.day);
+  $("idea-day-h").textContent=label(day,today)===day?day:`${label(day,today)} · ${day}`;
+  const list=ideas.filter(i=>i.date===day);
+  $("idea-list").innerHTML=list.length?list.map((i,n)=>{const id=esc(i.id);const can=i.status==="queued";
+    const over=can&&list.filter(x=>x.status==="queued").indexOf(i)>=max;
+    const body=editing===i.id
+      ?`<input type="text" value="${esc(i.text)}" maxlength="300" aria-label="Idea text"><span class="acts"><button class="main" type="button" data-act="save">Save</button><button type="button" data-act="cancel">Cancel</button></span>`
+      :`<span class="t">${esc(i.text)}${i.movedFrom?` <span class="small">· moved from ${esc(i.movedFrom)}</span>`:""}${over?' <span class="small">· over the day\'s limit: moves to the next day</span>':""}${i.episode?` <span class="small">· ${esc(i.episode)}</span>`:""}${i.error?`<br><span class="small err">${esc(i.error)}</span>`:""}</span>
+        <span class="st ${esc(i.status)}">${esc(STATUS[i.status]||i.status)}</span>
+        ${can?`<span class="acts"><button type="button" data-act="edit" aria-label="Edit idea ${n+1}">Edit</button><button type="button" data-act="delete" aria-label="Delete idea ${n+1}">Delete</button></span>`:""}`;
+    return `<li data-id="${id}">${body}${notes[i.id]?`<p class="small" role="status">${esc(notes[i.id])}</p>`:""}</li>`}).join("")
+    :`<li class="empty">No ideas for this day${day>=today?": the AI will pick a viral topic if the agent runs.":"."}</li>`;
+  for(const b of $("idea-list").querySelectorAll("button[data-act]"))b.onclick=()=>act(b.closest("li").dataset.id,b.dataset.act,b.closest("li"));
+  const inp=$("idea-list").querySelector("input");if(inp){inp.focus();inp.onkeydown=e=>{if(e.key==="Enter")act(editing,"save",inp.closest("li"));if(e.key==="Escape")act(editing,"cancel")}}
+}
+
+async function act(id,what,li){
+  if(what==="edit"){editing=id;lastKey="";return render(window.dash.state)}
+  if(what==="cancel"){editing="";lastKey="";document.activeElement.blur();return render(window.dash.state)}
+  if(what==="delete"&&!confirm("Delete this idea?"))return;
+  try{
+    if(what==="save"){const text=li.querySelector("input").value;await postBody(`/api/ideas?action=edit&id=${encodeURIComponent(id)}`,{text});editing=""}
+    if(what==="delete")await postBody(`/api/ideas?action=delete&id=${encodeURIComponent(id)}`,{});
+    delete notes[id];
+  }catch(e){notes[id]=e.message}
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  lastKey="";await poll();render(window.dash.state)
+}
+
+$("idea-add").onclick=async()=>{const t=$("idea-text").value;const msg=$("idea-msg");
+  try{const r=await postBody("/api/ideas",{date:day,text:t});$("idea-text").value="";msg.textContent=r.message;msg.className="small ok"}
+  catch(e){msg.textContent=e.message;msg.className="small err"}
+  lastKey="";await poll();render(window.dash.state)};
+$("idea-text").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("idea-add").click()};
+$("idea-date").onchange=e=>{if(e.target.value)pickDay(e.target.value)};
+
+window.dash.on(render);
+window.dash.onPage("create",()=>{const S=window.dash.state;if(S&&day)window.dash.crumb("create","Ideas · "+label(day,S.today))});
+}

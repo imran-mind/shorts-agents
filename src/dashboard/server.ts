@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
+import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
 import { applySettings, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
@@ -234,6 +235,33 @@ export function createDashboard(deps: ServerDeps): Server {
               // The replies command posts approved drafts (it needs the YouTube login).
               const t = start("replies");
               return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
+            }
+            return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/ideas") {
+        // Ideas by date: add (one per line), edit or delete a waiting one.
+        const id = url.searchParams.get("id") ?? "";
+        const action = url.searchParams.get("action") ?? "add";
+        return void readBody(req)
+          .then((body) => {
+            const list = deps.store.ideas.get();
+            const text = typeof body.text === "string" ? body.text : undefined;
+            const date = typeof body.date === "string" ? body.date : undefined;
+            if (action === "add") {
+              const r = addIdeas(list, date ?? "", text ?? "", now());
+              deps.store.ideas.set(r.list);
+              const skipped = (text ?? "").split("\n").filter((l) => l.trim()).length - r.added.length;
+              return json(res, 200, { message: `Added ${r.added.length} idea${r.added.length === 1 ? "" : "s"} for ${date}${skipped ? ` (${skipped} already there)` : ""}` });
+            }
+            if (action === "edit") {
+              deps.store.ideas.set(editIdea(list, id, { text, date }));
+              return json(res, 200, { message: "Saved" });
+            }
+            if (action === "delete") {
+              deps.store.ideas.set(deleteIdea(list, id));
+              return json(res, 200, { message: "Deleted" });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
           })

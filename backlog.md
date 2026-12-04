@@ -488,6 +488,12 @@ Status: done (2026-12-04) · Depends on: S10.1, S9.6
 - [x] Profile & settings: **English voice** and **Hinglish voice** dropdowns (Google Chirp3-HD male voices, `VOICES` in settings.ts), saved to `video.voice` / `video.hinglishVoice`
 - [x] Connections cards (YouTube key, YouTube login, Telegram, Google voice): what each is for and how to fix a missing one
 
+### S10.3 Video ideas by date
+Status: done (2026-12-04) · Depends on: S10.1
+- [x] `data/ideas.json` (`store.ideas`): `{id, date, text, status: queued|making|made|failed, runId?, episode?, error?, movedFrom?}`
+- [x] Create videos page: a 7-day strip with idea counts, any date via a date picker (default tomorrow), add ideas one per line (blank lines and repeats skipped, 300 characters max), Edit and Delete while waiting
+- [x] Ideas over the day's cap are marked "moves to the next day"; `POST /api/ideas` (add / `action=edit|delete`) goes through the dashboard origin check
+
 ---
 
 ## Appendix: coverage of the reference repo

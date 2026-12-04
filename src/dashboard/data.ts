@@ -9,6 +9,13 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, VOICES } from "../lib/settings.ts";
+import { ideasBetween } from "../lib/ideas.ts";
+
+const weekBefore = (date: string) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 7);
+  return d.toISOString().slice(0, 10);
+};
 
 export interface Connections {
   youtubeKey: boolean;
@@ -195,6 +202,9 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       measured: channel?.date ?? null,
     },
     needs: needsYou(store, conn, now),
+    today: store.today(),
+    // The owner's ideas from a week ago to 6 weeks ahead (the Create videos page).
+    ideas: ideasBetween(store.ideas.get(), weekBefore(store.today()), 49),
     stores: {
       hookBank: store.hookBank.get().toReversed().slice(0, 30),
       hookBankCount: store.hookBank.get().length,

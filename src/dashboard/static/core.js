@@ -18,12 +18,13 @@ function route(){
   const id=m&&TITLE[m[1]]?m[1]:"runs";
   for(const p of document.querySelectorAll(".page"))p.hidden=p.dataset.page!==id;
   for(const a of document.querySelectorAll(".nav a"))if(a.dataset.page===id)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
-  $("crumbs").innerHTML=`<a href="#/runs">Shorts Agent</a><span class="sep" aria-hidden="true">›</span><b>${esc(TITLE[id])}</b>${crumbTail[id]?`<span class="sep" aria-hidden="true">›</span><span>${esc(crumbTail[id])}</span>`:""}`;
   document.title=TITLE[id]+" · Shorts Agent";
   if(id!==current){current=id;scrollTo(0,0)}
+  crumbs();
   for(const f of pageSubs[id]||[])f();
 }
 const crumbTail={};
+function crumbs(){const id=current;$("crumbs").innerHTML=`<a href="#/runs">Shorts Agent</a><span class="sep" aria-hidden="true">›</span><b>${esc(TITLE[id])}</b>${crumbTail[id]?`<span class="sep" aria-hidden="true">›</span><span>${esc(crumbTail[id])}</span>`:""}`}
 
 // ---- State ----
 function render(){
@@ -45,7 +46,7 @@ window.dash={esc,postJson,postBody,poll,say,
   /** Shows another run in the graph. */
   pick(d){picked=d;lastJson="";poll()},
   /** Extra breadcrumb text for a page (e.g. the chosen date). */
-  crumb(id,text){crumbTail[id]=text;if(current===id)route()},
+  crumb(id,text){crumbTail[id]=text;if(current===id)crumbs()},
   go(id){location.hash="#/"+id}};
 addEventListener("hashchange",route);
 addEventListener("DOMContentLoaded",()=>{route();poll();setInterval(poll,2000)});

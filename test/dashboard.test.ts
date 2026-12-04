@@ -202,3 +202,29 @@ test("settings: the profile dropdowns save language and length to config.json", 
   assert.equal((await send({ language: "english" }, {})).status, 403); // no dashboard header
   assert.equal(JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).language, "hinglish"); // rejected ones changed nothing
 });
+
+test("ideas: add by date, edit and delete waiting ones; state shows them", async (t) => {
+  const s = await setup(t);
+  const send = (q: string, b: unknown, headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>
+    fetch(`${s.base}/api/ideas${q}`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(b) });
+  const date = s.store.today();
+
+  const add = await send("", { date, text: "What is a REST API\nWhy Docker images get big\nwhat is a rest api" });
+  assert.equal(add.status, 200);
+  assert.match(((await add.json()) as { message: string }).message, /Added 2 ideas .*\(1 already there\)/);
+  const list = s.store.ideas.get();
+  assert.deepEqual(list.map((i) => [i.text, i.status]), [["What is a REST API", "queued"], ["Why Docker images get big", "queued"]]);
+
+  assert.equal((await send(`?action=edit&id=${list[0]!.id}`, { text: "What is a REST API, with a restaurant" })).status, 200);
+  assert.equal(s.store.ideas.get()[0]!.text, "What is a REST API, with a restaurant");
+  assert.equal((await send(`?action=delete&id=${list[1]!.id}`, {})).status, 200);
+  assert.equal(s.store.ideas.get().length, 1);
+
+  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { ideas: { text: string }[]; today: string };
+  assert.deepEqual([state.today, state.ideas.map((i) => i.text)], [date, ["What is a REST API, with a restaurant"]]);
+
+  for (const [q, b] of [["", { date: "2026-02-30", text: "x" }], ["", { date, text: " " }], ["?action=edit&id=nope", { text: "x" }], ["?action=zap", {}]] as const)
+    assert.equal((await send(q, b)).status, 400, q + JSON.stringify(b));
+  assert.equal((await send("", { date, text: "sneaky" }, {})).status, 403);
+  assert.equal(s.store.ideas.get().length, 1);
+});

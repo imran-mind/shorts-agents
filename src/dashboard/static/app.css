@@ -163,3 +163,23 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 .conn li p{grid-column:1/-1;margin:0;font-size:13px;color:var(--soft)}
 .conn li p.fix{color:var(--ink)}
 #vset .facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+/* ---- Create videos: ideas by date ---- */
+#create{display:flex;flex-direction:column;gap:18px;margin-top:18px}
+.days{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;margin-top:14px}
+.days button{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:118px;padding:8px 12px;font-weight:400;text-align:left}
+.days button b{font-size:15px}.days button small{font-size:12px;color:var(--soft)}
+.days button[aria-selected=true]{background:var(--ink);color:var(--bg)}.days button[aria-selected=true] small{color:inherit;opacity:.8}
+.ideas{list-style:none;counter-reset:idea;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ideas li{counter-increment:idea;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+.ideas li:not(.empty)::before{content:counter(idea);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:600 13px Inter,sans-serif;border:1.5px solid var(--ink)}
+.ideas li.empty{border-style:dashed;color:var(--soft)}
+.ideas .t{flex:1 1 260px;overflow-wrap:anywhere}
+.ideas input{flex:1 1 260px;font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink)}
+.ideas .acts{display:flex;gap:6px}.ideas .acts button{min-height:38px;padding:0 12px;font-size:14px}
+.ideas .st{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap}
+.ideas .st.making{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}.ideas .st.made{border-color:var(--ink)}.ideas .st.failed{border-color:var(--bad);color:var(--bad)}
+.ideas li p{flex:1 1 100%;margin:0}
+.addidea{margin-top:14px}.addidea label{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}
+.addidea textarea,#gen-prompt{width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font:15px/1.45 Inter,sans-serif;resize:vertical}
+input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+.ok{color:#0a7a3d}

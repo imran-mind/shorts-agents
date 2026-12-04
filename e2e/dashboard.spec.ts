@@ -165,3 +165,33 @@ test("profile: voice dropdowns save; connections say what's missing and how to f
   await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
   await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
 });
+
+test("create videos: add ideas line by line for tomorrow, edit one, delete one", async ({ page }) => {
+  await page.goto("/#/create");
+  await expect(page.locator('#idea-days button[aria-selected=true]')).toContainText("Tomorrow");
+  await expect(page.locator("#crumbs")).toContainText("Ideas · Tomorrow");
+  await page.locator("#idea-text").fill("What is a REST API\nWhy Docker images get big\n\nHow DNS finds a website");
+  await page.getByRole("button", { name: "Add ideas" }).click();
+  await expect(page.locator("#idea-msg")).toHaveText(/Added 3 ideas/);
+  const rows = page.locator("#idea-list li");
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('#idea-days button[aria-selected=true] small')).toHaveText("3 ideas");
+
+  await page.getByRole("button", { name: "Edit idea 2" }).click();
+  const input = page.locator("#idea-list input");
+  await input.fill("Why your Docker image is 2 GB");
+  await input.press("Enter");
+  await expect(rows.nth(1)).toContainText("Why your Docker image is 2 GB");
+
+  await page.getByRole("button", { name: "Delete idea 1" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Why your Docker image is 2 GB");
+  await page.reload();
+  await expect(page.locator("#idea-list li")).toHaveCount(2);
+
+  // Clean up for the other tests.
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Delete idea 1" }).click();
+  }
+  await expect(page.locator("#idea-list li.empty")).toBeVisible();
+});
