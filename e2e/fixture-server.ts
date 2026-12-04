@@ -72,8 +72,33 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   run.done.push("research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover");
   run.note("cover: What Is a RAG Pipeline?");
   run.note("approval: waiting: e07 v1 is waiting for your decision");
+  run.costUsd = 1.0612;
+  run.timing = { research: { started: "2026-12-04T03:40:00Z", ms: 60_000 }, video: { started: "2026-12-04T03:45:00Z", ms: 720_000 }, publish: { started: "x", ms: 5_000 } };
   run.save();
   store.runState("2026-12-01").save(); // an older, empty run for the picker
+  // Video drafts: an older finished video, approved and already private on YouTube.
+  const older = store.runState("2026-12-02");
+  Object.assign(older, {
+    episode: "e06",
+    costUsd: 0.82,
+    log: ["22:20:06 research: my normal 222 views", "22:33:29 cover: \"Your cache is lying\"", "22:33:35 approval: sent e06 v1"],
+    video: { duration: 49.6 },
+    render: { mp4: join(out, "e07-rag-pipeline.mp4") },
+    meta: { title: "Your cache is lying", cover: join(out, "e07-cover.jpg") },
+    approval: { episode: "e06", version: 2, status: "approved", channel: "local", by: "dashboard", history: [] },
+    draft: { youtubeId: "e06privatey", at: "2026-12-03T05:00:00Z", thumbnail: true },
+  });
+  older.save();
+  // …and one in November that waits for a decision (the drafts test approves it).
+  const nov = store.runState("2026-11-28");
+  Object.assign(nov, {
+    episode: "e08",
+    costUsd: 0.5,
+    render: { mp4: join(out, "e07-rag-pipeline.mp4") },
+    meta: { title: "GPUs love matrices" },
+    approval: { episode: "e08", version: 1, status: "asked", channel: "local", history: [] },
+  });
+  nov.save();
   return { root, store };
 }
 

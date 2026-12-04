@@ -475,3 +475,51 @@ test("sidebar: hide to an icon rail, show again, remembered after a reload; no t
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.locator("#sidetoggle")).toBeHidden();
 });
+
+test("video drafts: calendar marks days with videos; a day shows its cards with cost and time; play; approve", async ({ page }) => {
+  await page.goto("/#/drafts?date=2026-12-04");
+  await expect(page.locator("#cal-month")).toHaveText("December 2026");
+  await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAccessibleName(/1 video/);
+  await expect(page.locator('#drafts [data-day="2026-12-02"] b')).toHaveText("1");
+  await expect(page.locator('#drafts [data-day="2026-12-03"] b')).toHaveCount(0);
+  await expect(page.locator("#crumbs")).toContainText("Video drafts›Fri 4 Dec");
+
+  const e07 = page.locator('.dcard[data-ep="e07"]');
+  await expect(e07.locator("h3")).toHaveText("What Is a RAG Pipeline?");
+  await expect(e07).toContainText("e07 · v1 · 58 s");
+  await expect(e07.locator(".dstats")).toContainText("Cost$1.06");
+  await expect(e07.locator(".dstats")).toContainText("Made in13 min"); // 60 s + 720 s, publish not counted
+
+  // Play swaps the cover for the video.
+  await e07.getByRole("button", { name: "Play e07" }).click();
+  await expect(e07.locator("video")).toBeVisible();
+
+  // Another day: picked with the keyboard.
+  await page.locator('#drafts [data-day="2026-12-04"]').focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('#drafts [data-day="2026-12-02"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  const e06 = page.locator('.dcard[data-ep="e06"]');
+  await expect(e06.locator(".dstats")).toContainText("Made in≈ 13 min");
+  await expect(e06.locator(".dbadge")).toHaveText("Private on YouTube");
+  await expect(e06.getByRole("link", { name: "Open in YouTube Studio" })).toHaveAttribute("href", "https://studio.youtube.com/video/e06privatey/edit");
+  await expect(e06.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // An empty day, then another month.
+  await page.locator('#drafts [data-day="2026-12-03"]').click();
+  await expect(page.getByText("No videos made on this day.")).toBeVisible();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.locator("#cal-month")).toHaveText("November 2026");
+  // The month opens on its latest day with videos.
+  await expect(page.locator('#drafts [data-day="2026-11-28"]')).toHaveAttribute("aria-pressed", "true");
+
+  // Approve a waiting video from its card (no cover: the card still works).
+  const e08 = page.locator('.dcard[data-ep="e08"]');
+  await expect(e08.locator(".dbadge")).toHaveText("Waiting for you");
+  await expect(e08.locator(".dstats")).toContainText("Made in—");
+  await e08.getByRole("button", { name: "Approve" }).click();
+  await expect(page.locator("#d-msg")).toContainText("Approved e08 v1");
+  await expect(e08.locator(".dbadge")).toHaveText("Approved");
+});

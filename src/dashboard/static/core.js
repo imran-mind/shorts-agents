@@ -27,7 +27,7 @@ const postJson=url=>send(url,{});
 const postBody=(url,body)=>send(url,body);
 
 // ---- Pages ----
-const PAGES=[["profile","Profile & settings"],["create","Create videos"],["runs","Video generation"],["analytics","Analytics"],["comments","Comments"],["setup","Set up connections"]];
+const PAGES=[["profile","Profile & settings"],["create","Create videos"],["runs","Video generation"],["drafts","Video drafts"],["analytics","Analytics"],["comments","Comments"],["setup","Set up connections"]];
 const TITLE=Object.fromEntries(PAGES);
 function route(){
   const m=/^#\/(\w+)/.exec(location.hash);

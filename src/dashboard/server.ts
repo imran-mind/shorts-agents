@@ -30,6 +30,8 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
 import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES } from "./data.ts";
+import { draftsMonth, draftsOf } from "./drafts.ts";
+import { localDate } from "../lib/store.ts";
 
 export const PORT = 4777;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
@@ -244,6 +246,16 @@ export function createDashboard(deps: ServerDeps): Server {
       if (get && url.pathname === "/api/state") {
         const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
         return json(res, 200, { ...state, job, last });
+      }
+      if (get && url.pathname === "/api/drafts") {
+        // Video drafts page: one month of finished videos. No month: this month, or the latest month with videos.
+        const asked = url.searchParams.get("month") ?? "";
+        if (asked && !/^\d{4}-(0[1-9]|1[0-2])$/.test(asked)) return json(res, 400, { error: "month must look like 2026-12" });
+        const items = draftsOf(deps.store.allRuns().map((id) => deps.store.runState(id)));
+        const thisMonth = localDate(now()).slice(0, 7);
+        const latest = items.at(-1)?.date.slice(0, 7);
+        const month = asked || (items.some((d) => d.date.startsWith(thisMonth)) || !latest ? thisMonth : latest);
+        return json(res, 200, draftsMonth(items, month));
       }
       if (get && url.pathname === "/api/log") {
         // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.

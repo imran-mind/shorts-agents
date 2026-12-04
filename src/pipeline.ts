@@ -35,6 +35,14 @@ export function failureText(step: string, error: string, runId: string): string 
 }
 
 /** Runs one step and records the outcome. Returns false if it failed. */
+/** Adds a step's time to run.timing (re-runs add up; `started` stays the first start). */
+export function addTiming(run: Run, step: string, t0: number, end = Date.now()): void {
+  const timing = (run.timing ?? {}) as Record<string, { started: string; ms: number }>;
+  const prev = timing[step];
+  timing[step] = { started: prev?.started ?? new Date(t0).toISOString(), ms: (prev?.ms ?? 0) + Math.max(0, end - t0) };
+  run.timing = timing;
+}
+
 async function execute(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
   if (step === "video") {
     // limits.dailyUsd: the video step is the expensive one, so the daily cap is checked before it.
@@ -56,16 +64,19 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
   run.current = step;
   run.failed = null;
   run.save();
+  const t0 = Date.now();
   try {
     const agent = deps.agents.get(step);
     if (!agent) throw new Error(`the "${step}" agent isn't built yet (see backlog.md)`);
     await agent(run);
     run.current = null;
+    addTiming(run, step, t0);
     run.mark(step);
     return true;
   } catch (e) {
     run.current = null;
     if (e instanceof Paused) {
+      addTiming(run, step, t0); // an edit's re-render is time spent making the video
       run.note(`${step}: waiting: ${e.message}`);
       return false;
     }

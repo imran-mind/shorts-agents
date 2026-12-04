@@ -74,3 +74,9 @@ Status: done (2026-12-04) · Depends on: S10.11
 Status: done (2026-12-04) · Depends on: S10.12
 - [x] A chevron button by the logo hides the sidebar to a 72 px icon rail (each icon keeps its name as label and tooltip) and shows it again; the content takes the width
 - [x] Remembered on this browser; under 860 px (top icon bar) there is no toggle
+
+### S10.14 Video drafts page
+Status: done (2026-12-04) · Depends on: S10.13
+- [x] Sidebar item **Video drafts** (`#/drafts`): a month calendar (Mon first, ‹ ›, today outlined, a count on each day with videos, arrow keys + Enter); opens on today, or the latest day with videos; `?date=` / `?ep=` pick a day
+- [x] A card per finished video of that day: cover with Play (the MP4 plays in the card), title, episode · version · length, **Cost** (the run's Claude spend in $), **Made in** (measured step times; older runs ≈ from the run log), status badge, Approve while it waits, Open in YouTube Studio once uploaded
+- [x] The pipeline saves each step's time in `run.timing`; `GET /api/drafts?month=` serves one month (only this page asks, every 5 s)

@@ -16,6 +16,7 @@
 <a href="#/profile" data-page="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile &amp; settings</span></a>
 <a href="#/create" data-page="create"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg><span>Create videos</span></a>
 <a href="#/runs" data-page="runs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.5 8l4 8M17.5 8l-4 8"/></svg><span>Video generation</span><i class="live" hidden title="A video is being made"></i></a>
+<a href="#/drafts" data-page="drafts"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg><span>Video drafts</span></a>
 <a href="#/analytics" data-page="analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analytics</span></a>
 <a href="#/comments" data-page="comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Comments</span></a>
 </nav>
@@ -45,6 +46,12 @@
 <section class="page band" data-page="create" hidden>
 <div class="phead"><div><h1>Create videos</h1><p>Make a video now, plan ideas by date, and choose when the agent runs.</p></div></div>
 <div id="create"></div>
+</section>
+
+<!-- Video drafts -->
+<section class="page band" data-page="drafts" hidden>
+<div class="phead"><div><h1>Video drafts</h1><p>Every finished video by the day it was made: what it cost, how long it took, and where it is now.</p></div></div>
+<div class="drafts" id="drafts"></div>
 </section>
 
 <!-- Video generation -->
@@ -109,5 +116,6 @@
 <script src="/static/create.js"></script>
 <script src="/static/terminal.js"></script>
 <script src="/static/setup.js"></script>
+<script src="/static/drafts.js"></script>
 </body>
 </html>
