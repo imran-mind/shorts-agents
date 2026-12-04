@@ -45,6 +45,7 @@ test("plan button starts a job; a second command is refused while it runs", asyn
 });
 
 test("channel section: chart, what's working, every Short, needs you", async ({ page }) => {
+  await page.getByRole("link", { name: "Analytics" }).click();
   await expect(page.locator("#bars rect")).toHaveCount(5);
   await expect(page.locator("#work")).toContainText("Myth");
   await expect(page.locator("#rows tr")).toHaveCount(5);
@@ -55,6 +56,7 @@ test("channel section: chart, what's working, every Short, needs you", async ({ 
 });
 
 test("replies: escaped comment, rewrite, skip, post", async ({ page }) => {
+  await page.getByRole("link", { name: "Comments" }).click();
   const list = page.locator("#r-list");
   await expect(page.locator("#r-tabs")).toContainText("Drafts · 2");
   await expect(list).toContainText("<script>alert(1)</script>");
@@ -84,6 +86,7 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
 });
 
 test("profile settings: language and length dropdowns save and survive a reload", async ({ page }) => {
+  await page.goto("/#/profile");
   const lang = page.locator("#set-lang");
   const len = page.locator("#set-len");
   await expect(lang).toHaveValue("english");
@@ -106,4 +109,36 @@ test("profile settings: language and length dropdowns save and survive a reload"
   await page.locator("#set-lang").selectOption("english");
   await page.locator("#set-len").selectOption("55");
   await expect(page.locator("#p-format")).toContainText("≈55 s");
+});
+
+test("sidebar: every page has its own address, breadcrumb and title", async ({ page }) => {
+  await expect(page.locator("#crumbs")).toHaveText(/Shorts Agent\s*›\s*Video generation/);
+  for (const [name, hash, visible] of [
+    ["Profile & settings", "#/profile", "#pv"],
+    ["Create videos", "#/create", ".page[data-page=create] h1"],
+    ["Analytics", "#/analytics", "#kpis"],
+    ["Comments", "#/comments", "#r-tabs"],
+    ["Video generation", "#/runs", "#stage"],
+  ] as const) {
+    await page.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(new RegExp(hash.replace("/", "\/") + "$"));
+    await expect(page.locator(".nav a[aria-current=page]")).toHaveText(name);
+    await expect(page.locator("#crumbs")).toContainText(name);
+    await expect(page.locator(visible)).toBeVisible();
+    await expect(page).toHaveTitle(`${name} · Shorts Agent`);
+  }
+  // Only the current page is shown.
+  await expect(page.locator(".page:not([hidden])")).toHaveCount(1);
+  // A deep link opens its page.
+  await page.goto("/#/analytics");
+  await expect(page.locator("#bars")).toBeVisible();
+});
+
+test("the page runs no inline script (CSP script-src 'self')", async ({ page, request }) => {
+  const r = await request.get("/");
+  expect(r.headers()["content-security-policy"]).toContain("script-src 'self';");
+  expect(await r.text()).not.toMatch(/<script>(?!<)/);
+  expect((await request.get("/static/core.js")).status()).toBe(200);
+  expect((await request.get("/static/../server.ts")).status()).toBe(404);
+  expect((await request.get("/static/index.html")).status()).toBe(404);
 });

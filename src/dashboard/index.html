@@ -4,142 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts Agent</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--soft:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#d9d9d9,#2c2c2c);--card:light-dark(#ffffff,#151515);--dot:light-dark(#e3e3e3,#222);--mint:#b8f5d0;--mintInk:light-dark(#0b0b0b,#b8f5d0);--node:light-dark(#ffffff,#151515);--done:light-dark(#b8f5d0,#151515);--code:light-dark(#f4f4f4,#121212);--bad:light-dark(#b3261e,#ff8a80)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,3vw,44px) max(4vw,16px)}
-h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
-h1{font-size:clamp(26px,3.2vw,38px)}
-.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
-.pills{display:flex;flex-wrap:wrap;gap:6px}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);font-size:13px;font-weight:600}
-.pill.off{border-style:dashed;color:var(--soft);border-color:var(--soft)}
-.pill.on::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mint);outline:1.5px solid var(--ink)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
-button{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
-button.main{background:var(--ink);color:var(--bg)}
-button:disabled{opacity:.45;cursor:not-allowed}
-button:focus-visible,.node:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
-.job{font-size:14px;color:var(--soft)}
-.job b{color:var(--ink)}
-.wrap{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
-.fig{position:relative;flex:999 1 620px;height:min(640px,72vh);min-height:460px;border:1.5px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.4px) 0 0/22px 22px;touch-action:none;cursor:grab}
-.fig.drag{cursor:grabbing}
-#world{position:absolute;left:0;top:0;transform-origin:0 0}
-#wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.wire{fill:none;stroke:var(--soft);stroke-width:1.6;opacity:.55}
-.wire.loop{stroke-dasharray:5 5}
-.wire.done{stroke:var(--ink);opacity:1;stroke-width:2}
-.wire.live{stroke:var(--ink);opacity:1;stroke-width:2.4;stroke-dasharray:8 6;animation:flow .7s linear infinite}
-.glow{fill:none;stroke:var(--mint);stroke-width:9;opacity:0}
-.glow.on{opacity:.9}
-.lbl{font:600 12px Inter,sans-serif;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
-@keyframes flow{to{stroke-dashoffset:-28}}
-.group{position:absolute;border:1.5px dashed var(--line);border-radius:16px}
-.group span{position:absolute;top:-11px;left:14px;padding:0 8px;background:var(--bg);font:600 13px Inter,sans-serif;color:var(--soft)}
-.node{position:absolute;width:190px;text-align:left;padding:10px 12px;border-radius:12px;border:1.5px solid var(--ink);background:var(--node);color:var(--ink);font-weight:400;font-size:14px;line-height:1.3;min-height:0;cursor:pointer;user-select:none;touch-action:none}
-.node b{display:flex;justify-content:space-between;gap:6px;font-family:'Space Grotesk',Inter,sans-serif;font-size:15px}
-.node small{display:block;color:var(--soft);font-size:13px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.node i{font-style:normal;font-size:12px;font-weight:600}
-.node.store{width:150px;border-radius:999px;padding:8px 14px;border-style:dashed}
-.node.ai b::after{content:"AI";font:600 11px Inter,sans-serif;border:1px solid var(--soft);color:var(--soft);border-radius:6px;padding:0 5px;height:18px;line-height:16px}
-.node[data-s=done]{background:var(--done);border-color:var(--mintInk)}
-.node[data-s=running]{box-shadow:0 0 0 5px var(--mint);border-width:2.5px}
-.node[data-s=you]{border-style:dashed;border-width:2.5px;box-shadow:0 0 0 5px var(--mint)}
-.node[data-s=failed]{border-color:var(--bad);border-width:2.5px;border-style:dashed}
-.node[data-s=failed] i{color:var(--bad)}
-.node.sel{outline:2px solid var(--ink);outline-offset:4px}
-.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
-.zoom button{min-width:44px;padding:0 10px;background:var(--card)}
-.side{flex:1 1 320px;display:flex;flex-direction:column;gap:12px}
-.panel{border:1.5px solid var(--ink);border-radius:14px;padding:16px;background:var(--card)}
-.panel h3{font-size:20px;margin-bottom:6px}
-.kv{display:grid;grid-template-columns:6.5em 1fr;gap:4px 10px;font-size:14px;margin-top:10px}
-.kv dt{color:var(--soft)}.kv dd{margin:0;overflow-wrap:anywhere}
-#log{list-style:none;margin:8px 0 0;padding:0;font-size:14px;max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px}
-#log li{overflow-wrap:anywhere}
-#log li span{color:var(--soft);margin-right:6px;font-variant-numeric:tabular-nums}
-.small{font-size:13px;color:var(--soft);margin:0}
-.err{color:var(--bad)}
-#info{max-height:min(640px,72vh);overflow:auto}
-#info h4{font:600 14px Inter,sans-serif;color:var(--soft);margin:14px 0 4px}
-#info p{margin:6px 0 0;font-size:14px}
-.dl{margin:4px 0 0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
-.lines{margin:4px 0 0;padding-left:26px;font-size:14px;display:flex;flex-direction:column;gap:2px}
-.tag{display:inline-block;padding:0 7px;border-radius:999px;border:1px solid var(--soft);font-size:12px;font-weight:600;color:var(--soft)}
-.sheet,.cover{display:block;width:100%;border-radius:10px;border:1.5px solid var(--line);margin-top:6px}
-.cover{max-width:180px}
-.player{display:block;width:100%;max-height:520px;border-radius:10px;background:#000;margin-top:6px}
-a{color:var(--ink)}
-.prof{margin-top:18px;border:1.5px solid var(--ink);border-radius:14px;padding:16px;background:var(--card)}
-.pv{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
-.av{width:64px;height:64px;flex:none;border-radius:50%;background:var(--mint);color:#0b0b0b;display:grid;place-items:center;font:700 24px 'Space Grotesk',Inter,sans-serif;border:1.5px solid #0b0b0b}
-.pmain{flex:1 1 320px}
-.pmain h2{font-size:24px}
-.handle{color:var(--soft);font-size:15px;margin-left:6px;font-family:Inter,sans-serif;font-weight:500}
-.genre{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);font-size:13px;font-weight:600}
-.pdesc{margin:8px 0 0;max-width:760px}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px 18px;margin:12px 0 0;flex:1 1 100%}
-.facts dt{font-size:13px;color:var(--soft)}.facts dd{margin:2px 0 0;font-size:15px}
-#set-msg.ok{color:#0a7a3d;font-weight:600}#set-msg.bad{color:#b42318;font-weight:600}.facts select{width:100%}
-.blank{color:var(--soft);font-style:italic}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:14px}
-.kpi{border:1.5px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--card)}
-.kpi.lead{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
-.kpi span{display:block;font-size:13px;opacity:.75}
-.kpi b{display:block;font:700 clamp(22px,2.4vw,30px)/1.1 'Space Grotesk',Inter,sans-serif;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kpi small{display:block;font-size:13px;opacity:.75;margin-top:2px}
-.chgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:20px}
-.chgrid>.panel:first-child{grid-column:span 2}
-@media(max-width:760px){.chgrid>.panel:first-child{grid-column:auto}}
-.fig2{position:relative;height:300px;margin-top:8px}.fig2>svg{position:absolute;inset:0;width:100%;height:100%}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft);margin-top:8px}
-.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid var(--ink)}
-.sw.hit{background:var(--mint)}.sw.norm{background:var(--ink)}.sw.flop{background:transparent}.sw.pend{background:transparent;border-style:dashed}.sw.before{background:var(--line);border-color:var(--line)}
-.wrow{display:grid;grid-template-columns:7.5em 1fr 4.8em;gap:10px;align-items:center;font-size:14px;margin-top:8px}
-.wrow .tr{height:12px;border-radius:6px;background:var(--line);position:relative}
-.wrow .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--ink)}
-.wrow .tr i.hi{background:var(--mint);outline:1.5px solid var(--ink)}
-.wrow .tr .one{position:absolute;top:-3px;bottom:-3px;width:0;border-left:1.5px dashed var(--soft)}
-.wrow em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.wh{font:600 13px Inter,sans-serif;color:var(--soft);margin:14px 0 0}
-table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
-.vt th{text-align:left;font-weight:500;color:var(--soft);font-size:13px;padding:8px 10px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
-.vt td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-.vt td:first-child{min-width:220px}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.res{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1.5px solid var(--ink);white-space:nowrap}
-.res.hit{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}.res.flop{border-style:dashed}.res.pend{border-color:var(--line);color:var(--soft)}
-.needs{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
-.scroll{overflow-x:auto}
-.b-hit{fill:var(--mint);stroke:var(--ink);stroke-width:1.5}.b-norm{fill:var(--ink)}.b-flop{fill:none;stroke:var(--ink);stroke-width:1.5}.b-pend{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}.b-before{fill:var(--line)}
-.g-line{stroke:var(--line)}.t-soft{fill:var(--soft)}.t-ink{fill:var(--ink)}.l-norm{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:6 4}.l-hit{stroke:var(--soft);stroke-dasharray:2 4}
-.seg{display:flex;gap:4px;padding:4px;border-radius:12px;border:1.5px solid var(--line)}
-.seg button{min-height:40px;border:0;background:transparent;color:var(--soft)}
-.seg button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.rcard{border:1.5px solid var(--ink);border-radius:14px;padding:16px;background:var(--card)}
-.rcard .who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:14px}
-.rcard p.c{margin:6px 0 10px;line-height:1.5;overflow-wrap:anywhere}
-.rcard textarea{width:100%;min-height:72px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:15px/1.45 Inter,sans-serif;resize:vertical}
-.rcard textarea:focus-visible{outline:3px solid var(--mint);border-color:var(--ink)}
-.rcard label{display:block;font-size:12px;color:var(--soft);margin-bottom:4px}
-.rcard .msg{font-size:13px;margin-top:8px}
-[hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){.wire.live{animation:none}}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<section class="band">
-<div class="top">
-<h1>Shorts Agent</h1>
-<div class="pills" id="pills" aria-label="Connections"></div>
-</div>
+<div class="app">
 
+<aside class="sidebar" aria-label="Sections">
+<div class="brand"><i aria-hidden="true">▶</i><span>Shorts Agent</span></div>
+<nav class="nav">
+<a href="#/profile" data-page="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile &amp; settings</span></a>
+<a href="#/create" data-page="create"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg><span>Create videos</span></a>
+<a href="#/runs" data-page="runs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.5 8l4 8M17.5 8l-4 8"/></svg><span>Video generation</span><i class="live" hidden title="A video is being made"></i></a>
+<a href="#/analytics" data-page="analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analytics</span></a>
+<a href="#/comments" data-page="comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Comments</span></a>
+</nav>
+<div class="sidefoot"><span class="small">Connections</span><div class="pills" id="pills" aria-label="Connections"></div></div>
+</aside>
+
+<main class="main">
+<nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+
+<!-- Profile & settings -->
+<section class="page band" data-page="profile" hidden>
+<div class="phead"><div><h1>Profile &amp; settings</h1><p>Who the channel is for, and how every new video sounds and how long it runs.</p></div></div>
 <section class="prof" aria-label="Channel profile"><div class="pv" id="pv"></div></section>
-<div class="kpis" id="kpis"></div>
+</section>
 
+<!-- Create videos -->
+<section class="page band" data-page="create" hidden>
+<div class="phead"><div><h1>Create videos</h1><p>Make a video now, plan ideas by date, and choose when the agent runs.</p></div></div>
+<div id="create"></div>
+</section>
+
+<!-- Video generation -->
+<section class="page band" data-page="runs">
+<div class="phead"><div><h1>Video generation</h1><p>Every step of a run. Click a step to see what it made.</p></div></div>
 <div class="bar">
 <label class="small" for="date">Run</label>
 <select id="date"></select>
@@ -149,7 +49,6 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 <button id="fit" type="button">Fit to screen</button>
 <span class="job" id="job" role="status" aria-live="polite"></span>
 </div>
-
 <div class="wrap">
 <div class="fig" id="stage" aria-label="Pipeline graph">
 <div id="world"><svg id="wires" aria-hidden="true"></svg></div>
@@ -162,9 +61,10 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 </div>
 </section>
 
-<section class="band" id="channel" style="border-top:1.5px solid var(--line)">
-<h2 style="font-size:clamp(24px,2.8vw,34px)">Channel</h2>
-<p class="small" id="ch-lede" style="font-size:15px;margin-top:8px"></p>
+<!-- Analytics -->
+<section class="page band" data-page="analytics" id="channel" hidden>
+<div class="phead"><div><h1>Analytics</h1><p id="ch-lede"></p></div></div>
+<div class="kpis" id="kpis"></div>
 <div class="chgrid">
 <div class="panel"><h3>Views per Short</h3><div class="fig2"><svg id="bars" role="img" aria-label="Views per Short compared with your normal"></svg></div>
 <div class="legend"><span><i class="sw hit"></i>Hit</span><span><i class="sw norm"></i>Normal</span><span><i class="sw flop"></i>Flop</span><span><i class="sw pend"></i>Day 3 not reached</span><span><i class="sw before"></i>Before Shorts Agent</span></div></div>
@@ -176,277 +76,22 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 <p class="small" style="margin-top:10px">Read from saved snapshots in data/ (the tick job saves them); this page never calls YouTube.</p>
 </section>
 
-<section class="band" id="replies" style="border-top:1.5px solid var(--line)">
-<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
-<div><h2 style="font-size:clamp(24px,2.8vw,34px)">Reply drafts</h2>
-<p class="small" style="font-size:15px;margin-top:6px">Claude drafts replies in your voice. Nothing is posted until you press Post.</p></div>
-<div class="seg" role="tablist" aria-label="Filter replies" id="r-tabs"></div>
-</div>
+<!-- Comments -->
+<section class="page band" data-page="comments" id="replies" hidden>
+<div class="phead"><div><h1>Comments</h1><p>Claude drafts replies in your voice. Nothing is posted until you press Post.</p></div>
+<div class="seg" role="tablist" aria-label="Filter replies" id="r-tabs"></div></div>
 <div class="wrap">
 <div id="r-list" style="flex:999 1 600px;display:flex;flex-direction:column;gap:14px"></div>
 <aside class="panel" style="flex:1 1 280px;align-self:flex-start" id="r-rules"></aside>
 </div>
 </section>
+</main>
+</div>
 
-<script>
-{
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const $=id=>document.getElementById(id);
-
-// ---- The graph is data ----
-const N=[
-{id:"trigger",x:40,y:90,t:"Daily start",d:"Starts the run each morning (the schedule, S9), or press Run.",io:"Nothing → starts the pipeline"},
-{id:"research",x:290,y:90,t:"Research",ai:1,d:"Finds Shorts with views at least 3× their channel's median.",io:"Channels → outliers"},
-{id:"hooks",x:540,y:90,t:"Hooks",ai:1,d:"Turns how each outlier opens into a reusable hook.",io:"Outliers → hook bank"},
-{id:"strategy",x:790,y:90,t:"Strategy",ai:1,d:"Picks today's topic: proven, not made yet, obeying every lesson.",io:"Content map + lessons → topic"},
-{id:"script",x:1040,y:90,t:"Script",ai:1,d:"Writes a 12–16 line loop script around a proven hook.",io:"Topic + hook → script"},
-{id:"factcheck",x:1290,y:90,t:"Fact check",ai:1,d:"Web-searches every claim; a major flag sends lines back for a rewrite.",io:"Script → pass or flags"},
-{id:"bank",x:560,y:220,t:"Hook bank",kind:"store",d:"Opening lines that worked, with how well each did.",io:"data/hook-bank.json"},
-{id:"map",x:810,y:220,t:"Content map",kind:"store",d:"Every topic with its status: idea, proven, today, made or remix.",io:"data/content-map.json"},
-{id:"lessons",x:1060,y:220,t:"Lessons",kind:"store",d:"Rules learned from flops. Every script must follow them.",io:"data/lessons.json"},
-{id:"style",x:1290,y:360,t:"Pick a style",d:"Rotates the visual styles so results can be compared.",io:"Last styles → today's style"},
-{id:"video",x:1040,y:360,t:"Video build",ai:1,d:"Voice, scene plan, music and a contact sheet.",io:"Script → episode"},
-{id:"framecheck",x:790,y:360,t:"Frame check",ai:1,d:"Checks the contact sheet, fixes scenes, renders the MP4.",io:"Episode → MP4"},
-{id:"cover",x:540,y:360,t:"Cover + caption",ai:1,d:"Title, description, tags, pinned comment and the cover frame.",io:"Script → metadata + cover"},
-{id:"approval",x:290,y:360,t:"You approve",d:"Sent to your phone with Approve and Edit; waits for you.",io:"MP4 → your decision"},
-{id:"publish",x:290,y:600,t:"Post",d:"Schedules the upload, or makes an upload pack until the API audit passes.",io:"MP4 + metadata → scheduled Short"},
-{id:"reply",x:540,y:660,t:"Replies",ai:1,d:"Drafts comment replies in your voice. Nothing posts without you.",io:"Comments → reply drafts"},
-{id:"analytics",x:790,y:560,t:"Day-3 check",d:"Compares the video's views with your normal.",io:"Views → hit, normal or flop"},
-{id:"remix",x:1040,y:540,t:"Hit → remake",ai:1,d:"A hit gets 3 new hooks and a remix topic.",io:"Hit → hook bank + content map"},
-{id:"lesson",x:1040,y:660,t:"Flop → lesson",ai:1,d:"A flop gives one specific lesson for future scripts.",io:"Flop → lessons"}
-];
-const E=[["trigger","research"],["research","hooks"],["hooks","strategy"],["strategy","script"],["script","factcheck"],["factcheck","script",{arc:1,label:"rewrite"}],
-["hooks","bank"],["bank","script",{loop:1}],["map","strategy",{loop:1}],["lessons","script",{loop:1}],
-["factcheck","style"],["style","video"],["video","framecheck"],["framecheck","cover"],["cover","approval"],["approval","publish"],
-["publish","reply"],["publish","analytics",{label:"3 days"}],["analytics","remix",{label:"hit"}],["analytics","lesson",{label:"flop"}]];
-const G=[["Research and write",20,50,1500,250],["Make the video",20,330,1500,130],["Post and learn",20,510,1300,240]];
-const by=Object.fromEntries(N.map(n=>[n.id,n]));
-const stage=$("stage"),world=$("world"),svg=$("wires"),info=$("info"),logEl=$("log");
-let S=null,st={},sub={},sel=null,picked="",lastJson="";
-
-for(const [t,x,y,w,h] of G){const g=document.createElement("div");g.className="group";Object.assign(g.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});g.innerHTML="<span>"+esc(t)+"</span>";world.appendChild(g)}
-for(const n of N){const b=document.createElement("button");b.type="button";b.className="node"+(n.ai?" ai":"")+(n.kind?" "+n.kind:"");b.id="n-"+n.id;b.style.left=n.x+"px";b.style.top=n.y+"px";b.innerHTML="<b>"+esc(n.t)+"<i></i></b><small></small>";world.appendChild(b);bindNode(b,n)}
-world.insertBefore(svg,world.firstChild);
-
-// ---- Wires are SVG curves ----
-const dim=id=>{const e=$("n-"+id);return[e.offsetWidth,e.offsetHeight]};
-function path(a,b,o){const A=by[a],B=by[b],[aw,ah]=dim(a),[bw,bh]=dim(b);const ax=A.x+aw/2,ay=A.y+ah/2,bx=B.x+bw/2,byy=B.y+bh/2;
-if(o.arc)return{d:`M${ax},${A.y} C${ax},${A.y-70} ${bx},${B.y-70} ${bx},${B.y}`,lx:(ax+bx)/2,ly:A.y-56};
-let p,q,d;
-if(Math.abs(byy-ay)<50){p=bx>ax?[A.x+aw,ay]:[A.x,ay];q=bx>ax?[B.x,byy]:[B.x+bw,byy];const m=(p[0]+q[0])/2;d=`M${p} C${m},${p[1]} ${m},${q[1]} ${q}`}
-else{p=byy>ay?[ax,A.y+ah]:[ax,A.y];q=byy>ay?[bx,B.y]:[bx,B.y+bh];const m=(p[1]+q[1])/2;d=`M${p} C${p[0]},${m} ${q[0]},${m} ${q}`}
-return{d,lx:(p[0]+q[0])/2,ly:(p[1]+q[1])/2-6}}
-function draw(){svg.setAttribute("width",1560);svg.setAttribute("height",780);
-let out='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>';
-const rewriting=!!(S&&S.run&&S.run.factcheck&&S.run.factcheck.rewrites&&S.run.factcheck.rewrites.length);
-for(const [a,b,o={}] of E){const {d,lx,ly}=path(a,b,o);const s1=st[a],s2=st[b];let c="wire"+(o.loop?" loop":"");let live=false;
-if(s1==="done"&&s2==="done")c+=" done";else if(s1==="done"&&(s2==="running"||s2==="you")){c+=" live";live=true}
-if(o.arc&&rewriting)c+=" done";
-out+=`<path class="glow${live?" on":""}" d="${d}"/><path class="${c}" d="${d}" style="color:var(--ink)" marker-end="url(#ah)"/>`;
-if(o.label)out+=`<text class="lbl" x="${lx}" y="${ly}" text-anchor="middle">${esc(o.label)}</text>`}
-svg.innerHTML=out}
-
-// ---- Status comes from the run file ----
-const PIPE=["research","hooks","strategy","script","factcheck","style","video","framecheck","cover","approval","publish"];
-function statusOf(){st={};sub={};const r=S&&S.run;if(!r)return;
-const running=!!(S.job&&(S.job.cmd==="plan"||S.job.cmd==="run"||S.job.cmd==="tick"));
-for(const id of PIPE){if(r.done.includes(id))st[id]="done";else if(r.failed===id)st[id]="failed";else if(r.current===id&&running)st[id]="running"}
-if(r.done.length)st.trigger="done";
-const a=r.approval;if(a&&!r.done.includes("approval")){if(a.status==="asked"||a.status==="edit-asked")st.approval="you";else if(a.status==="edit")st.approval="running";else if(a.status==="approved")st.approval="done";else if(a.status==="retry")st.approval="running";else if(a.status==="rejected")st.approval="failed"}
-const p=(S.stores.posted||[]).find(x=>x.episode===r.episode);
-if(p&&p.verdict){st.analytics="done";if(p.verdict.kind==="hit")st.remix=p.followedUp?"done":"running";if(p.verdict.kind==="flop")st.lesson=p.followedUp?"done":"running"}
-const drafts=(S.replies||[]).filter(d=>d.episode===r.episode);if(drafts.length)st.reply="done";
-if(S.stores.hookBankCount)st.bank="done";if(S.stores.contentMap.length)st.map="done";if(S.stores.lessons.length)st.lessons="done";
-sub.bank=S.stores.hookBankCount+" hooks";sub.map=S.stores.contentMap.length+" topics";sub.lessons=S.stores.lessons.length+" lessons";
-sub.trigger=r.date;
-if(r.outliers)sub.research=r.outliers.length+" outliers";
-if(r.hooks)sub.hooks=(Array.isArray(r.hooks)?r.hooks.length:0)+" hooks";
-if(r.topic)sub.strategy=r.topic.topic;
-if(r.script&&r.script.lines)sub.script=r.script.lines.length+" lines"+(r.script.words?", "+r.script.words+" words":"");
-if(r.factcheck)sub.factcheck=r.factcheck.pass?"passed, "+(r.factcheck.sources||[]).length+" sources":(r.factcheck.flags||[]).length+" flags";
-if(r.style)sub.style=r.style;
-if(r.video)sub.video=(r.episode||"")+" · "+Math.round(r.video.duration||0)+" s";
-if(r.render)sub.framecheck=(r.render.mb||"?")+" MB";
-if(r.meta)sub.cover=r.meta.title;
-if(a)sub.approval={asked:"waiting for you",["edit-asked"]:"waiting for your edit",edit:"making your edit",approved:"approved",retry:"making it again",rejected:"rejected"}[a.status]+" · v"+a.version;
-if(r.publish)sub.publish=r.publish.mode==="pack"?"upload pack":"scheduled";
-if(p&&p.verdict)sub.analytics=p.verdict.kind+(p.verdict.multiple!=null?" · "+p.verdict.multiple+"×":"");
-else if(p&&p.youtubeId)sub.analytics="waiting for day "+S.rules.verdictDay;
-if(drafts.length)sub.reply=drafts.filter(d=>d.status==="draft").length+" drafts";
-}
-function paint(){statusOf();for(const n of N){const e=$("n-"+n.id);const s=st[n.id]||"";if(s)e.dataset.s=s;else delete e.dataset.s;
-e.querySelector("i").textContent=s==="done"?"✓":s==="running"?"running":s==="you"?"waiting":s==="failed"?"failed":"";
-e.querySelector("small").textContent=sub[n.id]||(n.kind?"JSON file":"");e.title=sub[n.id]||"";e.classList.toggle("sel",sel===n.id)}draw();if(sel)show(sel)}
-
-// ---- Node panel: what this step produced ----
-const media=p=>"/media?p="+encodeURIComponent(p);
-const link=(url,text)=>/^https?:\/\//i.test(String(url||""))?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text??url)}</a>`:esc(text??url);
-const fmt=n=>n==null?"—":Number(n).toLocaleString("en-US");
-const list=(items,f,empty="Nothing yet.")=>items&&items.length?`<ul class="dl">${items.map(x=>`<li>${f(x)}</li>`).join("")}</ul>`:`<p class="small">${esc(empty)}</p>`;
-const shown=l=>String(l).replace(/\[([^|\]]*)\|([^\]]*)\]/g,"$2");
-const yt=id=>id?link("https://www.youtube.com/shorts/"+id,"Open on YouTube"):"";
-function detail(id){const r=S.run,p=(S.stores.posted||[]).find(x=>x.episode===r.episode);
-const h=t=>`<h4>${esc(t)}</h4>`;
-switch(id){
-case "research":return h("Outliers")+list(r.outliers,o=>`${link(o.url,o.title)} <span class="small">· ${esc(o.channel)} · ${fmt(o.views)} views · ${esc(o.multiple)}×</span>`,"No outliers in this run.");
-case "hooks":return h("New hooks this run")+list(r.hooks,x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}`);
-case "bank":return h("Newest in the hook bank")+list(S.stores.hookBank,x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}${x.source==="OUR HIT"?' <span class="tag">our hit</span>':""}`);
-case "map":return h("Content map")+list(S.stores.contentMap.slice(-25).reverse(),x=>`<span class="tag">${esc(x.status)}</span> ${esc(x.topic)}${x.episode?' <span class="small">· '+esc(x.episode)+"</span>":""}`);
-case "lessons":case "lesson":return h("Lessons (every script obeys them)")+list(S.stores.lessons,x=>`${esc(x.lesson)} <span class="small">· from ${esc(x.from)}</span>`,"No lessons yet: they come from flops.");
-case "strategy":return r.topic?`${h("Topic")}<p>${esc(r.topic.topic)}</p><dl class="kv"><dt>Angle</dt><dd>${esc(r.topic.angle)}</dd><dt>Twist</dt><dd>${esc(r.topic.twist)}</dd><dt>Why</dt><dd>${esc(r.topic.why)}</dd></dl>`:"";
-case "script":return r.script?`${h(r.script.title||"Script")}<ol class="lines" start="0">${r.script.lines.map(l=>`<li>${esc(shown(l))}</li>`).join("")}</ol>${r.script.hook?`<p class="small">Hook template (${esc(r.script.hookType)}): ${esc(r.script.hook)}</p>`:""}`:"";
-case "factcheck":{const f=r.factcheck;if(!f)return"";return `${h(f.pass?"Passed":"Not passed")}${f.flags&&f.flags.length?list(f.flags,x=>`<b>${esc(x.severity)}</b> line ${esc(x.line)}: ${esc(x.problem)}<br><span class="small">Fix: ${esc(x.fix)}</span>`):'<p class="small">No flags.</p>'}${h("Sources")}${list(f.sources,s=>`${link(s.url)}<br><span class="small">${esc(s.supports)}</span>`)}`}
-case "style":return r.style?`<p>Style: <b>${esc(r.style)}</b>${r.video&&r.video.mood?` · mood ${esc(r.video.mood)}`:""}</p>`:"";
-case "video":{const v=r.video;if(!v)return"";return `<dl class="kv"><dt>Episode</dt><dd>${esc(r.episode)} · ${esc(v.slug)}</dd><dt>Length</dt><dd>${esc(Math.round(v.duration))} s</dd><dt>Music</dt><dd>${esc(v.music||"none")}</dd><dt>Scenes</dt><dd>${esc((v.scenes||[]).join(", "))}</dd></dl>${v.sheet?`${h("Contact sheet")}<a href="${media(v.sheet)}" target="_blank"><img class="sheet" src="${media(v.sheet)}" alt="Contact sheet of ${esc(r.episode)}"></a>`:""}`}
-case "framecheck":{const rounds=(r.framecheck&&r.framecheck.rounds)||[];return `${list(rounds,x=>`Round ${esc(x.round)}: ${esc(x.verdict)}`,"No frame-check rounds.")}${r.render&&r.render.mp4?`${h("Video")}<video class="player" controls preload="metadata" src="${media(r.render.mp4)}"></video>`:""}`}
-case "cover":{const m=r.meta;if(!m)return"";return `${m.cover?`<img class="cover" src="${media(m.cover)}" alt="Cover of ${esc(r.episode)}">`:""}<dl class="kv"><dt>Title</dt><dd>${esc(m.title)}</dd><dt>Description</dt><dd style="white-space:pre-line">${esc(m.description)}</dd><dt>Hashtags</dt><dd>${esc((m.hashtags||[]).join(" "))}</dd><dt>Tags</dt><dd>${esc((m.tags||[]).join(", "))}</dd><dt>Pinned</dt><dd>${esc(m.pinnedComment)}</dd></dl>`}
-case "approval":{const a=r.approval;if(!a)return"";const waiting=a.status!=="approved";return `<dl class="kv"><dt>Version</dt><dd>v${esc(a.version)} · ${esc(a.channel)}</dd><dt>Status</dt><dd>${esc(a.status)}${a.by?" by "+esc(a.by):""}</dd>${a.editRequest?`<dt>Edit</dt><dd>${esc(a.editRequest)}</dd>`:""}</dl>${list((a.history||[]).slice().reverse(),x=>`v${esc(x.version)} ${esc(x.status)} <span class="small">${esc(new Date(x.at).toLocaleString())}${x.note?" · "+esc(x.note):""}</span>`)}${waiting&&(a.status==="asked"||a.status==="edit-asked")?`<div class="bar"><button class="main" id="p-approve" type="button" data-ep="${esc(r.episode)}">Approve ${esc(r.episode)} v${esc(a.version)}</button></div><p class="small">Approving here also runs a tick, which publishes it (an upload pack until the API audit passes).</p>`:""}`}
-case "publish":{const u=r.publish;if(!u)return"";return `<dl class="kv"><dt>How</dt><dd>${u.mode==="pack"?"Upload pack (upload by hand)":"Scheduled on YouTube"}</dd><dt>Post time</dt><dd>${esc(new Date(u.postAt).toLocaleString())}</dd><dt>Archive</dt><dd>${esc(u.archive)}</dd>${u.youtubeId||(p&&p.youtubeId)?`<dt>YouTube</dt><dd>${yt(u.youtubeId||p.youtubeId)}</dd>`:""}</dl>${u.pack?`<p>${`<a href="${media(u.pack)}" target="_blank">Open upload-pack.txt</a>`}</p>`:""}`}
-case "analytics":{if(!p)return'<p class="small">Not posted yet.</p>';const v=p.verdict;return `${v?`<p><b>${esc(v.kind)}</b>${v.multiple!=null?` · ${esc(v.multiple)}× your normal (${fmt(Math.round(v.median))} views)`:""}</p><p class="small">${esc(v.basis)}</p>`:'<p class="small">No verdict yet.</p>'}${h("Snapshots")}${list(p.stats,s=>`Day ${esc(s.day)}: ${fmt(s.views)} views${s.likes!=null?` · ${fmt(s.likes)} likes`:""}${s.averageViewPercentage!=null?` · ${esc(s.averageViewPercentage)}% viewed`:""}${s.source==="public"?' <span class="small">(public counts)</span>':""}`,"No snapshots yet.")}${p.youtubeId?yt(p.youtubeId):""}`}
-case "remix":return h("Remix hooks from our hits")+list(S.stores.hookBank.filter(x=>x.source==="OUR HIT"),x=>`<b>${esc(x.type)}</b> ${esc(x.hook)}`,"No hits yet.");
-case "reply":{const d=(S.replies||[]).filter(x=>x.episode===r.episode);return list(d,x=>`<span class="tag">${esc(x.status)}</span> <b>${esc(x.author)}</b>: ${esc(x.comment)}${x.draft?`<br>→ ${esc(x.draft)}`:""}`,"No comments drafted for this video.")+'<p class="small">Post or skip them in Replies below.</p>'}
-default:return "";
-}}
-function show(id){sel=id;const n=by[id];const r=S&&S.run;
-const html=`<h3>${esc(n.t)}</h3><p style="margin:0;font-size:15px">${esc(n.d)}</p><dl class="kv"><dt>In → out</dt><dd>${esc(n.io)}</dd><dt>Status</dt><dd>${esc({done:"done",running:"running",you:"your turn",failed:"failed"}[st[id]]||"not run yet")}${sub[id]?" · "+esc(sub[id]):""}</dd></dl>${r?detail(id):""}`;
-if(info.dataset.html!==html){info.innerHTML=html;info.dataset.html=html}
-for(const m of N)$("n-"+m.id).classList.toggle("sel",m.id===id);bindPanel()}
-function bindPanel(){const b=$("p-approve");if(b)b.onclick=()=>approve(b.dataset.ep)}
-
-// ---- Pan, zoom, fit ----
-let view={x:0,y:0,s:1};const apply=()=>world.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`;
-function fit(){const r=stage.getBoundingClientRect();const s=Math.min(r.width/1580,r.height/800,1.1);view={s,x:(r.width-1540*s)/2,y:Math.max(10,(r.height-790*s)/2+20*s)};apply()}
-function zoomAt(k,mx,my){const s=Math.min(2.5,Math.max(.25,view.s*k));k=s/view.s;view.x=mx-(mx-view.x)*k;view.y=my-(my-view.y)*k;view.s=s;apply()}
-let pan=null;
-stage.addEventListener("pointerdown",e=>{if(e.target.closest(".node,.zoom"))return;pan=[e.clientX-view.x,e.clientY-view.y];stage.classList.add("drag");stage.setPointerCapture(e.pointerId)});
-stage.addEventListener("pointermove",e=>{if(pan){view.x=e.clientX-pan[0];view.y=e.clientY-pan[1];apply()}});
-stage.addEventListener("pointerup",()=>{pan=null;stage.classList.remove("drag")});
-stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.deltaY<0?1.1:1/1.1,e.clientX-r.left,e.clientY-r.top)},{passive:false});
-$("zin").onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.15,r.width/2,r.height/2)};
-$("zout").onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1/1.15,r.width/2,r.height/2)};
-$("fit").onclick=fit;new ResizeObserver(fit).observe(stage);
-function bindNode(el,n){let start=null,moved=false;
-el.addEventListener("pointerdown",e=>{e.stopPropagation();start=[e.clientX,e.clientY,n.x,n.y];moved=false;el.setPointerCapture(e.pointerId)});
-el.addEventListener("pointermove",e=>{if(!start)return;const dx=(e.clientX-start[0])/view.s,dy=(e.clientY-start[1])/view.s;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){n.x=Math.round(start[2]+dx);n.y=Math.round(start[3]+dy);el.style.left=n.x+"px";el.style.top=n.y+"px";draw()}});
-el.addEventListener("pointerup",()=>{if(start&&!moved)show(n.id);start=null});
-el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(n.id)}})}
-
-// ---- Server calls ----
-const say=(msg,bad)=>{$("job").innerHTML=bad?`<span class="err">${esc(msg)}</span>`:esc(msg)};
-async function postJson(url){const r=await fetch(url,{method:"POST",headers:{"x-shorts-dashboard":"1"}});let b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
-async function cmd(c){if(c==="run"&&!confirm("Run the full pipeline? It makes a video and costs a few dollars of Claude usage."))return;
-try{await postJson("/api/cmd?c="+c);say(c+" started");poll()}catch(e){say(e.message,true)}}
-async function approve(ep){if(!confirm("Approve "+ep+" for publishing?"))return;
-try{const r=await postJson("/api/approve?ep="+encodeURIComponent(ep));say(r.message+" Tick "+r.tick+".");poll()}catch(e){say(e.message,true)}}
-$("b-plan").onclick=()=>cmd("plan");$("b-run").onclick=()=>cmd("run");$("b-tick").onclick=()=>cmd("tick");
-$("date").onchange=e=>{picked=e.target.value;lastJson="";poll()};
-
-function render(){const c=S.connections;
-$("pills").innerHTML=[["YouTube key",c.youtubeKey],["YouTube login",c.youtubeLogin],["Telegram",c.telegram]].map(([t,on])=>`<span class="pill ${on?"on":"off"}">${esc(t)}${on?"":": off"}</span>`).join("");
-const dates=S.runs;$("date").innerHTML=dates.length?dates.map(d=>`<option ${d===(S.run&&S.run.date)?"selected":""}>${esc(d)}</option>`).join(""):"<option>no runs yet</option>";
-const busy=!!S.job;for(const b of ["b-plan","b-run","b-tick"])$(b).disabled=busy;
-if(S.job)say(`${S.job.cmd} is running (since ${new Date(S.job.started).toLocaleTimeString()})`);
-else if(S.last&&!$("job").textContent.includes("Approved"))say(`last: ${S.last.cmd} ${S.last.code===0?"finished":"stopped (exit "+S.last.code+")"} at ${new Date(S.last.ended).toLocaleTimeString()}`);
-const log=(S.run&&S.run.log)||[];logEl.innerHTML=log.length?log.slice(-60).map(l=>{const m=/^(\d\d:\d\d(?::\d\d)?) (.*)$/.exec(l);return m?`<li><span>${esc(m[1])}</span>${esc(m[2])}</li>`:`<li>${esc(l)}</li>`}).join(""):"<li><span>—</span>No run yet. Press Plan or Run.</li>";
-logEl.scrollTop=logEl.scrollHeight;
-paint();if(window.renderMore)window.renderMore(S)}
-
-async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
-window.dash={esc,postJson,poll,say,get state(){return S}};
-const want=/^#node=(\w+)$/.exec(location.hash);if(want&&by[want[1]])sel=want[1];
-poll();setInterval(poll,2000);fit();
-}
-</script>
-<script>
-{
-const {esc}=window.dash;const $=id=>document.getElementById(id);let lastProfile="";
-const fmt=n=>n==null?"—":Math.round(n).toLocaleString("en-US");
-const val=(v,ph)=>v?esc(v):`<span class="blank">${esc(ph)}</span>`;
-const isBlank=v=>!v||/^\[.*\]$/.test(String(v).trim()); // config placeholders like "[Your channel]"
-function profile(P){const pkey=JSON.stringify(P);if(pkey===lastProfile)return;lastProfile=pkey; // re-render only on change, so an open dropdown isn't reset
-const name=isBlank(P.name)?"":P.name;
-const ini=(name||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
-const handle=isBlank(P.handle)?"":P.handle;
-$("pv").innerHTML=`<div class="av" aria-hidden="true">${esc(ini)}</div><div class="pmain"><h2>${val(name,"Channel name")}<span class="handle">${handle?esc(handle.startsWith("@")?handle:"@"+handle):"@handle (set it in config.json)"}</span></h2><span class="genre">${val(isBlank(P.niche)?"":P.niche,"Add your niche in config.json")}</span><p class="pdesc">${val(isBlank(P.description)?"":P.description,"What every video does: set description in config.json")}</p></div>
-<dl class="facts"><div><dt>Audience</dt><dd>${val(isBlank(P.audience)?"":P.audience,"Who it's for")}</dd></div><div><dt><label for="set-lang">Video language</label></dt><dd><select id="set-lang" data-setting="language">${[["english","English"],["hinglish","Hinglish"]].map(([v,t])=>`<option value="${v}"${P.language===v?" selected":""}>${t}</option>`).join("")}</select></dd></div><div><dt><label for="set-len">Video length</label></dt><dd><select id="set-len" data-setting="targetSeconds">${(P.lengths||[]).map(n=>`<option value="${n}"${P.targetSeconds===n?" selected":""}>${n} seconds</option>`).join("")}</select></dd></div><div><dt>Format</dt><dd id="p-format">${esc(P.format)}</dd></div><div><dt>Posting schedule</dt><dd>${esc(P.schedule)}</dd></div><div><dt>Comment keyword</dt><dd>${P.keyword?"“"+esc(P.keyword)+"” → your guide":val("","Keyword for your guide")}</dd></div></dl>
-<p class="small" style="flex:1 1 100%"><span id="set-msg" role="status"></span> Language and length are set here and apply to the next new video; the rest is in config.json. Every writing prompt uses them.</p>`;
-for(const sel of $("pv").querySelectorAll("select[data-setting]"))sel.onchange=()=>saveSetting(sel)}
-async function saveSetting(sel){const k=sel.dataset.setting,v=k==="targetSeconds"?Number(sel.value):sel.value;const msg=$("set-msg");
-try{const r=await fetch("/api/settings",{method:"POST",headers:{"x-shorts-dashboard":"1","content-type":"application/json"},body:JSON.stringify({[k]:v})});const b=await r.json().catch(()=>({}));
-if(!r.ok)throw new Error(b.error||("HTTP "+r.status));msg.textContent=b.message+".";msg.className="ok";window.dash.poll()}
-catch(e){msg.textContent="Not saved: "+e.message;msg.className="bad";lastProfile="";window.dash.poll()}}
-function kpis(K){const c=K.checked;
-$("kpis").innerHTML=
-`<div class="kpi lead"><span>Your normal</span><b>${K.normal.views==null?"—":fmt(K.normal.views)+" views"}</b><small>${esc(K.normal.views==null?"no history yet":"median: "+K.normal.basis)}</small></div>`+
-`<div class="kpi"><span>Subscribers, last 28 days</span><b>${K.subscribers28==null?"—":(K.subscribers28>=0?"+":"")+fmt(K.subscribers28)}</b><small>${K.subscribers28==null?"needs the YouTube login and a snapshot":"gained on videos posted in the last 28 days"}</small></div>`+
-`<div class="kpi"><span>${c.n?"Last "+c.n+" checked at day 3":"Checked at day 3"}</span><b>${c.n?c.hits+" hit"+(c.hits===1?"":"s")+" · "+c.flops+" flop"+(c.flops===1?"":"s"):"none yet"}</b><small>${c.n?c.normal+" normal":"results come 3 days after posting"}</small></div>`+
-`<div class="kpi"><span>Next upload</span><b>${esc(K.next?K.next.label:"—")}</b><small>${esc(K.next?K.next.note:"nothing waiting")}</small></div>`}
-// ---- Channel section ----
-let CH=null;
-function drawBars(){const bars=$("bars");const V=CH?CH.rows.slice(-24):[];const W=bars.clientWidth,H=bars.clientHeight;if(!W||!H)return;
-if(!V.length){bars.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="t-soft" font-size="14">No Shorts measured yet: run \`seed\` or wait for the first snapshot</text>`;return}
-const narrow=W<520,NORMAL=CH.normal||0;
-const L=narrow?34:46,R=narrow?8:70,T=18,B=28,pw=W-L-R,ph=H-T-B;
-const top=Math.max(1,...V.map(v=>v.views||0),NORMAL*3.3);const nice=Math.pow(10,Math.floor(Math.log10(top)));const maxY=Math.ceil(top/nice)*nice;
-const y=v=>T+ph-(v/maxY)*ph,bw=pw/V.length,gap=Math.max(3,bw*.28);
-const k=n=>n>=1e6?(n/1e6)+"M":n>=1e3?(n/1e3)+"k":String(n);
-let s="";for(let i=0;i<=4;i++){const t=maxY*i/4;s+=`<line x1="${L}" x2="${L+pw}" y1="${y(t)}" y2="${y(t)}" class="g-line"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="11" class="t-soft">${k(Math.round(t))}</text>`}
-V.forEach((v,i)=>{const x=L+i*bw+gap/2,w=Math.max(2,bw-gap);const lab=v.episode||"";
-if(v.views!=null){const cls=v.result==="hit"?"b-hit":v.result==="flop"?"b-flop":v.result==="before"?"b-before":v.result==="normal"||v.result==="unknown"?"b-norm":"b-pend";
-s+=`<rect x="${x}" y="${y(v.views)}" width="${w}" height="${T+ph-y(v.views)}" rx="3" class="${cls}"><title>${esc((v.episode?v.episode+" · ":"")+v.title+" · "+fmt(v.views)+" views")}</title></rect>`;
-if(v.result==="hit"&&v.multiple!=null&&!narrow)s+=`<text x="${x+w/2}" y="${y(v.views)-6}" text-anchor="middle" font-size="12" font-weight="600" class="t-ink">${esc(v.multiple)}×</text>`}
-else s+=`<text x="${x+w/2}" y="${T+ph-8}" text-anchor="middle" font-size="11" class="t-soft">${narrow?"…":"soon"}</text>`;
-if(lab&&(!narrow||i%2===0))s+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="11" class="t-soft">${esc(lab)}</text>`});
-if(NORMAL){s+=`<line x1="${L}" x2="${L+pw}" y1="${y(NORMAL)}" y2="${y(NORMAL)}" class="l-norm"/><line x1="${L}" x2="${L+pw}" y1="${y(NORMAL*3)}" y2="${y(NORMAL*3)}" class="l-hit"/>`;
-if(!narrow)s+=`<text x="${L+pw+6}" y="${y(NORMAL)+4}" font-size="12" class="t-ink">normal</text><text x="${L+pw+6}" y="${y(NORMAL*3)+4}" font-size="12" class="t-soft">3× hit</text>`}
-bars.innerHTML=s}
-new ResizeObserver(drawBars).observe($("bars"));
-const RES={hit:"Hit → remake",flop:"Flop → lesson",normal:"Normal",unknown:"No history yet",pending:"Waiting for day 3",scheduled:"Scheduled",pack:"Upload pack",before:"Before Shorts Agent"};
-function channel(S){CH=S.channel;const n=CH.normal;
-$("ch-lede").textContent=n?`Views per Short against your normal of ${fmt(n)} (dashed line) and the 3× hit line.${CH.measured?" Channel stats measured "+CH.measured+".":""}`:"No views measured yet.";
-const MAXX=3.5;const wrows=g=>g.length?g.map(r=>`<div class="wrow"><span>${esc(r.k)}</span><div class="tr"><i class="${r.avg>=S.rules.hit?"hi":""}" style="width:${Math.min(r.avg/MAXX,1)*100}%"></i><span class="one" style="left:${100/MAXX}%"></span></div><em>${r.avg.toFixed(1)}× · ${r.n}</em></div>`).join(""):'<p class="small">No day-3 results yet.</p>';
-$("work").innerHTML=`<p class="wh">By hook type</p>${wrows(CH.byHook)}<p class="wh">By style</p>${wrows(CH.byStyle)}<p class="small" style="margin-top:12px">Dashed line = your normal (1×). Last number = how many videos.</p>`;
-const day=d=>d?new Date(d).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}):"—";
-$("rows").innerHTML=CH.rows.slice().reverse().map(v=>{const cls=v.result==="hit"?"hit":v.result==="flop"?"flop":["normal","unknown"].includes(v.result)?"":"pend";
-const title=v.youtubeId?`<a href="https://www.youtube.com/shorts/${encodeURIComponent(v.youtubeId)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`:esc(v.title);
-return `<tr><td><b>${title}</b><br><span class="small">${esc(v.episode||"earlier Short")}</span></td><td style="white-space:nowrap">${esc(day(v.postAt))}</td><td style="white-space:nowrap">${esc(v.hookType||"—")}</td><td style="white-space:nowrap">${esc(v.style||"—")}</td><td class="num">${fmt(v.views)}</td><td class="num">${v.multiple==null?"—":Number(v.multiple).toFixed(1)+"×"}</td><td><span class="res ${cls}">${esc(RES[v.result]||v.result)}</span></td></tr>`}).join("")||'<tr><td colspan="7" class="small">No Shorts yet.</td></tr>';
-$("needs").innerHTML=S.needs.length?S.needs.map(t=>`<li>${esc(t)}</li>`).join(""):"<li>Nothing: all caught up.</li>";
-drawBars()}
-window.renderChannel=channel;
-
-// ---- Replies ----
-let tab="draft",lastReplies="";const edits={},notes={};
-const TABS=[["draft","Drafts"],["posted","Posted"],["skip","Skipped"],["failed","Failed"]];
-async function postBody(url,body){const r=await fetch(url,{method:"POST",headers:{"x-shorts-dashboard":"1","content-type":"application/json"},body:JSON.stringify(body||{})});let b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
-function replies(S,force){const R=S.replies||[];const key=JSON.stringify([R,tab,S.profile.keyword,S.connections.youtubeLogin]);if(!force&&key===lastReplies)return;
-const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#r-list textarea");if(busy&&!force)return;lastReplies=key;
-const count=s=>R.filter(d=>s==="draft"?(d.status==="draft"||d.status==="approved"):d.status===s).length;
-$("r-tabs").innerHTML=TABS.map(([k,t])=>`<button type="button" role="tab" aria-selected="${tab===k}" data-tab="${k}">${esc(t)} · ${count(k)}</button>`).join("");
-for(const b of $("r-tabs").querySelectorAll("button"))b.onclick=()=>{tab=b.dataset.tab;replies(S,true)};
-const shown=R.filter(d=>tab==="draft"?(d.status==="draft"||d.status==="approved"):d.status===tab);
-$("r-list").innerHTML=shown.length?shown.map((d,i)=>{const id=esc(d.commentId);const editable=d.status==="draft"||d.status==="failed"||d.status==="approved";
-const tag=d.kind==="guide"?`<span class="tag">keyword ${esc(S.profile.keyword)} → guide link</span>`:d.kind==="correction"?'<span class="tag">gentle correction</span>':"";
-return `<article class="rcard" data-id="${id}"><div class="who"><span><b>${esc(d.author||"someone")}</b> <span class="small">on ${esc(d.episode||"?")}${d.at?" · "+esc(new Date(d.at).toLocaleString()):""}</span></span>${tag}</div>
-<p class="c">${esc(d.comment)}</p>
-${editable?`<label for="rd-${i}">Draft reply</label><textarea id="rd-${i}" data-id="${id}">${esc(edits[d.commentId]??d.draft)}</textarea>
-<div class="bar" style="margin-top:10px"><button class="main" type="button" data-act="post">${d.status==="approved"?"Approved: posting…":d.status==="failed"?"Try again":"Post reply"}</button><button type="button" data-act="rewrite">Rewrite</button><button type="button" data-act="skip">Skip</button></div>`
-:`<p>${d.draft?"→ "+esc(d.draft):'<span class="small">'+esc(d.why||"skipped")+"</span>"}</p>`}
-${d.error?`<p class="msg err">${esc(d.error)}</p>`:""}${notes[d.commentId]?`<p class="msg" role="status">${esc(notes[d.commentId])}</p>`:""}</article>`}).join("")
-:`<p class="small">${tab==="draft"?"No drafts waiting. Tick checks new comments every 30 minutes.":"Nothing here."}</p>`;
-for(const t of $("r-list").querySelectorAll("textarea"))t.oninput=()=>{edits[t.dataset.id]=t.value};
-for(const b of $("r-list").querySelectorAll("button[data-act]"))b.onclick=async()=>{const card=b.closest(".rcard"),id=card.dataset.id,act=b.dataset.act;
-const ta=card.querySelector("textarea");
-if(act==="post"&&!confirm("Post this reply publicly on YouTube?"))return;
-for(const x of card.querySelectorAll("button"))x.disabled=true;notes[id]=act==="rewrite"?"Asking Claude for a new draft…":"Working…";replies(window.dash.state,true);
-try{const r=await postBody(`/api/reply?id=${encodeURIComponent(id)}&action=${act}`,act==="post"?{text:ta?ta.value:""}:{});notes[id]=r.message;if(act==="rewrite"){delete edits[id]}}
-catch(e){notes[id]=e.message}
-lastReplies="";window.dash.poll()};
-const loginNote=S.connections.youtubeLogin?"":`<p class="small" style="margin-top:12px">Posting needs the YouTube login: run <code>npx tsx src/cli.ts login</code>. Until then, approved replies wait.</p>`;
-$("r-rules").innerHTML=`<h3 style="font-size:18px">Reply rules</h3><dl class="facts" style="grid-template-columns:1fr"><div><dt>Your voice</dt><dd>${esc(S.reply.voice)}</dd></div><div><dt>Keyword</dt><dd>“${esc(S.profile.keyword)}” → ${S.reply.guideLink?esc(S.reply.guideLink):'<span class="blank">no guide link set (reply.guideLink)</span>'}</dd></div><div><dt>Auto-skip</dt><dd>Spam, insults and comments that need no answer</dd></div><div><dt>Posting</dt><dd>${S.reply.autoPost?"Automatic (reply.autoPost is on)":"Only when you press Post"}</dd></div></dl>${loginNote}<p class="small" style="margin-top:12px">Change these in config.json → reply.</p>`}
-window.renderReplies=S=>replies(S,false);
-window.renderMore=S=>{profile(S.profile);kpis(S.kpis);if(window.renderChannel)window.renderChannel(S);if(window.renderReplies)window.renderReplies(S)};
-if(window.dash.state)window.renderMore(window.dash.state);
-}
-</script>
+<script src="/static/core.js"></script>
+<script src="/static/runs.js"></script>
+<script src="/static/profile.js"></script>
+<script src="/static/analytics.js"></script>
+<script src="/static/comments.js"></script>
 </body>
 </html>

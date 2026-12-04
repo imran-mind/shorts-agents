@@ -473,6 +473,18 @@ Status: done (2026-12-04) · Depends on: S8.4, S9.6
 
 ---
 
+## E10 · Dashboard v2
+
+Separate pages with a left sidebar and breadcrumb, a voice picker, ideas by date, run modes (on demand / scheduled, my ideas first and the AI fills gaps), and a live terminal.
+
+### S10.1 Pages, sidebar and breadcrumb
+Status: done (2026-12-04) · Depends on: S8.6
+- [x] Pages: Profile & settings · Create videos · Video generation · Analytics · Comments, each at its own address (`#/profile` …), with the existing sections moved in
+- [x] Left sidebar (active page, live dot while a video is made, connections), top icon bar under 860 px; breadcrumb `Shorts Agent › <page>`
+- [x] Split into `index.html` + `static/` (app.css, core.js, one script per page); the page runs no inline script (CSP `script-src 'self'`)
+
+---
+
 ## Appendix: coverage of the reference repo
 
 Every feature of https://github.com/Amanshakya-code/BitsLogicReelAutomation (checked at its 30 Nov 2026 commit) and where it lives here. **Kept** = same behaviour; **Changed** = deliberate difference; **Not public** = the reference's private video engine, rebuilt by us.

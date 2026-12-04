@@ -16,6 +16,10 @@ export const COMMANDS = ["plan", "run", "tick", "replies"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
+/** The page loads only its own scripts (no inline script); styles may be inline. */
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; " +
+  "img-src 'self' data: https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
 const TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".jpg": "image/jpeg",
@@ -181,8 +185,16 @@ export function createDashboard(deps: ServerDeps): Server {
       const get = req.method === "GET" || req.method === "HEAD";
 
       if (get && url.pathname === "/") {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'" });
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": CSP });
         return void res.end(readFileSync(join(HERE, "index.html")));
+      }
+      const asset = get ? /^\/static\/([a-z][a-z0-9-]*)\.(js|css)$/.exec(url.pathname) : null;
+      if (asset) {
+        // Only plain names from src/dashboard/static: no folders, no other file types.
+        const file = join(HERE, "static", `${asset[1]}.${asset[2]}`);
+        if (!existsSync(file)) return json(res, 404, { error: "not found" });
+        res.writeHead(200, { "content-type": asset[2] === "js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "cache-control": "no-store" });
+        return void res.end(readFileSync(file));
       }
       if (get && url.pathname === "/api/state") {
         const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
