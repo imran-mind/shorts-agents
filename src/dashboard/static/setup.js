@@ -7,7 +7,7 @@ const STEPS=[
   {k:"youtubeLogin",t:"YouTube login",why:"Uploads, comments and your channel's analytics.",
    how:["Credentials → Create credentials → <b>OAuth client ID</b>, type <b>Desktop app</b>.","Add <code>YT_CLIENT_ID</code> and <code>YT_CLIENT_SECRET</code> to <code>.env</code> and restart the dashboard.","Press <b>Sign in with Google</b>: your browser opens Google; allow access."],
    cmd:["login","Sign in with Google"]},
-  {k:"telegram",t:"Telegram",why:"Each video comes to your phone to Approve, Edit, Retry or Reject.",
+  {k:"telegram",t:"Telegram",why:"Each video comes to your phone to Approve, Edit, Retry or Reject. Without it, review and approve videos in Video drafts.",
    how:["In Telegram, message <b>@BotFather</b> → /newbot; copy the token.","Add <code>TELEGRAM_BOT_TOKEN=…</code> to <code>.env</code>, restart the dashboard, and send your bot any message.","Press <b>Find my chat ID</b>, then add <code>TELEGRAM_CHAT_ID=…</code> to <code>.env</code> and restart."],
    cmd:["telegram-id","Find my chat ID"]},
   {k:"googleVoice",t:"Google voice (optional)",why:"The Indian English and Hindi voices. Without it, videos use the free Kokoro voice.",

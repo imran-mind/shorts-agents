@@ -80,3 +80,9 @@ Status: done (2026-12-04) · Depends on: S10.13
 - [x] Sidebar item **Video drafts** (`#/drafts`): a month calendar (Mon first, ‹ ›, today outlined, a count on each day with videos, arrow keys + Enter); opens on today, or the latest day with videos; `?date=` / `?ep=` pick a day
 - [x] A card per finished video of that day: cover with Play (the MP4 plays in the card), title, episode · version · length, **Cost** (the run's Claude spend in $), **Made in** (measured step times; older runs ≈ from the run log), status badge, Approve while it waits, Open in YouTube Studio once uploaded
 - [x] The pipeline saves each step's time in `run.timing`; `GET /api/drafts?month=` serves one month (only this page asks, every 5 s)
+
+### S10.15 Review in the dashboard; every approval uploads a private copy
+Status: done (2026-12-04) · Depends on: S10.14
+- [x] Video drafts cards: **Approve** and **Reject** (asks first, optional reason saved in the approval history) while a video waits; `POST /api/reject` (`rejectLocally`); a rejected video is never published
+- [x] Every approval (dashboard, Telegram, `approve`) reaches `publish`; before the audit it makes the upload pack **and** uploads the video to YouTube as private with no publish time (`uploadPrivate`, once per run, cover as thumbnail), with a Studio link on the card and on Telegram; no login: a note, the pack still comes; an upload error doesn't fail publish (`draft <eNN>` retries)
+- [x] Without Telegram: Needs you, the approval step panel and the setup page point to Video drafts

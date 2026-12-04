@@ -6,7 +6,7 @@ import { basename, extname, isAbsolute, join, relative, resolve } from "node:pat
 import { fileURLToPath } from "node:url";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
-import { approveLocally } from "../tick.ts";
+import { approveLocally, rejectLocally } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
 import { autorunLog, liveLock } from "../autorun.ts";
 
@@ -301,6 +301,16 @@ export function createDashboard(deps: ServerDeps): Server {
         // Approving continues the run: the tick publishes it.
         const t = start("tick");
         return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/reject") {
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        return void readBody(req)
+          .then((body) => {
+            const reason = typeof (body as { reason?: unknown } | null)?.reason === "string" ? (body as { reason: string }).reason : "";
+            json(res, 200, { message: rejectLocally(deps.store, ep, "dashboard", now(), reason) });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/reply") {
         const id = url.searchParams.get("id") ?? "";

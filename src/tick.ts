@@ -40,6 +40,25 @@ export function approveLocally(store: Pick<Store, "allRuns" | "runState">, episo
   return `Approved ${episode} v${a.version}. Run \`tick\` (or \`run\`) to continue.`;
 }
 
+/** Rejects an episode's current version (dashboard): it's never published. */
+export function rejectLocally(store: Pick<Store, "allRuns" | "runState">, episode: string, by: "cli" | "dashboard", now: Date, reason = ""): string {
+  const run = runForEpisode(store, episode);
+  if (!run) throw new Error(`No run made ${episode}`);
+  const a = approvalOf(run);
+  if (!a) throw new Error(`${episode} hasn't been sent for approval yet`);
+  if (a.status === "rejected") return `${episode} v${a.version} was already rejected`;
+  if (a.status === "approved") throw new Error(`${episode} v${a.version} is already approved`);
+  const note = reason.trim().slice(0, 500);
+  decide(run, a, "rejected", now, { by, decidedAt: now.toISOString() });
+  if (note) {
+    const r = approvalOf(run)!;
+    r.history.at(-1)!.note = note;
+    run.approval = r;
+  }
+  run.note(`approval: ${episode} v${a.version} rejected (${by})${note ? `: ${note}` : ""}`);
+  return `Rejected ${episode} v${a.version}: it won't be published.`;
+}
+
 /** Runs from the last week whose video waits for my decision or my edit. */
 function waitingRuns(store: Pick<Store, "allRuns" | "runState">, now: Date): Run[] {
   return recentRuns(store, now.toISOString().slice(0, 10), 7).filter((r) => {

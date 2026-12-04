@@ -1,6 +1,6 @@
 // Video drafts page: a month calendar of finished videos; pick a day to see its videos, play them and decide.
 {
-const {esc,postJson}=window.dash;const $=id=>document.getElementById(id);
+const {esc,postJson,postBody}=window.dash;const $=id=>document.getElementById(id);
 let data=null,month="",sel="",lastKey="",focusDay="",note=["",""];
 const media=p=>"/media?p="+encodeURIComponent(p);
 const pad=n=>String(n).padStart(2,"0");
@@ -55,6 +55,7 @@ ${items.length?`<div class="dcards">${items.map(card).join("")}</div>`:`<p class
   for(const b of document.querySelectorAll("#drafts .day[data-day]")){b.onclick=()=>{sel=focusDay=b.dataset.day;note=["",""];draw(true);document.querySelector(`#drafts [data-day="${sel}"]`).focus()};b.onkeydown=keys}
   for(const b of document.querySelectorAll("#drafts [data-play]"))b.onclick=()=>play(b.dataset.play);
   for(const b of document.querySelectorAll("#drafts [data-approve]"))b.onclick=()=>approve(b.dataset.approve);
+  for(const b of document.querySelectorAll("#drafts [data-reject]"))b.onclick=()=>reject(b.dataset.reject);
 }
 
 function card(d){
@@ -66,7 +67,7 @@ function card(d){
 <p class="meta">${esc(d.episode)} · v${d.version}${d.seconds?` · ${Math.round(d.seconds)} s`:""}</p>
 <dl class="dstats"><div><dt>Cost</dt><dd>${money(d.costUsd)}</dd></div><div><dt>Made in</dt><dd${d.estimated?' title="From the run log; newer videos are timed exactly"':""}>${took(d.makeMs,d.estimated)}</dd></div></dl>
 <span class="dbadge s-${esc(d.status)}">${esc(STATUS[d.status]||d.status)}${sched}</span>
-<div class="dacts">${d.status==="waiting"||d.status==="edit-asked"?`<button type="button" class="main" data-approve="${esc(d.episode)}">Approve</button>`:""}${studio?`<a href="${studio}" target="_blank" rel="noopener">Open in YouTube Studio</a>`:""}</div>
+<div class="dacts">${d.status==="waiting"||d.status==="edit-asked"?`<button type="button" class="main" data-approve="${esc(d.episode)}">Approve</button><button type="button" data-reject="${esc(d.episode)}">Reject</button>`:""}${studio?`<a href="${studio}" target="_blank" rel="noopener">Open in YouTube Studio</a>`:""}</div>
 </div></article>`}
 
 function play(ep){const d=data.items.find(x=>x.episode===ep);if(!d)return;
@@ -77,6 +78,12 @@ function play(ep){const d=data.items.find(x=>x.episode===ep);if(!d)return;
 async function approve(ep){
   if(!confirm(`Approve ${ep}? It goes to YouTube as a private video, and to the next free slot.`))return;
   try{const r=await postJson("/api/approve?ep="+encodeURIComponent(ep));note=[r.message,"ok"];await load(month);window.dash.poll()}
+  catch(e){note=[e.message,"err"];draw(true)}}
+
+async function reject(ep){
+  const reason=prompt(`Reject ${ep}? It won't be published. Why (optional, helps next time):`,"");
+  if(reason===null)return;
+  try{const r=await postBody("/api/reject?ep="+encodeURIComponent(ep),{reason});note=[r.message,"ok"];await load(month);window.dash.poll()}
   catch(e){note=[e.message,"err"];draw(true)}}
 
 function shift(by){const f=asDate(month+"-01");const m=ymd(new Date(f.getFullYear(),f.getMonth()+by,1)).slice(0,7);sel="";focusDay="";load(m)}

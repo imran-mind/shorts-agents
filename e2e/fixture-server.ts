@@ -99,6 +99,15 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     approval: { episode: "e08", version: 1, status: "asked", channel: "local", history: [] },
   });
   nov.save();
+  const nov2 = store.runState("2026-11-28-2");
+  Object.assign(nov2, {
+    episode: "e09",
+    costUsd: 0.4,
+    render: { mp4: join(out, "e07-rag-pipeline.mp4") },
+    meta: { title: "Ports are doors" },
+    approval: { episode: "e09", version: 1, status: "asked", channel: "local", history: [] },
+  });
+  nov2.save();
   return { root, store };
 }
 

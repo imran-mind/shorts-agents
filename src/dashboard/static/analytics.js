@@ -37,7 +37,7 @@ const day=d=>d?new Date(d).toLocaleDateString("en-GB",{weekday:"short",day:"nume
 $("rows").innerHTML=CH.rows.slice().reverse().map(v=>{const cls=v.result==="hit"?"hit":v.result==="flop"?"flop":["normal","unknown"].includes(v.result)?"":"pend";
 const title=v.youtubeId?`<a href="https://www.youtube.com/shorts/${encodeURIComponent(v.youtubeId)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`:esc(v.title);
 return `<tr><td><b>${title}</b><br><span class="small">${esc(v.episode||"earlier Short")}</span></td><td style="white-space:nowrap">${esc(day(v.postAt))}</td><td style="white-space:nowrap">${esc(v.hookType||"—")}</td><td style="white-space:nowrap">${esc(v.style||"—")}</td><td class="num">${fmt(v.views)}</td><td class="num">${v.multiple==null?"—":Number(v.multiple).toFixed(1)+"×"}</td><td><span class="res ${cls}">${esc(RES[v.result]||v.result)}</span></td></tr>`}).join("")||'<tr><td colspan="7" class="small">No Shorts yet.</td></tr>';
-$("needs").innerHTML=S.needs.length?S.needs.map(t=>`<li>${esc(t)}</li>`).join(""):"<li>Nothing: all caught up.</li>";
+$("needs").innerHTML=S.needs.length?S.needs.map(t=>{const m=/^(e\d+) v\d+ is waiting/.exec(t);return `<li>${esc(t)}${m?` · <a href="#/drafts?ep=${m[1]}">Review in Video drafts</a>`:""}</li>`}).join(""):"<li>Nothing: all caught up.</li>";
 drawBars()}
 window.dash.on(S=>{kpis(S.kpis);channel(S)});
 window.dash.onPage("analytics",()=>drawBars());

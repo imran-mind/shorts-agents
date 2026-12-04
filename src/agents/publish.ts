@@ -11,6 +11,7 @@ import { localDate, ROOT, store as defaultStore, type Run, type Store } from "..
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
 import { createUploader, type Uploader } from "../lib/youtube.ts";
 import { approvalOf } from "./approval.ts";
+import { uploadPrivate } from "./draft.ts";
 import { markMade } from "./strategy.ts";
 
 export interface Meta {
@@ -176,6 +177,27 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   }
   state.publish = result;
   state.note(`publish: upload pack for ${id} (${label}) in ${dir}`);
+  await privateCopy(state, deps, id, uploader ?? deps.uploader());
+}
+
+/** Before the audit: the approved video also goes to YouTube as a private video (no publish time), so it's there to check and to publish by hand. */
+async function privateCopy(state: Run, deps: PublishDeps, id: string, uploader: Uploader | null): Promise<void> {
+  if (!uploader) {
+    state.note("publish: no YouTube login, so no private copy on YouTube (run `login`)");
+    return;
+  }
+  const had = (state.draft as { youtubeId?: string } | undefined)?.youtubeId;
+  try {
+    await uploadPrivate(state, uploader, deps.store.cfg().publish.madeForKids, deps.now());
+  } catch (e) {
+    state.note(`publish: private upload failed (${e instanceof Error ? e.message : e}); retry with \`draft ${id}\``);
+    return;
+  }
+  const yt = (state.draft as { youtubeId?: string } | undefined)?.youtubeId;
+  if (!yt || had) return;
+  state.note(`publish: uploaded ${id} as a private video ${yt}`);
+  const tg = deps.tg();
+  if (tg.configured()) await tg.notify(`${id} is on YouTube as a private video: https://studio.youtube.com/video/${yt}/edit`).catch(() => {});
 }
 
 /** A YouTube video ID from an ID or any youtube.com / youtu.be link (Shorts links too). */

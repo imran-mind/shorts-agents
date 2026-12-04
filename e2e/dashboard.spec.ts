@@ -522,4 +522,12 @@ test("video drafts: calendar marks days with videos; a day shows its cards with 
   await e08.getByRole("button", { name: "Approve" }).click();
   await expect(page.locator("#d-msg")).toContainText("Approved e08 v1");
   await expect(e08.locator(".dbadge")).toHaveText("Approved");
+  await expect(page.locator('#drafts [data-day="2026-11-28"] b')).toHaveText("2");
+
+  // Reject asks first (with an optional reason), then the card says so and has no buttons.
+  const e09 = page.locator('.dcard[data-ep="e09"]');
+  await e09.getByRole("button", { name: "Reject" }).click();
+  await expect(page.locator("#d-msg")).toContainText("Rejected e09 v1: it won't be published.");
+  await expect(e09.locator(".dbadge")).toHaveText("Rejected");
+  await expect(e09.getByRole("button")).toHaveCount(1); // only Play
 });

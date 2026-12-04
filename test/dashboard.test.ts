@@ -399,3 +399,36 @@ test("commands: login and telegram-id run as dashboard jobs", async (t) => {
   assert.equal((await fetch(`${s.base}/api/cmd?c=login`, { method: "POST", headers: { "x-shorts-dashboard": "1" } })).status, 202);
   assert.equal((await fetch(`${s.base}/api/cmd?c=cleanup`, { method: "POST", headers: { "x-shorts-dashboard": "1" } })).status, 400);
 });
+
+test("POST /api/reject: rejects a waiting video with a reason; refuses approved, bad ids and other sites", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "shorts-reject-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL("../config.json", import.meta.url), join(root, "config.json"));
+  const store = createStore(root);
+  const r = store.runState("2026-12-04");
+  Object.assign(r, { episode: "e04", approval: { episode: "e04", version: 1, status: "asked", channel: "local", history: [] } });
+  r.save();
+  const r2 = store.runState("2026-12-04-2");
+  Object.assign(r2, { episode: "e05", approval: { episode: "e05", version: 1, status: "approved", channel: "local", history: [] } });
+  r2.save();
+  const server = createDashboard({ store, root, env: {} });
+  await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const reject = (ep: string, body: unknown = {}, headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>
+    fetch(`${base}/api/reject?ep=${ep}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+  assert.equal((await reject("e04", {}, {})).status, 403);
+  assert.equal((await reject("x1")).status, 400);
+  const ok = await reject("e04", { reason: "too fast" });
+  assert.equal(ok.status, 200);
+  assert.equal(((await ok.json()) as { message: string }).message, "Rejected e04 v1: it won't be published.");
+  const a = store.runState("2026-12-04").approval as { status: string; by: string; history: { status: string; note?: string }[] };
+  assert.equal(a.status, "rejected");
+  assert.equal(a.by, "dashboard");
+  assert.deepEqual(a.history.at(-1)?.note, "too fast");
+  assert.equal(((await (await reject("e04")).json()) as { message: string }).message, "e04 v1 was already rejected");
+  const approved = await reject("e05");
+  assert.equal(approved.status, 400);
+  assert.equal(((await approved.json()) as { error: string }).error, "e05 v1 is already approved");
+});

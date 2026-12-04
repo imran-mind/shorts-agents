@@ -1,6 +1,6 @@
 // `draft <eNN>`: upload an approved episode as a private YouTube video with no publish time (a draft only I can see).
 // It doesn't schedule anything or touch posted.json; the run's publish step is separate. Safe to repeat.
-import type { Store } from "../lib/store.ts";
+import type { Run, Store } from "../lib/store.ts";
 import type { Uploader } from "../lib/youtube.ts";
 import { fullDescription, type Meta } from "./publish.ts";
 import { runForEpisode } from "../tick.ts";
@@ -16,6 +16,12 @@ export async function uploadDraft(store: Pick<Store, "allRuns" | "runState" | "c
   const run = runForEpisode(store, episode);
   if (!run) throw new Error(`No run made ${episode}`);
   if (approvalOf(run)?.status !== "approved") throw new Error(`${episode} isn't approved: approve it first (\`npx tsx src/cli.ts approve ${episode}\`)`);
+  return uploadPrivate(run, uploader, store.cfg().publish.madeForKids, now);
+}
+
+/** Uploads the run's video as a private YouTube video with no publish time, with the cover as thumbnail. Once per run (`run.draft`). */
+export async function uploadPrivate(run: Run, uploader: Uploader, madeForKids: boolean, now: Date): Promise<string[]> {
+  const episode = String(run.episode);
   const meta = run.meta as Meta | undefined;
   const mp4 = (run.render as { mp4?: string } | undefined)?.mp4;
   if (!meta || !mp4) throw new Error(`${episode} has no metadata or MP4 yet: finish the run first`);
@@ -29,7 +35,7 @@ export async function uploadDraft(store: Pick<Store, "allRuns" | "runState" | "c
       description: fullDescription(meta),
       tags: meta.tags,
       publishAt: null,
-      madeForKids: store.cfg().publish.madeForKids,
+      madeForKids,
       syntheticMedia: true,
     });
     d = { youtubeId, at: now.toISOString(), thumbnail: false };

@@ -193,3 +193,41 @@ test("publish: posted entry has every field, the topic is made, other platforms 
   await run(s.state, withTikTok);
   assert.equal(s.sent.filter((m) => m.startsWith("Post e03 by hand")).length, 1);
 });
+
+// ---------- Every approval: a private copy on YouTube (before the audit) ----------
+
+test("before the audit: with the login, the approved video also goes to YouTube as private with no publish time, once", async (t) => {
+  const s = setup(t);
+  const yt = fakeYouTube();
+  const deps: PublishDeps = { ...s.deps, uploader: () => yt.uploader };
+  await run(s.state, deps);
+  const p = s.state.publish as PublishState;
+  assert.equal(p.mode, "pack"); // the pack still comes; the audit decides scheduled uploads
+  assert.ok(existsSync(p.pack ?? ""));
+  assert.equal((s.state.draft as { youtubeId: string; thumbnail: boolean }).youtubeId, "abcDEF12345");
+  assert.equal((s.state.draft as { thumbnail: boolean }).thumbnail, true);
+  const insert = yt.calls.find((c) => c.url.includes("/videos?uploadType=resumable"))!;
+  const body = JSON.parse(String(insert.body)) as { status: { privacyStatus: string; publishAt?: string } };
+  assert.equal(body.status.privacyStatus, "private");
+  assert.equal(body.status.publishAt, undefined);
+  assert.match(s.state.log.join("\n"), /publish: uploaded e03 as a private video abcDEF12345/);
+  assert.ok(s.sent.some((m) => m === "e03 is on YouTube as a private video: https://studio.youtube.com/video/abcDEF12345/edit"));
+  // Publishing again (a resumed run) never uploads twice.
+  const before = yt.calls.length;
+  await run(s.state, deps);
+  assert.equal(yt.calls.length, before);
+});
+
+test("before the audit: no login keeps the pack and says how to get the private copy; an upload error doesn't fail publish", async (t) => {
+  const s = setup(t);
+  await run(s.state, s.deps);
+  assert.equal((s.state.publish as PublishState).mode, "pack");
+  assert.equal(s.state.draft, undefined);
+  assert.match(s.state.log.join("\n"), /no YouTube login, so no private copy on YouTube \(run `login`\)/);
+
+  const s2 = setup(t);
+  const broken = { upload: async () => { throw new Error("quota exceeded"); }, setThumbnail: async () => {} } as never;
+  await run(s2.state, { ...s2.deps, uploader: () => broken });
+  assert.equal((s2.state.publish as PublishState).mode, "pack");
+  assert.match(s2.state.log.join("\n"), /private upload failed \(quota exceeded\); retry with `draft e03`/);
+});

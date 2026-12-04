@@ -178,7 +178,7 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "
     if (day3 > now) out.push(`${p.episode} reaches day ${cfg.analytics.verdictDay} on ${slotLabel(day3, cfg.publish.timezone).split(",")[0]}; its result is added then`);
   }
   if (!cfg.publish.auditPassed) out.push("The YouTube API audit is still pending, so videos come as upload packs");
-  if (!conn.telegram) out.push("Telegram isn't set up: approvals happen here or with `approve <eNN>`");
+  if (!conn.telegram) out.push("Telegram isn't set up: review and approve videos in Video drafts (or with `approve <eNN>`)");
   if (!conn.youtubeLogin) out.push("YouTube login missing: run `npx tsx src/cli.ts login` for Analytics and replies");
   if (!cfg.reply.guideLink) out.push(`reply.guideLink is empty, so "${cfg.reply.guideKeyword}" comments are skipped`);
   return out;
