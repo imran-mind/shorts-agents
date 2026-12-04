@@ -116,6 +116,25 @@ for(const b of document.querySelectorAll("#mode .chip"))b.onclick=()=>{const S=w
 $("mode-time").onchange=e=>{if(e.target.value)saveMode({runAt:e.target.value})};
 $("mode-max").onchange=e=>saveMode({maxPerDay:Number(e.target.value)});
 
+// ---- Make a video now ----
+$("create").insertAdjacentHTML("afterbegin",`
+<section class="panel" id="gen" aria-labelledby="gen-h">
+<h2 id="gen-h" style="font-size:22px">Make a video now</h2>
+<p class="small">Write what the video is about, or leave it empty and the AI picks a topic that's doing well. It waits for your approval like every video.</p>
+<label for="gen-prompt" class="small" style="display:block;margin-top:10px">Video prompt (optional)</label>
+<textarea id="gen-prompt" rows="2" maxlength="300" placeholder="What is an AI model, in layman's terms"></textarea>
+<div class="bar" style="margin-top:8px"><button class="main" type="button" id="gen-go">Generate video</button><button type="button" id="gen-ai">Let AI pick</button><span class="small" id="gen-msg" role="status"></span></div>
+</section>`);
+async function generate(prompt){const msg=$("gen-msg");
+  try{const r=await postBody("/api/generate",{prompt});msg.textContent=r.message+".";msg.className="small ok";$("gen-prompt").value="";
+    window.dash.pick("");window.dash.go("runs")}
+  catch(e){msg.textContent=e.message;msg.className="small err"}}
+$("gen-go").onclick=()=>generate($("gen-prompt").value.trim());
+$("gen-ai").onclick=()=>generate("");
+window.dash.on(S=>{const busy=!!(S.job||S.autorun);for(const id of ["gen-go","gen-ai"])$(id).disabled=busy;
+  const m=$("gen-msg");if(busy&&!m.textContent)m.textContent=S.autorun?`The scheduled videos for ${S.autorun.date} are being made.`:`${S.job.cmd} is running.`;
+  if(!busy&&/being made|is running/.test(m.textContent))m.textContent=""});
+
 window.dash.on(renderMode);
 window.dash.on(render);
 window.dash.onPage("create",()=>{const S=window.dash.state;if(S&&day)window.dash.crumb("create","Ideas · "+label(day,S.today))});

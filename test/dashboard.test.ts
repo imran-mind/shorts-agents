@@ -250,3 +250,36 @@ test("schedule: run mode, days, time and cap save to config ops; state says when
   for (const bad of [{}, { mode: "hourly" }, { days: ["Mon", "Mon"] }, { days: ["Funday"] }, { runAt: "9:15" }, { maxPerDay: 0 }, { maxPerDay: 11 }, { tickMinutes: 5 }])
     assert.equal((await send(bad)).status, 400, JSON.stringify(bad));
 });
+
+test("generate: the prompt goes to `run --new --topic` as one argument; refused while busy", async (t) => {
+  const s = await setup(t);
+  const send = (b: unknown, headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>
+    fetch(`${s.base}/api/generate`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(b) });
+
+  const tricky = 'What is an "AI model"?  $(rm -rf /) ; & echo';
+  const r = await send({ prompt: tricky });
+  assert.equal(r.status, 202);
+  assert.match(((await r.json()) as { message: string }).message, /^Making a video about "What is an "AI model"\? \$\(rm -rf \/\) ; & echo"$/);
+  assert.equal(s.spawned.at(-1), `run --new --topic ${tricky.replace(/\s+/g, " ")}`);
+  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { job: { cmd: string; topic: string } };
+  assert.deepEqual([state.job.cmd, state.job.topic], ["run", tricky.replace(/\s+/g, " ")]);
+
+  const busy = await send({});
+  assert.equal(busy.status, 409);
+  assert.match(((await busy.json()) as { error: string }).error, /run is still running/);
+  s.children.at(-1)!.emit("exit", 0);
+
+  assert.equal((await send({})).status, 202);
+  assert.equal(s.spawned.at(-1), "run --new"); // empty prompt: the AI picks
+  s.children.at(-1)!.emit("exit", 0);
+
+  // A scheduled autorun in progress also blocks it.
+  writeFileSync(join(s.store.dataDir, "autorun.lock"), JSON.stringify({ pid: process.pid, date: "2026-12-04", log: "", started: "" }));
+  const auto = await send({ prompt: "x" });
+  assert.equal(auto.status, 409);
+  assert.match(((await auto.json()) as { error: string }).error, /autorun \(2026-12-04's scheduled videos\)/);
+  rmSync(join(s.store.dataDir, "autorun.lock"));
+
+  assert.equal((await send({ prompt: "x".repeat(301) })).status, 400);
+  assert.equal((await send({ prompt: "x" }, {})).status, 403);
+});

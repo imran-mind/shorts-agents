@@ -501,6 +501,11 @@ Status: done (2026-12-04) · Depends on: S10.3, S8.7
 - [x] The tick starts `autorun` in the background when due (chosen day, at or after the time, once a day, catches up after sleep); lock `data/autorun.lock`, log `data/logs/autorun-<date>.log`; a run that's busy makes the tick wait instead of failing
 - [x] `schedule` installs only the tick and removes the old daily `run` job
 
+### S10.5 Make a video now
+Status: done (2026-12-04) · Depends on: S10.4
+- [x] Create videos: a prompt box with **Generate video**, or **Let AI pick**; `POST /api/generate` starts `run --new [--topic "<prompt>"]` (the prompt is one argument, no shell; 300 characters max)
+- [x] Refused while another dashboard job or a scheduled autorun is running; the page then opens Video generation
+
 ---
 
 ## Appendix: coverage of the reference repo

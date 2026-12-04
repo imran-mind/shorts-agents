@@ -1,6 +1,6 @@
 // Dashboard server: node:http on 127.0.0.1 only. Serves index.html, local state, media files, and starts CLI commands.
 import { spawn, type ChildProcess } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
+import { liveLock } from "../autorun.ts";
 import { applySchedule, applySettings, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
@@ -127,7 +128,7 @@ export function createDashboard(deps: ServerDeps): Server {
   const logDir = join(deps.store.dataDir, "logs");
   // DASHBOARD_ORIGIN: the tunnel's https address (behind Cloudflare Access), whose pages may press buttons.
   const origins = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
-  let job: { cmd: string; pid?: number; started: string; log: string } | null = null;
+  let job: { cmd: string; pid?: number; started: string; log: string; topic?: string } | null = null;
   let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
 
   const spawnCli =
@@ -137,12 +138,15 @@ export function createDashboard(deps: ServerDeps): Server {
       return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env: deps.env, stdio: ["ignore", out, out], windowsHide: true });
     });
 
-  function start(cmd: Command): { ok: true; log: string } | { ok: false; running: string } {
+  function start(cmd: Command, args: string[] = [cmd], topic?: string): { ok: true; log: string } | { ok: false; running: string } {
     if (job) return { ok: false, running: job.cmd };
+    const auto = liveLock(deps.store.dataDir);
+    if (auto) return { ok: false, running: `autorun (${auto.date}'s scheduled videos)` };
     mkdirSync(logDir, { recursive: true });
     const log = join(logDir, `dashboard-${cmd}.log`);
-    const child = spawnCli([cmd], log);
-    job = { cmd, pid: child.pid, started: now().toISOString(), log };
+    writeFileSync(log, ""); // each job starts a fresh log, so the terminal shows only this job
+    const child = spawnCli(args, log);
+    job = { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) };
     child.on("exit", (code) => {
       last = { cmd, code, ended: now().toISOString(), log };
       job = null;
@@ -207,6 +211,19 @@ export function createDashboard(deps: ServerDeps): Server {
         if (!(COMMANDS as readonly string[]).includes(c)) return json(res, 400, { error: `unknown command "${c}"` });
         const r = start(c as Command);
         return r.ok ? json(res, 202, { started: c }) : json(res, 409, { error: `"${r.running}" is still running` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/generate") {
+        // Make a video now: the owner's prompt as the topic, or the AI's pick. The prompt is one argv item (no shell).
+        return void readBody(req)
+          .then((body) => {
+            const prompt = typeof body.prompt === "string" ? body.prompt.trim().replace(/\s+/g, " ") : "";
+            if (prompt.length > 300) return json(res, 400, { error: "Keep the prompt under 300 characters" });
+            const r = start("run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
+            return r.ok
+              ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
+              : json(res, 409, { error: `${r.running} is still running: wait for it to finish` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/approve") {
         const ep = url.searchParams.get("ep") ?? "";

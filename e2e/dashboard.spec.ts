@@ -231,3 +231,16 @@ test("create videos: run mode switches, days, time and the daily cap save and su
   await page.locator("#mode-max").selectOption("3");
   await expect(page.locator("#mode-msg")).toHaveText(/up to 3 a day/);
 });
+
+test("create videos: Generate with a prompt starts a run and opens Video generation", async ({ page }) => {
+  await page.goto("/#/create");
+  await page.locator("#gen-prompt").fill("What is an AI model, in layman's terms");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
+  await page.getByRole("button", { name: "Generate video" }).click();
+  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms" });
+  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page.locator("#crumbs")).toContainText("Video generation");
+  // The fake run ends after half a second; then Generate is free again.
+  await page.goto("/#/create");
+  await expect(page.getByRole("button", { name: "Let AI pick" })).toBeEnabled();
+});
