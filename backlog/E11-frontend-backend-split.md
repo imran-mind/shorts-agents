@@ -35,8 +35,8 @@ Status: done (2026-12-05) · Depends on: S11.3
 - [x] The same e2e tests run against the React app (`playwright.react.config.ts`: fixture backend + Vite); tests open the page they check instead of relying on every page being in the DOM
 
 ### S11.5 Create videos (React)
-Status: todo · Depends on: S11.3
-- [ ] Make a video now (prompt or AI pick), run mode (Scheduled / On demand, days, time, daily cap), ideas by date with the + row, edit, delete
+Status: done (2026-12-05) · Depends on: S11.3
+- [x] Make a video now (prompt or AI pick), run mode (Scheduled / On demand, days, time, daily cap), ideas by date with the + row, edit, delete
 
 ### S11.6 Video generation (React)
 Status: todo · Depends on: S11.3

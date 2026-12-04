@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayLabel, fmt, money, monthCells, safeUrl, shiftMonth, took, workLabel } from "./format.ts";
+import { addDays, dayLabel, fmt, money, monthCells, relDay, safeUrl, shiftMonth, took, workLabel } from "./format.ts";
 
 test("workLabel: the verb of the button's text, a generic label otherwise, none for icons", () => {
   assert.equal(workLabel("Save"), "Saving…");
@@ -40,4 +40,12 @@ test("safeUrl: only https links", () => {
   assert.equal(safeUrl("javascript:alert(1)"), null);
   assert.equal(safeUrl("http://x.example"), null);
   assert.equal(safeUrl(undefined), null);
+});
+
+test("addDays and relDay: across months and years; Today / Tomorrow / a date", () => {
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+  assert.equal(relDay("2026-12-05", "2026-12-05"), "Today");
+  assert.equal(relDay("2026-12-06", "2026-12-05"), "Tomorrow");
+  assert.equal(relDay("2026-12-07", "2026-12-05"), "Mon 7 Dec");
 });

@@ -53,3 +53,13 @@ export function shiftMonth(month: string, by: number): string {
 
 /** Only https: links become clickable (nothing from data can make a javascript: link). */
 export const safeUrl = (u: string | undefined | null) => (u && /^https:\/\//i.test(u) ? u : null);
+
+/** A YYYY-MM-DD moved by n days (calendar arithmetic, no time zone shifts). */
+export function addDays(d: string, n: number): string {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+}
+/** "Today", "Tomorrow", else "Mon 7 Dec". */
+export const relDay = (d: string, today: string) =>
+  d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });

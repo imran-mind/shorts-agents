@@ -2,6 +2,7 @@
 import { createElement, type FC } from "react";
 import type { PageId } from "../app/router.ts";
 import { Placeholder } from "./Placeholder.tsx";
+import { CreatePage } from "./create/CreatePage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { SetupPage } from "./setup/SetupPage.tsx";
 
@@ -13,7 +14,7 @@ const todo = (page: PageId): FC<PageProps> => () => createElement(Placeholder, {
 export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   profile: ProfilePage,
   setup: SetupPage,
-  create: todo("create"),
+  create: CreatePage,
   runs: todo("runs"),
   drafts: todo("drafts"),
   analytics: todo("analytics"),

@@ -31,6 +31,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E8 · Dashboard](backlog/E08-dashboard.md) | 7 | Node graph + channel page | Matches the prototype | 6/6 |
 | [E9 · Operations](backlog/E09-operations.md) | 7 | Schedule, safety, cleanup, runbook | **M4:** a week runs on phone approvals only | 7/7 |
 | [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 15/15 |
-| [E11 · Frontend / backend split](backlog/E11-frontend-backend-split.md) | 8 | `backend/` (pipeline + JSON API) and `frontend/` (React dashboard), each with its own CLAUDE.md | The dashboard runs as two servers and every page works as before | 4/9 |
+| [E11 · Frontend / backend split](backlog/E11-frontend-backend-split.md) | 8 | `backend/` (pipeline + JSON API) and `frontend/` (React dashboard), each with its own CLAUDE.md | The dashboard runs as two servers and every page works as before | 5/9 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
