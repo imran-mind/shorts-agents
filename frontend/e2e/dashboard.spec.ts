@@ -493,7 +493,7 @@ test("video drafts: calendar marks days with videos; a day shows its cards with 
   await expect(e07.locator("h3")).toHaveText("What Is a RAG Pipeline?");
   await expect(e07).toContainText("e07 · v1 · 58 s");
   await expect(e07.locator(".dstats")).toContainText("Cost$1.06");
-  await expect(e07.locator(".dstats")).toContainText("Made in13 min"); // 60 s + 720 s, publish not counted
+  await expect(e07.locator(".dstats")).toContainText("Made in13 min"); // 60 s + 720 s + 20 s, publish not counted
 
   // Play swaps the cover for the video.
   await e07.getByRole("button", { name: "Play e07" }).click();

@@ -74,7 +74,7 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   run.note("cover: What Is a RAG Pipeline?");
   run.note("approval: waiting: e07 v1 is waiting for your decision");
   run.costUsd = 1.0612;
-  run.timing = { research: { started: "2026-12-04T03:40:00Z", ms: 60_000 }, video: { started: "2026-12-04T03:45:00Z", ms: 720_000 }, publish: { started: "x", ms: 5_000 } };
+  run.timing = { research: { started: "2026-12-04T03:40:00Z", ms: 60_000 }, video: { started: "2026-12-04T03:45:00Z", ms: 720_000 }, cover: { started: "2026-12-04T03:57:00Z", ms: 20_000 }, publish: { started: "x", ms: 5_000 } };
   run.save();
   store.runState("2026-12-01").save(); // an older, empty run for the picker
   // Video drafts: an older finished video, approved and already private on YouTube.

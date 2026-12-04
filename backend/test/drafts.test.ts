@@ -42,7 +42,9 @@ test("drafts: a month's items, counts per day, and the latest day overall", () =
 });
 
 test("drafts: time to make sums measured step times (not publish); old runs use the log, across midnight", () => {
-  assert.deepEqual(makeTime({ log: [], timing: { video: { started: "x", ms: 400_000 }, script: { started: "x", ms: 60_000 }, publish: { started: "x", ms: 9_000_000 } } }), { ms: 460_000, estimated: false });
+  assert.deepEqual(makeTime({ log: [], timing: { video: { started: "x", ms: 400_000 }, script: { started: "x", ms: 60_000 }, cover: { started: "x", ms: 20_000 }, publish: { started: "x", ms: 9_000_000 } } }), { ms: 480_000, estimated: false });
+  // Made before step timing existed, with only a later step timed: the measured times don't cover the making, so the log decides.
+  assert.deepEqual(makeTime({ log: ["22:20:06 research: x", "22:33:29 cover: y"], timing: { approval: { started: "x", ms: 1 } } }), { ms: 803_000, estimated: true });
   assert.deepEqual(makeTime({ log: ["22:20:06 research: my normal 222 views", "22:33:29 cover: \"How\"", "22:33:35 approval: sent"] }), { ms: 803_000, estimated: true });
   assert.deepEqual(makeTime({ log: ["23:50:00 research: x", "00:05:00 cover: y"] }), { ms: 900_000, estimated: true });
   assert.deepEqual(makeTime({ log: ["10:00:00 research: x"] }), { ms: null, estimated: true });

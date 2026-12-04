@@ -50,10 +50,11 @@ const seconds = (hms: string): number => {
   return (h ?? 0) * 3600 + (m ?? 0) * 60 + (s ?? 0);
 };
 
-/** Time to make: measured step times when the run has them, else the run log from its first line to the cover. */
+/** Time to make: measured step times when they cover the making (through `cover`), else the run log from its first line to the cover.
+ * (Runs made before step timing existed can still get a later step timed, e.g. approval; those use the log.) */
 export function makeTime(run: Pick<RunData, "log"> & { timing?: unknown }): { ms: number | null; estimated: boolean } {
   const timing = run.timing as Record<string, StepTiming> | undefined;
-  if (timing && Object.keys(timing).length) {
+  if (timing?.cover) {
     const ms = Object.entries(timing)
       .filter(([step]) => !AFTER.has(step))
       .reduce((sum, [, t]) => sum + (Number.isFinite(t.ms) ? t.ms : 0), 0);
