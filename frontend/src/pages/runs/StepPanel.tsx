@@ -1,0 +1,192 @@
+// What one step of the shown run produced. Text from data is rendered as text; links only when https.
+import type { ReactNode } from "react";
+import type { AppState, PostedView } from "@contract";
+import { media } from "../../api/client.ts";
+import { fmt, safeUrl } from "../../lib/format.ts";
+import { NODES, type NodeState } from "../../lib/graph.ts";
+import { Button } from "../../ui/Button.tsx";
+
+const by = Object.fromEntries(NODES.map((n) => [n.id, n]));
+const STATE: Record<NodeState, string> = { done: "done", running: "running", you: "your turn", failed: "failed" };
+
+const Link = ({ url, children }: { url?: string; children?: ReactNode }) => {
+  const u = safeUrl(url);
+  return u ? <a href={u} target="_blank" rel="noopener noreferrer">{children ?? url}</a> : <>{children ?? url}</>;
+};
+function List<T>({ items, empty = "Nothing yet.", children }: { items?: T[]; empty?: string; children(x: T): ReactNode }) {
+  return items?.length ? <ul className="dl">{items.map((x, i) => <li key={i}>{children(x)}</li>)}</ul> : <p className="small">{empty}</p>;
+}
+const H = ({ children }: { children: ReactNode }) => <h4>{children}</h4>;
+const YT = ({ id }: { id?: string }) => (id ? <Link url={`https://www.youtube.com/shorts/${id}`}>Open on YouTube</Link> : null);
+/** Script lines carry scene hints as [spoken|shown]; show what's on screen. */
+const shown = (l: string) => l.replace(/\[([^|\]]*)\|([^\]]*)\]/g, "$2");
+
+export function StepPanel({ id, S, st, sub, onApprove }: { id: string; S: AppState; st: Record<string, NodeState>; sub: Record<string, string>; onApprove(ep: string): Promise<void> }) {
+  const n = by[id]!;
+  return (
+    <>
+      <h3>{n.t}</h3>
+      <p style={{ margin: 0, fontSize: 15 }}>{n.d}</p>
+      <dl className="kv">
+        <dt>In → out</dt><dd>{n.io}</dd>
+        <dt>Status</dt><dd>{st[id] ? STATE[st[id]!] : "not run yet"}{sub[id] ? ` · ${sub[id]}` : ""}</dd>
+      </dl>
+      {S.run && <Detail id={id} S={S} onApprove={onApprove} />}
+    </>
+  );
+}
+
+function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: string): Promise<void> }) {
+  const r = S.run!;
+  const p: PostedView | undefined = S.stores.posted.find((x) => x.episode === r.episode);
+  switch (id) {
+    case "research":
+      return (<><H>Outliers</H><List items={r.outliers} empty="No outliers in this run.">{(o) => <><Link url={o.url}>{o.title}</Link> <span className="small">· {o.channel} · {fmt(o.views)} views · {o.multiple}×</span></>}</List></>);
+    case "hooks":
+      return (<><H>New hooks this run</H><List items={r.hooks}>{(x) => <><b>{x.type}</b> {x.hook}</>}</List></>);
+    case "bank":
+      return (<><H>Newest in the hook bank</H><List items={S.stores.hookBank}>{(x) => <><b>{x.type}</b> {x.hook}{x.source === "OUR HIT" && <> <span className="tag">our hit</span></>}</>}</List></>);
+    case "map":
+      return (<><H>Content map</H><List items={S.stores.contentMap.slice(-25).reverse()}>{(x) => <><span className="tag">{x.status}</span> {x.topic}{x.episode && <span className="small"> · {x.episode}</span>}</>}</List></>);
+    case "lessons":
+    case "lesson":
+      return (<><H>Lessons (every script obeys them)</H><List items={S.stores.lessons} empty="No lessons yet: they come from flops.">{(x) => <>{x.lesson} <span className="small">· from {x.from}</span></>}</List></>);
+    case "strategy":
+      return r.topic ? (<><H>Topic</H><p>{r.topic.topic}</p><dl className="kv"><dt>Angle</dt><dd>{r.topic.angle}</dd><dt>Twist</dt><dd>{r.topic.twist}</dd><dt>Why</dt><dd>{r.topic.why}</dd></dl></>) : null;
+    case "script":
+      return r.script ? (
+        <>
+          <H>{r.script.title || "Script"}</H>
+          <ol className="lines" start={0}>{r.script.lines.map((l, i) => <li key={i}>{shown(l)}</li>)}</ol>
+          {r.script.hook && <p className="small">Hook template ({r.script.hookType}): {r.script.hook}</p>}
+        </>
+      ) : null;
+    case "factcheck": {
+      const f = r.factcheck;
+      if (!f) return null;
+      return (
+        <>
+          <H>{f.pass ? "Passed" : "Not passed"}</H>
+          {f.flags?.length ? <List items={f.flags}>{(x) => <><b>{x.severity}</b> line {x.line}: {x.problem}<br /><span className="small">Fix: {x.fix}</span></>}</List> : <p className="small">No flags.</p>}
+          <H>Sources</H>
+          <List items={f.sources}>{(s) => <><Link url={s.url} /><br /><span className="small">{s.supports}</span></>}</List>
+        </>
+      );
+    }
+    case "style":
+      return r.style ? <p>Style: <b>{r.style}</b>{r.video?.mood && ` · mood ${r.video.mood}`}</p> : null;
+    case "video": {
+      const v = r.video;
+      if (!v) return null;
+      return (
+        <>
+          <dl className="kv">
+            <dt>Episode</dt><dd>{r.episode} · {v.slug}</dd>
+            <dt>Length</dt><dd>{Math.round(v.duration ?? 0)} s</dd>
+            <dt>Music</dt><dd>{v.music || "none"}</dd>
+            <dt>Scenes</dt><dd>{(v.scenes ?? []).join(", ")}</dd>
+          </dl>
+          {v.sheet && (<><H>Contact sheet</H><a href={media(v.sheet)} target="_blank" rel="noopener noreferrer"><img className="sheet" src={media(v.sheet)} alt={`Contact sheet of ${r.episode}`} /></a></>)}
+        </>
+      );
+    }
+    case "framecheck":
+      return (
+        <>
+          <List items={r.framecheck?.rounds} empty="No frame-check rounds.">{(x) => <>Round {x.round}: {x.verdict}</>}</List>
+          {r.render?.mp4 && (<><H>Video</H><video className="player" controls preload="metadata" src={media(r.render.mp4)} /></>)}
+        </>
+      );
+    case "cover": {
+      const m = r.meta;
+      if (!m) return null;
+      return (
+        <>
+          {m.cover && <img className="cover" src={media(m.cover)} alt={`Cover of ${r.episode}`} />}
+          <dl className="kv">
+            <dt>Title</dt><dd>{m.title}</dd>
+            <dt>Description</dt><dd style={{ whiteSpace: "pre-line" }}>{m.description}</dd>
+            <dt>Hashtags</dt><dd>{(m.hashtags ?? []).join(" ")}</dd>
+            <dt>Tags</dt><dd>{(m.tags ?? []).join(", ")}</dd>
+            <dt>Pinned</dt><dd>{m.pinnedComment}</dd>
+          </dl>
+        </>
+      );
+    }
+    case "approval": {
+      const a = r.approval;
+      if (!a) return null;
+      const waiting = a.status === "asked" || a.status === "edit-asked";
+      return (
+        <>
+          <dl className="kv">
+            <dt>Version</dt><dd>v{a.version} · {a.channel}</dd>
+            <dt>Status</dt><dd>{a.status}{a.by && ` by ${a.by}`}</dd>
+            {a.editRequest && (<><dt>Edit</dt><dd>{a.editRequest}</dd></>)}
+          </dl>
+          <List items={a.history.slice().reverse()}>{(x) => <>v{x.version} {x.status} <span className="small">{new Date(x.at).toLocaleString()}{x.note && ` · ${x.note}`}</span></>}</List>
+          {waiting && r.episode && (
+            <>
+              <div className="bar">
+                <Button main id="p-approve" onClick={(e) => !confirm(`Approve ${r.episode} for publishing?`) && e.preventDefault()} action={() => onApprove(r.episode!)}>
+                  {`Approve ${r.episode} v${a.version}`}
+                </Button>
+              </div>
+              <p className="small">
+                Approving here also runs a tick: it goes to YouTube as a private video and gets an upload pack. <a href={`#/drafts?ep=${encodeURIComponent(r.episode)}`}>Review {r.episode} in Video drafts</a>
+              </p>
+            </>
+          )}
+        </>
+      );
+    }
+    case "publish": {
+      const u = r.publish;
+      if (!u) return null;
+      const yt = u.youtubeId ?? p?.youtubeId;
+      return (
+        <>
+          <dl className="kv">
+            <dt>How</dt><dd>{u.mode === "pack" ? "Upload pack (upload by hand)" : "Scheduled on YouTube"}</dd>
+            <dt>Post time</dt><dd>{new Date(u.postAt).toLocaleString()}</dd>
+            <dt>Archive</dt><dd>{u.archive}</dd>
+            {yt && (<><dt>YouTube</dt><dd><YT id={yt} /></dd></>)}
+          </dl>
+          {u.pack && <p><a href={media(u.pack)} target="_blank" rel="noopener noreferrer">Open upload-pack.txt</a></p>}
+        </>
+      );
+    }
+    case "analytics": {
+      if (!p) return <p className="small">Not posted yet.</p>;
+      const v = p.verdict;
+      return (
+        <>
+          {v ? (
+            <>
+              <p><b>{v.kind}</b>{v.multiple != null && ` · ${v.multiple}× your normal (${fmt(v.median)} views)`}</p>
+              <p className="small">{v.basis}</p>
+            </>
+          ) : <p className="small">No verdict yet.</p>}
+          <H>Snapshots</H>
+          <List items={p.stats} empty="No snapshots yet.">
+            {(s) => <>Day {s.day}: {fmt(s.views)} views{s.likes != null && ` · ${fmt(s.likes)} likes`}{s.averageViewPercentage != null && ` · ${s.averageViewPercentage}% viewed`}{s.source === "public" && <span className="small"> (public counts)</span>}</>}
+          </List>
+          <YT id={p.youtubeId} />
+        </>
+      );
+    }
+    case "remix":
+      return (<><H>Remix hooks from our hits</H><List items={S.stores.hookBank.filter((x) => x.source === "OUR HIT")} empty="No hits yet.">{(x) => <><b>{x.type}</b> {x.hook}</>}</List></>);
+    case "reply":
+      return (
+        <>
+          <List items={S.replies.filter((x) => x.episode === r.episode)} empty="No comments drafted for this video.">
+            {(x) => <><span className="tag">{x.status}</span> <b>{x.author}</b>: {x.comment}{x.draft && <><br />→ {x.draft}</>}</>}
+          </List>
+          <p className="small">Post or skip them on <a href="#/comments">Comments</a>.</p>
+        </>
+      );
+    default:
+      return null;
+  }
+}

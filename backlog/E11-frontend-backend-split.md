@@ -39,9 +39,10 @@ Status: done (2026-12-05) · Depends on: S11.3
 - [x] Make a video now (prompt or AI pick), run mode (Scheduled / On demand, days, time, daily cap), ideas by date with the + row, edit, delete
 
 ### S11.6 Video generation (React)
-Status: todo · Depends on: S11.3
-- [ ] Node graph with states and live wires, step panels (approve here), Plan / Run / Tick, Reset view, live terminal
+Status: done (2026-12-05) · Depends on: S11.3
+- [x] Node graph with states and live wires, step panels (approve here), Plan / Run / Tick, Reset view, live terminal
 
+- [x] Graph data, wire geometry, step status and terminal parsing are pure helpers in `src/lib` with tests; the contract now has the real fact-check flag fields and `followedUp`
 ### S11.7 Video drafts, Analytics, Comments (React)
 Status: todo · Depends on: S11.3
 - [ ] Video drafts: calendar, cards with cost and time, play, approve, reject

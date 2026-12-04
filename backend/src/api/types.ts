@@ -60,7 +60,7 @@ export interface RunView {
   hooks?: { hook: string; type: string }[];
   topic?: { topic: string; angle?: string; twist?: string; why?: string; fromMap?: boolean };
   script?: { slug: string; title: string; lines: string[]; hook?: string; hookType?: string; words?: number };
-  factcheck?: { pass: boolean; rounds?: number; flags?: { line?: number; claim?: string; verdict?: string; why?: string; severity?: string }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
+  factcheck?: { pass: boolean; rounds?: number; flags?: { line: number; claim: string; problem: string; fix: string; severity: "major" | "minor" }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
   style?: string;
   video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string };
   framecheck?: { rounds?: { round: number; verdict: string; notes?: string }[] };
@@ -139,6 +139,8 @@ export interface PostedView {
   stats?: Snapshot[];
   verdict?: { kind: "hit" | "normal" | "flop" | "unknown"; day: number; views: number; median: number | null; multiple: number | null; basis: string; at: string };
   verdictViews: number | null;
+  /** The remix / lesson for the verdict is done. */
+  followedUp?: boolean;
 }
 
 export interface Idea {
