@@ -213,3 +213,9 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 .term.live #term-out::after{content:"█";display:inline-block;margin-left:2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.term.live .led,.term.live #term-out::after{animation:none}}
+/* ---- Create videos: "+" idea row ---- */
+.dayrow{display:flex;align-items:center;gap:10px;margin-top:16px}
+.dayrow h3{font-size:18px;margin:0;margin-right:auto}
+.plus{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font:600 24px/1 Inter,sans-serif;display:grid;place-items:center;background:var(--ink);color:var(--bg)}
+.ideas li.adding{border-color:var(--ink);border-style:solid}
+.ideas li.adding::before{content:"+"!important}

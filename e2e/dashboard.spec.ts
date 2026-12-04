@@ -167,13 +167,27 @@ test("profile: voice dropdowns save; connections say what's missing and how to f
   await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
 });
 
-test("create videos: add ideas line by line for tomorrow, edit one, delete one", async ({ page }) => {
+test("create videos: add ideas with + for tomorrow, edit one, delete one", async ({ page }) => {
   await page.goto("/#/create");
   await expect(page.locator('#idea-days button[aria-selected=true]')).toContainText("Tomorrow");
   await expect(page.locator("#crumbs")).toContainText("Ideas · Tomorrow");
-  await page.locator("#idea-text").fill("What is a REST API\nWhy Docker images get big\n\nHow DNS finds a website");
-  await page.getByRole("button", { name: "Add ideas" }).click();
-  await expect(page.locator("#idea-msg")).toHaveText(/Added 3 ideas/);
+  await expect(page.locator("textarea#idea-text")).toHaveCount(0);
+  await expect(page.locator("#idea-list li.empty")).toContainText("Press + to add one");
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  const newIdea = page.getByRole("textbox", { name: "New idea" });
+  await expect(newIdea).toBeFocused();
+  // Escape closes the row without adding.
+  await newIdea.press("Escape");
+  await expect(page.locator("#idea-new")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  for (const idea of ["What is a REST API", "Why Docker images get big", "How DNS finds a website"]) {
+    await page.locator("#idea-new").fill(idea);
+    await page.locator("#idea-new").press("Enter");
+    await expect(page.locator("#idea-msg")).toHaveText(/Added 1 idea/);
+    await expect(page.locator("#idea-new")).toBeFocused(); // ready for the next one
+    await expect(page.locator("#idea-new")).toHaveValue("");
+  }
+  await page.getByRole("button", { name: "Cancel" }).click();
   const rows = page.locator("#idea-list li");
   await expect(rows).toHaveCount(3);
   await expect(page.locator('#idea-days button[aria-selected=true] small')).toHaveText("3 ideas");

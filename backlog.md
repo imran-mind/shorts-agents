@@ -517,6 +517,10 @@ Status: done (2026-12-04) · Depends on: S10.6
 - [x] No connection pills in the sidebar (they live on Profile & settings)
 - [x] Video generation: no run date picker (the schedule is on Create videos; the page shows the latest run); **Reset view** clears the selected step, fits the graph and goes back to the latest run
 
+### S10.8 Ideas with a "+" button
+Status: done (2026-12-04) · Depends on: S10.7
+- [x] The big textarea is gone: a round **+** (top right of the day's list) opens a one-line input; Enter adds the idea and opens the next empty row, Esc or Cancel closes it; pasting several lines adds several ideas
+
 ---
 
 ## Appendix: coverage of the reference repo
