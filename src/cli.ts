@@ -5,6 +5,7 @@ import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
+import { uploadDraft } from "./agents/draft.ts";
 import * as feedback from "./agents/feedback.ts";
 import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
@@ -69,6 +70,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   tick                       publish approved, replies, analytics (every 30 min)
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
+  draft <eNN>                upload an approved episode as a private draft (no publish time)
   schedule [--print]         install the daily run + 30-min tick as OS jobs (--print: show only)
   unschedule                 remove them
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
@@ -193,6 +195,15 @@ async function main([command, ...args]: string[]): Promise<void> {
       const episode = args[0];
       if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");
       console.log(approveLocally(store, episode, "cli", new Date()));
+      return;
+    }
+    case "draft": {
+      // Upload an approved episode as a private draft (no publish time). Approving it is a separate, explicit step.
+      const ep = args[0] ?? "";
+      if (!/^e\d{2,}$/.test(ep)) throw new Error("Usage: draft <eNN>");
+      const uploader = publish.uploaderFromEnv(store.dataDir);
+      if (!uploader) throw new Error("YouTube login missing: run `npx tsx src/cli.ts login` (needs YT_CLIENT_ID and YT_CLIENT_SECRET in .env)");
+      for (const line of await uploadDraft(store, ep, uploader, new Date())) console.log(line);
       return;
     }
     case "posted": {

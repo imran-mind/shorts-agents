@@ -322,8 +322,8 @@ export interface UploadInput {
   title: string;
   description: string;
   tags: string[];
-  /** Scheduled publish time; the video stays private until then. */
-  publishAt: Date;
+  /** Scheduled publish time; the video stays private until then. Null = a private draft with no time. */
+  publishAt: Date | null;
   madeForKids: boolean;
   /** AI-generated voice or visuals that look real: disclosed to YouTube. */
   syntheticMedia: boolean;
@@ -334,7 +334,7 @@ export const insertBody = (v: UploadInput) => ({
   snippet: { title: v.title, description: v.description, tags: v.tags },
   status: {
     privacyStatus: "private",
-    publishAt: v.publishAt.toISOString(),
+    ...(v.publishAt ? { publishAt: v.publishAt.toISOString() } : {}),
     selfDeclaredMadeForKids: v.madeForKids,
     containsSyntheticMedia: v.syntheticMedia,
   },
