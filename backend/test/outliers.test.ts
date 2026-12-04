@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import {
   applyTopicLabels, dropMadeTopics, findOutliers, outlierLines, rankOutliers, run, type ResearchDeps,
 } from "../src/agents/research.ts";
+import { setLive } from "../src/lib/live.ts";
 import type { ask } from "../src/lib/llm.ts";
 import type { Outlier } from "../src/lib/schemas.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
@@ -126,7 +127,19 @@ function setup(t: TestContext, { key = true, offTopic = [] as string[], unlabell
 test("research finds outliers across config, kept and newly discovered channels", async (t) => {
   const s = setup(t);
   const state = s.store.runState("2026-11-28");
+  const lines: string[] = [];
+  const before = setLive((l) => void lines.push(l));
+  t.after(() => setLive(before));
   await run(state, s.deps);
+
+  // Live logs narrate each lookup as it happens (none of it goes into the run file's log).
+  assert.ok(lines.some((l) => l.startsWith("▸ my channel: ") && l.includes("normal 100 views")), lines.join("|"));
+  assert.ok(lines.includes('🔎 YouTube search "phone heat"'));
+  assert.ok(lines.some((l) => /^▸ \d+ Shorts, best ".*" 9k views$/.test(l)), lines.join("|"));
+  assert.ok(lines.some((l) => l.startsWith("★ outlier \"Five times\" ") && l.endsWith("(5.0×)")), lines.join("|"));
+  assert.ok(lines.some((l) => l.includes("too small to compare")));
+  assert.ok(lines.includes("· skipped 1 outlier on topics I've already made"));
+  assert.ok(!state.log.some((l) => l.includes("🔎")));
 
   assert.deepEqual(s.searched, ["phone heat"]); // the "..." placeholder is skipped
   assert.deepEqual(s.scanned.toSorted(), ["UCcfg", "UCkeep", "UCme", "UCnew1", "UCnew2"]); // no UCdrop, no UCnew3 (maxDiscover 2)

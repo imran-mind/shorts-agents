@@ -54,7 +54,8 @@ src/
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts
     replies.ts analytics.ts feedback.ts edit.ts
   lib/
-    llm.ts               # the ONLY module that spawns `claude`
+    llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs
+    live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
     persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export
@@ -86,9 +87,10 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
 2. **Steps are resumable and idempotent.** The pipeline skips steps in `done`. Any step can be re-run alone with `step <name>`. A step must be safe to run twice (no duplicate uploads, no duplicate hook-bank entries).
 3. **Save after every step.** Set `current` before, push to `done` after, record `failed` + a log line on error, then stop and notify (Telegram) instead of continuing.
 4. **All Claude calls go through `lib/llm.ts`.**
-   - `ask<T>(prompt, schema, opts)`: no tools, returns `structured_output` validated against the schema. Flags: `-p --output-format json --json-schema <schema> --model <model> --no-session-persistence --strict-mcp-config`.
+   - `ask<T>(prompt, schema, opts)`: no tools, returns `structured_output` validated against the schema. Flags: `-p --output-format stream-json --verbose --json-schema <schema> --model <model> --no-session-persistence --strict-mcp-config`.
    - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass an explicit `--allowedTools` list; use `--permission-mode acceptEdits`; never `bypassPermissions`.
    - Log `total_cost_usd` and duration for every call into the run file.
+   - Both stream (`stream-json`): every tool call Claude makes shows in Live logs as it happens (`describeTool`), with a start line, a heartbeat while it thinks and a done line with cost. Give each call a short `label` ("writing the script"). Steps narrate their own non-Claude work (YouTube lookups) with `live()` from `lib/live.ts`: terminal only, never the run file's log, which `state.note()` keeps short.
    - Models come from `config.models` (`text: "sonnet"`, `video: "opus"`). Don't hard-code model names elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.

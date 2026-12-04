@@ -313,6 +313,11 @@ test("video generation: the terminal streams a run live in green, steps bright, 
   expect(await page.locator("#term-out .ln").count()).toBeGreaterThan(early);
   await expect(page.locator("#term-out .ln.bad")).toContainText("failed to reach one source");
   await expect(page.locator("#term-out .ln.dim").first()).toContainText("cost: $0.31");
+  // Live lines: each search Claude or research makes, in their own colour; finished calls and outliers green.
+  await expect(page.locator("#term-out .ln.tool").first()).toHaveText('  🔎 YouTube search "ai model explained"');
+  await expect(page.locator("#term-out .ln.tool")).toContainText(['🔎 YouTube search', "▸ Claude (sonnet): fact-checking 13 lines", '🔎 web search "how many parameters']);
+  await expect(page.locator("#term-out .ln.good").first()).toContainText("★ outlier");
+  expect(await page.locator("#term-out .ln.tool").first().evaluate((e) => getComputedStyle(e).color)).toBe("rgb(127, 231, 255)");
   // Green on black.
   expect(await page.locator("#term-out").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(57, 255, 20)");
   expect(await term.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(5, 8, 5)");
@@ -320,7 +325,7 @@ test("video generation: the terminal streams a run live in green, steps bright, 
   await expect(page.locator("#term-state")).toHaveText("idle", { timeout: 10_000 });
   await expect(page.locator("#term-title")).toHaveText("run finished");
   await expect(page.locator("#term-out")).toContainText("Done. Claude cost: $0.31");
-  await expect(page.locator("#term-out .ln")).toHaveCount(14);
+  await expect(page.locator("#term-out .ln")).toHaveCount(19);
 });
 
 test("phone width: no page scrolls sideways", async ({ page }) => {

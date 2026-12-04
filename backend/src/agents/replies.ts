@@ -99,6 +99,7 @@ export async function redraftReply(deps: Pick<RepliesDeps, "store" | "ask" | "no
     : `\n\nThe owner wants a reply to this comment (action "reply").`;
   const { data, usage } = await deps.ask(replyPrompt(cfg, { episode: d.episode ?? "?", title: entry?.title ?? "" }, run, [comment], extra), replyBatchSchema, {
     model: cfg.models.text,
+    label: "redrafting a comment reply",
   });
   run?.addCost(usage.usd, usage.ms, "replies");
   run?.save();
@@ -153,7 +154,7 @@ export async function draftReplies(deps: RepliesDeps): Promise<string[]> {
     const fresh = newComments(threads, store.replyDrafts.get(), now).slice(0, BATCH);
     if (fresh.length) {
       const run = runForEpisode(store, p.episode);
-      const { data, usage } = await deps.ask(replyPrompt(cfg, p, run, fresh), replyBatchSchema, { model: cfg.models.text });
+      const { data, usage } = await deps.ask(replyPrompt(cfg, p, run, fresh), replyBatchSchema, { model: cfg.models.text, label: `drafting replies to ${fresh.length} comments` });
       run?.addCost(usage.usd, usage.ms, "replies");
       run?.save();
       const drafts = toDrafts(data, fresh, { episode: p.episode, keyword: cfg.reply.guideKeyword, guideLink: cfg.reply.guideLink, at: now.toISOString() });

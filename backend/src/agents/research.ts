@@ -1,4 +1,5 @@
 // Research agent: my channel's normal, then outlier Shorts in the niche.
+import { live } from "../lib/live.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { topicLabelsSchema, type Config, type ContentMap, type DiscoveredChannels, type Outlier } from "../lib/schemas.ts";
@@ -139,6 +140,8 @@ interface Target {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const num = (n: number) => Math.round(n).toLocaleString("en-US");
+const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
+const quoted = (t: string) => `"${t.length > 60 ? `${t.slice(0, 59)}…` : t}"`;
 
 export async function run(state: Run, deps: ResearchDeps = { store: defaultStore, yt: youtube, ask }): Promise<void> {
   const { store, yt } = deps;
@@ -154,7 +157,9 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   // 0. My channel. Research is still useful without it, so a problem here is only noted.
   let myId: string | null = null;
   try {
+    live(`▸ YouTube: measuring my channel ${cfg.handle}`);
     const mine = await measureMyChannel(deps);
+    live(`▸ my channel: ${mine.shorts.length} Shorts, normal ${mine.median === null ? "unknown" : `${num(mine.median)} views`}`);
     myId = mine.channelId;
     state.note(`research: my normal ${mine.median === null ? "unknown (no Shorts yet)" : `${num(mine.median)} views`}`);
   } catch (e) {
@@ -166,6 +171,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   const targets = new Map<string, Target>();
   for (const ref of r.channels) {
     try {
+      live(`▸ YouTube: looking up channel ${ref}`);
       const target = await resolveChannel(yt, ref);
       if (target) targets.set(target.id, target);
       else state.note(`research: channel ${ref} from config not found`);
@@ -185,7 +191,11 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   if (queries.length === 0) state.note('research: no searches in config.json ("research.searches")');
   const candidates = new Map<string, { title: string; hit: Video; query: string }>();
   for (const query of queries) {
-    for (const hit of await yt.search(query, { shorts: true, maxSeconds: r.maxSeconds })) {
+    live(`🔎 YouTube search ${quoted(query)}`);
+    const hits = await yt.search(query, { shorts: true, maxSeconds: r.maxSeconds });
+    const top = hits.toSorted((a, b) => b.views - a.views)[0];
+    live(`▸ ${hits.length} Shorts${top ? `, best ${quoted(top.title)} ${short(top.views)} views` : ""}`);
+    for (const hit of hits) {
       if (known.has(hit.channelId)) continue;
       const seen = candidates.get(hit.channelId);
       if (!seen || seen.hit.views < hit.views) candidates.set(hit.channelId, { title: hit.channelTitle, hit, query });
@@ -195,6 +205,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
     .toSorted(([, a], [, b]) => b.hit.views - a.hit.views)
     .slice(0, r.maxDiscover);
   for (const [id, c] of fresh) {
+    live(`▸ new channel ${c.title} (from ${quoted(c.query)})`);
     const uploads = await yt.uploadsPlaylist(id);
     if (uploads)
       targets.set(id, {
@@ -212,10 +223,18 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   for (const t of targets.values()) {
     let normal: number | null = null;
     try {
+      live(`▸ YouTube: reading ${t.title}'s last ${r.lastN} Shorts`);
       const shorts = await yt.lastShorts(t.uploads, r.lastN, r.maxSeconds);
       normal = median(shorts.map((v) => v.views));
-      if (normal === null || normal < MIN_CHANNEL_MEDIAN) lowMedian++;
-      else found.push(...findOutliers(shorts, normal, r.outlierMultiple));
+      if (normal === null || normal < MIN_CHANNEL_MEDIAN) {
+        lowMedian++;
+        live(`· ${t.title}: normal ${normal === null ? "unknown" : num(normal)} views, too small to compare`);
+      } else {
+        const hits = findOutliers(shorts, normal, r.outlierMultiple);
+        found.push(...hits);
+        live(`▸ ${t.title}: ${shorts.length} Shorts, normal ${num(normal)} views, ${hits.length} outlier${hits.length === 1 ? "" : "s"}`);
+        for (const o of rankOutliers(hits, 3)) live(`★ outlier ${quoted(o.title)} ${short(o.views)} views (${o.multiple.toFixed(1)}×)`);
+      }
     } catch (e) {
       state.note(`research: ${t.title} skipped: ${message(e)}`);
       if (!t.why) continue;
@@ -229,6 +248,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
 
   // 4. Drop topics I've made, then off-topic ones (one Claude call), and keep the best 15.
   const { kept, dropped } = dropMadeTopics(found, store.contentMap.get());
+  if (dropped.length) live(`· skipped ${dropped.length} outlier${dropped.length === 1 ? "" : "s"} on topics I've already made`);
   const toCheck = rankOutliers(kept, MAX_CHECKED);
   let onTopic = toCheck;
   let offTopic: OffTopic[] = [];
@@ -236,7 +256,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
     const { data, usage } = await deps.ask(
       prompt("offtopic", { outliers: outlierLines(toCheck) }),
       topicLabelsSchema,
-      { model: cfg.models.research },
+      { model: cfg.models.research, label: `checking ${toCheck.length} outliers are on topic` },
     );
     state.addCost(usage.usd, usage.ms, "research");
     const labelled = applyTopicLabels(toCheck, data.labels);

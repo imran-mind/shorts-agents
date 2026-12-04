@@ -208,6 +208,7 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 #term-out .bad{color:#ff5f56;text-shadow:0 0 6px rgba(255,95,86,.45)}
 #term-out .good{color:#a6ff8f}
 #term-out .dim{color:#4f8a49;text-shadow:none}
+#term-out .tool{color:#7fe7ff;text-shadow:0 0 6px rgba(127,231,255,.35)}
 #term-out .auto{color:#ffd866;text-shadow:0 0 6px rgba(255,216,102,.35)}
 .term.live #term-out::after{content:"█";display:inline-block;margin-left:2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}

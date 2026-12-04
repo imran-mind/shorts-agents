@@ -96,7 +96,7 @@ export async function run(state: Run, deps: HooksDeps = { store: defaultStore, a
       recent_hooks: recent.length ? recent.map((h) => `- (${h.type}) ${h.hook}`).join("\n") : "(none yet)",
     }),
     hooksSchema,
-    { model: store.cfg().models.text },
+    { model: store.cfg().models.text, label: `writing hooks from ${fresh.length} outliers` },
   );
   state.addCost(usage.usd, usage.ms, "hooks");
 

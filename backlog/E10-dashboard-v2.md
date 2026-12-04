@@ -92,3 +92,9 @@ Status: done (2026-12-05) · Depends on: S10.15
 - [x] Video drafts picks a day from one horizontal week (Mon–Sun) under the page title instead of the month calendar: the month and year on top (the picked day's), ‹ › move a week back or forward across month ends (same weekday), a count under each day with videos, today outlined
 - [x] Keyboard: ←/→ a day (into the next or previous week), PageUp/PageDown a week, Home/End the week's ends, Enter picks; a week spanning two months shows both months' videos
 - [x] The day's video cards below, full width; a phone shows the whole week without scrolling sideways
+
+### S10.17 Live steps in Live logs
+Status: done (2026-12-05) · Depends on: S10.16
+- [x] Every Claude call streams (`stream-json`): Live logs show what it's doing as it happens (a start line with what the call is for, each web search, page read, file read or edit, command, MCP tool, a failed tool in red, "still working" while it thinks, and a done line with time, cost and tool count)
+- [x] Research narrates each YouTube lookup: my channel, each search and its best hit, each new channel, each channel's normal and its outliers (★), skipped made topics; the run file's log keeps only the summaries
+- [x] The terminal colours live lines: tools cyan, done and outliers green, failures red, waiting dim
