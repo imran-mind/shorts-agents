@@ -251,7 +251,7 @@ function statusOf(){st={};sub={};const r=S&&S.run;if(!r)return;
 const running=!!(S.job&&(S.job.cmd==="plan"||S.job.cmd==="run"||S.job.cmd==="tick"));
 for(const id of PIPE){if(r.done.includes(id))st[id]="done";else if(r.failed===id)st[id]="failed";else if(r.current===id&&running)st[id]="running"}
 if(r.done.length)st.trigger="done";
-const a=r.approval;if(a&&!r.done.includes("approval")){if(a.status==="asked"||a.status==="edit-asked")st.approval="you";else if(a.status==="edit")st.approval="running";else if(a.status==="approved")st.approval="done"}
+const a=r.approval;if(a&&!r.done.includes("approval")){if(a.status==="asked"||a.status==="edit-asked")st.approval="you";else if(a.status==="edit")st.approval="running";else if(a.status==="approved")st.approval="done";else if(a.status==="retry")st.approval="running";else if(a.status==="rejected")st.approval="failed"}
 const p=(S.stores.posted||[]).find(x=>x.episode===r.episode);
 if(p&&p.verdict){st.analytics="done";if(p.verdict.kind==="hit")st.remix=p.followedUp?"done":"running";if(p.verdict.kind==="flop")st.lesson=p.followedUp?"done":"running"}
 const drafts=(S.replies||[]).filter(d=>d.episode===r.episode);if(drafts.length)st.reply="done";
@@ -267,7 +267,7 @@ if(r.style)sub.style=r.style;
 if(r.video)sub.video=(r.episode||"")+" · "+Math.round(r.video.duration||0)+" s";
 if(r.render)sub.framecheck=(r.render.mb||"?")+" MB";
 if(r.meta)sub.cover=r.meta.title;
-if(a)sub.approval={asked:"waiting for you",["edit-asked"]:"waiting for your edit",edit:"making your edit",approved:"approved"}[a.status]+" · v"+a.version;
+if(a)sub.approval={asked:"waiting for you",["edit-asked"]:"waiting for your edit",edit:"making your edit",approved:"approved",retry:"making it again",rejected:"rejected"}[a.status]+" · v"+a.version;
 if(r.publish)sub.publish=r.publish.mode==="pack"?"upload pack":"scheduled";
 if(p&&p.verdict)sub.analytics=p.verdict.kind+(p.verdict.multiple!=null?" · "+p.verdict.multiple+"×":"");
 else if(p&&p.youtubeId)sub.analytics="waiting for day "+S.rules.verdictDay;

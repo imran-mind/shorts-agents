@@ -19,6 +19,7 @@ import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
 import { parseRunArgs } from "./lib/args.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
+import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
 import { createAuth, login, openBrowser } from "./lib/oauth.ts";
@@ -114,6 +115,13 @@ async function checkReplies(): Promise<void> {
   if (!lines.length) console.log("replies: nothing to check");
 }
 
+/** Tick resumes runs that are past the cover (or asked to retry), not published, and not rejected. */
+function resumable(run: Run): boolean {
+  const status = approval.approvalOf(run)?.status;
+  if (status === "rejected" || run.done.includes("publish")) return false;
+  return run.done.includes("cover") || status === "retry";
+}
+
 function runCleanup(dryRun: boolean): void {
   const cfg = store.cfg();
   const archived = new Set(store.posted.get().flatMap((p) => (p.archive && existsSync(p.archive) ? [p.episode] : [])));
@@ -171,7 +179,7 @@ async function main([command, ...args]: string[]): Promise<void> {
       const missing = PIPE.findIndex((s) => !agents.has(s));
       const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
       for (const run of recentRuns(store, store.today(), 3).toReversed())
-        if (run.done.includes("cover") && !run.done.includes("publish") && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
+        if (resumable(run) && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
       // 3. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
       // 4. Reply drafts for new comments.

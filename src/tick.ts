@@ -1,5 +1,5 @@
 // tick: read my Telegram decisions, record them on the right run, and resume paused runs.
-import { approvalOf, type Approval } from "./agents/approval.ts";
+import { RETRY_STEPS, approvalOf, type Approval } from "./agents/approval.ts";
 import type { Run, Store } from "./lib/store.ts";
 import type { Telegram } from "./lib/telegram.ts";
 
@@ -59,8 +59,8 @@ export async function processUpdates(store: Pick<Store, "allRuns" | "runState">,
         await tg.answerCallback(ev.callbackId, `That's an old version (v${v}); the latest is v${a.version}`);
         continue;
       }
-      if (a.status === "approved") {
-        await tg.answerCallback(ev.callbackId, `${episode} v${a.version} is already approved`);
+      if (a.status === "approved" || a.status === "rejected") {
+        await tg.answerCallback(ev.callbackId, `${episode} v${a.version} is already ${a.status}`);
         continue;
       }
       if (action === "approve") {
@@ -73,6 +73,20 @@ export async function processUpdates(store: Pick<Store, "allRuns" | "runState">,
         await tg.answerCallback(ev.callbackId);
         await tg.notify(`What should change in ${episode}? Reply with one message (e.g. "make line 3 show a server icon").`);
         out.push(`asked what to change in ${episode}`);
+      } else if (action === "retry") {
+        decide(run, a, "retry", now);
+        run.done = run.done.filter((s) => !(RETRY_STEPS as readonly string[]).includes(s));
+        run.note(`approval: retry requested for ${episode} v${a.version}`);
+        run.save();
+        await tg.answerCallback(ev.callbackId, `Making ${episode} again 🔁`);
+        await tg.notify(`Making ${episode} again from the same script. v${a.version + 1} comes here in a few minutes.`);
+        out.push(`retry ${episode}`);
+      } else if (action === "reject") {
+        decide(run, a, "rejected", now, { by: "telegram", decidedAt: now.toISOString() });
+        run.note(`approval: ${episode} v${a.version} rejected on Telegram; it won't be published`);
+        await tg.answerCallback(ev.callbackId, `Rejected ❌ ${episode}`);
+        await tg.notify(`Rejected ${episode}. Nothing will be published. Start another with \`run --new\` (or wait for tomorrow's run).`);
+        out.push(`rejected ${episode}`);
       }
       continue;
     }

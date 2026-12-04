@@ -54,6 +54,7 @@ test("the caption has title, hook, fact check, style, length and the next post t
   for (const part of ["Hook: Your API leaks. Why?", "Fact check: PASS (2 sources, 0 lines rewritten)", "Style: neon · 61 s · no music", "Post time: Fri 4 Dec, 19:00", "#shorts #api"])
     assert.ok(text.includes(part), part);
   assert.deepEqual(buttons("e03", 2)[0]?.map((b) => b.data), ["approve:e03:2", "edit:e03:2"]);
+  assert.deepEqual(buttons("e03", 2)[1]?.map((b) => b.data), ["retry:e03:2", "reject:e03:2"]);
 });
 
 test("approval sends the video once and pauses until a decision", async (t) => {
@@ -128,4 +129,33 @@ test("recentRuns: the last days' runs, newest first", (t) => {
   const s = setup(t);
   for (const id of ["2026-11-25", "2026-12-01", "2026-12-04-2"]) s.store.runState(id).save();
   assert.deepEqual(recentRuns(s.store, "2026-12-04", 3).map((r) => r.date), ["2026-12-04-2", "2026-12-04", "2026-12-01"]);
+});
+
+test("tick: Retry redoes video → approval from the same script and asks again with v2", async (t) => {
+  const s = setup(t);
+  s.state.done.push("research", "script", "factcheck", "style", "video", "framecheck", "cover");
+  s.state.save();
+  await assert.rejects(run(s.state, s.deps), Paused);
+  const tg = fakeTg([{ kind: "button", data: "retry:e03:1", callbackId: "c1", chatId: "1" }]);
+  assert.deepEqual(await processUpdates(s.store, tg.tg, NOW), ["retry e03"]);
+  assert.match(tg.sent.at(-1)?.text ?? "", /Making e03 again from the same script\. v2 comes here/);
+  const again = s.store.runState("2026-12-04");
+  assert.deepEqual(again.done, ["research", "script", "factcheck", "style"]);
+  assert.equal(approvalOf(again)?.status, "retry");
+  await assert.rejects(run(again, s.deps), Paused); // after video/framecheck/cover re-ran: asks again
+  assert.match(s.fake.sent.at(-1)?.text ?? "", /e03 v2 · Your API leaks\nWhat changed: made again from the same script/);
+});
+
+test("tick: Reject stops the episode for good; later taps are refused", async (t) => {
+  const s = setup(t);
+  await assert.rejects(run(s.state, s.deps), Paused);
+  const tg = fakeTg([
+    { kind: "button", data: "reject:e03:1", callbackId: "c1", chatId: "1" },
+    { kind: "button", data: "approve:e03:1", callbackId: "c2", chatId: "1" },
+  ]);
+  assert.deepEqual(await processUpdates(s.store, tg.tg, NOW), ["rejected e03"]);
+  assert.deepEqual(tg.sent.map((m) => m.text), ["Rejected ❌ e03", "Rejected e03. Nothing will be published. Start another with `run --new` (or wait for tomorrow's run).", "e03 v1 is already rejected"]);
+  const r = s.store.runState("2026-12-04");
+  await assert.rejects(run(r, s.deps), /rejected; it won't be published/);
+  assert.equal(s.fake.sent.length, 1); // nothing re-sent
 });

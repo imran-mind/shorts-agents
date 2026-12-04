@@ -1,4 +1,4 @@
-// Approval: send the video to my Telegram with Approve / Edit buttons and pause until I decide.
+// Approval: send the video to my Telegram with Approve / Edit / Retry / Reject buttons and pause until I decide.
 // `tick` records the decision; an edit request is handled here by the edit loop (S5.6).
 import { scriptSchema } from "../lib/schemas.ts";
 import { shown } from "../lib/scriptCheck.ts";
@@ -8,7 +8,8 @@ import { telegramFromEnv, type Button, type Telegram } from "../lib/telegram.ts"
 import { Paused } from "../pipeline.ts";
 import { editEpisode } from "./edit.ts";
 
-export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved";
+/** retry = make the video again from the same script; rejected = never publish this episode. */
+export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
 export interface Approval {
   episode: string;
   version: number;
@@ -30,7 +31,14 @@ export const buttons = (episode: string, version: number): Button[][] => [
     { text: "✅ Approve", data: `approve:${episode}:${version}` },
     { text: "✏️ Edit", data: `edit:${episode}:${version}` },
   ],
+  [
+    { text: "🔁 Retry", data: `retry:${episode}:${version}` },
+    { text: "❌ Reject", data: `reject:${episode}:${version}` },
+  ],
 ];
+
+/** Steps redone by Retry: a fresh scene plan, frame check, render and cover from the same script. */
+export const RETRY_STEPS = ["video", "framecheck", "cover", "approval"] as const;
 
 /** The message under the video: what I need to decide. */
 export function approvalCaption(state: Run, opts: { version: number; postAt: string; changed?: string }): string {
@@ -86,6 +94,7 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
     return;
   }
   if (current?.status === "asked" || current?.status === "edit-asked") throw new Paused(`${id} v${current.version} is waiting for your decision`);
+  if (current?.status === "rejected") throw new Paused(`${id} was rejected; it won't be published`);
 
   // First request, or a new version after an edit.
   let changed: string | undefined;
@@ -103,6 +112,7 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
       throw new Paused(`edit failed (${why}); ${id} v${current.version} is waiting for your decision`);
     }
   }
+  if (current?.status === "retry") changed = "made again from the same script (new scenes, frame check and render)";
   const version = (current?.version ?? 0) + 1;
   const render = state.render as { mp4?: string } | undefined;
   const meta = state.meta as { cover?: string } | undefined;
