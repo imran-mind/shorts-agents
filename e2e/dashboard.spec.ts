@@ -86,29 +86,45 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test("profile settings: language and length dropdowns save and survive a reload", async ({ page }) => {
+test("video settings: changes wait for Save, then survive a reload", async ({ page }) => {
   await page.goto("/#/profile");
   const lang = page.locator("#set-lang");
   const len = page.locator("#set-len");
+  const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(lang).toHaveValue("english");
   await expect(len).toHaveValue("55");
   await expect(len.locator("option")).toHaveCount(12);
+  await expect(save).toBeDisabled();
 
+  let posts = 0;
+  page.on("request", (r) => void (r.url().endsWith("/api/settings") && posts++));
   await lang.selectOption("hinglish");
-  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
   await len.selectOption("30");
-  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (86–106 words)");
-  // The 3-second refresh doesn't reset the choice.
+  await expect(page.locator("#set-msg")).toHaveText("Unsaved changes (2)");
+  // The 2-second refresh doesn't reset unsaved choices, and nothing was sent yet.
   await page.waitForTimeout(3500);
   await expect(lang).toHaveValue("hinglish");
+  expect(posts).toBe(0);
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  expect(posts).toBe(1);
+  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (86–106 words)");
+  await expect(save).toBeDisabled();
 
   await page.reload();
   await expect(page.locator("#set-lang")).toHaveValue("hinglish");
   await expect(page.locator("#set-len")).toHaveValue("30");
 
+  // Discard puts the saved values back without sending anything.
+  await page.locator("#set-lang").selectOption("english");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.locator("#set-lang")).toHaveValue("hinglish");
+  await expect(save).toBeDisabled();
+
   // Put the fixture back for the other tests.
   await page.locator("#set-lang").selectOption("english");
   await page.locator("#set-len").selectOption("55");
+  await save.click();
   await expect(page.locator("#p-format")).toContainText("≈55 s");
 });
 
@@ -144,21 +160,31 @@ test("the page runs no inline script (CSP script-src 'self')", async ({ page, re
   expect((await request.get("/static/index.html")).status()).toBe(404);
 });
 
-test("profile: voice dropdowns save; connections say what's missing and how to fix it", async ({ page }) => {
+test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {
   await page.goto("/#/profile");
   const voice = page.locator("#set-voice");
+  const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
   await expect(voice.locator("option")).toHaveCount(5);
+  await expect(page.locator("#set-engine option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)"]);
+  await expect(page.locator("#set-renderer option")).toHaveText(["Remotion · animated scenes"]);
+  await expect(page.locator("#set-renderer")).toHaveValue("remotion");
   await voice.selectOption("en-IN-Chirp3-HD-Charon");
-  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
   await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
+  await page.locator("#set-engine").selectOption("kokoro");
+  await expect(page.locator("#set-kokoro")).toBeVisible();
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
   await page.reload();
   await expect(page.locator("#set-voice")).toHaveValue("en-IN-Chirp3-HD-Charon");
   await expect(page.locator("#set-hvoice")).toHaveValue("hi-IN-Chirp3-HD-Orus");
+  await expect(page.locator("#set-engine")).toHaveValue("kokoro");
   // Put them back.
   await page.locator("#set-voice").selectOption("en-IN-Chirp3-HD-Fenrir");
-  await expect(page.locator("#set-msg")).toHaveText(/Saved/);
   await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Fenrir");
+  await page.locator("#set-engine").selectOption("google");
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText(/Saved/);
 
   // The fixture has only the YouTube key.
   await expect(page.locator('#conns li[data-conn="youtubeKey"]')).toContainText("Connected");

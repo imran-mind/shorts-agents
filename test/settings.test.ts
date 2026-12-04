@@ -69,3 +69,11 @@ test("voices: only the listed ones; saved under video", () => {
   applySettings(raw, { voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
   assert.deepEqual(raw.video, { engine: "google", voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
 });
+
+test("engines: voice engine and video engine from their lists", () => {
+  assert.ok(settingsInputSchema.safeParse({ engine: "kokoro", renderer: "remotion" }).success);
+  for (const bad of [{ engine: "elevenlabs" }, { renderer: "ffmpeg" }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+  const raw: Record<string, unknown> = { video: { engine: "google", voice: "v" } };
+  applySettings(raw, { engine: "kokoro", renderer: "remotion" });
+  assert.deepEqual(raw.video, { engine: "kokoro", voice: "v", renderer: "remotion" });
+});

@@ -14,6 +14,14 @@ export const VOICES = {
   hinglish: ["hi-IN-Chirp3-HD-Fenrir", "hi-IN-Chirp3-HD-Orus", "hi-IN-Chirp3-HD-Charon", "hi-IN-Chirp3-HD-Puck"],
 } as const satisfies Record<Language, readonly string[]>;
 
+/** Voice engines (video.engine), with the dashboard's labels. */
+export const VOICE_ENGINES = [
+  { id: "google", label: "Google Text-to-Speech (Chirp3-HD)" },
+  { id: "kokoro", label: "Kokoro (local, free)" },
+] as const;
+/** Video engines (video.renderer). */
+export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
+
 const oneOf = (list: readonly string[]) => z.string().refine((v) => list.includes(v), { message: `pick one of ${list.join(", ")}` });
 
 /** What the dashboard may change (all optional; at least one). */
@@ -26,6 +34,8 @@ export const settingsInputSchema = z
       .optional(),
     voice: oneOf(VOICES.english).optional(),
     hinglishVoice: oneOf(VOICES.hinglish).optional(),
+    engine: z.enum(["google", "kokoro"]).optional(),
+    renderer: z.enum(["remotion"]).optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
@@ -61,12 +71,14 @@ export function languageRule(language: Language): string {
     : "Write everything viewers hear or see in simple English.";
 }
 
-/** Applies dashboard settings to the parsed config.json (only `language` and `script.targetSeconds`). */
+/** Applies dashboard settings to the parsed config.json (language, length, voices, engines). */
 export function applySettings(raw: Record<string, unknown>, input: SettingsInput): void {
   if (input.language) raw.language = input.language;
   if (input.targetSeconds !== undefined) raw.script = { ...(raw.script as object), targetSeconds: input.targetSeconds };
   if (input.voice) raw.video = { ...(raw.video as object), voice: input.voice };
   if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
+  if (input.engine) raw.video = { ...(raw.video as object), engine: input.engine };
+  if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
 }
 
 // ---------- run mode (the Create videos page) ----------

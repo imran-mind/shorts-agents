@@ -8,7 +8,7 @@ import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
-import { LENGTH_PRESETS, VOICES } from "../lib/settings.ts";
+import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
 import { ideasBetween } from "../lib/ideas.ts";
 import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
 
@@ -197,6 +197,9 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       hinglishVoice: cfg.video.hinglishVoice,
       voices: VOICES,
       engine: cfg.video.engine,
+      engines: VOICE_ENGINES,
+      renderer: cfg.video.renderer,
+      renderers: RENDERERS,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       keyword: cfg.reply.guideKeyword,
     },

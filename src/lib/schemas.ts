@@ -34,6 +34,8 @@ export const configSchema = z.strictObject({
     project: z.string(),
     /** "google" needs GOOGLE_TTS_API_KEY; without it Kokoro `kokoroVoice` is used. */
     engine: z.enum(["kokoro", "google"]),
+    /** What builds the MP4 from the scene plan. One today; the dashboard lists them so more can be added. */
+    renderer: z.enum(["remotion"]).default("remotion"),
     voice: z.string(),
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */

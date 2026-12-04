@@ -219,3 +219,4 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 .plus{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font:600 24px/1 Inter,sans-serif;display:grid;place-items:center;background:var(--ink);color:var(--bg)}
 .ideas li.adding{border-color:var(--ink);border-style:solid}
 .ideas li.adding::before{content:"+"!important}
+.warn{color:#9a6700;font-weight:600}

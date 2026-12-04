@@ -521,6 +521,11 @@ Status: done (2026-12-04) · Depends on: S10.6
 Status: done (2026-12-04) · Depends on: S10.7
 - [x] The big textarea is gone: a round **+** (top right of the day's list) opens a one-line input; Enter adds the idea and opens the next empty row, Esc or Cancel closes it; pasting several lines adds several ideas
 
+### S10.9 Video settings form
+Status: done (2026-12-04) · Depends on: S10.8
+- [x] Video settings change nothing until **Save** (disabled until something changed, "Unsaved changes (n)", Discard); one `POST /api/settings`
+- [x] **Voice engine** dropdown (Google Chirp3-HD, Kokoro) → `video.engine`; **Video engine** dropdown (Remotion, the only one today) → `video.renderer` (default `remotion`)
+
 ---
 
 ## Appendix: coverage of the reference repo
