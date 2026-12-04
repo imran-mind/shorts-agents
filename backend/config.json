@@ -48,7 +48,7 @@
     "maxFixRounds": 2
   },
   "archive": {
-    "root": "./archive"
+    "root": "../archive"
   },
   "publish": {
     "platforms": [

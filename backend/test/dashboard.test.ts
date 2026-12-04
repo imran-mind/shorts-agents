@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChildProcess } from "node:child_process";
-import { allowed, createDashboard, insideRoots, isLocal, parseRange, readLogFrom } from "../src/dashboard/server.ts";
-import { maskSecret } from "../src/dashboard/data.ts";
-import { kpis, needsYou, shortRows, whatsWorking } from "../src/dashboard/data.ts";
+import { allowed, createDashboard, insideRoots, isLocal, parseRange, readLogFrom } from "../src/api/server.ts";
+import { maskSecret } from "../src/api/state.ts";
+import { kpis, needsYou, shortRows, whatsWorking } from "../src/api/state.ts";
 import { cfg, createStore, ROOT } from "../src/lib/store.ts";
 
 test("parseRange", () => {

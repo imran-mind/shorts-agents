@@ -12,13 +12,13 @@ Status: done (2026-12-04) · Depends on: S10.15
 - [x] This epic, a row in `backlog.md`; `tech-stack.md` lists React, React DOM, Vite and the Vite React plugin (owner-approved) and npm workspaces
 
 ### S11.2 Backend package
-Status: todo · Depends on: S11.1
-- [ ] `src/`, `test/`, `prompts/`, `config.json`, `.env` + `.env.example`, `data/` and `video/` move into `backend/`; `archive/` stays at the root (`archive.root` = `../archive`)
-- [ ] Root `package.json` is an npm workspace (`backend`, `frontend`) with `test`, `typecheck`, `e2e`, `dashboard` scripts; `backend/package.json` owns the backend dependencies and scripts
-- [ ] Saved absolute paths in run files and collections point at the new `backend/video` folder (one-off migration, with a backup); the OS tick is reinstalled at the new path
-- [ ] The dashboard API code moves to `backend/src/api/` (`server.ts`, `state.ts`, `drafts.ts`) with the contract in `types.ts`
-- [ ] `backend/CLAUDE.md` (rules, layout, commands, agent contract); root `CLAUDE.md` becomes the map + shared rules; README, prod-vision, tech-stack paths updated
-- [ ] Unit tests and e2e pass from the root; `npx tsx src/cli.ts status` works from `backend/`
+Status: done (2026-12-04) · Depends on: S11.1
+- [x] `src/`, `test/`, `prompts/`, `config.json`, `.env` + `.env.example`, `data/` and `video/` move into `backend/`; `archive/` stays at the root (`archive.root` = `../archive`). The Python venv was copied (Windows kept a file in the old one open); delete the left-over `video/` folder once it can be
+- [x] Root `package.json` is an npm workspace (`backend` now, `frontend` from S11.3) with `test`, `typecheck`, `e2e`, `cli` scripts; `backend/package.json` owns the backend dependencies and scripts
+- [x] Saved absolute paths in run files point at the new `backend/video` folder (one-off migration, with a backup); the OS tick is reinstalled at the new path
+- [x] The dashboard API code moves to `backend/src/api/` (`server.ts`, `state.ts`, `drafts.ts`) with the contract in `types.ts` (no imports), checked against the real values by `test/contract.test.ts`; the API's default port is 4788
+- [x] `backend/CLAUDE.md` (rules, layout, commands, agent contract); root `CLAUDE.md` becomes the map + shared rules; README, prod-vision, tech-stack paths updated
+- [x] Unit tests and e2e pass from the root; `npx tsx src/cli.ts status` works from `backend/`
 
 ### S11.3 Frontend shell
 Status: todo · Depends on: S11.2

@@ -29,11 +29,11 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
 }
 import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
-import { dashboardState, SECRET_NAMES } from "./data.ts";
+import { dashboardState, SECRET_NAMES } from "./state.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 
-export const PORT = 4777;
+export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -233,12 +233,12 @@ export function createDashboard(deps: ServerDeps): Server {
 
       if (get && url.pathname === "/") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": CSP });
-        return void res.end(readFileSync(join(HERE, "index.html")));
+        return void res.end(readFileSync(join(HERE, "..", "dashboard", "index.html")));
       }
       const asset = get ? /^\/static\/([a-z][a-z0-9-]*)\.(js|css)$/.exec(url.pathname) : null;
       if (asset) {
-        // Only plain names from src/dashboard/static: no folders, no other file types.
-        const file = join(HERE, "static", `${asset[1]}.${asset[2]}`);
+        // Only plain names from src/dashboard/static (the old UI, until the React frontend takes over): no folders, no other file types.
+        const file = join(HERE, "..", "dashboard", "static", `${asset[1]}.${asset[2]}`);
         if (!existsSync(file)) return json(res, 404, { error: "not found" });
         res.writeHead(200, { "content-type": asset[2] === "js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "cache-control": "no-store" });
         return void res.end(readFileSync(file));

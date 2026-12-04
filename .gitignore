@@ -4,20 +4,28 @@ node_modules
 .env
 
 # Runtime state
-/data/
+/backend/data/
 
 # Masters (kept in Google Drive, not Git)
 archive/**/*.mp4
 archive/**/*.jpg
 
 # Video engine output and Python venv
-video/out/
-video/tts/.venv
+backend/video/out/
+backend/video/tts/.venv
+__pycache__/
 # Video engine: generated per episode, or licensed downloads
-video/public/voice/*.wav
-video/public/music/**/*.mp3
-video/public/music/**/*.wav
-video/public/music/**/*.m4a
-video/src/scripts.json
-video/src/plans/*.json
-video/src/timing/*.json
+backend/video/public/voice/*.wav
+backend/video/public/music/**/*.mp3
+backend/video/public/music/**/*.wav
+backend/video/public/music/**/*.m4a
+backend/video/src/scripts.json
+backend/video/src/plans/*.json
+backend/video/src/timing/*.json
+
+# Frontend build and test output
+frontend/dist/
+/test-results/
+
+# Left over after the move to backend/ (delete once Windows releases it)
+/video/

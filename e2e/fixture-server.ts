@@ -5,8 +5,8 @@ import type { ChildProcess } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDashboard } from "../src/dashboard/server.ts";
-import { createStore, ROOT } from "../src/lib/store.ts";
+import { createDashboard } from "../backend/src/api/server.ts";
+import { createStore, ROOT } from "../backend/src/lib/store.ts";
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
 
@@ -18,6 +18,7 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   // The owner's config, with the settings the tests change put back to their defaults.
   const cfg = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf8"));
   cfg.ops = { ...cfg.ops, mode: "scheduled", days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], runAt: "09:15", maxPerDay: 3 };
+  cfg.archive = { root: "./archive" }; // inside the temp folder, never the real masters
   cfg.language = "english";
   cfg.script = { ...cfg.script, targetSeconds: 55 };
   cfg.video = { ...cfg.video, engine: "google", voice: "en-IN-Chirp3-HD-Fenrir", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };

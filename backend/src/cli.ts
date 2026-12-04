@@ -24,7 +24,7 @@ import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/
 import { ask } from "./lib/llm.ts";
 import { createAuth, login, openBrowser } from "./lib/oauth.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
-import { PORT, serve } from "./dashboard/server.ts";
+import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
 import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
@@ -290,7 +290,7 @@ async function main([command, ...args]: string[]): Promise<void> {
       return;
     }
     case "dashboard": {
-      // --port <n> when 4777 is taken by another app.
+      // --port <n> when 4788 is taken by another app.
       const i = args.indexOf("--port");
       const port = i >= 0 ? Number(args[i + 1]) : PORT;
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");

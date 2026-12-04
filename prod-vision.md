@@ -26,7 +26,7 @@ I'm a software engineer building a YouTube Shorts channel next to a full-time jo
 
 ## 2. Channel profile
 
-Lives in `config.json`. Every agent reads it. Replace the bracketed values.
+Lives in `backend/config.json`. Every agent reads it. Replace the bracketed values.
 
 | Field | Value |
 |---|---|
@@ -105,7 +105,7 @@ One page, top to bottom:
 3. **Today's run**: n8n-style node graph. Nodes light up as steps run; clicking a node shows its details (outliers, script, fact-check sources, video player, YouTube link). Buttons: Plan, Run, Tick.
 4. **Channel**: views-per-Short chart (median and 3× lines), "what's working" by hook type and style (with the number of videos behind each), table of every Short, "needs you" list.
 
-**How it works:** a small local Node server serves the page, returns today's run file and the history as JSON (`/api/state`), and starts commands (`POST /api/cmd`). The page polls every 2 s. **The page never calls YouTube directly**; the tick job saves YouTube stats as snapshots, and the dashboard reads only those. Remote access: `cloudflared` tunnel **behind Cloudflare Access login** (the dashboard can start runs and approve uploads).
+**How it works** (design: `architecture.md`): a React app (`frontend/`) talks to a small local Node API (`backend/`) that returns today's run file and the history as JSON (`/api/state`), and starts commands (`POST /api/cmd`). The page polls every 2 s. **The page never calls YouTube directly**; the tick job saves YouTube stats as snapshots, and the dashboard reads only those. Remote access: `cloudflared` tunnel **behind Cloudflare Access login** (the dashboard can start runs and approve uploads).
 
 Not in scope: audience demographics, traffic sources, retention graphs. YouTube Studio does that.
 
@@ -126,7 +126,7 @@ Requirements:
 |---|---|---|
 | Source (how a video was made) | script, episode scene code, timings, prompts, fact-check sources | Git |
 | Masters | final MP4, cover | `archive/<year>/<episode-slug>/` inside a Google Drive synced folder (≈ 3–4 GB/year at 3 videos/week) |
-| History | title, tags, YouTube ID, post time, hook type, style, stats at day 1/3/7/30, result | `data/*.json`, moved to SQLite after ~100 videos |
+| History | title, tags, YouTube ID, post time, hook type, style, stats at day 1/3/7/30, result | `backend/data/*.json`, moved to SQLite after ~100 videos |
 
 Per-episode archive folder: `video.mp4`, `cover.jpg`, `script.json`, `meta.json`, `factcheck.json`, `stats.json`.
 
@@ -140,9 +140,9 @@ Delete: render temp files, raw voice WAVs, contact sheets (regenerable), researc
 | AI | Claude Code headless (`claude -p`) with Zod v4 schemas (`z.toJSONSchema`) | Sonnet for text agents, Opus only for the video build; no API key |
 | Research | YouTube Data API v3 via `fetch` (optional browser mode with `@playwright/mcp`) | Default quota: 10,000 units/day; search is expensive, so cache |
 | Fact check | Claude Code's built-in WebSearch + WebFetch tools | Sources stored per video |
-| Video | Remotion v4 (React → MP4) in `video/`, parameterised scene library | Free for individuals and companies up to 3 people |
+| Video | Remotion v4 (React → MP4) in `backend/video/`, parameterised scene library | Free for individuals and companies up to 3 people |
 | Voice | Kokoro TTS via the Python `kokoro` package (voice `af_heart`), word timestamps from its tokens; whisper.cpp (`@remotion/install-whisper-cpp`) as timing fallback | Open weights, Apache-2.0 |
-| Music | Royalty-free tracks downloaded into `video/public/music/<mood>/` | No AI music in v1 |
+| Music | Royalty-free tracks downloaded into `backend/video/public/music/<mood>/` | No AI music in v1 |
 | Contact sheet + cover | Low-res Remotion render tiled with ffmpeg; `npx remotion still` for the cover | |
 | Approval | Telegram Bot API | |
 | Publish + analytics | YouTube Data API + YouTube Analytics API, OAuth (desktop app) | |
@@ -197,6 +197,6 @@ Timeline board: https://claude.ai/artifact/5JiurSyMGqHj4FCsbG7896
 - **Hook bank**: reusable opening lines with their source and performance.
 - **Content map**: every topic with status `idea | proven | today | made | remix`.
 - **Lesson**: one specific rule learned from a flop; every script must follow all lessons.
-- **Run file**: `data/runs/<date>.json`, the state of one daily run; powers resume and the dashboard.
+- **Run file**: `backend/data/runs/<date>.json`, the state of one daily run; powers resume and the dashboard.
 - **Tick**: the 30-minute job that publishes, replies and runs analytics.
 - **Upload pack**: MP4 + paste-ready title/description/tags/pinned comment + schedule time, used until the API audit passes.

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ROOT } from "../src/lib/store.ts";
 
-const DIR = join(ROOT, "backlog");
+const REPO = join(ROOT, ".."); // backlog.md and backlog/ sit at the repository root
+const DIR = join(REPO, "backlog");
 const read = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const epicFiles = () => readdirSync(DIR).filter((f) => /^E\d{2}-[a-z0-9-]+\.md$/.test(f)).sort();
 
@@ -16,7 +17,7 @@ function stories(file: string): { id: string; done: boolean }[] {
 
 /** Rows of the index's epic table: link target and the Done column. */
 function rows(): { file: string; done: string }[] {
-  return [...read(join(ROOT, "backlog.md")).matchAll(/^\| \[[^\]]*(?:\[Owner\])?\]\(backlog\/([^)]+)\) \|.*\| ([^|]+) \|$/gm)].map((m) => ({ file: m[1]!, done: m[2]!.trim() }));
+  return [...read(join(REPO, "backlog.md")).matchAll(/^\| \[[^\]]*(?:\[Owner\])?\]\(backlog\/([^)]+)\) \|.*\| ([^|]+) \|$/gm)].map((m) => ({ file: m[1]!, done: m[2]!.trim() }));
 }
 
 test("backlog: every epic file is in the index once, and every index link exists", () => {

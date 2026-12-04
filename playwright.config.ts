@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 30_000,
   workers: 1,
   reporter: [["list"]],
-  outputDir: "data/e2e-results",
+  outputDir: "test-results",
   use: { baseURL: `http://127.0.0.1:${PORT}`, channel: "chrome", headless: true, trace: "retain-on-failure" },
   webServer: {
     command: `node --import tsx e2e/fixture-server.ts`,
