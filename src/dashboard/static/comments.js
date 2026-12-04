@@ -1,10 +1,9 @@
 // Comments page: reply drafts in your voice; nothing posts until you press Post.
 {
-const {esc}=window.dash;const $=id=>document.getElementById(id);
+const {esc,postBody}=window.dash;const $=id=>document.getElementById(id);
 // ---- Replies ----
 let tab="draft",lastReplies="";const edits={},notes={};
 const TABS=[["draft","Drafts"],["posted","Posted"],["skip","Skipped"],["failed","Failed"]];
-async function postBody(url,body){const r=await fetch(url,{method:"POST",headers:{"x-shorts-dashboard":"1","content-type":"application/json"},body:JSON.stringify(body||{})});let b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
 function replies(S,force){const R=S.replies||[];const key=JSON.stringify([R,tab,S.profile.keyword,S.connections.youtubeLogin]);if(!force&&key===lastReplies)return;
 const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#r-list textarea");if(busy&&!force)return;lastReplies=key;
 const count=s=>R.filter(d=>s==="draft"?(d.status==="draft"||d.status==="approved"):d.status===s).length;

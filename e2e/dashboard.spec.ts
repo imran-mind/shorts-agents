@@ -419,3 +419,35 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
   await expect(page).toHaveURL(/\/(#\/runs)?$/);
   await expect(page.locator("#n-research")).toBeVisible();
 });
+
+test("loaders: a save shows a spinner on its button and a progress bar, then both go away", async ({ page }) => {
+  await page.goto("/#/profile");
+  await page.route("**/api/settings", async (route) => {
+    await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await page.locator("#set-len").selectOption("30");
+  const save = page.locator("#set-save");
+  await save.click();
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await expect(save).toBeDisabled();
+  await expect(save.locator(".spin")).toBeVisible();
+  await expect(save).toContainText("Saving…");
+  await expect(page.locator("#progress")).toBeVisible();
+  await expect(page.locator("#set-msg")).toContainText("Saved");
+  await expect(page.locator("#progress")).toBeHidden();
+  await expect(page.locator('#vset button[aria-busy="true"]')).toHaveCount(0);
+  // Every page uses the same loader: an idea added with Enter spins its Add button too.
+  await page.unroute("**/api/settings");
+  await page.route("**/api/ideas", async (route) => {
+    await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await page.goto("/#/create");
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  await page.getByLabel("New idea").fill("Why GPUs love matrix maths");
+  await page.getByLabel("New idea").press("Enter");
+  await expect(page.locator("#progress")).toBeVisible();
+  await expect(page.locator("#progress")).toBeHidden();
+  await expect(page.getByText("Why GPUs love matrix maths")).toBeVisible();
+});

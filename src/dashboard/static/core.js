@@ -6,7 +6,23 @@ let S=null,picked="",lastJson="",current="";
 const subs=[],pageSubs={};
 
 const say=(msg,bad)=>{const j=$("job");if(j)j.innerHTML=bad?`<span class="err">${esc(msg)}</span>`:esc(msg)};
-async function send(url,body){const r=await fetch(url,{method:"POST",headers:{"x-shorts-dashboard":"1","content-type":"application/json"},body:JSON.stringify(body||{})});let b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
+// ---- Loaders: every POST shows a progress bar; the button that started it spins with a working label ----
+let lastBtn=null,lastAt=0,inflight=0;
+addEventListener("click",e=>{const b=e.target instanceof Element&&e.target.closest("button");if(b){lastBtn=b;lastAt=Date.now()}},true);
+addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target instanceof HTMLInputElement){const row=e.target.closest("li,form,.dayrow,.psec");const b=row&&row.querySelector("button.main,button[data-act='add'],button[type=submit]");if(b){lastBtn=b;lastAt=Date.now()}}},true);
+const WORK={save:"Saving…",add:"Adding…",approve:"Approving…",reject:"Rejecting…",delete:"Deleting…",post:"Posting…",skip:"Skipping…",rewrite:"Rewriting…",show:"Loading…",generate:"Starting…",plan:"Starting…",run:"Starting…",tick:"Starting…",sign:"Opening…",find:"Checking…",let:"Starting…",upload:"Uploading…"};
+function workLabel(b){const t=(b.textContent||"").trim();if(!t||t.length<2)return "";const w=t.split(/\s+/)[0].toLowerCase();return WORK[w]||"Working…"}
+function busyOn(b){if(!b||b.getAttribute("aria-busy")==="true")return null;
+  const html=b.innerHTML,dis=b.disabled,label=workLabel(b);
+  b.style.minWidth=b.offsetWidth+"px";b.setAttribute("aria-busy","true");b.disabled=true;
+  b.innerHTML=`<span class="spin" aria-hidden="true"></span>${label?`<span>${esc(label)}</span>`:""}`;
+  return()=>{if(!b.isConnected)return;b.innerHTML=html;b.disabled=dis;b.removeAttribute("aria-busy");b.style.minWidth=""}}
+function progress(d){inflight=Math.max(0,inflight+d);const p=$("progress");if(p)p.hidden=inflight===0;document.body.toggleAttribute("data-busy",inflight>0)}
+async function send(url,body){
+  const btn=lastBtn&&Date.now()-lastAt<1500&&lastBtn.isConnected?lastBtn:null;lastBtn=null;
+  const undo=busyOn(btn);progress(1);const t0=Date.now();
+  try{const r=await fetch(url,{method:"POST",headers:{"x-shorts-dashboard":"1","content-type":"application/json"},body:JSON.stringify(body||{})});let b={};try{b=await r.json()}catch(e){}if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
+  finally{const wait=300-(Date.now()-t0);if(wait>0)await new Promise(r=>setTimeout(r,wait));progress(-1);if(undo)undo();lastJson=""}}
 const postJson=url=>send(url,{});
 const postBody=(url,body)=>send(url,body);
 
@@ -37,7 +53,8 @@ let firstState=true;
 function firstVisit(){if(!firstState)return;firstState=false;
   const c=S.connections;const missing=Object.values(c).some(v=>!v);
   if(missing&&!localStorage.getItem("setupDone")&&(!location.hash||location.hash==="#/"||location.hash==="#/runs"))location.hash="#/setup"}
-async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);firstVisit();render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
+/** Background refresh pauses while a save is in flight, so a half-saved state never redraws a form; a save forces the next refresh. */
+async function poll(background){if(background===true&&inflight)return;try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);firstVisit();render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
 
 window.dash={esc,postJson,postBody,poll,say,
   get state(){return S},
@@ -52,5 +69,5 @@ window.dash={esc,postJson,postBody,poll,say,
   crumb(id,text){crumbTail[id]=text;if(current===id)crumbs()},
   go(id){location.hash="#/"+id}};
 addEventListener("hashchange",route);
-addEventListener("DOMContentLoaded",()=>{route();poll();setInterval(poll,2000)});
+addEventListener("DOMContentLoaded",()=>{route();poll();setInterval(()=>poll(true),2000)});
 }

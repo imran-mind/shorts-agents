@@ -64,3 +64,8 @@ Status: done (2026-12-04) · Depends on: S10.9
 Status: done (2026-12-04) · Depends on: S10.10
 - [x] Connections card: every `.env` key read-only and masked (`AIza••••••••7Qx2`), **Show / Hide**; Show (`POST /api/secret`) answers only a browser on this computer (loopback, no proxy headers, local Origin), never through the tunnel; the state never holds a full key
 - [x] First visit with something not connected opens **Connect your accounts** (`#/setup`): steps per connection, **Sign in with Google** (`login`) and **Find my chat ID** (`telegram-id`) as dashboard jobs with their output; Skip / Done is remembered
+
+### S10.12 Loaders on every save
+Status: done (2026-12-04) · Depends on: S10.11
+- [x] Every POST shows a thin progress bar at the top; the button that started it is disabled with a spinner and a working label (Saving…, Adding…, Approving…), for at least 300 ms so it never flickers, then goes back
+- [x] One place (`send()` in `core.js`) does it for every page; background refresh pauses while a save is in flight so no form redraws half-saved
