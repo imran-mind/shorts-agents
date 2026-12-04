@@ -1,0 +1,148 @@
+# Architecture
+
+How Shorts Agent is put together: two packages (`backend/`, `frontend/`) in one repository, talking over a small JSON API.
+Product context: `prod-vision.md`. Tools: `tech-stack.md`. Build order: `backlog.md` (this split is epic E11).
+
+## The picture
+
+```
+                    ┌──────────────────────── your computer ────────────────────────┐
+  phone (Telegram)  │                                                               │
+  ◄──── approve ────┤  backend/  (Node 22 + TypeScript, no framework)               │
+                    │  ├─ CLI           npx tsx src/cli.ts <cmd>   (plan, run, tick…) │
+  YouTube APIs ◄────┤  ├─ pipeline      research → … → publish  (one run file/run) │
+  Claude (claude -p)│  ├─ agents/       one file per step, lib/llm.ts for Claude    │
+                    │  ├─ API server    127.0.0.1:4788  /api/*  /media  (JSON only) │
+                    │  ├─ video/        Remotion + Kokoro (own package, Python venv)│
+                    │  └─ data/         run files, collections, logs (git-ignored)  │
+                    │     (MongoDB, optional: users, profiles + settings, videos)   │
+                    │        ▲                                                      │
+                    │        │ fetch /api/* (Vite proxy in dev and preview)         │
+                    │  frontend/  (React 19 + Vite + TypeScript)                    │
+                    │  └─ dashboard     127.0.0.1:4789  pages, polling, no secrets  │
+                    └───────────────────────────────────────────────────────────────┘
+                                ▲ optional tunnel (owner's job) to 4789 only
+```
+
+- **Backend** owns everything that does work or holds data: the pipeline, agents, Claude calls, YouTube, Telegram,
+  the video engine, the scheduler (`tick`, `autorun`), config and secrets, and the HTTP API.
+- **Frontend** is the dashboard UI only. It holds no secrets, reads nothing from disk, and never calls YouTube,
+  Telegram or Claude. Everything it shows comes from the API; everything it changes goes through the API.
+- They share one thing: the **API contract** (`backend/src/api/types.ts`), imported by the frontend as types only.
+
+## Folders
+
+```
+/                       CLAUDE.md (map + shared rules), architecture.md, prod-vision.md, tech-stack.md,
+                        backlog.md + backlog/, README.md, package.json (npm workspaces), .claude/skills/
+  archive/              masters per episode (Google Drive synced; MP4/JPG git-ignored) — stays at the root
+backend/                CLAUDE.md, package.json
+  src/cli.ts            command router; owns the pipeline order
+  src/pipeline.ts       steps in order, resume, timing, failure handling
+  src/agents/           one file per agent: run(state)
+  src/lib/              llm, store, prompts, youtube, telegram, schemas, settings …
+  src/api/              the HTTP API: server.ts (routes), state.ts, drafts.ts, types.ts (the contract)
+  prompts/              one .md per agent
+  test/                 node:test unit + API tests
+  video/                Remotion project (own package.json, Python venv in tts/.venv)
+  config.json, .env     settings (committed) and secrets (never committed)
+  data/                 runtime state (git-ignored)
+frontend/               CLAUDE.md, package.json, vite.config.ts, index.html
+  src/main.tsx          entry
+  src/app/              shell: sidebar, breadcrumb, router, first-visit setup
+  src/api/              client (fetch, loaders, polling), hooks (useAppState, useDrafts …)
+  src/pages/            one folder per page: profile, setup, create, runs, drafts, analytics, comments
+  src/ui/               shared components (Button with loader, Panel, Badge …) and styles
+  src/lib/              pure helpers (formatting, calendar math): unit-tested with node:test
+  e2e/                  Playwright tests against a fixture backend + the frontend
+```
+
+## Runtime: processes and ports
+
+| Process | Started by | Port | What it does |
+|---|---|---|---|
+| Backend API | `npm run dashboard` (or `npm run api -w backend`) | 127.0.0.1:4788 | JSON API, media files, starts CLI jobs |
+| Frontend | `npm run dashboard` (`vite preview` of the build) / `npm run dev -w frontend` | 127.0.0.1:4789 | serves the UI; proxies `/api` and `/media` to 4788 |
+| CLI jobs | the API (`/api/cmd`, `/api/generate`), the owner, the OS scheduler | — | `plan`, `run`, `tick`, `login` … one at a time, log in `backend/data/logs/` |
+| Tick | OS scheduler every `ops.tickMinutes` | — | publish approved videos, Telegram replies, analytics, starts `autorun` on scheduled days |
+
+`npm run dashboard` at the root starts both servers and stops both together. Each also runs alone.
+
+**Why a proxy, not cross-origin calls by default.** The browser sees one origin (4789), so a tunnel exposes one port,
+cookies/CSP stay simple, and the backend's "this computer only" checks still see the real client (the proxy adds no
+forwarding headers; the tunnel's `cf-connecting-ip` passes through). For a frontend hosted elsewhere, the backend
+also accepts **CORS** from origins listed in `DASHBOARD_ORIGINS` (default: the local frontend origins).
+
+## The API contract
+
+All JSON. Writes are `POST` and need the header `x-shorts-dashboard: 1` (a browser can't send it cross-site
+without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx status.
+
+| Route | Method | Purpose |
+|---|---|---|
+| `/api/state` | GET | everything the pages show: profile, settings, runs, approval, KPIs, replies, ideas, connections, masked keys, job |
+| `/api/log?from=` | GET | the live terminal: the running job's log from a byte offset |
+| `/api/drafts?month=` | GET | Video drafts: one month of finished videos, counts per day |
+| `/media?p=` | GET | an MP4/JPG/TXT inside the video output, archive or data folders (range requests) |
+| `/api/cmd?c=` | POST | start `plan`, `run`, `tick`, `login`, `telegram-id` (409 while another job runs) |
+| `/api/generate` | POST | make a video now from a prompt (or the AI's pick) |
+| `/api/approve?ep=` · `/api/reject?ep=` | POST | decide on a waiting video |
+| `/api/ideas` | POST | add, edit, delete, reorder ideas by date |
+| `/api/schedule` · `/api/settings` · `/api/profile` | POST | run mode, video settings, channel profile sections |
+| `/api/reply?id=&action=` | POST | post, skip or rewrite a reply draft |
+| `/api/secret?name=` | POST | one key in full: only for a browser on this computer, never through a tunnel |
+
+Types for every request and response live in `backend/src/api/types.ts`. Changing a route means changing that file,
+the server, the frontend client and the API tests together.
+
+## Data
+
+- **One run file per run**: `backend/data/runs/<YYYY-MM-DD>[-n].json` (steps done, outputs, log, cost, step timing).
+- **Collections** in `backend/data/`: hook bank, content map, lessons, posted, stats, ideas, reply drafts, Telegram offset.
+- Only `backend/src/lib/store.ts` reads or writes them (atomic writes). The API reads through the store too.
+- `config.json` is the owner's settings; the dashboard edits it only through validated API routes.
+- **MongoDB (optional, E12).** With `MONGODB_URI` in `backend/.env`, the user's profile + settings and an index of
+  their videos live in MongoDB (database `MONGODB_DB`, default `shorts_agent`), one user per machine for now
+  (`SHORTS_USER_ID`, default `owner`). Collections: `users`, `profiles` (one per user: `profile` = channel, handle,
+  niche, description, audience; `settings` = the rest of the config) and `videos` (one per user and episode: title,
+  status, version, length, cost, time to make, YouTube id, and the paths of the MP4, cover, contact sheet, archive
+  folder and upload pack). `lib/db.ts` is the only module that imports the driver; `lib/persist.ts` attaches it to
+  the store at start-up (seeding the profile from `config.json` the first time), and every run save upserts the
+  video document in the background (a failed write is logged, never fails the run). `cli db sync` backfills;
+  `cli db export` writes the profile back to `config.json`. Without `MONGODB_URI` nothing of this runs.
+
+## Security
+
+- Both servers bind to **127.0.0.1**. Remote access is the owner's tunnel, pointed at the frontend port.
+- The API refuses requests whose `Host` isn't the local API/proxy host, whose `Origin` isn't allowed, and writes without
+  the dashboard header. Keys are shown masked in `/api/state`; `/api/secret` answers only a loopback client with no
+  proxy/tunnel headers and a local Origin.
+- The frontend sends a strict CSP (`script-src 'self'`), renders text through React (no `dangerouslySetInnerHTML`),
+  and builds links only from `https:` URLs.
+- Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
+
+## Scaling path
+
+The split is built so each side can grow without the other:
+
+1. **Frontend anywhere.** It's a static build; host it on any static host and set `VITE_API_URL` + `DASHBOARD_ORIGINS`.
+2. **API behind a real gateway.** The API is plain request/response over the store; adding auth (session or token)
+   is one middleware in `src/api/server.ts`.
+3. **Storage.** `store.ts` is the only data access layer; MongoDB attaches behind it (E12) for profile, settings
+   and videos, keyed by user. Run files and the other collections can move the same way, one story each; several
+   users then need only a login in front of the API that picks `SHORTS_USER_ID` per request.
+4. **Jobs.** CLI jobs start one at a time through `start()`; a queue (one worker per machine, or a render box for
+   `video/`) replaces it behind the same `/api/cmd` route.
+5. **Video engine.** `backend/video` is its own package; it can move to its own machine and be called by the
+   `video` agent over a job queue.
+
+## Testing
+
+| Layer | Tool | Where |
+|---|---|---|
+| Backend logic, agents (LLM mocked), API routes | `node:test` | `backend/test/` |
+| Frontend pure helpers | `node:test` | `frontend/src/**/*.test.ts` |
+| Whole dashboard in a browser | Playwright (installed Chrome) | `frontend/e2e/`: fixture backend + frontend |
+| Types | `tsc --noEmit` in each package | `npm run typecheck` at the root runs both |
+
+`npm test`, `npm run typecheck` and `npm run e2e` at the root run everything.

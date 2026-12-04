@@ -1,0 +1,20 @@
+{
+  "kind": "youtube#channelListResponse",
+  "etag": "fixture",
+  "pageInfo": { "totalResults": 1, "resultsPerPage": 5 },
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "etag": "fixture",
+      "id": "UCfixture000000000000001",
+      "snippet": {
+        "title": "Fixture Tech",
+        "description": "A made-up channel for tests.",
+        "customUrl": "@fixturetech",
+        "publishedAt": "2021-03-04T10:00:00Z"
+      },
+      "contentDetails": { "relatedPlaylists": { "likes": "", "uploads": "UUfixture000000000000001" } },
+      "statistics": { "viewCount": "1234567", "subscriberCount": "4200", "hiddenSubscriberCount": false, "videoCount": "57" }
+    }
+  ]
+}

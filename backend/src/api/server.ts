@@ -1,0 +1,437 @@
+// The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { spawn, type ChildProcess } from "node:child_process";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
+import { ask as realAsk } from "../lib/llm.ts";
+import { approveLocally, rejectLocally } from "../tick.ts";
+import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
+import { autorunLog, liveLock } from "../autorun.ts";
+
+const LOG_CHUNK = 65_536;
+
+/** Bytes of a log from `since` (at most the last 64 KB). A log that got shorter (a new job) starts again from 0. */
+export function readLogFrom(file: string, since: number): { text: string; next: number; reset: boolean } {
+  const size = existsSync(file) ? statSync(file).size : 0;
+  const reset = since > size;
+  const from = Math.max(reset ? 0 : since, size - LOG_CHUNK, 0);
+  if (from >= size) return { text: "", next: size, reset };
+  const fd = openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(size - from);
+    readSync(fd, buf, 0, buf.length, from);
+    return { text: buf.toString("utf8"), next: size, reset: reset || from > since };
+  } finally {
+    closeSync(fd);
+  }
+}
+import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
+import type { Store } from "../lib/store.ts";
+import { dashboardState, SECRET_NAMES } from "./state.ts";
+import { draftsMonth, draftsOf } from "./drafts.ts";
+import { localDate } from "../lib/store.ts";
+
+export const PORT = 4788;
+export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
+export type Command = (typeof COMMANDS)[number];
+
+const TYPES: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".wav": "audio/wav",
+};
+
+/** True when `file` is inside one of `roots` (after resolving symlinks). */
+export function insideRoots(file: string, roots: string[]): boolean {
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    return false;
+  }
+  return roots.some((root) => {
+    let r: string;
+    try {
+      r = realpathSync(root);
+    } catch {
+      return false;
+    }
+    const rel = relative(r, real);
+    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  });
+}
+
+/** "bytes=START-END" → the byte range to send, or null for a bad range. */
+export function parseRange(header: string, size: number): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  return start <= end && start < size ? { start, end } : null;
+}
+
+/**
+ * Requests must come from this page: the Host must be this server (stops DNS rebinding), and a POST must
+ * carry our header and, when the browser sends one, our Origin (stops other sites from starting runs).
+ */
+export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: number, extraOrigins: string[] = []): boolean {
+  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (!hosts.includes(String(req.headers.host ?? ""))) return false;
+  if (req.method === "GET" || req.method === "HEAD") return true;
+  if (req.headers["x-shorts-dashboard"] !== "1") return false;
+  const origin = req.headers.origin;
+  return origin === undefined || hosts.some((h) => origin === `http://${h}`) || extraOrigins.includes(origin);
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+/** A request from a browser on this computer, not through the tunnel (which adds proxy headers and its https Origin). */
+/** The frontends that may call the API: the local React dashboard (127.0.0.1/localhost:4789) unless DASHBOARD_ORIGINS
+ * lists others (comma-separated; http only for loopback hosts, else https). */
+export function frontendOrigins(env: NodeJS.ProcessEnv): string[] {
+  const listed = (env.DASHBOARD_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+  const list = listed.length ? listed : ["http://127.0.0.1:4789", "http://localhost:4789"];
+  return list.filter((o) => /^https:\/\/[^/]+$/.test(o) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o));
+}
+
+/** CORS headers for a request from another allowed origin (a frontend hosted apart from the API); none otherwise. */
+export function corsHeaders(origin: string | undefined, allowedOrigins: string[]): Record<string, string> {
+  if (!origin || !allowedOrigins.includes(origin)) return {};
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST",
+    "access-control-allow-headers": "content-type, x-shorts-dashboard",
+    "access-control-max-age": "600",
+    vary: "origin",
+  };
+}
+
+export function isLocal(req: Pick<IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined } }, port: number, localFrontends: string[] = []): boolean {
+  if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
+  const h = req.headers;
+  if (h["cf-connecting-ip"] || h["cf-ray"] || h["x-forwarded-for"] || h["forwarded"]) return false;
+  const origin = h.origin;
+  return origin === undefined || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}` || (localFrontends.includes(origin) && origin.startsWith("http://"));
+}
+
+export interface ServerDeps {
+  store: Store;
+  root: string;
+  env: NodeJS.ProcessEnv;
+  now?: () => Date;
+  /** Claude, for Rewrite (replaced in tests). */
+  ask?: typeof realAsk;
+  /** Starts `npx tsx src/cli.ts <args>` in the background (replaced in tests). */
+  spawnCli?: (args: string[], log: string) => ChildProcess;
+}
+
+/** A small JSON body (at most 64 KB); {} when empty. */
+function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((done, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 65_536) {
+        fail(new Error("request body too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8").trim();
+      if (!text) return done({});
+      try {
+        const v: unknown = JSON.parse(text);
+        done(v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+      } catch {
+        fail(new Error("the request body isn't JSON"));
+      }
+    });
+    req.on("error", fail);
+  });
+}
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+};
+
+/** The most recently written log in data/logs, when nothing is running and nothing ran since the dashboard started. */
+function latestLog(dir: string): { file: string; live: false; title: string; started: string } | null {
+  if (!existsSync(dir)) return null;
+  const logs = readdirSync(dir)
+    .filter((f) => f.endsWith(".log"))
+    .map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t);
+  const top = logs[0];
+  return top ? { file: join(dir, top.f), live: false, title: `last: ${top.f.replace(/\.log$/, "").replace(/^dashboard-/, "")}`, started: new Date(top.t).toISOString() } : null;
+}
+
+export function createDashboard(deps: ServerDeps): Server {
+  const now = deps.now ?? (() => new Date());
+  const logDir = join(deps.store.dataDir, "logs");
+  // DASHBOARD_ORIGIN: the tunnel's https address (behind Cloudflare Access), whose pages may press buttons.
+  const tunnels = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
+  // The React frontend (E11): its pages call the API through its proxy (Origin = the frontend) or directly with CORS.
+  const frontends = frontendOrigins(deps.env);
+  const origins = [...tunnels, ...frontends];
+  let job: { cmd: string; pid?: number; started: string; log: string; topic?: string } | null = null;
+  let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
+
+  const spawnCli =
+    deps.spawnCli ??
+    ((args: string[], log: string) => {
+      const out = openSync(log, "a");
+      return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env: deps.env, stdio: ["ignore", out, out], windowsHide: true });
+    });
+
+  function start(cmd: Command, args: string[] = [cmd], topic?: string): { ok: true; log: string } | { ok: false; running: string } {
+    if (job) return { ok: false, running: job.cmd };
+    const auto = liveLock(deps.store.dataDir);
+    if (auto) return { ok: false, running: `autorun (${auto.date}'s scheduled videos)` };
+    mkdirSync(logDir, { recursive: true });
+    const log = join(logDir, `dashboard-${cmd}.log`);
+    writeFileSync(log, ""); // each job starts a fresh log, so the terminal shows only this job
+    const child = spawnCli(args, log);
+    job = { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) };
+    child.on("exit", (code) => {
+      last = { cmd, code, ended: now().toISOString(), log };
+      job = null;
+    });
+    child.on("error", () => {
+      last = { cmd, code: -1, ended: now().toISOString(), log };
+      job = null;
+    });
+    return { ok: true, log };
+  }
+
+  function mediaRoots(): string[] {
+    const cfg = deps.store.cfg();
+    return [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.archive.root), deps.store.dataDir];
+  }
+
+  function media(req: IncomingMessage, res: ServerResponse, p: string): void {
+    const file = isAbsolute(p) ? p : resolve(deps.root, p);
+    if (!p || !existsSync(file) || !statSync(file).isFile() || !insideRoots(file, mediaRoots())) return json(res, 404, { error: "not found" });
+    const size = statSync(file).size;
+    const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+    const range = req.headers.range;
+    if (range) {
+      const r = parseRange(range, size);
+      if (!r) {
+        res.writeHead(416, { "content-range": `bytes */${size}` });
+        return void res.end();
+      }
+      res.writeHead(206, { "content-type": type, "content-length": r.end - r.start + 1, "content-range": `bytes ${r.start}-${r.end}/${size}`, "accept-ranges": "bytes" });
+      return void createReadStream(file, r).pipe(res);
+    }
+    res.writeHead(200, { "content-type": type, "content-length": size, "accept-ranges": "bytes" });
+    createReadStream(file).pipe(res);
+  }
+
+  return createServer((req, res) => {
+    try {
+      const port = (req.socket.localPort ?? PORT) as number;
+      const cors = corsHeaders(req.headers.origin, frontends);
+      for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+      // CORS preflight from an allowed frontend: say which methods and headers it may use.
+      if (req.method === "OPTIONS" && cors["access-control-allow-origin"] && String(req.headers.host ?? "") === `127.0.0.1:${port}`) {
+        res.writeHead(204);
+        return void res.end();
+      }
+      if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
+      const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      const get = req.method === "GET" || req.method === "HEAD";
+
+      if (get && url.pathname === "/api/state") {
+        const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
+        return json(res, 200, { ...state, job, last });
+      }
+      if (get && url.pathname === "/api/drafts") {
+        // Video drafts page: one month of finished videos. No month: this month, or the latest month with videos.
+        const asked = url.searchParams.get("month") ?? "";
+        if (asked && !/^\d{4}-(0[1-9]|1[0-2])$/.test(asked)) return json(res, 400, { error: "month must look like 2026-12" });
+        const items = draftsOf(deps.store.allRuns().map((id) => deps.store.runState(id)));
+        const thisMonth = localDate(now()).slice(0, 7);
+        const latest = items.at(-1)?.date.slice(0, 7);
+        const month = asked || (items.some((d) => d.date.startsWith(thisMonth)) || !latest ? thisMonth : latest);
+        return json(res, 200, draftsMonth(items, month));
+      }
+      if (get && url.pathname === "/api/log") {
+        // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.
+        const auto = job ? null : liveLock(deps.store.dataDir);
+        const src = job
+          ? { file: job.log, live: true, title: job.topic ? `${job.cmd} · ${job.topic}` : job.cmd, started: job.started }
+          : auto
+            ? { file: auto.log || autorunLog(deps.store.dataDir, auto.date), live: true, title: `autorun · ${auto.date}`, started: auto.started }
+            : last
+              ? { file: last.log, live: false, title: `${last.cmd} ${last.code === 0 ? "finished" : `stopped (exit ${last.code})`}`, started: last.ended }
+              : latestLog(logDir);
+        if (!src) return json(res, 200, { text: "", next: 0, live: false, source: "", title: "nothing has run yet" });
+        const since = Math.max(0, Number.parseInt(url.searchParams.get("since") ?? "0", 10) || 0);
+        const source = basename(src.file);
+        const asked = url.searchParams.get("source");
+        const r = readLogFrom(src.file, asked === source ? since : 0);
+        return json(res, 200, { ...r, reset: r.reset || asked !== source, live: src.live, source, title: src.title, started: src.started });
+      }
+      if (get && url.pathname === "/media") return media(req, res, url.searchParams.get("p") ?? "");
+      if (req.method === "POST" && url.pathname === "/api/cmd") {
+        const c = url.searchParams.get("c") ?? "";
+        if (!(COMMANDS as readonly string[]).includes(c)) return json(res, 400, { error: `unknown command "${c}"` });
+        const r = start(c as Command);
+        return r.ok ? json(res, 202, { started: c }) : json(res, 409, { error: `"${r.running}" is still running` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/generate") {
+        // Make a video now: the owner's prompt as the topic, or the AI's pick. The prompt is one argv item (no shell).
+        return void readBody(req)
+          .then((body) => {
+            const prompt = typeof body.prompt === "string" ? body.prompt.trim().replace(/\s+/g, " ") : "";
+            if (prompt.length > 300) return json(res, 400, { error: "Keep the prompt under 300 characters" });
+            const r = start("run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
+            return r.ok
+              ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
+              : json(res, 409, { error: `${r.running} is still running: wait for it to finish` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/approve") {
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        const message = approveLocally(deps.store, ep, "dashboard", now());
+        // Approving continues the run: the tick publishes it.
+        const t = start("tick");
+        return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/reject") {
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        return void readBody(req)
+          .then((body) => {
+            const reason = typeof (body as { reason?: unknown } | null)?.reason === "string" ? (body as { reason: string }).reason : "";
+            json(res, 200, { message: rejectLocally(deps.store, ep, "dashboard", now(), reason) });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/reply") {
+        const id = url.searchParams.get("id") ?? "";
+        const action = url.searchParams.get("action") ?? "";
+        return void readBody(req)
+          .then(async (body) => {
+            if (action === "skip") {
+              skipReply(deps.store, id);
+              return json(res, 200, { message: "Skipped" });
+            }
+            if (action === "rewrite") {
+              const draft = await redraftReply({ store: deps.store, ask: deps.ask ?? realAsk, now }, id);
+              return json(res, 200, { message: "New draft ready", draft });
+            }
+            if (action === "post") {
+              const text = typeof body.text === "string" ? body.text : undefined;
+              approveReply(deps.store, id, text);
+              // The replies command posts approved drafts (it needs the YouTube login).
+              const t = start("replies");
+              return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
+            }
+            return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/ideas") {
+        // Ideas by date: add (one per line), edit or delete a waiting one.
+        const id = url.searchParams.get("id") ?? "";
+        const action = url.searchParams.get("action") ?? "add";
+        return void readBody(req)
+          .then((body) => {
+            const list = deps.store.ideas.get();
+            const text = typeof body.text === "string" ? body.text : undefined;
+            const date = typeof body.date === "string" ? body.date : undefined;
+            if (action === "add") {
+              const r = addIdeas(list, date ?? "", text ?? "", now());
+              deps.store.ideas.set(r.list);
+              const skipped = (text ?? "").split("\n").filter((l) => l.trim()).length - r.added.length;
+              return json(res, 200, { message: `Added ${r.added.length} idea${r.added.length === 1 ? "" : "s"} for ${date}${skipped ? ` (${skipped} already there)` : ""}` });
+            }
+            if (action === "edit") {
+              deps.store.ideas.set(editIdea(list, id, { text, date }));
+              return json(res, 200, { message: "Saved" });
+            }
+            if (action === "delete") {
+              deps.store.ideas.set(deleteIdea(list, id));
+              return json(res, 200, { message: "Deleted" });
+            }
+            return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/secret") {
+        // Show on the Connections card: one key from .env, only to a browser on this computer.
+        const name = url.searchParams.get("name") ?? "";
+        if (!(SECRET_NAMES as readonly string[]).includes(name)) return json(res, 400, { error: `"${name}" isn't one of the keys shown here` });
+        if (!isLocal(req, port, frontends)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
+        const value = deps.env[name]?.trim() ?? "";
+        if (!value) return json(res, 404, { error: `${name} isn't set in .env` });
+        return json(res, 200, { name, value });
+      }
+      if (req.method === "POST" && url.pathname === "/api/profile") {
+        return void readBody(req)
+          .then(async (body) => {
+            const input = profileInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${String(i.path.at(-1) ?? "input")}: ${i.message}`).join("; ") });
+            await deps.store.updateConfig((raw) => applyProfile(raw, input.data));
+            return json(res, 200, { message: "Saved: every new script uses it" });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/schedule") {
+        return void readBody(req)
+          .then(async (body) => {
+            const input = scheduleInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => i.message).join("; ") });
+            await deps.store.updateConfig((raw) => applySchedule(raw, input.data));
+            const o = deps.store.cfg().ops;
+            return json(res, 200, {
+              message: o.mode === "scheduled" ? `Saved: videos ${o.days.length === 7 ? "every day" : o.days.join(", ") || "on no days"} at ${o.runAt}, up to ${o.maxPerDay} a day` : "Saved: videos only when you press Generate",
+            });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/settings") {
+        // The profile card's dropdowns: video language and length, saved (MongoDB or config.json) for the next new video.
+        return void readBody(req)
+          .then(async (body) => {
+            const input = settingsInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
+            const cfg = await deps.store.updateConfig((raw) => applySettings(raw, input.data));
+            return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      return json(res, 404, { error: "not found", hint: "This is the API; the dashboard is the frontend: run npm run dashboard in the repository root." });
+    } catch (e) {
+      return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+}
+
+/** `dashboard` command: listen on 127.0.0.1 only. */
+export function serve(deps: ServerDeps, port = PORT): Promise<Server> {
+  const server = createDashboard(deps);
+  return new Promise((done, fail) => {
+    server.once("error", (e: NodeJS.ErrnoException) =>
+      fail(e.code === "EADDRINUSE" ? new Error(`Port ${port} is busy: is the dashboard already running? Open http://127.0.0.1:${port}`) : e),
+    );
+    server.listen(port, "127.0.0.1", () => done(server));
+  });
+}

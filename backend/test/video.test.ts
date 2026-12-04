@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { lastJson, nextEpisodeId, run, type ScriptsFile, type VideoDeps } from "../src/agents/video.ts";
+import type { ask } from "../src/lib/llm.ts";
+import type { ScenePlan } from "../src/lib/scenes.ts";
+import { cfg, createStore } from "../src/lib/store.ts";
+import { venvPython, voiceArgs } from "../src/lib/video.ts";
+
+test("episode IDs: next after the highest seen anywhere, never reused", () => {
+  assert.equal(nextEpisodeId([]), "e01");
+  assert.equal(nextEpisodeId(["e01", "e09", "e03", "placeholder"]), "e10");
+  assert.equal(nextEpisodeId(["e99"]), "e100");
+});
+
+test("lastJson reads the summary line after other output", () => {
+  assert.deepEqual(lastJson('Downloading...\n{"a":1}\nWarning: x\n{"b":2}\n'), { b: 2 });
+  assert.throws(() => lastJson("no json here"), /Expected a JSON summary/);
+});
+
+const LINES = ["Your [A P I|API] leaks. Why?", "It only reads.", "and that's how I knew"];
+const PLAN: ScenePlan = {
+  mood: "tense",
+  scenes: [
+    { line: 0, scene: "QuestionCard", cueWord: "API", props: { question: "Why does it leak?" } },
+    { line: 1, scene: "BigText", cueWord: "reads", props: { text: "Read only" } },
+    { line: 2, scene: "LoopEnd", cueWord: "knew", props: { text: "How I knew" } },
+  ],
+};
+
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-video-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const videoDir = join(root, "video");
+  mkdirSync(join(videoDir, "tts", ".venv", "Scripts"), { recursive: true });
+  mkdirSync(join(videoDir, "tts", ".venv", "bin"), { recursive: true });
+  writeFileSync(venvPython(videoDir), "");
+  writeFileSync(join(videoDir, "PRODUCTION-GUIDE.md"), "# Production guide\nOne scene per line.");
+  mkdirSync(join(videoDir, "public", "music", "tense"), { recursive: true });
+  writeFileSync(join(videoDir, "public", "music", "tense", "drive.mp3"), "");
+  writeFileSync(join(videoDir, "src.keep"), "");
+  const store = createStore(join(root, "data-root"));
+  const calls: string[] = [];
+  const fakeExec = (async (cmd: string, args: string[]) => {
+    calls.push([cmd.endsWith("python.exe") || cmd.endsWith("python") ? "python" : "node", ...args].join(" "));
+    if (args[0] === "tts/voice.py") return 'Loading model\n{"episode":"x","duration":12.5,"words":11,"lines":3,"fallbackLines":[]}\n';
+    return JSON.stringify({ sheet: join(videoDir, "out", "review", `${args[1]}.jpg`), tiles: 36, seconds: 5 });
+  }) as VideoDeps["exec"];
+  const fakeAsk = (async (_p: string, schema: { parse(v: unknown): unknown }) => ({ data: schema.parse(PLAN), usage: { usd: 0.04, ms: 5 } })) as typeof ask;
+  const deps: VideoDeps = { store: { ...store, cfg }, ask: fakeAsk, exec: fakeExec, videoDir, env: { GOOGLE_TTS_API_KEY: "k" } };
+  const state = store.runState("2026-12-05");
+  state.script = { slug: "decode-vs-verify", title: "T", lines: [...LINES], hook: "h", hookType: "Story", words: 11 };
+  state.factcheck = { pass: true };
+  state.style = "neon";
+  return { store, state, deps, calls, videoDir };
+}
+
+test("video: assigns an ID, writes the exact script, voices, plans, picks music, makes the sheet", async (t) => {
+  const s = setup(t);
+  s.store.posted.set([{ episode: "e04", title: "old" }]);
+  await run(s.state, s.deps);
+
+  assert.equal(s.state.episode, "e05");
+  const scripts = JSON.parse(readFileSync(join(s.videoDir, "src", "scripts.json"), "utf8")) as ScriptsFile;
+  assert.deepEqual(scripts.e05, { slug: "decode-vs-verify", title: "T", lines: LINES, style: "neon", music: "tense/drive.mp3" });
+  assert.deepEqual(JSON.parse(readFileSync(join(s.videoDir, "src", "plans", "e05.json"), "utf8")), PLAN);
+  assert.deepEqual(s.calls, [`python ${voiceArgs("e05", cfg().video, { GOOGLE_TTS_API_KEY: "k" }).args.join(" ")}`, "node scripts/sheet.mjs e05"]);
+  const video = s.state.video as { mood: string; music: string; duration: number; scenes: string[] };
+  assert.deepEqual([video.mood, video.music, video.duration, video.scenes.length], ["tense", "tense/drive.mp3", 12.5, 3]);
+  assert.equal(s.state.costs.at(-1)?.step, "video");
+
+  // A re-run keeps the same episode ID.
+  await run(s.state, s.deps);
+  assert.equal(s.state.episode, "e05");
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(s.videoDir, "src", "scripts.json"), "utf8"))), ["e05"]);
+});
+
+test("video refuses a script that hasn't passed the fact check", async (t) => {
+  const s = setup(t);
+  s.state.factcheck = { pass: false };
+  await assert.rejects(run(s.state, s.deps), /hasn't passed the fact check/);
+});
+
+test("video explains a missing Python venv", async (t) => {
+  const s = setup(t);
+  rmSync(join(s.videoDir, "tts"), { recursive: true });
+  await assert.rejects(run(s.state, s.deps), /Kokoro's Python venv is missing/);
+});
+
+test("voice: Google with GOOGLE_TTS_API_KEY, Kokoro (with a note) without it", () => {
+  const v = { engine: "google" as const, voice: "en-IN-Chirp3-HD-Fenrir", kokoroVoice: "af_heart", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };
+  assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }), { args: ["tts/voice.py", "e05", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir"] });
+  const none = voiceArgs("e05", v, {});
+  assert.deepEqual(none.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
+  assert.match(none.note ?? "", /GOOGLE_TTS_API_KEY missing.*Kokoro af_heart/);
+  assert.deepEqual(voiceArgs("e05", { ...v, engine: "kokoro", voice: "hm_omega" }, {}), { args: ["tts/voice.py", "e05", "--voice", "hm_omega"] });
+  // Hinglish videos use the Hinglish voice.
+  assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }, "hinglish").args.slice(-1), ["hi-IN-Chirp3-HD-Fenrir"]);
+});
+
+test("video: without the Google key the run notes the Kokoro fallback", async (t) => {
+  const s = setup(t);
+  await run(s.state, { ...s.deps, env: {} });
+  assert.equal(s.calls[0], `python tts/voice.py e01 --voice ${cfg().video.kokoroVoice}`);
+  assert.ok(s.state.log.some((l) => /GOOGLE_TTS_API_KEY missing/.test(l)));
+});

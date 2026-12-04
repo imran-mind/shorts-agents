@@ -1,0 +1,24 @@
+// Every page, by route id. A page gets the route's query params (e.g. #/drafts?ep=e04).
+import type { FC } from "react";
+import type { PageId } from "../app/router.ts";
+import { AnalyticsPage } from "./analytics/AnalyticsPage.tsx";
+import { CommentsPage } from "./comments/CommentsPage.tsx";
+import { CreatePage } from "./create/CreatePage.tsx";
+import { DraftsPage } from "./drafts/DraftsPage.tsx";
+import { ProfilePage } from "./profile/ProfilePage.tsx";
+import { RunsPage } from "./runs/RunsPage.tsx";
+import { SetupPage } from "./setup/SetupPage.tsx";
+
+export interface PageProps {
+  params: URLSearchParams;
+}
+
+export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
+  profile: ProfilePage,
+  setup: SetupPage,
+  create: CreatePage,
+  runs: RunsPage,
+  drafts: DraftsPage,
+  analytics: AnalyticsPage,
+  comments: CommentsPage,
+};

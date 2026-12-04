@@ -1,0 +1,38 @@
+// The data an episode is rendered from: script (scripts.json), word timing (timing/) and scene plan (plans/).
+import type { ScenePlan } from "../../src/lib/scenes.ts";
+
+export type { SceneEntry, ScenePlan, SceneName } from "../../src/lib/scenes.ts";
+
+export type TimedWord = {
+  /** What the voice said. */
+  text: string;
+  /** What the captions show ("" when merged into the word before, e.g. "A P I" shows as one "API"). */
+  shown: string;
+  start: number;
+  end: number;
+  line: number;
+};
+
+export type Timing = {
+  words: TimedWord[];
+  /** Start and end of each script line, in seconds. */
+  lines: { s: number; e: number }[];
+  /** Length of the voice track in seconds. */
+  duration: number;
+};
+
+export type ScriptEntry = {
+  slug: string;
+  title: string;
+  lines: string[];
+  style: string;
+  /** Music file under public/music/, or null for none. */
+  music?: string | null;
+};
+
+export type EpisodeProps = {
+  id: string;
+  script: ScriptEntry;
+  timing: Timing;
+  plan: ScenePlan | null;
+};

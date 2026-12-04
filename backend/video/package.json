@@ -1,0 +1,23 @@
+{
+  "name": "shorts-video",
+  "private": true,
+  "description": "Remotion video engine for Shorts Agent: scene library, captions, voice, render scripts",
+  "engines": { "node": ">=22 <23" },
+  "scripts": {
+    "studio": "remotion studio",
+    "typecheck": "tsc --noEmit",
+    "render": "node scripts/render.mjs",
+    "sheet": "node scripts/sheet.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.3"
+  }
+}

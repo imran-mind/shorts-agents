@@ -1,0 +1,353 @@
+import { z } from "zod";
+
+// ---------- config.json ----------
+// Strict on purpose: a misspelled setting should fail loudly, not be ignored.
+
+export const configSchema = z.strictObject({
+  channel: z.string(),
+  handle: z.string(),
+  niche: z.string(),
+  description: z.string(),
+  audience: z.string(),
+  /** The language of every new video (set from the dashboard's profile card). */
+  language: z.enum(["english", "hinglish"]),
+  research: z.strictObject({
+    mode: z.enum(["api", "browser"]),
+    showBrowser: z.boolean(),
+    maxPages: z.int().positive(),
+    searches: z.array(z.string()),
+    channels: z.array(z.string()),
+    lastN: z.int().positive(),
+    maxSeconds: z.number().positive(),
+    outlierMultiple: z.number().positive(),
+    maxDiscover: z.int().nonnegative(),
+  }),
+  script: z.strictObject({
+    /** Video length; word and line limits are derived from it (scriptShape). */
+    targetSeconds: z.int().min(10).max(170),
+    /** Spoken pace per language, pauses between lines included, measured on the real voices. */
+    wordsPerSecond: z.strictObject({ english: z.number().positive(), hinglish: z.number().positive() }),
+    maxRewrites: z.int().nonnegative(),
+  }),
+  styles: z.array(z.strictObject({ name: z.string() })).min(1),
+  video: z.strictObject({
+    project: z.string(),
+    /** "google" needs GOOGLE_TTS_API_KEY; without it Kokoro `kokoroVoice` is used. */
+    engine: z.enum(["kokoro", "google"]),
+    /** What builds the MP4 from the scene plan. One today; the dashboard lists them so more can be added. */
+    renderer: z.enum(["remotion"]).default("remotion"),
+    voice: z.string(),
+    kokoroVoice: z.string(),
+    /** The Google voice for Hinglish videos. */
+    hinglishVoice: z.string(),
+    maxFixRounds: z.int().nonnegative(),
+  }),
+  /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */
+  archive: z.strictObject({ root: z.string() }),
+  publish: z.strictObject({
+    platforms: z.array(z.string()),
+    schedule: z.array(
+      z.string().regex(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/, 'expected a slot like "Mon 19:00"'),
+    ),
+    timezone: z.string(),
+    notBefore: z.string().nullable(),
+    requireApproval: z.boolean(),
+    auditPassed: z.boolean(),
+    madeForKids: z.boolean(),
+  }),
+  reply: z.strictObject({
+    autoPost: z.boolean(),
+    guideKeyword: z.string(),
+    guideLink: z.string(),
+    voice: z.string(),
+  }),
+  analytics: z.strictObject({
+    checkAfterDays: z.array(z.int().positive()),
+    verdictDay: z.int().positive(),
+    normalOverLast: z.int().positive(),
+    hitMultiple: z.number().positive(),
+    flopMultiple: z.number().positive(),
+  }),
+  models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
+  limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
+  ops: z.strictObject({
+    runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    tickMinutes: z.number().int().min(5).max(720),
+    // on-demand: videos only when I press Generate. scheduled: the tick starts `autorun` on these days at runAt.
+    mode: z.enum(["on-demand", "scheduled"]).default("scheduled"),
+    days: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).default(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
+    maxPerDay: z.number().int().min(1).max(10).default(3),
+  }),
+});
+export type Config = z.infer<typeof configSchema>;
+
+// ---------- Collections in data/ ----------
+// Loose on purpose: reading then writing a collection must never drop fields
+// it doesn't know about. Later stories add the fields their agents need.
+
+export const hookBankSchema = z.array(
+  z.looseObject({
+    hook: z.string(),
+    type: z.string(),
+    source: z.string().optional(), // "Channel: original title", or "OUR HIT"
+    sourceId: z.string().optional(), // the outlier's video id
+    topic: z.string().optional(),
+    views: z.number().optional(),
+    multiple: z.number().optional(),
+    added: z.string(),
+  }),
+);
+export type HookBank = z.infer<typeof hookBankSchema>;
+
+export const HOOK_TYPES = ["Story", "Myth", "Question", "Shock-number", "Personal-claim", "Challenge", "List"] as const;
+
+export const TOPIC_STATUSES = ["idea", "proven", "today", "made", "remix"] as const;
+
+export const contentMapSchema = z.array(
+  z.looseObject({
+    topic: z.string(),
+    status: z.enum(TOPIC_STATUSES),
+    proof: z.string().optional(),
+    episode: z.string().optional(),
+    added: z.string(),
+    run: z.string().optional(), // for "today": the run that picked it
+    was: z.enum(TOPIC_STATUSES).optional(), // for "today": the status to return to if another topic is picked
+  }),
+);
+export type ContentMap = z.infer<typeof contentMapSchema>;
+export type TopicStatus = (typeof TOPIC_STATUSES)[number];
+
+export const lessonsSchema = z.array(z.looseObject({ lesson: z.string(), from: z.string(), date: z.string() }));
+export type Lessons = z.infer<typeof lessonsSchema>;
+
+/** One stats check of a posted video, at day 1/3/7/30. */
+export const snapshotSchema = z.looseObject({
+  day: z.int(),
+  at: z.string(),
+  views: z.number(),
+  likes: z.number().optional(),
+  comments: z.number().optional(),
+  shares: z.number().optional(),
+  subscribersGained: z.number().optional(),
+  averageViewPercentage: z.number().optional(),
+  source: z.enum(["analytics", "public"]), // public = Data API counts only (no login)
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;
+
+/** Day-3 (verdictDay) result of a posted video against my normal. */
+export const verdictSchema = z.looseObject({
+  kind: z.enum(["hit", "normal", "flop", "unknown"]), // unknown = no history to compare with yet
+  day: z.int(),
+  views: z.number(),
+  median: z.number().nullable(),
+  multiple: z.number().nullable(),
+  basis: z.string(), // what the median was taken over
+  at: z.string(),
+});
+export type Verdict = z.infer<typeof verdictSchema>;
+
+export const postedSchema = z.array(
+  z.looseObject({
+    episode: z.string(),
+    title: z.string(),
+    topic: z.string().optional(),
+    hook: z.string().optional(), // the opening line as shown
+    hookTemplate: z.string().optional(), // the hook-bank template it came from
+    hookType: z.string().optional(),
+    style: z.string().optional(),
+    youtubeId: z.string().optional(), // missing until an upload pack is posted by hand
+    postAt: z.string().optional(),
+    archive: z.string().optional(), // the episode's archive folder
+    stats: z.array(snapshotSchema).optional(), // appended, never overwritten
+    verdict: verdictSchema.optional(), // set once, at analytics.verdictDay
+    followedUp: z.boolean().optional(), // remix / lesson / message done for the verdict
+    commentsCheckedAt: z.string().optional(), // last time the replies agent read its comments
+  }),
+);
+export type Posted = z.infer<typeof postedSchema>;
+
+export const channelStatsSchema = z
+  .looseObject({
+    date: z.string(),
+    median: z.number().nullable(), // null = new channel, no history yet
+    shorts: z.array(
+      z.looseObject({ id: z.string(), title: z.string(), views: z.number(), multiple: z.number().nullable() }),
+    ),
+  })
+  .nullable(); // null = never measured
+export type ChannelStats = z.infer<typeof channelStatsSchema>;
+
+export const discoveredChannelsSchema = z.array(
+  z.looseObject({
+    channelId: z.string(),
+    title: z.string(),
+    handle: z.string().optional(),
+    why: z.string(),
+    found: z.string(),
+    keep: z.boolean().optional(), // false = never scan again (set by research or by hand)
+    median: z.number().nullable().optional(),
+  }),
+);
+export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
+
+// ---------- ideas.json: the owner's video ideas, by date ----------
+export const IDEA_STATUSES = ["queued", "making", "made", "failed"] as const;
+export const ideasSchema = z.array(
+  z.object({
+    id: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), // the day it should be made (local)
+    text: z.string().min(1).max(300),
+    status: z.enum(IDEA_STATUSES),
+    added: z.string(),
+    runId: z.string().optional(),
+    episode: z.string().optional(),
+    error: z.string().optional(),
+    movedFrom: z.string().optional(), // the date it was planned for before the day's cap pushed it on
+  }),
+);
+export type Ideas = z.infer<typeof ideasSchema>;
+export type Idea = Ideas[number];
+
+export const REPLY_STATUSES = ["draft", "skip", "approved", "posted", "failed"] as const;
+export const replyDraftsSchema = z.array(
+  z.looseObject({
+    commentId: z.string(), // the top-level comment (thread) replied to
+    draft: z.string(), // empty for skip
+    status: z.enum(REPLY_STATUSES).default("draft"),
+    kind: z.string().optional(), // guide, correction, question, thanks, other
+    episode: z.string().optional(),
+    videoId: z.string().optional(),
+    author: z.string().optional(),
+    comment: z.string().optional(),
+    why: z.string().optional(),
+    at: z.string().optional(),
+    postedId: z.string().optional(),
+    postedAt: z.string().optional(),
+    error: z.string().optional(),
+  }),
+);
+export type ReplyDrafts = z.infer<typeof replyDraftsSchema>;
+
+export const telegramOffsetSchema = z.looseObject({ offset: z.int().nonnegative() });
+export type TelegramOffset = z.infer<typeof telegramOffsetSchema>;
+
+// ---------- Step outputs in the run file ----------
+
+export const outlierSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  title: z.string(),
+  channel: z.string(),
+  views: z.number(),
+  channelNormal: z.number(),
+  multiple: z.number(),
+});
+export type Outlier = z.infer<typeof outlierSchema>;
+
+// ---------- Claude outputs ----------
+
+export const topicLabelsSchema = z.object({
+  labels: z.array(z.object({ id: z.string(), onTopic: z.boolean(), note: z.string() })),
+});
+export type TopicLabels = z.infer<typeof topicLabelsSchema>;
+
+export const hooksSchema = z.object({
+  hooks: z.array(
+    z.object({
+      hook: z.string(),
+      type: z.enum(HOOK_TYPES),
+      sourceId: z.string(), // the outlier's id, copied from the prompt
+      sourceTitle: z.string(),
+      topic: z.string(),
+    }),
+  ),
+});
+export type Hooks = z.infer<typeof hooksSchema>;
+
+export const strategySchema = z.object({
+  topic: z.string().min(1), // copied exactly from the content map, or a new one
+  fromMap: z.boolean(),
+  angle: z.string().min(1),
+  twist: z.string().min(1),
+  why: z.string().min(1),
+});
+export type Strategy = z.infer<typeof strategySchema>;
+
+export const scriptSchema = z.object({
+  slug: z.string(),
+  title: z.string(),
+  lines: z.array(z.string()),
+});
+export type ScriptOutput = z.infer<typeof scriptSchema>;
+
+export const factcheckSchema = z.object({
+  pass: z.boolean(),
+  flags: z.array(
+    z.object({
+      line: z.int(),
+      claim: z.string(),
+      problem: z.string(),
+      fix: z.string(), // a full replacement line that is true
+      severity: z.enum(["major", "minor"]),
+    }),
+  ),
+  sources: z.array(z.object({ url: z.string(), supports: z.string() })),
+});
+export type Factcheck = z.infer<typeof factcheckSchema>;
+
+export const metaSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  hashtags: z.array(z.string()),
+  tags: z.array(z.string()),
+  pinnedComment: z.string(),
+  coverLine: z.int(),
+});
+export type Meta = z.infer<typeof metaSchema>;
+
+export const revisionSchema = z.object({
+  lines: z.array(z.object({ line: z.int(), text: z.string() })),
+});
+
+export const helloSchema = z.object({ greeting: z.string().min(1), channelIdea: z.string().min(1) });
+export type Hello = z.infer<typeof helloSchema>;
+
+// ---------- Run file ----------
+// Loose: each agent adds its own outputs (outliers, topic, script, ...).
+
+export const runDataSchema = z.looseObject({
+  date: z.string(), // the run id, e.g. "2026-12-03" or "2026-12-03-2"
+  done: z.array(z.string()).default([]),
+  current: z.string().nullable().default(null),
+  failed: z.string().nullable().default(null),
+  log: z.array(z.string()).default([]),
+  costUsd: z.number().default(0),
+  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number() })).default([]),
+});
+export type RunData = z.infer<typeof runDataSchema>;
+
+export const remixSchema = z.object({
+  hooks: z.array(z.object({ hook: z.string().min(1), type: z.enum(HOOK_TYPES) })).length(3),
+});
+export type Remix = z.infer<typeof remixSchema>;
+
+export const lessonSchema = z.object({
+  action: z.enum(["add", "refine"]),
+  refines: z.int().positive().nullable(), // 1-based number of the lesson it replaces
+  lesson: z.string().min(1),
+  why: z.string().min(1),
+});
+export type LessonOutput = z.infer<typeof lessonSchema>;
+
+export const replyBatchSchema = z.object({
+  replies: z.array(
+    z.object({
+      commentId: z.string(),
+      action: z.enum(["reply", "skip"]),
+      kind: z.enum(["guide", "correction", "question", "thanks", "other"]),
+      reply: z.string(), // empty when skipping
+      why: z.string(),
+    }),
+  ),
+});
+export type ReplyBatch = z.infer<typeof replyBatchSchema>;

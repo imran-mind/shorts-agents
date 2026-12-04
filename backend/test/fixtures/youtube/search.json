@@ -1,0 +1,11 @@
+{
+  "kind": "youtube#searchListResponse",
+  "etag": "fixture",
+  "regionCode": "IN",
+  "pageInfo": { "totalResults": 1000000, "resultsPerPage": 3 },
+  "items": [
+    { "kind": "youtube#searchResult", "etag": "fixture", "id": { "kind": "youtube#video", "videoId": "short000001" } },
+    { "kind": "youtube#searchResult", "etag": "fixture", "id": { "kind": "youtube#video", "videoId": "long0000001" } },
+    { "kind": "youtube#searchResult", "etag": "fixture", "id": { "kind": "youtube#video", "videoId": "short000002" } }
+  ]
+}

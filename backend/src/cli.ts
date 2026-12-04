@@ -1,0 +1,394 @@
+// Command router; owns the pipeline order.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import * as analytics from "./agents/analytics.ts";
+import * as approval from "./agents/approval.ts";
+import * as cover from "./agents/cover.ts";
+import * as factcheck from "./agents/factcheck.ts";
+import { uploadDraft } from "./agents/draft.ts";
+import * as feedback from "./agents/feedback.ts";
+import * as framecheck from "./agents/framecheck.ts";
+import * as hello from "./agents/hello.ts";
+import * as hooks from "./agents/hooks.ts";
+import * as publish from "./agents/publish.ts";
+import * as replies from "./agents/replies.ts";
+import * as research from "./agents/research.ts";
+import * as script from "./agents/script.ts";
+import * as strategy from "./agents/strategy.ts";
+import * as style from "./agents/style.ts";
+import * as video from "./agents/video.ts";
+import { parseRunArgs } from "./lib/args.ts";
+import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
+import type { Run } from "./lib/store.ts";
+import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
+import { ask } from "./lib/llm.ts";
+import { createAuth, login } from "./lib/oauth.ts";
+import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
+import { PORT, serve } from "./api/server.ts";
+import { telegramFromEnv } from "./lib/telegram.ts";
+import { createComments, youtube } from "./lib/youtube.ts";
+import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
+import { planReport, statusText } from "./status.ts";
+import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
+import { exportConfig, openStore, syncVideos } from "./lib/persist.ts";
+import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
+import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
+import { validDate } from "./lib/ideas.ts";
+
+const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
+const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
+
+// Each agent is added here by its own story.
+const agents = new Map<string, Agent>([
+  ["hello", (state) => hello.run(state)],
+  ["research", (state) => research.run(state)],
+  ["hooks", (state) => hooks.run(state)],
+  ["strategy", (state) => strategy.run(state)],
+  ["script", (state) => script.run(state)],
+  ["factcheck", (state) => factcheck.run(state)],
+  ["style", (state) => style.run(state)],
+  ["video", (state) => video.run(state)],
+  ["framecheck", (state) => framecheck.run(state)],
+  ["cover", (state) => cover.run(state)],
+  ["approval", (state) => approval.run(state)],
+  ["publish", (state) => publish.run(state)],
+]);
+
+const deps: PipelineDeps = {
+  store,
+  agents,
+  // Failures go to Telegram when it's set up; otherwise they're only in the run log.
+  notify: async (text) => {
+    const tg = telegramFromEnv();
+    if (tg.configured()) await tg.notify(text);
+  },
+};
+
+// Commands that exist but are built later: name -> story in backlog.md.
+const LATER = new Map<string, string>();
+
+const HELP = `Usage: npx tsx src/cli.ts <command>
+  status                     what's connected, last run log
+  plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
+  run [--new] [--topic "t"]  full pipeline; resumes from the last finished step
+  step <name>                re-run one agent on today's run
+  tick                       publish approved, replies, analytics (every 30 min)
+  approve <eNN>              approve without Telegram
+  posted <eNN> <link or id>  record a manual upload
+  draft <eNN>                upload an approved episode as a private draft (no publish time)
+  autorun [--date YYYY-MM-DD] a scheduled day's videos now: that day's ideas (up to ops.maxPerDay), else an AI-picked topic
+  schedule [--print]         install the 30-min tick as an OS job; the tick starts autorun on the days and time set in the dashboard
+  unschedule                 remove it
+  cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
+  db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
+  replies | analytics | seed | login | telegram-id | dashboard`;
+
+function runId(args: string[]): string {
+  const { fresh, topic } = parseRunArgs(args);
+  const id = fresh ? newRunId() : currentRunId();
+  if (topic) {
+    const run = store.runState(id);
+    if (run.done.includes("strategy")) throw new Error(`Run ${id} already picked its topic: add --new to start another run with "${topic}"`);
+    run.requestedTopic = topic;
+    run.save();
+  }
+  return id;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One video on a new run for autorun: waits (up to 3 h) while another run holds the pipeline. */
+async function makeVideo(topic: string | undefined): Promise<Made> {
+  for (let tries = 0; ; tries++) {
+    const id = newRunId();
+    try {
+      if (topic) {
+        const run = store.runState(id);
+        run.requestedTopic = topic;
+        run.save();
+      }
+      const run = await runPipeline(PIPE, id, deps);
+      const episode = typeof run.episode === "string" ? run.episode : undefined;
+      return run.failed
+        ? { runId: id, ok: false, ...(episode ? { episode } : {}), error: `${run.failed} failed: ${run.log.at(-1) ?? ""}` }
+        : { runId: id, ok: true, ...(episode ? { episode } : {}) };
+    } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      if (/Another run is in progress/.test(text) && tries < 180) {
+        if (tries === 0) console.log("autorun: another run is in progress; waiting for it");
+        await sleep(60_000);
+        continue;
+      }
+      return { runId: id, ok: false, error: text };
+    }
+  }
+}
+
+/** Stats snapshots, day-3 verdicts and what follows them (remix, lesson). */
+async function checkStats(): Promise<void> {
+  const lines = await analytics.snapshotAll({
+    store,
+    yt: youtube.hasKey() ? youtube : null,
+    analytics: analytics.analyticsFromEnv(store.dataDir),
+    now: () => new Date(),
+  });
+  for (const { episode, verdict } of analytics.judgeAll(store, new Date())) lines.push(`analytics: ${analytics.verdictLine(episode, verdict)}`);
+  lines.push(...(await feedback.followUp()));
+  for (const line of lines) console.log(line);
+  if (!lines.length) console.log("analytics: no stats due");
+}
+
+/** Reply drafts for new comments on my last 7 videos, and posting the ones I approved. */
+async function checkReplies(): Promise<void> {
+  const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
+  const loggedIn = !!process.env.YT_CLIENT_ID && !!process.env.YT_CLIENT_SECRET && auth.loggedIn();
+  const comments = loggedIn || youtube.hasKey() ? createComments({ apiKey: () => process.env.YT_API_KEY, accessToken: loggedIn ? () => auth.accessToken() : null }) : null;
+  const lines = await replies.draftReplies({ store, comments, ask, now: () => new Date() });
+  // Only drafts I approved are posted (or every draft when reply.autoPost is true); posting needs the login.
+  lines.push(...(await replies.postReplies({ store, comments: loggedIn ? comments : null, now: () => new Date() })));
+  for (const line of lines) console.log(line);
+  if (!lines.length) console.log("replies: nothing to check");
+}
+
+/** Tick resumes runs that are past the cover (or asked to retry), not published, and not rejected. */
+function resumable(run: Run): boolean {
+  const status = approval.approvalOf(run)?.status;
+  if (status === "rejected" || run.done.includes("publish")) return false;
+  return run.done.includes("cover") || status === "retry";
+}
+
+function runCleanup(dryRun: boolean): void {
+  const cfg = store.cfg();
+  const archived = new Set(store.posted.get().flatMap((p) => (p.archive && existsSync(p.archive) ? [p.episode] : [])));
+  const { lines, bytes } = cleanup(defaultRoots(ROOT, store.dataDir, cfg.video.project, cfg.archive.root), archived, Date.now(), dryRun);
+  for (const l of lines) console.log(l);
+  console.log(`cleanup: ${lines.length ? `${dryRun ? "would free" : "freed"} ${(bytes / 1e6).toFixed(1)} MB` : "nothing to delete"}`);
+  if (!dryRun) writeJSON(join(store.dataDir, "cleanup.json"), { at: new Date().toISOString(), freedBytes: bytes });
+}
+
+async function main([command, ...args]: string[]): Promise<void> {
+  const envFile = join(ROOT, ".env");
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+  // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
+  // status and db connect on their own; the dashboard keeps the store open while it serves.
+  if (!["status", "db", "help", "--help", undefined].includes(command)) await openStore(store, process.env);
+  try {
+    await command_(command, args);
+  } finally {
+    if (command !== "dashboard") await store.close();
+  }
+}
+
+async function command_(command: string | undefined, args: string[]): Promise<void> {
+  switch (command) {
+    case "db": {
+      // db sync: seed the user's profile (from config.json, once) and every video from the run files.
+      // db export: the MongoDB profile + settings → config.json.
+      if (args[0] !== "sync" && args[0] !== "export") throw new Error("Usage: db sync | db export");
+      if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI isn't set in backend/.env: profile and settings are in config.json");
+      const opened = await openStore(store, process.env);
+      try {
+        const db = opened.db!;
+        if (args[0] === "export") return console.log(`Wrote ${await exportConfig(db, ROOT)} from MongoDB (user ${db.info.user})`);
+        console.log(opened.seeded ? `Profile + settings of ${db.info.user}: copied from config.json` : `Profile + settings of ${db.info.user}: already in MongoDB`);
+        const n = await syncVideos(store, db);
+        console.log(`Videos: ${n} synced · ${storageLine(db.info, await db.countVideos(db.info.user))}`);
+      } finally {
+        await store.close();
+      }
+      return;
+    }
+    case "status": {
+      console.log(statusText(store, process.env));
+      const db = await connectDb(process.env).catch((e: unknown) => (console.log(`Storage: ${e instanceof Error ? e.message : e}`), undefined));
+      if (db === undefined) return;
+      if (!db) return console.log(storageLine({ kind: "file", db: null, host: null, user: userIdOf(process.env) }));
+      try {
+        console.log(storageLine(db.info, await db.countVideos(db.info.user)));
+      } finally {
+        await db.close();
+      }
+      return;
+    }
+    case "plan": {
+      const run = await runPipeline(PLAN, runId(args), deps);
+      console.log(planReport(run));
+      return;
+    }
+    case "run":
+      await runPipeline(PIPE, runId(args), deps);
+      return;
+    case "step": {
+      const name = args[0];
+      if (!name || !agents.has(name))
+        throw new Error(
+          PIPE.includes(name ?? "")
+            ? `The "${name}" agent isn't built yet (see backlog.md)`
+            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...PIPE])].join(", ")}`,
+        );
+      await runStep(name, currentRunId(), deps);
+      return;
+    }
+    case "seed": {
+      // Refresh my channel's Shorts first when YouTube is available, then record them as made.
+      if (youtube.hasKey()) await research.measureMyChannel({ store, yt: youtube });
+      else console.log("No YT_API_KEY: using the saved channel-stats.json");
+      console.log(`Added ${strategy.seedMadeTopics(store)} of my Shorts to the content map as made.`);
+      return;
+    }
+    case "tick": {
+      // 1. My decisions from Telegram.
+      const tg = telegramFromEnv();
+      if (tg.configured()) {
+        try {
+          for (const line of await processUpdates(store, tg, new Date())) console.log(line);
+        } catch (e) {
+          console.log(`telegram: ${e instanceof Error ? e.message : e}`);
+        }
+      } else console.log("Telegram isn't set up: approve with `approve <eNN>`");
+      // 2. A scheduled day: start its videos in the background, so this tick stays quick.
+      const ops = store.cfg().ops;
+      const running = liveLock(store.dataDir);
+      if (running) console.log(`autorun: making ${running.date}'s videos (process ${running.pid})`);
+      else if (due(new Date(), ops, lastAutorun(store.dataDir))) {
+        const today = store.today();
+        writeJSON(markerPath(store.dataDir), { date: today, started: new Date().toISOString() });
+        const lock = spawnAutorun(ROOT, store.dataDir, today);
+        console.log(`autorun: started ${today}'s videos (process ${lock.pid}), log: ${lock.log}`);
+      }
+      // 3. Resume runs from the last 3 days that are past the cover but not published, up to the last built step.
+      const missing = PIPE.findIndex((s) => !agents.has(s));
+      const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
+      for (const run of recentRuns(store, store.today(), 3).toReversed())
+        if (resumable(run) && steps.some((s) => !run.done.includes(s))) {
+          try {
+            await runPipeline(steps, run.date, deps);
+          } catch (e) {
+            // A video is being made right now; the next tick resumes this run.
+            if (e instanceof Error && /Another run is in progress/.test(e.message)) console.log(`tick: ${run.date} waits, another run is in progress`);
+            else throw e;
+          }
+        }
+      // 4. Stats of my posted videos that are due, verdicts and follow-ups.
+      await checkStats();
+      // 5. Reply drafts for new comments.
+      await checkReplies();
+      // 6. Weekly cleanup.
+      const marker = join(store.dataDir, "cleanup.json");
+      const lastCleanup = (readJSON(marker, {}) as { at?: string }).at;
+      if (cleanupDue(lastCleanup, Date.now())) runCleanup(false);
+      return;
+    }
+    case "cleanup":
+      runCleanup(args.includes("--dry-run"));
+      return;
+    case "autorun": {
+      const date = args[0] === "--date" ? (args[1] ?? "") : args.length ? "" : store.today();
+      if (!validDate(date)) throw new Error('Usage: autorun [--date YYYY-MM-DD]');
+      const other = liveLock(store.dataDir);
+      if (other && other.pid !== process.pid) throw new Error(`autorun is already making ${other.date}'s videos (process ${other.pid})`);
+      if (!other) writeJSON(lockFile(store.dataDir), { pid: process.pid, date, log: "", started: new Date().toISOString() });
+      try {
+        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date() });
+        if (r.failed) process.exitCode = 1;
+      } finally {
+        releaseLock(store.dataDir);
+      }
+      return;
+    }
+    case "replies":
+      await checkReplies();
+      return;
+    case "analytics":
+      await checkStats();
+      return;
+    case "approve": {
+      const episode = args[0];
+      if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");
+      console.log(approveLocally(store, episode, "cli", new Date()));
+      return;
+    }
+    case "draft": {
+      // Upload an approved episode as a private draft (no publish time). Approving it is a separate, explicit step.
+      const ep = args[0] ?? "";
+      if (!/^e\d{2,}$/.test(ep)) throw new Error("Usage: draft <eNN>");
+      const uploader = publish.uploaderFromEnv(store.dataDir);
+      if (!uploader) throw new Error("YouTube login missing: run `npx tsx src/cli.ts login` (needs YT_CLIENT_ID and YT_CLIENT_SECRET in .env)");
+      for (const line of await uploadDraft(store, ep, uploader, new Date())) console.log(line);
+      return;
+    }
+    case "posted": {
+      const [episode, link] = args;
+      if (!episode || !/^e\d{2,}$/.test(episode) || !link) throw new Error("Usage: posted <eNN> <youtube link or id>");
+      console.log(publish.recordPosted(store, episode, link));
+      return;
+    }
+    case "login": {
+      const token = await login({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
+      console.log(`Signed in to YouTube (${token.scope.split(" ").length} permissions). Token saved to data/youtube-token.json`);
+      return;
+    }
+    case "dashboard": {
+      // --port <n> when 4788 is taken by another app.
+      const i = args.indexOf("--port");
+      const port = i >= 0 ? Number(args[i + 1]) : PORT;
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");
+      await serve({ store, root: ROOT, env: process.env }, port);
+      console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
+      return;
+    }
+    case "telegram-id": {
+      const tg = telegramFromEnv();
+      if (!process.env.TELEGRAM_BOT_TOKEN) throw new Error("Add TELEGRAM_BOT_TOKEN to .env first (from @BotFather)");
+      const chats = await tg.chats();
+      if (!chats.length) console.log("No messages yet: send your bot any message on Telegram, then run this again.");
+      for (const c of chats) console.log(`TELEGRAM_CHAT_ID=${c.id}   (${c.name})`);
+      if (process.env.TELEGRAM_CHAT_ID) console.log(`.env has TELEGRAM_CHAT_ID=${process.env.TELEGRAM_CHAT_ID}`);
+      return;
+    }
+    case "schedule":
+    case "unschedule": {
+      const cfg = store.cfg();
+      const plan = { root: ROOT, node: process.execPath, tickMinutes: cfg.ops.tickMinutes, log: join(store.dataDir, "agent.log") };
+      if (command === "unschedule") return void console.log(removeJobs(ROOT).join("\n"));
+      if (args.includes("--print")) return void console.log(describeJobs(plan));
+      console.log(installJobs(plan).join("\n"));
+      const o = cfg.ops;
+      console.log(`Tick every ${plan.tickMinutes} min, log: ${plan.log}`);
+      console.log(
+        o.mode === "scheduled"
+          ? `Videos: ${o.days.join(", ")} at ${o.runAt} (this computer's clock), up to ${o.maxPerDay} a day from your ideas, else one AI-picked topic`
+          : "Videos: on demand only (Create videos → Generate). Change it on the Create videos page.",
+      );
+      return;
+    }
+    case undefined:
+    case "help":
+    case "--help":
+      console.log(HELP);
+      return;
+    default: {
+      const story = LATER.get(command);
+      throw new Error(story ? `"${command}" isn't built yet (story ${story})` : `Unknown command "${command}"\n${HELP}`);
+    }
+  }
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (e) {
+  const text = e instanceof Error ? e.message : String(e);
+  console.error(text);
+  process.exitCode = 1;
+  // Scheduled commands run unattended: say so on the phone too.
+  const command = process.argv[2];
+  if (command === "tick" || command === "run" || command === "plan" || command === "autorun") {
+    const tg = telegramFromEnv();
+    if (tg.configured()) {
+      await tg.notify(`Shorts Agent "${command}" failed:
+${text.slice(0, 400)}
+Fix it, then: npx tsx src/cli.ts ${command}`).catch(() => {});
+    }
+  }
+}

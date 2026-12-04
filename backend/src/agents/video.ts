@@ -1,0 +1,136 @@
+// Video agent: episode ID → scripts.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
+// It never changes the script's words.
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { ask } from "../lib/llm.ts";
+import { pickTrack, tracksFor } from "../lib/music.ts";
+import { planScenes } from "../lib/scenePlan.ts";
+import { scriptSchema, strategySchema } from "../lib/schemas.ts";
+import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
+import { settingsOf } from "../lib/settings.ts";
+import { venvPython, voiceArgs } from "../lib/video.ts";
+
+export type ScriptsFile = Record<string, { slug: string; title: string; lines: string[]; style: string; music: string | null }>;
+
+/** The next unused episode ID after every ID seen anywhere: e01, e02, … (never reused). */
+export function nextEpisodeId(used: Iterable<string>): string {
+  let max = 0;
+  for (const id of used) {
+    const m = /^e(\d+)$/.exec(id);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `e${String(max + 1).padStart(2, "0")}`;
+}
+
+/** The last JSON object a command printed (our scripts end with a one-line summary). */
+export function lastJson<T>(output: string): T {
+  const line = output.trim().split(/\r?\n/).reverse().find((l) => l.trim().startsWith("{"));
+  if (!line) throw new Error(`Expected a JSON summary, got:\n${output.trim().split("\n").slice(-8).join("\n")}`);
+  return JSON.parse(line) as T;
+}
+
+/** Runs a command without a shell; resolves with stdout, rejects with the last lines of output. */
+export function exec(cmd: string, args: string[], cwd: string, timeoutMs = 10 * 60_000): Promise<string> {
+  return new Promise((done, fail) => {
+    const child = spawn(cmd, args, { cwd, timeout: timeoutMs, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (c) => (out += c));
+    child.stderr.on("data", (c) => (err += c));
+    child.on("error", fail);
+    child.on("close", (code) => {
+      if (code === 0) return done(out);
+      const tail = (err || out).trim().split(/\r?\n/).filter((l) => !/warn/i.test(l)).slice(-10).join("\n");
+      fail(new Error(`${[cmd, ...args].join(" ")} failed (exit ${code}):\n${tail}`));
+    });
+  });
+}
+
+export interface VideoDeps {
+  store: Pick<Store, "cfg" | "posted" | "allRuns" | "runState">;
+  ask: typeof ask;
+  exec: typeof exec;
+  /** The video project folder (default: config video.project from the repo root). */
+  videoDir?: string;
+  /** Where GOOGLE_TTS_API_KEY is read (default: process.env). */
+  env?: Record<string, string | undefined>;
+}
+
+export async function run(state: Run, deps: VideoDeps = { store: defaultStore, ask, exec }): Promise<void> {
+  const { store } = deps;
+  const cfg = store.cfg();
+  const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
+  const parsed = scriptSchema.safeParse(state.script);
+  if (!parsed.success) throw new Error("No script in this run yet: run `step script` and `step factcheck` first");
+  const script = parsed.data;
+  const fc = state.factcheck as { pass?: boolean } | undefined;
+  if (!fc?.pass) throw new Error("The script hasn't passed the fact check: run `step factcheck` first");
+  const style = typeof state.style === "string" ? state.style : (cfg.styles[0]?.name ?? "box-world");
+  const topic = strategySchema.safeParse(state.topic);
+
+  // 1. Episode ID: keep this run's ID on a re-run; otherwise the next one never used anywhere.
+  const scriptsPath = join(videoDir, "src", "scripts.json");
+  const scripts = (readJSON(scriptsPath, {}) as ScriptsFile);
+  const others = store.allRuns().filter((id) => id !== state.date);
+  const used = [
+    ...Object.keys(scripts),
+    ...store.posted.get().map((p) => p.episode),
+    ...others.map((id) => store.runState(id).episode).filter((e): e is string => typeof e === "string"),
+  ];
+  const id = typeof state.episode === "string" ? state.episode : nextEpisodeId(used);
+  state.episode = id;
+
+  // 2. The script, words exactly as fact-checked.
+  scripts[id] = { slug: script.slug, title: script.title, lines: [...script.lines], style, music: scripts[id]?.music ?? null };
+  writeJSON(scriptsPath, scripts);
+  state.save();
+
+  // 3. Voice + word timing.
+  const python = venvPython(videoDir);
+  if (!existsSync(python))
+    throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
+  const { language } = settingsOf(state, cfg);
+  const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
+  if (say.note) state.note(`video: ${say.note}`);
+  const voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
+  state.note(
+    `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
+      (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),
+  );
+
+  // 4. Scene plan.
+  const plan = await planScenes(
+    { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
+    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "video") },
+  );
+  writeJSON(join(videoDir, "src", "plans", `${id}.json`), plan);
+
+  // 5. Music: a track for the mood, not one of the last 3 used.
+  const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);
+  const music = pickTrack(tracksFor(videoDir, plan.mood), recent);
+  const current = (readJSON(scriptsPath, {}) as ScriptsFile);
+  if (!current[id]) throw new Error(`${id} vanished from ${scriptsPath}`);
+  current[id].music = music;
+  writeJSON(scriptsPath, current);
+  if (current[id].lines.join("\n") !== script.lines.join("\n")) throw new Error("scripts.json no longer matches the fact-checked script");
+
+  // 6. Contact sheet.
+  const sheet = lastJson<{ sheet: string; seconds: number }>(await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
+
+  state.video = {
+    episode: id,
+    slug: script.slug,
+    style,
+    mood: plan.mood,
+    music,
+    duration: voice.duration,
+    scenes: plan.scenes.map((s) => s.scene),
+    sheet: sheet.sheet,
+  };
+  const types = new Set(plan.scenes.map((s) => s.scene)).size;
+  state.note(
+    `video: ${id} planned (${plan.scenes.length} scenes, ${types} types, mood ${plan.mood}, ` +
+      `${music ? `music ${music}` : `no music: add tracks to video/public/music/${plan.mood}/`}), contact sheet ${sheet.sheet}`,
+  );
+}

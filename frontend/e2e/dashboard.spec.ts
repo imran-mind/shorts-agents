@@ -1,0 +1,540 @@
+// End to end: the built React dashboard in Chrome, against the fixture API (backend/test/fixture-server.ts).
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  page.on("dialog", (d) => void d.accept());
+  // Most tests skip the first-visit setup screen; the setup test asks for a fresh visit.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("e2e-fresh")) localStorage.setItem("setupDone", "1");
+  });
+  await page.goto("/");
+  await expect(page.locator("#crumbs")).toBeVisible();
+});
+
+test("profile and KPIs come from local data; the sidebar has no connection pills", async ({ page }) => {
+  await page.goto("/#/profile");
+  await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
+  await page.goto("/#/analytics");
+  await expect(page.locator("#kpis")).toContainText("Your normal");
+  await expect(page.locator("#kpis")).toContainText("1 hit");
+  await expect(page.locator("#pills")).toHaveCount(0);
+  await expect(page.locator(".sidebar")).not.toContainText("YouTube key");
+});
+
+test("node graph: states and detail panels", async ({ page }) => {
+  await expect(page.locator("#n-script")).toHaveAttribute("data-s", "done");
+  await expect(page.locator("#n-approval")).toHaveAttribute("data-s", "you");
+  await page.locator("#n-factcheck").click();
+  await expect(page.locator("#info")).toContainText("arxiv.org");
+  // a javascript: source URL must not become a link
+  await expect(page.locator('#info a[href^="javascript:"]')).toHaveCount(0);
+  await page.locator("#n-video").click();
+  await expect(page.locator("#info img.sheet")).toHaveCount(1);
+  await page.locator("#n-framecheck").click();
+  await expect(page.locator("#info video")).toHaveCount(1);
+});
+
+test("approve from the approval panel, then a tick starts", async ({ page }) => {
+  await page.locator("#n-approval").click();
+  await page.locator("#p-approve").click();
+  await expect(page.locator("#job")).toContainText(/tick/i);
+  await expect(page.locator("#n-approval")).not.toHaveAttribute("data-s", "you", { timeout: 10_000 });
+});
+
+test("plan button starts a job; a second command is refused while it runs", async ({ page, request }) => {
+  await page.locator("#b-plan").click();
+  await expect(page.locator("#job")).toContainText(/plan/i);
+  const r = await request.post("/api/cmd?c=tick", { headers: { "x-shorts-dashboard": "1" } });
+  expect(r.status()).toBe(409);
+});
+
+test("channel section: chart, what's working, every Short, needs you", async ({ page }) => {
+  await page.getByRole("link", { name: "Analytics" }).click();
+  await expect(page.locator("#bars rect")).toHaveCount(5);
+  await expect(page.locator("#work")).toContainText("Myth");
+  await expect(page.locator("#rows tr")).toHaveCount(5);
+  await expect(page.locator("#rows")).toContainText("Hit → remake");
+  // titles are escaped, never HTML
+  await expect(page.locator("#rows b b")).toHaveCount(0);
+  await expect(page.locator("#needs")).toContainText("reply draft"); // state is shared across tests: e07 may already be approved
+});
+
+test("replies: escaped comment, rewrite, skip, post", async ({ page }) => {
+  await page.getByRole("link", { name: "Comments" }).click();
+  const list = page.locator("#r-list");
+  await expect(page.locator("#r-tabs")).toContainText("Drafts · 2");
+  await expect(list).toContainText("<script>alert(1)</script>");
+  const c1 = list.locator('article[data-id="c1"]');
+  await c1.getByRole("button", { name: "Rewrite" }).click();
+  await expect(c1.locator("textarea")).toHaveValue("A fresh take: decode reads, verify checks.");
+  await list.locator('article[data-id="c2"]').getByRole("button", { name: "Skip" }).click();
+  await expect(page.locator("#r-tabs")).toContainText("Skipped · 2");
+  await c1.locator("textarea").fill("My own words.");
+  await c1.getByRole("button", { name: "Post reply" }).click();
+  await expect(c1).toContainText(/Approved/);
+});
+
+test("the API refuses other sites and unknown files", async ({ request }) => {
+  expect((await request.post("/api/cmd?c=run")).status()).toBe(403); // no dashboard header
+  expect((await request.post("/api/cmd?c=run", { headers: { "x-shorts-dashboard": "1", origin: "https://evil.example" } })).status()).toBe(403);
+  expect((await request.get("/media?p=.env")).status()).toBe(404);
+  expect((await request.get("/media?p=config.json")).status()).toBe(404);
+});
+
+test("narrow phone width: no horizontal page scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.locator("#n-research")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("video settings: changes wait for Save, then survive a reload", async ({ page }) => {
+  await page.goto("/#/profile");
+  const lang = page.locator("#set-lang");
+  const len = page.locator("#set-len");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(lang).toHaveValue("english");
+  await expect(len).toHaveValue("55");
+  await expect(len.locator("option")).toHaveCount(12);
+  await expect(save).toBeDisabled();
+
+  let posts = 0;
+  page.on("request", (r) => void (r.url().endsWith("/api/settings") && posts++));
+  await lang.selectOption("hinglish");
+  await len.selectOption("30");
+  await expect(page.locator("#set-msg")).toHaveText("Unsaved changes (2)");
+  // The 2-second refresh doesn't reset unsaved choices, and nothing was sent yet.
+  await page.waitForTimeout(3500);
+  await expect(lang).toHaveValue("hinglish");
+  expect(posts).toBe(0);
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  expect(posts).toBe(1);
+  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (86–106 words)");
+  await expect(save).toBeDisabled();
+
+  await page.reload();
+  await expect(page.locator("#set-lang")).toHaveValue("hinglish");
+  await expect(page.locator("#set-len")).toHaveValue("30");
+
+  // Discard puts the saved values back without sending anything.
+  await page.locator("#set-lang").selectOption("english");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.locator("#set-lang")).toHaveValue("hinglish");
+  await expect(save).toBeDisabled();
+
+  // Put the fixture back for the other tests.
+  await page.locator("#set-lang").selectOption("english");
+  await page.locator("#set-len").selectOption("55");
+  await save.click();
+  await expect(page.locator("#p-format")).toContainText("≈55 s");
+});
+
+test("sidebar: every page has its own address, breadcrumb and title", async ({ page }) => {
+  await expect(page.locator("#crumbs")).toHaveText(/Shorts Agent\s*›\s*Video generation/);
+  for (const [name, hash, visible] of [
+    ["Profile & settings", "#/profile", "#pv"],
+    ["Create videos", "#/create", ".page[data-page=create] h1"],
+    ["Analytics", "#/analytics", "#kpis"],
+    ["Comments", "#/comments", "#r-tabs"],
+    ["Video generation", "#/runs", "#stage"],
+  ] as const) {
+    await page.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(new RegExp(hash.replace("/", "\/") + "$"));
+    await expect(page.locator(".nav a[aria-current=page]")).toHaveText(name);
+    await expect(page.locator("#crumbs")).toContainText(name);
+    await expect(page.locator(visible)).toBeVisible();
+    await expect(page).toHaveTitle(`${name} · Shorts Agent`);
+  }
+  // Only the current page is shown.
+  await expect(page.locator(".page:not([hidden])")).toHaveCount(1);
+  // A deep link opens its page.
+  await page.goto("/#/analytics");
+  await expect(page.locator("#bars")).toBeVisible();
+});
+
+test("the page runs no inline script (CSP script-src 'self')", async ({ page, request }) => {
+  const r = await request.get("/");
+  expect(r.headers()["content-security-policy"]).toContain("script-src 'self';");
+  const html = await r.text();
+  expect(html).not.toMatch(/<script>(?!<)/);
+  expect(html).toMatch(/<script type="module"[^>]* src="\/assets\/[^"]+\.js"/);
+  // Through the proxy the API still refuses files outside its media folders.
+  expect((await request.get("/media?p=../src/api/server.ts")).status()).toBe(404);
+  expect((await request.get("/media?p=.env")).status()).toBe(404);
+});
+
+test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {
+  await page.goto("/#/profile");
+  const voice = page.locator("#set-voice");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
+  await expect(voice.locator("option")).toHaveCount(5);
+  await expect(page.locator("#set-engine option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)"]);
+  await expect(page.locator("#set-renderer option")).toHaveText(["Remotion · animated scenes"]);
+  await expect(page.locator("#set-renderer")).toHaveValue("remotion");
+  await voice.selectOption("en-IN-Chirp3-HD-Charon");
+  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
+  await page.locator("#set-engine").selectOption("kokoro");
+  await expect(page.locator("#set-kokoro")).toBeVisible();
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  await page.reload();
+  await expect(page.locator("#set-voice")).toHaveValue("en-IN-Chirp3-HD-Charon");
+  await expect(page.locator("#set-hvoice")).toHaveValue("hi-IN-Chirp3-HD-Orus");
+  await expect(page.locator("#set-engine")).toHaveValue("kokoro");
+  // Put them back.
+  await page.locator("#set-voice").selectOption("en-IN-Chirp3-HD-Fenrir");
+  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Fenrir");
+  await page.locator("#set-engine").selectOption("google");
+  await save.click();
+  await expect(page.locator("#set-msg")).toHaveText(/Saved/);
+
+  // The fixture has only the YouTube key.
+  await expect(page.locator('#conns li[data-conn="youtubeKey"]')).toContainText("Connected");
+  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("Not set up");
+  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
+  await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
+  // The fixture keeps its profile in config.json (no MONGODB_URI): the Storage row says so and how to switch.
+  await expect(page.locator("#storage")).toContainText("config.json");
+  await expect(page.locator("#storage")).toContainText("MONGODB_URI");
+});
+
+test("create videos: add ideas with + for tomorrow, edit one, delete one", async ({ page }) => {
+  await page.goto("/#/create");
+  await expect(page.locator('#idea-days button[aria-selected=true]')).toContainText("Tomorrow");
+  await expect(page.locator("#crumbs")).toContainText("Ideas · Tomorrow");
+  await expect(page.locator("textarea#idea-text")).toHaveCount(0);
+  await expect(page.locator("#idea-list li.empty")).toContainText("Press + to add one");
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  const newIdea = page.getByRole("textbox", { name: "New idea" });
+  await expect(newIdea).toBeFocused();
+  // Escape closes the row without adding.
+  await newIdea.press("Escape");
+  await expect(page.locator("#idea-new")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  for (const idea of ["What is a REST API", "Why Docker images get big", "How DNS finds a website"]) {
+    await page.locator("#idea-new").fill(idea);
+    await page.locator("#idea-new").press("Enter");
+    await expect(page.locator("#idea-msg")).toHaveText(/Added 1 idea/);
+    await expect(page.locator("#idea-new")).toBeFocused(); // ready for the next one
+    await expect(page.locator("#idea-new")).toHaveValue("");
+  }
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const rows = page.locator("#idea-list li");
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('#idea-days button[aria-selected=true] small')).toHaveText("3 ideas");
+
+  await page.getByRole("button", { name: "Edit idea 2" }).click();
+  const input = page.locator("#idea-list input");
+  await input.fill("Why your Docker image is 2 GB");
+  await input.press("Enter");
+  await expect(rows.nth(1)).toContainText("Why your Docker image is 2 GB");
+
+  await page.getByRole("button", { name: "Delete idea 1" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Why your Docker image is 2 GB");
+  await page.reload();
+  await expect(page.locator("#idea-list li")).toHaveCount(2);
+
+  // Clean up for the other tests.
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Delete idea 1" }).click();
+  }
+  await expect(page.locator("#idea-list li.empty")).toBeVisible();
+});
+
+test("create videos: run mode switches, days, time and the daily cap save and survive a reload", async ({ page }) => {
+  await page.goto("/#/create");
+  const mode = (m: string) => page.locator(`#mode [data-mode="${m}"]`);
+  await expect(mode("scheduled")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#mode .chip[aria-pressed=true]")).toHaveCount(7);
+
+  await page.locator('#mode .chip[data-day="Sun"]').click();
+  await expect(page.locator("#mode-msg")).toHaveText(/Mon, Tue, Wed, Thu, Fri, Sat at/);
+  await page.locator("#mode-time").fill("18:30");
+  await page.locator("#mode-time").dispatchEvent("change");
+  await expect(page.locator("#mode-msg")).toHaveText(/at 18:30/);
+  await page.locator("#mode-max").selectOption("5");
+  await expect(page.locator("#mode-msg")).toHaveText(/up to 5 a day/);
+  await expect(page.locator("#ideas-rule")).toContainText("up to 5 of its ideas");
+  await page.reload();
+  await expect(page.locator('#mode .chip[data-day="Sun"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#mode-time")).toHaveValue("18:30");
+  await expect(page.locator("#mode-max")).toHaveValue("5");
+  await expect(page.locator("#mode-next")).toContainText(/Next:|next tick/);
+
+  await mode("on-demand").click();
+  await expect(page.locator("#mode-msg")).toHaveText("Saved: videos only when you press Generate.");
+  await expect(page.locator("#mode-sched")).toBeHidden();
+
+  // Put the defaults back.
+  await mode("scheduled").click();
+  await expect(page.locator("#mode-sched")).toBeVisible();
+  await page.locator('#mode .chip[data-day="Sun"]').click();
+  await expect(page.locator("#mode-msg")).toHaveText(/every day/);
+  await page.locator("#mode-time").fill("09:15");
+  await page.locator("#mode-time").dispatchEvent("change");
+  await expect(page.locator("#mode-msg")).toHaveText(/at 09:15/);
+  await page.locator("#mode-max").selectOption("3");
+  await expect(page.locator("#mode-msg")).toHaveText(/up to 3 a day/);
+});
+
+test("create videos: Generate with a prompt starts a run and opens Video generation", async ({ page }) => {
+  await page.goto("/#/create");
+  await page.locator("#gen-prompt").fill("What is an AI model, in layman's terms");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
+  await page.getByRole("button", { name: "Generate video" }).click();
+  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms" });
+  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page.locator("#crumbs")).toContainText("Video generation");
+  // The fake run ends after half a second; then Generate is free again.
+  await page.goto("/#/create");
+  await expect(page.getByRole("button", { name: "Let AI pick" })).toBeEnabled();
+});
+
+test("video generation: the terminal streams a run live in green, steps bright, errors red", async ({ page }) => {
+  await page.goto("/#/create");
+  await page.locator("#gen-prompt").fill("What is an AI model");
+  await page.getByRole("button", { name: "Generate video" }).click();
+  await expect(page).toHaveURL(/#\/runs$/);
+  const term = page.locator("#term");
+  await expect(term).toHaveClass(/live/);
+  await expect(page.locator("#term-state")).toHaveText("LIVE");
+  await expect(page.locator("#term-title")).toHaveText("run · What is an AI model");
+  // Lines arrive while it runs, not all at once at the end.
+  await expect(page.locator("#term-out .ln.step").first()).toBeVisible();
+  const early = await page.locator("#term-out .ln").count();
+  await expect(page.locator("#term-out .ln.step").last()).toHaveText("factcheck");
+  expect(await page.locator("#term-out .ln").count()).toBeGreaterThan(early);
+  await expect(page.locator("#term-out .ln.bad")).toContainText("failed to reach one source");
+  await expect(page.locator("#term-out .ln.dim").first()).toContainText("cost: $0.31");
+  // Green on black.
+  expect(await page.locator("#term-out").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(57, 255, 20)");
+  expect(await term.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(5, 8, 5)");
+  // When it ends the header says so and the output stays.
+  await expect(page.locator("#term-state")).toHaveText("idle", { timeout: 10_000 });
+  await expect(page.locator("#term-title")).toHaveText("run finished");
+  await expect(page.locator("#term-out")).toContainText("Done. Claude cost: $0.31");
+  await expect(page.locator("#term-out .ln")).toHaveCount(14);
+});
+
+test("phone width: no page scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["profile", "create", "runs", "analytics", "comments"]) {
+    await page.goto(`/#/${p}`);
+    await expect(page.locator(`.page[data-page="${p}"]`)).toBeVisible();
+    await page.waitForTimeout(300);
+    const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(scroll, p).toBeLessThanOrEqual(client);
+  }
+});
+
+test("video generation: no run picker; Reset view clears the selected step and fits the graph", async ({ page }) => {
+  await expect(page.locator("#date")).toHaveCount(0);
+  await expect(page.locator("#fit")).toHaveCount(0);
+  await page.locator("#n-script").click();
+  await expect(page.locator("#n-script")).toHaveClass(/sel/);
+  await expect(page.locator("#info h3")).toHaveText("Script");
+  await page.locator("#zin").click();
+  const zoomed = await page.locator("#world").getAttribute("style");
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect(page.locator("#info h3")).toHaveText("Click any node");
+  await expect(page.locator(".node.sel, [id^=n-].sel")).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/runs$/);
+  expect(await page.locator("#world").getAttribute("style")).not.toBe(zoomed);
+  // Still showing a run after polls (the panel stays reset).
+  await page.waitForTimeout(2500);
+  await expect(page.locator("#info h3")).toHaveText("Click any node");
+});
+
+test("profile: collapsible card; edit a section, save, cancel", async ({ page }) => {
+  await page.goto("/#/profile");
+  const card = page.locator("details#pv");
+  await expect(card).toHaveAttribute("open", "");
+  await page.locator("#pv > summary").click();
+  await expect(page.getByRole("button", { name: "Edit channel" })).toBeHidden();
+  await page.locator("#pv > summary").click();
+
+  // Edit → change the niche → Save → survives a reload.
+  await page.getByRole("button", { name: "Edit channel" }).click();
+  const niche = page.getByLabel("Niche");
+  const before = await niche.inputValue();
+  await niche.fill("Backend and system design");
+  await page.waitForTimeout(2500); // a refresh doesn't wipe what's typed
+  await expect(niche).toHaveValue("Backend and system design");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Saved: every new script uses it.");
+  await page.reload();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Backend and system design");
+
+  // Cancel discards.
+  await page.getByRole("button", { name: "Edit comments" }).click();
+  await page.getByLabel("Keyword").fill("NOPE");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator('.psec[data-sec="comments"]')).toContainText("GUIDE");
+
+  // Posting: add a slot; a bad time zone is refused and the form stays open.
+  await page.getByRole("button", { name: "Edit posting" }).click();
+  await page.getByRole("button", { name: "+ Add a slot" }).click();
+  await page.getByLabel("Time zone").fill("Mars/Base");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator("#pm-posting")).toContainText("unknown time zone");
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // Put the niche back.
+  await page.getByRole("button", { name: "Edit channel" }).click();
+  await page.getByLabel("Niche").fill(before);
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText(before);
+});
+
+test("connections: keys are masked, Show reveals the full key, Hide masks it again", async ({ page }) => {
+  await page.goto("/#/profile");
+  const row = page.locator('[data-key="YT_API_KEY"]');
+  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
+  await row.getByRole("button", { name: "Show YT_API_KEY" }).click();
+  await expect(row.locator(".kval")).toHaveText("AIzaSyFAKE-fixture-key-9Zz1");
+  await row.getByRole("button", { name: "Hide YT_API_KEY" }).click();
+  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
+  await expect(page.locator('[data-key="TELEGRAM_BOT_TOKEN"] .kval')).toHaveText("not set");
+  await expect(page.locator('#conns input, #conns textarea')).toHaveCount(0); // read-only
+  await expect(page.locator('#conns li[data-conn="youtubeLogin"]')).toContainText("Not signed in");
+});
+
+test("first visit with missing connections opens setup; Skip stays skipped", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("e2e-fresh", "1");
+    localStorage.removeItem("setupDone");
+  });
+  await page.goto("/");
+  await expect(page).toHaveURL(/#\/setup$/);
+  await expect(page.locator(".page:not([hidden]) h1")).toHaveText("Connect your accounts");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 4 connected.");
+  await expect(page.locator('[data-step="youtubeKey"]')).toContainText("Connected");
+  await expect(page.locator('[data-step="telegram"]')).toContainText("@BotFather");
+  // Find my chat ID runs telegram-id as a job and shows its output.
+  await page.getByRole("button", { name: "Find my chat ID" }).click();
+  await expect(page.locator("#out-telegram-id")).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(/#\/profile$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/(#\/runs)?$/);
+  await expect(page.locator("#n-research")).toBeVisible();
+});
+
+test("loaders: a save shows a spinner on its button and a progress bar, then both go away", async ({ page }) => {
+  await page.goto("/#/profile");
+  await page.route("**/api/settings", async (route) => {
+    await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await page.locator("#set-len").selectOption("30");
+  const save = page.locator("#set-save");
+  await save.click();
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await expect(save).toBeDisabled();
+  await expect(save.locator(".spin")).toBeVisible();
+  await expect(save).toContainText("Saving…");
+  await expect(page.locator("#progress")).toBeVisible();
+  await expect(page.locator("#set-msg")).toContainText("Saved");
+  await expect(page.locator("#progress")).toBeHidden();
+  await expect(page.locator('#vset button[aria-busy="true"]')).toHaveCount(0);
+  // Every page uses the same loader: an idea added with Enter spins its Add button too.
+  await page.unroute("**/api/settings");
+  await page.route("**/api/ideas", async (route) => {
+    await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await page.goto("/#/create");
+  await page.getByRole("button", { name: "Add an idea" }).click();
+  await page.getByLabel("New idea").fill("Why GPUs love matrix maths");
+  await page.getByLabel("New idea").press("Enter");
+  await expect(page.locator("#progress")).toBeVisible();
+  await expect(page.locator("#progress")).toBeHidden();
+  await expect(page.getByText("Why GPUs love matrix maths")).toBeVisible();
+});
+
+test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {
+  await page.goto("/#/profile");
+  const toggle = page.getByRole("button", { name: "Hide menu" });
+  const label = page.locator('.nav a[data-page="create"] span');
+  await expect(label).toBeVisible();
+  const wide = (await page.locator("main").boundingBox())!.width;
+  await toggle.click();
+  await expect(page.getByRole("button", { name: "Show menu" })).toHaveAttribute("aria-expanded", "false");
+  await expect(label).toBeHidden();
+  // Icons still lead to each page and say where they go.
+  await expect(page.getByRole("link", { name: "Create videos" })).toHaveAttribute("title", "Create videos");
+  await expect.poll(async () => (await page.locator("main").boundingBox())!.width).toBeGreaterThan(wide + 100);
+  await page.reload();
+  await expect(label).toBeHidden();
+  await page.getByRole("link", { name: "Create videos" }).click();
+  await expect(page).toHaveURL(/#\/create$/);
+  await page.getByRole("button", { name: "Show menu" }).click();
+  await expect(label).toBeVisible();
+  await page.reload();
+  await expect(label).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator("#sidetoggle")).toBeHidden();
+});
+
+test("video drafts: calendar marks days with videos; a day shows its cards with cost and time; play; approve", async ({ page }) => {
+  await page.goto("/#/drafts?date=2026-12-04");
+  await expect(page.locator("#cal-month")).toHaveText("December 2026");
+  await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAccessibleName(/1 video/);
+  await expect(page.locator('#drafts [data-day="2026-12-02"] b')).toHaveText("1");
+  await expect(page.locator('#drafts [data-day="2026-12-03"] b')).toHaveCount(0);
+  await expect(page.locator("#crumbs")).toContainText("Video drafts›Fri 4 Dec");
+
+  const e07 = page.locator('.dcard[data-ep="e07"]');
+  await expect(e07.locator("h3")).toHaveText("What Is a RAG Pipeline?");
+  await expect(e07).toContainText("e07 · v1 · 58 s");
+  await expect(e07.locator(".dstats")).toContainText("Cost$1.06");
+  await expect(e07.locator(".dstats")).toContainText("Made in13 min"); // 60 s + 720 s + 20 s, publish not counted
+
+  // Play swaps the cover for the video.
+  await e07.getByRole("button", { name: "Play e07" }).click();
+  await expect(e07.locator("video")).toBeVisible();
+
+  // Another day: picked with the keyboard.
+  await page.locator('#drafts [data-day="2026-12-04"]').focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('#drafts [data-day="2026-12-02"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  const e06 = page.locator('.dcard[data-ep="e06"]');
+  await expect(e06.locator(".dstats")).toContainText("Made in≈ 13 min");
+  await expect(e06.locator(".dbadge")).toHaveText("Private on YouTube");
+  await expect(e06.getByRole("link", { name: "Open in YouTube Studio" })).toHaveAttribute("href", "https://studio.youtube.com/video/e06privatey/edit");
+  await expect(e06.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // An empty day, then another month.
+  await page.locator('#drafts [data-day="2026-12-03"]').click();
+  await expect(page.getByText("No videos made on this day.")).toBeVisible();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.locator("#cal-month")).toHaveText("November 2026");
+  // The month opens on its latest day with videos.
+  await expect(page.locator('#drafts [data-day="2026-11-28"]')).toHaveAttribute("aria-pressed", "true");
+
+  // Approve a waiting video from its card (no cover: the card still works).
+  const e08 = page.locator('.dcard[data-ep="e08"]');
+  await expect(e08.locator(".dbadge")).toHaveText("Waiting for you");
+  await expect(e08.locator(".dstats")).toContainText("Made in—");
+  await e08.getByRole("button", { name: "Approve" }).click();
+  await expect(page.locator("#d-msg")).toContainText("Approved e08 v1");
+  await expect(e08.locator(".dbadge")).toHaveText("Approved");
+  await expect(page.locator('#drafts [data-day="2026-11-28"] b')).toHaveText("2");
+
+  // Reject asks first (with an optional reason), then the card says so and has no buttons.
+  const e09 = page.locator('.dcard[data-ep="e09"]');
+  await e09.getByRole("button", { name: "Reject" }).click();
+  await expect(page.locator("#d-msg")).toContainText("Rejected e09 v1: it won't be published.");
+  await expect(e09.locator(".dbadge")).toHaveText("Rejected");
+  await expect(e09.getByRole("button")).toHaveCount(1); // only Play
+});

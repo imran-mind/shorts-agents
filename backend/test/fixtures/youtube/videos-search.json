@@ -1,0 +1,24 @@
+{
+  "kind": "youtube#videoListResponse",
+  "etag": "fixture",
+  "items": [
+    {
+      "kind": "youtube#video", "etag": "fixture", "id": "short000001",
+      "snippet": { "publishedAt": "2026-11-29T15:00:00Z", "channelId": "UCother00000000000000001", "title": "Why your phone gets hot", "channelTitle": "Other Channel" },
+      "contentDetails": { "duration": "PT48S", "dimension": "2d", "definition": "hd" },
+      "statistics": { "viewCount": "880000", "likeCount": "41000", "favoriteCount": "0", "commentCount": "512" }
+    },
+    {
+      "kind": "youtube#video", "etag": "fixture", "id": "long0000001",
+      "snippet": { "publishedAt": "2026-11-27T15:00:00Z", "channelId": "UCother00000000000000002", "title": "A 3:30 explainer", "channelTitle": "Long Channel" },
+      "contentDetails": { "duration": "PT3M30S", "dimension": "2d", "definition": "hd" },
+      "statistics": { "viewCount": "1200", "favoriteCount": "0", "commentCount": "3" }
+    },
+    {
+      "kind": "youtube#video", "etag": "fixture", "id": "short000002",
+      "snippet": { "publishedAt": "2026-11-26T15:00:00Z", "channelId": "UCother00000000000000003", "title": "GPS in 60 seconds", "channelTitle": "Third Channel" },
+      "contentDetails": { "duration": "PT1M", "dimension": "2d", "definition": "hd" },
+      "statistics": { "viewCount": "15000", "likeCount": "900", "favoriteCount": "0" }
+    }
+  ]
+}

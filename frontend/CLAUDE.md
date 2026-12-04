@@ -1,0 +1,62 @@
+# frontend/CLAUDE.md
+
+The dashboard: a React + Vite + TypeScript app that shows and drives Shorts Agent through the backend's JSON API.
+Read the root `CLAUDE.md` first (shared rules, how to work), then `../architecture.md`. The API contract is
+`../backend/src/api/types.ts` (imported here as `@contract`).
+
+## Commands
+
+```bash
+npm run dashboard                    # (repository root) build, then API on 127.0.0.1:4788 + this app on 127.0.0.1:4789
+npm run dashboard -- --dev           # (root) the same with Vite's dev server (hot reload)
+npm run dev                          # (frontend/) this app alone on 4789; needs the API running (cli dashboard)
+npm run build                        # (frontend/) production build into dist/
+npm run preview                      # (frontend/) serve dist/ on 4789 with the CSP headers
+npm test                             # (frontend/) node:test for the pure helpers in src/lib
+npx tsc --noEmit                     # (frontend/) type check; must be clean before finishing a task
+npm run e2e                          # (root) Playwright: the built app + the fixture API, installed Chrome
+```
+
+`API_URL` (default `http://127.0.0.1:4788`) is where Vite proxies `/api` and `/media`. `VITE_API_URL` makes the built
+app call another API origin directly (that API must list this app in `DASHBOARD_ORIGINS`). `FRONTEND_PORT` changes 4789.
+`DASHBOARD_HOSTS` lists host names a tunnel may serve this app under (Vite refuses other Host headers).
+
+## Layout
+
+```
+index.html               # the page; no inline script
+vite.config.ts           # React plugin, @contract alias, proxy to the API, CSP headers for preview
+src/
+  main.tsx               # entry: mounts <App/>, imports the stylesheet
+  app/
+    App.tsx              # state provider, routes the hash to a page, first-visit setup redirect
+    Shell.tsx            # sidebar (collapsible icon rail), breadcrumb (useCrumb), top progress bar
+    router.ts            # PAGES, TITLE, parseHash, useRoute, go()  — #/<page>?<params>
+  api/
+    client.ts            # get/post (dashboard header, 300 ms minimum, in-flight count), media(), q()
+    AppState.tsx         # useAppState(): /api/state every 2 s, paused during writes; usePolled() for page data
+  pages/                 # one folder per page: profile, setup, create, runs, drafts, analytics, comments
+    index.ts             # PAGE_COMPONENTS: route id → page component
+  ui/
+    Button.tsx           # every action button: spinner + "Saving…" while its promise runs
+    app.css              # the design (same classes as the prototype)
+  lib/                   # pure helpers (format, calendar math) + their node:test files
+e2e/                     # Playwright tests (dashboard.spec.ts); the fixture API is ../backend/test/fixture-server.ts
+playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + the fixture API
+```
+
+## Rules
+
+1. **Only the API.** Read through `get()` / `useAppState()` / `usePolled()`, write through `post()`. Never read files, `.env` or config; never call YouTube, Telegram or Claude. Types come from `@contract`; don't redeclare API shapes.
+2. **Every action shows it's working.** Use `<Button action={…}>` (or `busy` for a form's submit button) for anything that writes or starts a job; never a bare `<button onClick>` that posts.
+3. **Forms don't redraw under the owner's typing.** Keep edits in local state; take new server values only when the form isn't dirty or being edited.
+4. **Text is text.** Render data as React text; no `dangerouslySetInnerHTML`. Links from data go through `safeUrl()` (https only). Media through `media()`.
+5. **Accessible by default.** Real buttons and links, labels on inputs, `aria-label` on icon buttons, `role="status"` on messages, keyboard paths for custom widgets (calendar, graph). Phone width must not scroll sideways.
+6. **Keep names stable.** Ids, labels and button names are what the Playwright tests use; change them only with the tests.
+7. **No new libraries** beyond React, React DOM and Vite (`../tech-stack.md`): no router, state, UI, chart or CSS-in-JS packages without asking the owner.
+8. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
+
+## New page
+
+Add the id and title to `PAGES` in `app/router.ts`, a nav entry + icon in `Shell.tsx` (unless it's off the menu like
+setup), the component in `pages/<id>/`, map it in `pages/index.ts`, and an e2e test. The `new-page` skill walks through it.

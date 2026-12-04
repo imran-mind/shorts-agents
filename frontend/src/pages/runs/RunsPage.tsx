@@ -1,0 +1,108 @@
+// Video generation: every step of the latest run as a graph; click a step to see what it made; Plan / Run / Tick;
+// the run log and the live terminal.
+import { useEffect, useRef, useState } from "react";
+import type { ApproveResult, CommandStarted } from "@contract";
+import { useAppState } from "../../api/AppState.tsx";
+import { post, q } from "../../api/client.ts";
+import { NODES, statusOf } from "../../lib/graph.ts";
+import { Button } from "../../ui/Button.tsx";
+import type { PageProps } from "../index.ts";
+import { Graph, type GraphHandle } from "./Graph.tsx";
+import { StepPanel } from "./StepPanel.tsx";
+import { Terminal } from "./Terminal.tsx";
+
+const ids = new Set(NODES.map((n) => n.id));
+
+export function RunsPage({ params }: PageProps) {
+  const { state: S } = useAppState();
+  const want = params.get("node");
+  const [sel, setSel] = useState<string | null>(want && ids.has(want) ? want : null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const graph = useRef<GraphHandle>(null);
+  const logEl = useRef<HTMLOListElement>(null);
+  const { st, sub } = S ? statusOf(S) : { st: {}, sub: {} };
+  const busy = !!S?.job;
+
+  const cmd = async (c: "plan" | "run" | "tick") => {
+    try {
+      await post<CommandStarted>(`/api/cmd${q({ c })}`);
+      setNote({ text: `${c} started` });
+    } catch (x) {
+      setNote({ text: (x as Error).message, bad: true });
+    }
+  };
+  const approve = async (ep: string) => {
+    try {
+      const r = await post<ApproveResult>(`/api/approve${q({ ep })}`);
+      setNote({ text: `${r.message} Tick ${r.tick}.` });
+    } catch (x) {
+      setNote({ text: (x as Error).message, bad: true });
+    }
+  };
+  /** Back to how the page opens: no step selected, the graph fitted, the terminal at its end. */
+  const reset = () => {
+    setSel(null);
+    setNote(null);
+    if (location.hash !== "#/runs") history.replaceState(null, "", "#/runs");
+    graph.current?.fit();
+    const t = document.getElementById("term-out");
+    if (t) t.scrollTop = t.scrollHeight;
+  };
+
+  // The status line: a running job first, then what this page just did, then how the last job ended.
+  const status = S?.job
+    ? { text: `${S.job.cmd} is running (since ${new Date(S.job.started).toLocaleTimeString()})` }
+    : note ?? (S?.last ? { text: `last: ${S.last.cmd} ${S.last.code === 0 ? "finished" : `stopped (exit ${S.last.code})`} at ${new Date(S.last.ended).toLocaleTimeString()}` } : null);
+  const log = S?.run?.log ?? [];
+  const rewriting = !!S?.run?.factcheck?.rewrites?.length;
+  // The run log shows its newest line.
+  useEffect(() => {
+    if (logEl.current) logEl.current.scrollTop = logEl.current.scrollHeight;
+  }, [log.length]);
+
+  return (
+    <section className="page band" data-page="runs">
+      <div className="phead">
+        <div>
+          <h1>Video generation</h1>
+          <p>Every step of a run. Click a step to see what it made.</p>
+        </div>
+      </div>
+      <div className="bar">
+        <Button main id="b-plan" disabled={busy} action={() => cmd("plan")}>Plan</Button>
+        <Button id="b-run" disabled={busy} onClick={(e) => !confirm("Run the full pipeline? It makes a video and costs a few dollars of Claude usage.") && e.preventDefault()} action={() => cmd("run")}>Run</Button>
+        <Button id="b-tick" disabled={busy} action={() => cmd("tick")}>Tick</Button>
+        <button id="reset" type="button" title="Fit the graph, clear the selected step, show the latest run" onClick={reset}>Reset view</button>
+        <span className="job" id="job" role="status" aria-live="polite">
+          {status && (status.bad ? <span className="err">{status.text}</span> : status.text)}
+        </span>
+      </div>
+      <div className="wrap">
+        <Graph ref={graph} st={st} sub={sub} selected={sel} rewriting={rewriting} onSelect={setSel} />
+        <div className="side">
+          <div className="panel" id="info">
+            {sel && S ? (
+              <StepPanel id={sel} S={S} st={st} sub={sub} onApprove={approve} />
+            ) : (
+              <><h3>Click any node</h3><p className="small">See what the step did in this run.</p></>
+            )}
+          </div>
+          <div className="panel">
+            <h3>Run log</h3>
+            <ol id="log" ref={logEl}>
+              {log.length ? (
+                log.slice(-60).map((l, i) => {
+                  const m = /^(\d\d:\d\d(?::\d\d)?) (.*)$/.exec(l);
+                  return <li key={i}>{m ? (<><span>{m[1]}</span>{m[2]}</>) : l}</li>;
+                })
+              ) : (
+                <li><span>—</span>No run yet. Press Plan or Run.</li>
+              )}
+            </ol>
+          </div>
+        </div>
+      </div>
+      <Terminal jobKey={JSON.stringify([S?.job?.started ?? null, S?.autorun?.pid ?? null])} />
+    </section>
+  );
+}

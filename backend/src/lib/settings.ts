@@ -1,0 +1,175 @@
+// The owner's profile settings (video language and length) and the values each run was made with.
+import { z } from "zod";
+import type { Config } from "./schemas.ts";
+import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
+
+export type Language = Config["language"];
+export const LANGUAGES = ["english", "hinglish"] as const satisfies readonly Language[];
+/** The video lengths the dashboard offers, in seconds. */
+export const LENGTH_PRESETS = [10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150, 170] as const;
+
+/** The voices the profile page offers (Google Chirp3-HD male voices, picked from Google's en-IN / hi-IN lists). */
+export const VOICES = {
+  english: ["en-IN-Chirp3-HD-Fenrir", "en-IN-Chirp3-HD-Charon", "en-IN-Chirp3-HD-Orus", "en-IN-Chirp3-HD-Puck", "en-IN-Chirp3-HD-Iapetus"],
+  hinglish: ["hi-IN-Chirp3-HD-Fenrir", "hi-IN-Chirp3-HD-Orus", "hi-IN-Chirp3-HD-Charon", "hi-IN-Chirp3-HD-Puck"],
+} as const satisfies Record<Language, readonly string[]>;
+
+/** Voice engines (video.engine), with the dashboard's labels. */
+export const VOICE_ENGINES = [
+  { id: "google", label: "Google Text-to-Speech (Chirp3-HD)" },
+  { id: "kokoro", label: "Kokoro (local, free)" },
+] as const;
+/** Video engines (video.renderer). */
+export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
+
+const oneOf = (list: readonly string[]) => z.string().refine((v) => list.includes(v), { message: `pick one of ${list.join(", ")}` });
+
+/** What the dashboard may change (all optional; at least one). */
+export const settingsInputSchema = z
+  .strictObject({
+    language: z.enum(LANGUAGES).optional(),
+    targetSeconds: z
+      .int()
+      .refine((s) => (LENGTH_PRESETS as readonly number[]).includes(s), { message: `pick one of ${LENGTH_PRESETS.join(", ")} seconds` })
+      .optional(),
+    voice: oneOf(VOICES.english).optional(),
+    hinglishVoice: oneOf(VOICES.hinglish).optional(),
+    engine: z.enum(["google", "kokoro"]).optional(),
+    renderer: z.enum(["remotion"]).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
+export type SettingsInput = z.infer<typeof settingsInputSchema>;
+
+const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(170) });
+export type RunSettings = z.infer<typeof pinnedSchema>;
+
+/** Scripts written before these settings existed: English, 12–16 lines, 170–210 words. */
+export const LEGACY_SHAPE: ScriptShape = { minWords: 170, maxWords: 210, minLines: 12, maxLines: 16, twistLine: 9 };
+
+type RunLike = Record<string, unknown>;
+
+/** The script step pins today's settings on the run, so later steps and edits use the same ones. */
+export function pinSettings(run: RunLike, cfg: Pick<Config, "language" | "script">): RunSettings {
+  const settings = { language: cfg.language, targetSeconds: cfg.script.targetSeconds };
+  run.settings = settings;
+  return settings;
+}
+
+/** The language and script shape a run was made with: pinned, legacy (an older script), or today's config. */
+export function settingsOf(run: RunLike, cfg: Pick<Config, "language" | "script">): { language: Language; shape: ScriptShape; legacy: boolean } {
+  const pinned = pinnedSchema.safeParse(run.settings);
+  if (pinned.success) return { language: pinned.data.language, shape: scriptShape(pinned.data.targetSeconds, cfg.script.wordsPerSecond[pinned.data.language]), legacy: false };
+  if (run.script !== undefined) return { language: "english", shape: LEGACY_SHAPE, legacy: true };
+  return { language: cfg.language, shape: scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond[cfg.language]), legacy: false };
+}
+
+/** The line every content prompt gets about the language. */
+export function languageRule(language: Language): string {
+  return language === "hinglish"
+    ? "Write everything viewers hear or see in Hinglish: Hindi and English mixed the way Indian developers talk, in Roman script only (never Devanagari). " +
+        "Tech terms, code and product names stay in English. Example: \"Socho, tumhara API call fail kyun hota hai?\""
+    : "Write everything viewers hear or see in simple English.";
+}
+
+/** Applies dashboard settings to the parsed config.json (language, length, voices, engines). */
+export function applySettings(raw: Record<string, unknown>, input: SettingsInput): void {
+  if (input.language) raw.language = input.language;
+  if (input.targetSeconds !== undefined) raw.script = { ...(raw.script as object), targetSeconds: input.targetSeconds };
+  if (input.voice) raw.video = { ...(raw.video as object), voice: input.voice };
+  if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
+  if (input.engine) raw.video = { ...(raw.video as object), engine: input.engine };
+  if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
+}
+
+// ---------- run mode (the Create videos page) ----------
+
+export const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** What the run-mode card may change (all optional; at least one). */
+export const scheduleInputSchema = z
+  .strictObject({
+    mode: z.enum(["on-demand", "scheduled"]).optional(),
+    days: z
+      .array(z.enum(WEEK))
+      .max(7)
+      .refine((d) => new Set(d).size === d.length, { message: "a day is listed twice" })
+      .optional(),
+    runAt: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "time must look like 09:15" })
+      .optional(),
+    maxPerDay: z.int().min(1).max(10).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
+export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
+
+/** Writes the run mode into config.json's ops (days kept in week order). */
+export function applySchedule(raw: Record<string, unknown>, input: ScheduleInput): void {
+  const change: Record<string, unknown> = { ...input };
+  if (input.days) change.days = WEEK.filter((d) => input.days!.includes(d));
+  raw.ops = { ...(raw.ops as object), ...change };
+}
+
+// ---------- channel profile (Profile & settings, one section at a time) ----------
+
+const text = (max: number, min = 1) => z.string().trim().min(min, { message: "can't be empty" }).max(max, { message: `at most ${max} characters` });
+const SLOT = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A time zone this computer's Intl knows ("Asia/Kolkata", "UTC"). */
+export function validTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One profile section: what its Save sends. */
+export const profileInputSchema = z.discriminatedUnion("section", [
+  z.strictObject({
+    section: z.literal("channel"),
+    values: z.strictObject({
+      channel: text(80),
+      handle: z.string().trim().max(60).regex(/^@?[A-Za-z0-9._-]*$/, { message: "a handle has letters, digits, . _ - only" }),
+      niche: text(120),
+      audience: text(200),
+      description: text(2000),
+    }),
+  }),
+  z.strictObject({
+    section: z.literal("posting"),
+    values: z.strictObject({
+      schedule: z
+        .array(z.string().regex(SLOT, { message: 'a slot looks like "Mon 19:00"' }))
+        .min(1, { message: "add at least one posting slot" })
+        .max(21)
+        .refine((s) => new Set(s).size === s.length, { message: "a slot is listed twice" }),
+      timezone: z.string().refine(validTimezone, { message: "unknown time zone (e.g. Asia/Kolkata)" }),
+    }),
+  }),
+  z.strictObject({
+    section: z.literal("comments"),
+    values: z.strictObject({
+      guideKeyword: z.string().trim().max(30).regex(/^\S*$/, { message: "one word, no spaces" }),
+      guideLink: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "an https link" })]),
+      voice: text(300),
+    }),
+  }),
+]);
+export type ProfileInput = z.infer<typeof profileInputSchema>;
+
+const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const slotKey = (s: string) => DAY_ORDER.indexOf(s.slice(0, 3)) * 10000 + Number(s.slice(4).replace(":", ""));
+
+/** Writes one profile section into the parsed config.json; other keys stay as they are. */
+export function applyProfile(raw: Record<string, unknown>, input: ProfileInput): void {
+  if (input.section === "channel") {
+    const v = input.values;
+    Object.assign(raw, { channel: v.channel, handle: v.handle && !v.handle.startsWith("@") ? `@${v.handle}` : v.handle, niche: v.niche, audience: v.audience, description: v.description });
+  } else if (input.section === "posting") {
+    raw.publish = { ...(raw.publish as object), schedule: [...input.values.schedule].sort((a, b) => slotKey(a) - slotKey(b)), timezone: input.values.timezone };
+  } else {
+    raw.reply = { ...(raw.reply as object), ...input.values };
+  }
+}

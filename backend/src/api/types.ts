@@ -1,0 +1,330 @@
+// The API contract: every request and response the dashboard exchanges with the backend.
+// The frontend imports this file as types only, so it must stay self-contained: no imports, no Node or Zod types.
+// test/contract.test.ts checks at compile time that the backend's real values still fit these types.
+// Change a route → change this file, the server, the frontend client and the API tests together (architecture.md).
+
+// ---------- Shared ----------
+
+/** Every error response: what went wrong and what to do. */
+export interface ApiError {
+  error: string;
+}
+/** Every write that succeeds with a human message. */
+export interface ApiMessage {
+  message: string;
+}
+/** Writes must send this header; a browser can't send it cross-site without CORS approval. */
+export const DASHBOARD_HEADER = "x-shorts-dashboard";
+
+export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
+export type Language = "english" | "hinglish";
+export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
+export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY";
+export type Command = "plan" | "run" | "tick" | "login" | "telegram-id";
+
+// ---------- GET /api/state ----------
+
+export interface Storage {
+  kind: "mongodb" | "file";
+  db: string | null;
+  host: string | null;
+  user: string;
+}
+
+export interface Connections {
+  youtubeKey: boolean;
+  youtubeLogin: boolean;
+  telegram: boolean;
+  googleVoice: boolean;
+}
+
+export interface Approval {
+  episode: string;
+  version: number;
+  status: ApprovalStatus;
+  channel: "telegram" | "local";
+  askedAt?: string;
+  decidedAt?: string;
+  by?: "telegram" | "cli" | "dashboard" | "config";
+  editRequest?: string;
+  history: { version: number; status: ApprovalStatus; at: string; note?: string }[];
+}
+
+/** A run file as the dashboard sees it. Step outputs are optional: a step fills its own. */
+export interface RunView {
+  date: string;
+  done: string[];
+  current: string | null;
+  failed: string | null;
+  log: string[];
+  costUsd: number;
+  costs: { step: string; usd: number; ms: number }[];
+  timing?: Record<string, { started: string; ms: number }>;
+  episode?: string;
+  requestedTopic?: string;
+  outliers?: { id: string; url?: string; title: string; channel?: string; views?: number; multiple?: number }[];
+  offTopic?: unknown[];
+  hooks?: { hook: string; type: string }[];
+  topic?: { topic: string; angle?: string; twist?: string; why?: string; fromMap?: boolean };
+  script?: { slug: string; title: string; lines: string[]; hook?: string; hookType?: string; words?: number };
+  factcheck?: { pass: boolean; rounds?: number; flags?: { line: number; claim: string; problem: string; fix: string; severity: "major" | "minor" }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
+  style?: string;
+  video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string };
+  framecheck?: { rounds?: { round: number; verdict: string; notes?: string }[] };
+  render?: { mp4?: string; mb?: number; sheet?: string };
+  meta?: { title: string; description?: string; hashtags?: string[]; tags?: string[]; pinnedComment?: string; cover?: string; coverLine?: number };
+  approval?: Approval;
+  draft?: { youtubeId: string; at: string; thumbnail: boolean };
+  publish?: { mode: "upload" | "pack"; postAt: string; archive: string; pack?: string; youtubeId?: string; thumbnail?: boolean; notified?: boolean };
+  [step: string]: unknown;
+}
+
+export interface Profile {
+  name: string;
+  handle: string;
+  niche: string;
+  description: string;
+  audience: string;
+  format: string;
+  language: Language;
+  targetSeconds: number;
+  lengths: number[];
+  voice: string;
+  hinglishVoice: string;
+  voices: { english: readonly string[]; hinglish: readonly string[] };
+  engine: string;
+  engines: readonly { id: string; label: string }[];
+  renderer: string;
+  renderers: readonly { id: string; label: string }[];
+  schedule: string;
+  slots: string[];
+  timezone: string;
+  guideLink: string;
+  replyVoice: string;
+  keyword: string;
+}
+
+export interface Kpis {
+  normal: { views: number | null; basis: string };
+  subscribers28: number | null;
+  checked: { n: number; hits: number; flops: number; normal: number };
+  next: { label: string; note: string } | null;
+}
+
+export interface ShortRow {
+  episode: string | null;
+  title: string;
+  youtubeId?: string;
+  postAt?: string;
+  hookType?: string;
+  style?: string;
+  views: number | null;
+  multiple: number | null;
+  result: "hit" | "normal" | "flop" | "unknown" | "pending" | "scheduled" | "pack" | "before";
+}
+
+export interface Snapshot {
+  day: number;
+  at: string;
+  views: number;
+  likes?: number;
+  comments?: number;
+  averageViewPercentage?: number;
+  source: "analytics" | "public";
+}
+
+export interface PostedView {
+  episode: string;
+  title: string;
+  topic?: string;
+  hook?: string;
+  hookType?: string;
+  style?: string;
+  youtubeId?: string;
+  postAt?: string;
+  archive?: string;
+  stats?: Snapshot[];
+  verdict?: { kind: "hit" | "normal" | "flop" | "unknown"; day: number; views: number; median: number | null; multiple: number | null; basis: string; at: string };
+  verdictViews: number | null;
+  /** The remix / lesson for the verdict is done. */
+  followedUp?: boolean;
+}
+
+export interface Idea {
+  id: string;
+  date: string;
+  text: string;
+  status: "queued" | "making" | "made" | "failed";
+  added: string;
+  runId?: string;
+  episode?: string;
+  error?: string;
+  movedFrom?: string;
+}
+
+export interface ReplyDraft {
+  commentId: string;
+  draft: string;
+  status: "draft" | "skip" | "approved" | "posted" | "failed";
+  kind?: string;
+  episode?: string;
+  videoId?: string;
+  author?: string;
+  comment?: string;
+  why?: string;
+  at?: string;
+  postedId?: string;
+  postedAt?: string;
+  error?: string;
+}
+
+export interface ScheduleView {
+  mode: "on-demand" | "scheduled";
+  days: Weekday[];
+  runAt: string;
+  maxPerDay: number;
+  /** The day autorun last ran (YYYY-MM-DD). */
+  last: string | null;
+  next: string | null;
+}
+
+export interface Job {
+  cmd: string;
+  pid?: number;
+  started: string;
+  log: string;
+  topic?: string;
+}
+
+export interface AppState {
+  now: string;
+  runs: string[];
+  run: RunView | null;
+  connections: Connections;
+  profile: Profile;
+  reply: { voice: string; guideLink: string; autoPost: boolean };
+  rules: { hit: number; flop: number; verdictDay: number };
+  kpis: Kpis;
+  channel: {
+    normal: number | null;
+    rows: ShortRow[];
+    byHook: { k: string; avg: number; n: number }[];
+    byStyle: { k: string; avg: number; n: number }[];
+    measured: string | null;
+  };
+  needs: string[];
+  today: string;
+  secrets: { keys: { name: SecretName; set: boolean; masked: string }[]; loginAt: string | null };
+  /** Where profile, settings and videos live: MongoDB (host without credentials) or config.json. */
+  storage: Storage;
+  schedule: ScheduleView;
+  autorun: { pid: number; date: string; log: string; started: string } | null;
+  ideas: Idea[];
+  stores: {
+    hookBank: { hook: string; type: string; source?: string; topic?: string; views?: number; multiple?: number; added: string }[];
+    hookBankCount: number;
+    contentMap: { topic: string; status: string; proof?: string; episode?: string; added: string }[];
+    lessons: { lesson: string; from: string; date: string }[];
+    posted: PostedView[];
+  };
+  replies: ReplyDraft[];
+  job: Job | null;
+  last: { cmd: string; code: number | null; ended: string; log: string } | null;
+}
+
+// ---------- GET /api/log?source=&since= ----------
+
+export interface LogChunk {
+  text: string;
+  next: number;
+  reset: boolean;
+  live: boolean;
+  source: string;
+  title: string;
+  started?: string;
+}
+
+// ---------- GET /api/drafts?month= ----------
+
+export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
+
+export interface DraftItem {
+  episode: string;
+  runId: string;
+  date: string;
+  title: string;
+  cover: string | null;
+  mp4: string;
+  seconds: number | null;
+  costUsd: number;
+  makeMs: number | null;
+  estimated: boolean;
+  version: number;
+  status: DraftStatus;
+  youtubeId: string | null;
+  postAt: string | null;
+}
+
+export interface DraftsMonth {
+  month: string;
+  items: DraftItem[];
+  days: Record<string, number>;
+  latest: string | null;
+}
+
+// ---------- Writes (POST) ----------
+
+/** POST /api/cmd?c=<Command> → 202 { started } · 409 while another job runs. */
+export interface CommandStarted {
+  started: string;
+}
+/** POST /api/generate → 202 ApiMessage · 409 while another job runs. */
+export interface GenerateBody {
+  prompt?: string;
+}
+/** POST /api/approve?ep= */
+export interface ApproveResult extends ApiMessage {
+  tick: string;
+}
+/** POST /api/reject?ep= */
+export interface RejectBody {
+  reason?: string;
+}
+/** POST /api/ideas (add), ?action=edit|delete&id= */
+export interface IdeaAddBody {
+  date: string;
+  text: string;
+}
+export interface IdeaEditBody {
+  text: string;
+}
+/** POST /api/schedule: any of these. */
+export interface ScheduleBody {
+  mode?: "on-demand" | "scheduled";
+  days?: Weekday[];
+  runAt?: string;
+  maxPerDay?: number;
+}
+/** POST /api/settings: any of these. */
+export interface SettingsBody {
+  language?: Language;
+  targetSeconds?: number;
+  voice?: string;
+  hinglishVoice?: string;
+  engine?: string;
+  renderer?: string;
+}
+/** POST /api/profile: one section at a time. */
+export type ProfileBody =
+  | { section: "channel"; values: { channel: string; handle: string; niche: string; audience: string; description: string } }
+  | { section: "posting"; values: { schedule: string[]; timezone: string } }
+  | { section: "comments"; values: { guideKeyword: string; guideLink: string; voice: string } };
+/** POST /api/reply?id=&action=post|skip|rewrite */
+export interface ReplyBody {
+  text?: string;
+}
+/** POST /api/secret?name= (this computer only) */
+export interface SecretValue {
+  name: SecretName;
+  value: string;
+}

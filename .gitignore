@@ -1,0 +1,32 @@
+node_modules
+
+# Secrets
+.env
+
+# Runtime state
+/backend/data/
+
+# Masters (kept in Google Drive, not Git)
+archive/**/*.mp4
+archive/**/*.jpg
+
+# Video engine output and Python venv
+backend/video/out/
+backend/video/tts/.venv
+__pycache__/
+# Video engine: generated per episode, or licensed downloads
+backend/video/public/voice/*.wav
+backend/video/public/music/**/*.mp3
+backend/video/public/music/**/*.wav
+backend/video/public/music/**/*.m4a
+backend/video/src/scripts.json
+backend/video/src/plans/*.json
+backend/video/src/timing/*.json
+
+# Frontend build and test output
+frontend/dist/
+frontend/dist-e2e/
+/test-results/
+
+# Left over after the move to backend/ (delete once Windows releases it)
+/video/

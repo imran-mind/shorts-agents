@@ -1,0 +1,181 @@
+// MongoDB: users, each user's profile + settings, and each user's videos (with their file paths).
+// The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
+import { MongoClient, type Collection } from "mongodb";
+import { configSchema, type Config } from "./schemas.ts";
+import type { StorageInfo } from "./store.ts";
+
+export interface DbEnv {
+  MONGODB_URI?: string;
+  MONGODB_DB?: string;
+  SHORTS_USER_ID?: string;
+}
+
+/** The profile part of the config: who the channel is. Everything else in the config is settings. */
+export const PROFILE_KEYS = ["channel", "handle", "niche", "description", "audience"] as const;
+type ProfileKey = (typeof PROFILE_KEYS)[number];
+
+export interface UserDoc {
+  _id: string;
+  name: string;
+  handle: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ProfileDoc {
+  userId: string;
+  profile: Pick<Config, ProfileKey>;
+  settings: Omit<Config, ProfileKey>;
+  updatedAt: Date;
+}
+export interface VideoPaths {
+  mp4: string;
+  cover: string | null;
+  sheet: string | null;
+  archive: string | null;
+  uploadPack: string | null;
+}
+export interface VideoDoc {
+  userId: string;
+  episode: string;
+  runId: string;
+  date: string;
+  title: string;
+  version: number;
+  status: string;
+  seconds: number | null;
+  costUsd: number;
+  makeMs: number | null;
+  youtubeId: string | null;
+  postAt: string | null;
+  paths: VideoPaths;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+/** Where the data lives, for status lines and the dashboard (never the full URI: it can hold a password). */
+export type { StorageInfo } from "./store.ts";
+
+export const DEFAULT_DB = "shorts_agent";
+export const DEFAULT_USER = "owner";
+const USER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+/** The database settings from the environment; null when MONGODB_URI isn't set (file mode). */
+export function dbSettings(env: DbEnv): { uri: string; name: string; user: string } | null {
+  const uri = env.MONGODB_URI?.trim();
+  const user = userIdOf(env);
+  if (!uri) return null;
+  if (!/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error("MONGODB_URI in backend/.env must start with mongodb:// or mongodb+srv://");
+  const name = env.MONGODB_DB?.trim() || DEFAULT_DB;
+  if (!/^[A-Za-z0-9_-]{1,63}$/.test(name)) throw new Error("MONGODB_DB in backend/.env may use letters, digits, _ and - only");
+  return { uri, name, user };
+}
+
+export function userIdOf(env: DbEnv): string {
+  const user = env.SHORTS_USER_ID?.trim() || DEFAULT_USER;
+  if (!USER_ID.test(user)) throw new Error("SHORTS_USER_ID in backend/.env: lowercase letters, digits, _ and - (up to 40)");
+  return user;
+}
+
+/** "mongodb://me:secret@db.example.com:27017/x?y" → "db.example.com:27017". */
+export function safeHost(uri: string): string {
+  const rest = uri.replace(/^mongodb(\+srv)?:\/\//, "");
+  return rest.replace(/^[^@/]*@/, "").split(/[/?]/)[0] ?? "";
+}
+
+/** Config → the user's profile document (profile keys apart from the settings). */
+export function toProfileDoc(userId: string, config: Config, now: Date): ProfileDoc {
+  const profile = {} as Record<string, unknown>;
+  const settings = { ...config } as Record<string, unknown>;
+  for (const k of PROFILE_KEYS) {
+    profile[k] = config[k];
+    delete settings[k];
+  }
+  return { userId, profile: profile as ProfileDoc["profile"], settings: settings as ProfileDoc["settings"], updatedAt: now };
+}
+
+/** The user's profile document → a validated config (the same shape config.json has). */
+export function fromProfileDoc(doc: Pick<ProfileDoc, "profile" | "settings" | "userId">): Config {
+  const r = configSchema.safeParse({ ...doc.settings, ...doc.profile });
+  if (!r.success) throw new Error(`The MongoDB profile of user "${doc.userId}" isn't a valid config: ${r.error.issues.map((i) => i.path.join(".") + " " + i.message).join("; ")}`);
+  return r.data;
+}
+
+export interface Database {
+  info: StorageInfo;
+  /** The user's config, or null when this user has no profile yet. */
+  loadConfig(userId: string): Promise<Config | null>;
+  /** Saves the user's profile + settings and keeps the user record's name and handle in step. */
+  saveConfig(userId: string, config: Config): Promise<void>;
+  upsertVideo(doc: VideoDoc): Promise<void>;
+  videos(userId: string): Promise<VideoDoc[]>;
+  countVideos(userId: string): Promise<number>;
+  users(): Promise<UserDoc[]>;
+  /** Drops the whole database (tests only). */
+  dropDatabase(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/**
+ * Connects when MONGODB_URI is set (null otherwise) and makes sure the indexes exist.
+ * A database that can't be reached fails fast with a message that says what to do.
+ */
+export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): Promise<Database | null> {
+  const s = dbSettings(env);
+  if (!s) return null;
+  const client = new MongoClient(s.uri, { serverSelectionTimeoutMS: opts.timeoutMs ?? 4000, appName: "shorts-agent" });
+  try {
+    await client.connect();
+    await client.db(s.name).command({ ping: 1 });
+  } catch (e) {
+    await client.close().catch(() => {});
+    throw new Error(
+      `Can't reach MongoDB at ${safeHost(s.uri)} (MONGODB_URI in backend/.env): ${e instanceof Error ? e.message : e}. ` +
+        `Start it (Windows: the "MongoDB" service) or remove MONGODB_URI to use config.json.`,
+    );
+  }
+  const db = client.db(s.name);
+  const users: Collection<UserDoc> = db.collection("users");
+  const profiles: Collection<ProfileDoc> = db.collection("profiles");
+  const videos: Collection<VideoDoc> = db.collection("videos");
+  await Promise.all([
+    profiles.createIndex({ userId: 1 }, { unique: true }),
+    videos.createIndex({ userId: 1, episode: 1 }, { unique: true }),
+    videos.createIndex({ userId: 1, date: -1 }),
+  ]);
+  const noId = { projection: { _id: 0 } } as const;
+
+  return {
+    info: { kind: "mongodb", db: s.name, host: safeHost(s.uri), user: s.user },
+    async loadConfig(userId) {
+      const doc = await profiles.findOne({ userId }, noId);
+      return doc ? fromProfileDoc(doc) : null;
+    },
+    async saveConfig(userId, config) {
+      const now = new Date();
+      const doc = toProfileDoc(userId, config, now);
+      await profiles.updateOne({ userId }, { $set: doc }, { upsert: true });
+      await users.updateOne(
+        { _id: userId },
+        { $set: { name: config.channel, handle: config.handle, updatedAt: now }, $setOnInsert: { createdAt: now } },
+        { upsert: true },
+      );
+    },
+    async upsertVideo(v) {
+      const now = new Date();
+      const { createdAt: _c, updatedAt: _u, ...fields } = v;
+      await videos.updateOne({ userId: v.userId, episode: v.episode }, { $set: { ...fields, updatedAt: now }, $setOnInsert: { createdAt: now } }, { upsert: true });
+    },
+    videos: (userId) => videos.find({ userId }, noId).sort({ episode: 1 }).toArray(),
+    countVideos: (userId) => videos.countDocuments({ userId }),
+    users: () => users.find({}).sort({ _id: 1 }).toArray(),
+    dropDatabase: async () => void (await db.dropDatabase()),
+    close: () => client.close(),
+  };
+}
+
+/** One status line: where profile, settings and videos are kept. */
+export function storageLine(info: StorageInfo, videos?: number): string {
+  return info.kind === "mongodb"
+    ? `Storage: MongoDB ${info.db} at ${info.host} (user ${info.user})${videos == null ? "" : ` · ${videos} video${videos === 1 ? "" : "s"}`}`
+    : `Storage: config.json (set MONGODB_URI in backend/.env to use MongoDB; user ${info.user})`;
+}

@@ -1,0 +1,123 @@
+// Frame check: work() reviews the contact sheet and fixes the plan (or a scene); code re-validates every fix,
+// reverts a broken one, re-renders the sheet, then renders the final MP4.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { work } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import { checkPlan } from "../lib/scenePlan.ts";
+import { scenePlanSchema } from "../lib/scenes.ts";
+import { scriptSchema } from "../lib/schemas.ts";
+import { languageRule, settingsOf } from "../lib/settings.ts";
+import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
+import { exec, lastJson } from "./video.ts";
+
+export const FRAMECHECK_TOOLS = ["Read", "Edit", "Glob", "Grep", "Bash(npx tsc:*)"];
+
+export type Verdict = { kind: "clean" } | { kind: "fixed"; what: string } | { kind: "unclear"; text: string };
+
+/** The verdict on the answer's last CLEAN / FIXED: line. */
+export function parseVerdict(text: string): Verdict {
+  const lines = text.trim().split(/\r?\n/).map((l) => l.trim().replace(/^[`*]+|[`*]+$/g, ""));
+  for (const line of lines.toReversed()) {
+    if (/^CLEAN\.?$/i.test(line)) return { kind: "clean" };
+    const m = /^FIXED:\s*(.+)$/i.exec(line);
+    if (m?.[1]) return { kind: "fixed", what: m[1] };
+  }
+  return { kind: "unclear", text: text.trim().slice(-200) };
+}
+
+/** Copies of the files a fix may touch, to restore if it breaks something. */
+export function snapshot(files: string[]): Map<string, string> {
+  return new Map(files.filter((f) => existsSync(f)).map((f) => [f, readFileSync(f, "utf8")]));
+}
+
+export function restore(snap: Map<string, string>): void {
+  for (const [file, text] of snap) writeFileSync(file, text);
+}
+
+export const changedFiles = (snap: Map<string, string>) =>
+  [...snap].filter(([file, text]) => !existsSync(file) || readFileSync(file, "utf8") !== text).map(([file]) => file);
+
+/** What's wrong with the episode after a fix (empty when it's fine). Never parses free text. */
+export function validateEpisode(videoDir: string, id: string, lines: string[]): string[] {
+  const problems: string[] = [];
+  const scripts = JSON.parse(readFileSync(join(videoDir, "src", "scripts.json"), "utf8")) as Record<string, { lines?: string[] }>;
+  if ((scripts[id]?.lines ?? []).join("\n") !== lines.join("\n")) problems.push("the script's words changed");
+  try {
+    const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(join(videoDir, "src", "plans", `${id}.json`), "utf8")));
+    if (!plan.success) problems.push(`the plan no longer matches the scene schemas: ${plan.error.issues[0]?.message ?? ""}`);
+    else problems.push(...checkPlan(plan.data, lines));
+  } catch (e) {
+    problems.push(`the plan isn't valid JSON (${e instanceof Error ? e.message : e})`);
+  }
+  return problems;
+}
+
+export interface FramecheckDeps {
+  store: Pick<Store, "cfg">;
+  work: typeof work;
+  exec: typeof exec;
+  videoDir?: string;
+}
+
+export async function run(state: Run, deps: FramecheckDeps = { store: defaultStore, work, exec }): Promise<void> {
+  const cfg = deps.store.cfg();
+  const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
+  const id = state.episode;
+  if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
+  const lines = scriptSchema.parse(state.script).lines;
+  const planFile = join(videoDir, "src", "plans", `${id}.json`);
+  const scenesDir = join(videoDir, "src", "scenes");
+  const sceneFiles = readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f));
+  const sheetFile = join(videoDir, "out", "review", `${id}.jpg`);
+  const rounds: { round: number; verdict: string; reverted?: string }[] = [];
+
+  if (!existsSync(sheetFile)) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+
+  for (let round = 1; round <= cfg.video.maxFixRounds; round++) {
+    const snap = snapshot([planFile, join(videoDir, "src", "scripts.json"), ...sceneFiles]);
+    const { text, usage } = await deps.work(
+      prompt("framecheck", {
+        episode: id,
+        round,
+        max_rounds: cfg.video.maxFixRounds,
+        sheet: relative(videoDir, sheetFile).replaceAll("\\", "/"),
+        plan: relative(videoDir, planFile).replaceAll("\\", "/"),
+        language_rule: languageRule(settingsOf(state, cfg).language),
+      }),
+      { cwd: videoDir, allowedTools: FRAMECHECK_TOOLS, model: cfg.models.text },
+    );
+    state.addCost(usage.usd, usage.ms, "framecheck");
+    const verdict = parseVerdict(text);
+    const label = verdict.kind === "clean" ? "CLEAN" : verdict.kind === "fixed" ? `FIXED: ${verdict.what}` : `no verdict (${verdict.text})`;
+    const changed = changedFiles(snap);
+
+    // Check the fix in code; revert it if it broke the plan, the words or the build.
+    let problems = changed.length ? validateEpisode(videoDir, id, lines) : [];
+    if (!problems.length && changed.some((f) => f.endsWith(".tsx"))) {
+      try {
+        await deps.exec(process.execPath, [join(videoDir, "node_modules", "typescript", "bin", "tsc"), "--noEmit"], videoDir);
+      } catch (e) {
+        problems = [`the scene code no longer type-checks (${e instanceof Error ? e.message.split("\n").slice(1, 3).join(" ") : e})`];
+      }
+    }
+    if (problems.length) {
+      restore(snap);
+      rounds.push({ round, verdict: label, reverted: problems.join("; ") });
+      state.note(`framecheck: round ${round} ${label} — reverted: ${problems.join("; ")}`);
+    } else {
+      rounds.push({ round, verdict: label });
+      state.note(`framecheck: round ${round} ${label}${changed.length ? ` (${changed.length} file(s) changed)` : ""}`);
+    }
+    state.framecheck = { rounds };
+    state.save();
+
+    if (changed.length && !problems.length) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+    if (verdict.kind !== "fixed" || problems.length) break;
+  }
+
+  // Final render.
+  const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir));
+  state.render = { mp4: render.out, mb: render.mb, sheet: sheetFile };
+  state.note(`framecheck: rendered ${render.out} (${render.mb} MB in ${render.renderSeconds} s)`);
+}

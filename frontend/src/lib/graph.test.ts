@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { AppState } from "@contract";
+import { EDGES, NODES, statusOf, wire, wireClass } from "./graph.ts";
+import { append, classify } from "./terminal.ts";
+
+test("graph: every edge joins two known nodes", () => {
+  const ids = new Set(NODES.map((n) => n.id));
+  for (const e of EDGES) assert.ok(ids.has(e.a) && ids.has(e.b), `${e.a} → ${e.b}`);
+});
+
+test("wire: level nodes join side to side; stacked nodes top to bottom; arcs go over", () => {
+  assert.match(wire({ x: 0, y: 0 }, [100, 40], { x: 200, y: 10 }, [100, 40]).d, /^M100,20 /);
+  assert.match(wire({ x: 0, y: 0 }, [100, 40], { x: 0, y: 200 }, [100, 40]).d, /^M50,40 /);
+  assert.equal(wire({ x: 0, y: 100 }, [100, 40], { x: 300, y: 100 }, [100, 40], true).ly, 44);
+});
+
+test("statusOf: done, waiting for you, running only while a job runs, summaries", () => {
+  const S = {
+    run: { date: "2026-12-04", done: ["research", "hooks", "strategy", "script"], current: "factcheck", failed: null, log: [], costUsd: 0, costs: [], episode: "e04", script: { slug: "x", title: "T", lines: ["a", "b"], words: 9 }, approval: { episode: "e04", version: 1, status: "asked", channel: "local", history: [] } },
+    job: null,
+    stores: { posted: [], hookBankCount: 2, contentMap: [], lessons: [], hookBank: [] },
+    replies: [],
+    rules: { hit: 3, flop: 0.5, verdictDay: 3 },
+  } as unknown as AppState;
+  let { st, sub } = statusOf(S);
+  assert.equal(st.script, "done");
+  assert.equal(st.factcheck, undefined);
+  assert.equal(st.approval, "you");
+  assert.equal(st.trigger, "done");
+  assert.equal(sub.script, "2 lines, 9 words");
+  assert.equal(sub.approval, "waiting for you · v1");
+  ({ st } = statusOf({ ...S, job: { cmd: "run", started: "" } } as AppState));
+  assert.equal(st.factcheck, "running");
+  assert.equal(wireClass("done", "you", EDGES[0]!, false).live, true);
+});
+
+test("terminal: lines split across chunks join; colours by kind; ANSI stripped", () => {
+  let t = append({ lines: [], open: "" }, "> rese");
+  assert.equal(t.lines.length, 0);
+  t = append(t, "arch\nfetch failed to reach one source\n  cost: $0.31\nDone. \x1b[32mok\x1b[0m\n");
+  assert.deepEqual(t.lines.map((l) => l.cls), ["step", "bad", "dim", "good"]);
+  assert.equal(t.lines[0]!.text, "research");
+  assert.equal(t.lines[3]!.text, "Done. ok");
+  assert.equal(classify("autorun: 2 ideas").cls, "auto");
+});

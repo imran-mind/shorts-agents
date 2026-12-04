@@ -1,0 +1,83 @@
+// Script agent: writes today's script from the topic and a proven hook, checked in code.
+import { ask } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import { scriptSchema, strategySchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
+import { checkScript, totalWords } from "../lib/scriptCheck.ts";
+import { pinSettings, settingsOf } from "../lib/settings.ts";
+import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
+
+export const FALLBACK_HOOK = { hook: "Almost every developer gets [this] wrong. Do you?", type: "Question" };
+
+/** A hook picked at random from the 5 with the highest multiple; the fallback if the bank is empty. */
+export function pickHook(bank: HookBank, random: () => number = Math.random): { hook: string; type: string } {
+  const top = bank.toSorted((a, b) => (b.multiple ?? 0) - (a.multiple ?? 0)).slice(0, 5);
+  const chosen = top[Math.floor(random() * top.length)];
+  return chosen ? { hook: chosen.hook, type: chosen.type } : FALLBACK_HOOK;
+}
+
+const lessonLines = (lessons: Lessons) =>
+  lessons.length ? lessons.map((l) => `- ${l.lesson}`).join("\n") : "(none yet)";
+
+/** The retry note: what failed, and the script that failed, so the next try fixes it. */
+export const retryNote = (failures: string[], previous: ScriptOutput) =>
+  [
+    "Your previous script broke these rules. Fix every one and keep what was good:",
+    ...failures.map((f) => `- ${f}`),
+    "",
+    "Previous script:",
+    ...previous.lines.map((l, i) => `${i}: ${l}`),
+  ].join("\n");
+
+export interface ScriptDeps {
+  store: Pick<Store, "cfg" | "hookBank" | "lessons">;
+  ask: typeof ask;
+  random?: () => number;
+}
+
+export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, ask }): Promise<void> {
+  const { store } = deps;
+  const cfg = store.cfg();
+  const parsed = strategySchema.safeParse(state.topic);
+  if (!parsed.success) throw new Error("No topic in this run yet: run `step strategy` first");
+  const topic = parsed.data;
+
+  const hook = pickHook(store.hookBank.get(), deps.random);
+  // Today's language and length are pinned on the run, so fact check, video and edits use the same ones.
+  const settings = pinSettings(state, cfg);
+  const { shape } = settingsOf(state, cfg);
+  const vars = {
+    language: settings.language,
+    target_seconds: settings.targetSeconds,
+    topic: topic.topic,
+    angle: topic.angle,
+    twist: topic.twist,
+    hook: hook.hook,
+    hook_type: hook.type,
+    min_lines: shape.minLines,
+    max_lines: shape.maxLines,
+    twist_line: shape.twistLine,
+    min_words: shape.minWords,
+    max_words: shape.maxWords,
+    lessons: lessonLines(store.lessons.get()),
+  };
+  const limits = shape;
+
+  let retry = "";
+  let failures: string[] = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { data, usage } = await deps.ask(prompt("script", { ...vars, retry }), scriptSchema, {
+      model: cfg.models.text,
+    });
+    state.addCost(usage.usd, usage.ms, "script");
+    const script = { ...data, slug: data.slug.trim(), title: data.title.trim(), lines: data.lines.map((l) => l.trim()) };
+    failures = checkScript(script, limits);
+    if (failures.length === 0) {
+      state.script = { ...script, hook: hook.hook, hookType: hook.type, words: totalWords(script.lines) };
+      state.note(`script: "${script.title}", ${script.lines.length} lines, ${totalWords(script.lines)} words (hook: ${hook.type})`);
+      return;
+    }
+    state.note(`script: try ${attempt} broke ${failures.length} rules: ${failures.join("; ")}`);
+    retry = retryNote(failures, script);
+  }
+  throw new Error(`The script still breaks the rules after a retry: ${failures.join("; ")}`);
+}

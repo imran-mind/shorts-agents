@@ -1,0 +1,20 @@
+The owner watched episode {{episode}} of their YouTube Short and asked for a change. Make exactly that change.
+
+The request: "{{request}}"
+
+Working folder: the video project (Remotion). Files:
+- Scene plan: {{plan}} (one scene per line: scene type, props, cue word). Most requests are changes here.
+- Script: src/scripts.json, key "{{episode}}", field `lines` (one line per scene; [spoken|SHOWN] markup: the voice reads the left side, captions show the right side).
+- Scene components: src/scenes/*.tsx (only for a layout change props can't do; then run `npx tsc --noEmit`).
+- Rules: PRODUCTION-GUIDE.md. Props limits and icons: src/lib/scenes.ts in the parent folder.
+- The current contact sheet: {{sheet}}.
+
+Rules:
+- Change only what the request asks for. Keep everything else as it is.
+- Change the script's words only if the request is about what is said. Then keep the same number of lines, keep the last line a half sentence that runs back into line 0 (no full stop), keep the total between {{min_words}} and {{max_words}} spoken words, and never add a claim the original script didn't make.
+- Keep the plan valid: one scene per line, cue words copied from their line, LoopEnd on the last line.
+- Don't touch the timing, the voice or anything in out/.
+
+Finish with exactly one last line: `CHANGED: <one short sentence the owner will read on their phone>`
+
+Language of any words viewers hear or see that you write or change: {{language_rule}}
