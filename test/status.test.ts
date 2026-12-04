@@ -71,7 +71,8 @@ test("status shows keys, counts, the last run, its last 8 log lines and costs", 
   assert.match(text, /YouTube API yes \| YouTube OAuth client NO \| YouTube login yes \| Telegram NO/);
   assert.match(text, /Content map: 3 \(1 proven, 2 made\)/);
   assert.match(text, /Last run 2026-11-28: done research > hooks\nFailed at: strategy\n/);
-  assert.match(text, /\$0\.25 last run, \$1\.25 all runs/);
+  assert.match(text, /Last run cost: \$0\.25 over 1 Claude call/);
+  assert.match(text, /all runs \$1\.25\n  per step \(average per run\): a \$0\.63 0s/);
   assert.ok(!text.includes("line 1") && text.includes("09:00:00 line 2") && text.endsWith("line 9"));
   assert.ok(!text.includes("secret-key"));
 });

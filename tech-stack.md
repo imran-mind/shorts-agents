@@ -76,3 +76,5 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "ops": { "runAt": "09:15", "tickMinutes": 30 }
 }
 ```
+
+Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops.runAt` is the daily run time on the computer's own clock (`schedule`). `AGENT_DEBUG=1` prints each Claude call's cost as it happens.

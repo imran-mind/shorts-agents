@@ -59,6 +59,7 @@ export const configSchema = z.strictObject({
     flopMultiple: z.number().positive(),
   }),
   models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
+  limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
   ops: z.strictObject({ runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), tickMinutes: z.number().int().min(5).max(720) }),
 });
 export type Config = z.infer<typeof configSchema>;

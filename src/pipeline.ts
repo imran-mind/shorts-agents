@@ -1,5 +1,6 @@
 // Runs steps in order on one run file: resume, failure handling, notifications.
 import { join } from "node:path";
+import { overLimit, runSummary } from "./lib/costs.ts";
 import { ClaudeError } from "./lib/llm.ts";
 import { withLock } from "./lib/lock.ts";
 import type { Run, Store } from "./lib/store.ts";
@@ -21,6 +22,22 @@ const lockPath = (store: Store) => join(store.dataDir, "run.lock");
 
 /** Runs one step and records the outcome. Returns false if it failed. */
 async function execute(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
+  if (step === "video") {
+    // limits.dailyUsd: the video step is the expensive one, so the daily cap is checked before it.
+    const store = deps.store;
+    const runs = store.allRuns().map((id) => (id === run.date ? run : store.runState(id)));
+    const stop = overLimit(runs, store.today(), store.cfg().limits?.dailyUsd);
+    if (stop) {
+      run.note(`video: not started: ${stop}`);
+      run.save();
+      try {
+        await deps.notify?.(`Shorts Agent paused before the video: ${stop}`);
+      } catch (notifyError) {
+        run.note(`notification failed: ${message(notifyError)}`);
+      }
+      return false;
+    }
+  }
   console.log(`> ${step}`);
   run.current = step;
   run.failed = null;
@@ -62,7 +79,12 @@ export function runPipeline(steps: readonly string[], id: string, deps: Pipeline
       if (run.done.includes(step)) continue;
       if (!(await execute(run, step, deps))) return run;
     }
-    console.log(`Done. Claude usage this run: ~$${run.costUsd.toFixed(2)} at API list price.`);
+    const summary = runSummary(run);
+    if (run.log.at(-1)?.endsWith(summary) !== true) {
+      run.note(summary);
+      run.save();
+    }
+    console.log(`Done. Claude ${summary} (API list price).`);
     return run;
   });
 }

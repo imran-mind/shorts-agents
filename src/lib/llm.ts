@@ -128,6 +128,17 @@ function explain(text: string, otherwise: string): string {
     : `${otherwise}: ${detail}`;
 }
 
+/** AGENT_DEBUG=1: one stderr line per Claude call, as it happens. */
+export function debugLine(args: string[], usage: Usage): string {
+  const i = args.indexOf("--model");
+  const model = i >= 0 ? (args[i + 1] ?? "?") : "default";
+  const kind = args.includes("--json-schema") ? "ask" : "work";
+  return `[claude] ${kind} ${model}: $${usage.usd.toFixed(4)} in ${(usage.ms / 1000).toFixed(1)}s`;
+}
+function debugCost(args: string[], usage: Usage): void {
+  if (process.env.AGENT_DEBUG === "1") console.error(debugLine(args, usage));
+}
+
 function runClaude(
   args: string[],
   prompt: string,
@@ -160,6 +171,7 @@ function runClaude(
         return reject(new ClaudeError(message, { usd: 0, ms: elapsed() }));
       }
       const usage = { usd: reply.total_cost_usd, ms: reply.duration_ms ?? elapsed() };
+      debugCost(args, usage);
       if (reply.is_error) {
         const message = explain(reply.result || reply.subtype || err, "Claude reported an error");
         return reject(new ClaudeError(message, usage));

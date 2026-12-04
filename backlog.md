@@ -429,14 +429,15 @@ Status: done (2026-12-04) · Depends on: S8.1, S7.5
 
 ### S9.1 Schedule command
 Status: done (2026-12-04) · Depends on: S5.5 · owner turns it on with `schedule` (not installed by Claude)
-- [x] `schedule` installs launchd jobs on macOS (or prints crontab lines on Linux): daily `run` at the configured time, `tick` every 30 min, logs to `data/agent.log`. Also Windows Task Scheduler (`ShortsAgentun`, `ShortsAgent	ick`), since this machine is Windows. Time from `config.ops.runAt` (machine clock), `ops.tickMinutes`; `schedule --print` shows without installing
+- [x] `schedule` installs launchd jobs on macOS (or prints crontab lines on Linux): daily `run` at the configured time, `tick` every 30 min, logs to `data/agent.log`. Also Windows Task Scheduler (`ShortsAgent
+un`, `ShortsAgent	ick`), since this machine is Windows. Time from `config.ops.runAt` (machine clock), `ops.tickMinutes`; `schedule --print` shows without installing
 - [x] `unschedule` removes them
 
 ### S9.2 Usage and cost tracking
-Status: todo · Depends on: S1.3
-- [ ] Per-step cost and duration in the run file; `status` shows today, last 7 days and per-step averages; each run ends with a one-line cost summary
-- [ ] `AGENT_DEBUG=1` prints the cost of every Claude call as it happens
-- [ ] Optional `limits.dailyUsd` in config: the pipeline stops before the video step if exceeded, and notifies
+Status: done (2026-12-04) · Depends on: S1.3
+- [x] Per-step cost and duration in the run file; `status` shows today, last 7 days and per-step averages; each run ends with a one-line cost summary
+- [x] `AGENT_DEBUG=1` prints the cost of every Claude call as it happens
+- [x] Optional `limits.dailyUsd` in config: the pipeline stops before the video step if exceeded, and notifies
 
 ### S9.3 Resilience
 Status: todo · Depends on: S1.5

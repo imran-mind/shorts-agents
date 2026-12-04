@@ -1,4 +1,5 @@
 // The text printed by the `status` command.
+import { costReport, runSummary } from "./lib/costs.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { shown } from "./lib/scriptCheck.ts";
@@ -52,11 +53,10 @@ export function statusText(store: Store, env: NodeJS.ProcessEnv): string {
   const last = runs.at(-1);
   if (!last) return [...lines, "No runs yet."].join("\n");
 
-  const total = runs.reduce((sum, r) => sum + r.costUsd, 0);
   lines.push(`Last run ${last.date}: done ${last.done.join(" > ") || "-"}`);
   if (last.current) lines.push(`Current step: ${last.current}`);
   if (last.failed) lines.push(`Failed at: ${last.failed}`);
-  lines.push(`Claude cost: $${last.costUsd.toFixed(2)} last run, $${total.toFixed(2)} all runs`);
+  lines.push(`Last run ${runSummary(last)}`, ...costReport(runs, store.today()));
   lines.push(...last.log.slice(-8).map((l) => `  ${l}`));
   return lines.join("\n");
 }

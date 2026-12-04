@@ -29,5 +29,6 @@ test("run with [hello] twice calls Claude once and saves output and cost", async
   const saved = store.runState("2026-11-28");
   assert.deepEqual(saved.hello, { greeting: "Hi there", channelIdea: "Why GPS drifts" });
   assert.deepEqual([saved.done, saved.costUsd, saved.costs], [["hello"], 0.01, [{ step: "hello", usd: 0.01, ms: 900 }]]);
-  assert.match(saved.log.at(-1) ?? "", /hello: "Hi there" \(\$0\.0100\)/);
+  assert.match(saved.log.at(-2) ?? "", /hello: "Hi there" \(\$0\.0100\)/);
+  assert.match(saved.log.at(-1) ?? "", /cost: \$0\.01 over 1 Claude call/); // every run ends with a summary
 });
