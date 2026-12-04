@@ -1,0 +1,180 @@
+// Video drafts: a month calendar of finished videos; pick a day to see its videos, play them, approve or reject.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { ApiMessage, DraftItem, DraftsMonth, RejectBody } from "@contract";
+import { usePolled } from "../../api/AppState.tsx";
+import { media, post, q } from "../../api/client.ts";
+import { useCrumb } from "../../app/Shell.tsx";
+import { moveDay } from "../../lib/calendar.ts";
+import { asDate, dayLabel, money, monthCells, safeUrl, shiftMonth, took, ymd } from "../../lib/format.ts";
+import { Button } from "../../ui/Button.tsx";
+import type { PageProps } from "../index.ts";
+
+const STATUS: Record<DraftItem["status"], string> = {
+  ready: "Being prepared", waiting: "Waiting for you", "edit-asked": "Edit asked", editing: "Being edited", retrying: "Being remade",
+  approved: "Approved", rejected: "Rejected", private: "Private on YouTube", scheduled: "Scheduled", "on-youtube": "On YouTube",
+};
+const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+type Note = { text: string; cls: "ok" | "err" } | null;
+
+export function DraftsPage({ params }: PageProps) {
+  const wantDate = params.get("date") ?? "";
+  const wantEp = params.get("ep") ?? "";
+  const [month, setMonth] = useState(() => (wantDate ? wantDate.slice(0, 7) : ""));
+  const { data, reload } = usePolled<DraftsMonth>(`/api/drafts${q({ month })}`, 5000);
+  const [sel, setSel] = useState("");
+  const [focus, setFocus] = useState("");
+  const [note, setNote] = useState<Note>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const today = ymd(new Date());
+  const m = data?.month ?? "";
+
+  // A new ?date= / ?ep= while the page is open (a "Review in Video drafts" link) picks again.
+  const firstParams = useRef(true);
+  useEffect(() => {
+    if (firstParams.current) return void (firstParams.current = false);
+    setSel("");
+    if (wantDate) setMonth(wantDate.slice(0, 7));
+    else if (wantEp) setMonth("");
+  }, [wantDate, wantEp]);
+
+  // The day to show when a month opens: the asked-for video's or date, else today if it has videos, else the latest one.
+  useEffect(() => {
+    if (!data || sel.startsWith(data.month)) return;
+    const fromEp = wantEp ? data.items.find((d) => d.episode === wantEp) : undefined;
+    const days = Object.keys(data.days).sort();
+    const pick = fromEp?.date ?? (wantDate.startsWith(data.month) ? wantDate : data.days[today] ? today : days.at(-1) ?? (today.startsWith(data.month) ? today : `${data.month}-01`));
+    setSel(pick);
+    setFocus(pick);
+  }, [data, sel, wantDate, wantEp, today]);
+  useCrumb("drafts", sel ? dayLabel(sel) : "");
+
+  if (!data || !sel) return <Shell><div className="drafts" id="drafts" /></Shell>;
+  const pickDay = (d: string) => (setSel(d), setFocus(d), setNote(null));
+  const shift = (by: number) => (setSel(""), setNote(null), setMonth(shiftMonth(m, by)));
+  const keys = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const to = moveDay(e.currentTarget.dataset.day!, e.key);
+    if (!to) return;
+    e.preventDefault();
+    setFocus(to);
+    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${to}"]`)?.focus();
+  };
+  const decide = async (f: () => Promise<ApiMessage>) => {
+    try {
+      setNote({ text: (await f()).message, cls: "ok" });
+      await reload();
+    } catch (x) {
+      setNote({ text: (x as Error).message, cls: "err" });
+    }
+  };
+  const items = data.items.filter((d) => d.date === sel);
+  const focusDay = focus.startsWith(m) ? focus : sel.startsWith(m) ? sel : `${m}-01`;
+
+  return (
+    <Shell>
+      <div className="drafts" id="drafts">
+        <section className="cal" aria-label="Calendar">
+          <header>
+            <button type="button" id="cal-prev" aria-label="Previous month" onClick={() => shift(-1)}>‹</button>
+            <h2 id="cal-month">{asDate(`${m}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</h2>
+            <button type="button" id="cal-next" aria-label="Next month" onClick={() => shift(1)}>›</button>
+          </header>
+          <div className="grid" role="group" aria-labelledby="cal-month" ref={grid}>
+            {DOW.map((d) => <span key={d} className="dow" aria-hidden="true">{d}</span>)}
+            {monthCells(m).map((day, i) => {
+              if (!day) return <span key={`x${i}`} className="day out" aria-hidden="true" />;
+              const c = data.days[day] ?? 0;
+              return (
+                <button
+                  key={day} type="button" data-day={day} aria-pressed={day === sel} tabIndex={day === focusDay ? 0 : -1}
+                  className={["day", c ? "has" : "", day === today ? "today" : ""].filter(Boolean).join(" ")}
+                  aria-label={`${dayLabel(day)}${c ? `, ${c} video${c > 1 ? "s" : ""}` : ", no videos"}${day === today ? " (today)" : ""}`}
+                  onClick={() => pickDay(day)} onKeyDown={keys}
+                >
+                  {Number(day.slice(8))}
+                  {c ? <b>{c}</b> : null}
+                </button>
+              );
+            })}
+          </div>
+          <p className="legend">A number on a day: videos made that day. Arrow keys move, Enter picks.</p>
+        </section>
+        <section className="dlist" aria-live="polite">
+          <h2 id="d-day">{dayLabel(sel)}</h2>
+          {items.length ? (
+            <div className="dcards">
+              {items.map((d) => (
+                <Card
+                  key={d.episode} d={d}
+                  onApprove={() => decide(() => post<ApiMessage>(`/api/approve${q({ ep: d.episode })}`))}
+                  onReject={(reason) => decide(() => post<ApiMessage>(`/api/reject${q({ ep: d.episode })}`, { reason } satisfies RejectBody))}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="dempty">No videos made on this day.</p>
+          )}
+          <p className={`small${note ? ` ${note.cls}` : ""}`} id="d-msg" role="status">{note?.text ?? ""}</p>
+        </section>
+      </div>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <section className="page band" data-page="drafts">
+      <div className="phead">
+        <div>
+          <h1>Video drafts</h1>
+          <p>Every finished video by the day it was made: what it cost, how long it took, and where it is now.</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One video. Playing is local to the card, so the 5-second refresh never cuts a video off. */
+function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<void>; onReject(reason: string): Promise<void> }) {
+  const [playing, setPlaying] = useState(false);
+  const studio = d.youtubeId ? safeUrl(`https://studio.youtube.com/video/${encodeURIComponent(d.youtubeId)}/edit`) : null;
+  const sched = d.postAt ? ` · goes public ${new Date(d.postAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
+  const waiting = d.status === "waiting" || d.status === "edit-asked";
+  return (
+    <article className={`dcard${playing ? " playing" : ""}`} data-ep={d.episode}>
+      {playing ? (
+        <video controls autoPlay playsInline src={media(d.mp4)} poster={d.cover ? media(d.cover) : undefined} aria-label={d.title} onEnded={() => setPlaying(false)} />
+      ) : (
+        <div className="dthumb">
+          {d.cover && <img src={media(d.cover)} alt="" loading="lazy" />}
+          <button type="button" className="play" aria-label={`Play ${d.episode}`} onClick={() => setPlaying(true)}>▶</button>
+        </div>
+      )}
+      <div className="dbody">
+        <h3>{d.title}</h3>
+        <p className="meta">{d.episode} · v{d.version}{d.seconds ? ` · ${Math.round(d.seconds)} s` : ""}</p>
+        <dl className="dstats">
+          <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>
+          <div><dt>Made in</dt><dd title={d.estimated ? "From the run log; newer videos are timed exactly" : undefined}>{took(d.makeMs, d.estimated)}</dd></div>
+        </dl>
+        <span className={`dbadge s-${d.status}`}>{STATUS[d.status] ?? d.status}{sched}</span>
+        <div className="dacts">
+          {waiting && (
+            <>
+              <Button main onClick={(e) => !confirm(`Approve ${d.episode}? It goes to YouTube as a private video, and to the next free slot.`) && e.preventDefault()} action={onApprove}>Approve</Button>
+              <Button
+                action={() => {
+                  const reason = prompt(`Reject ${d.episode}? It won't be published. Why (optional, helps next time):`, "");
+                  return reason === null ? undefined : onReject(reason);
+                }}
+              >
+                Reject
+              </Button>
+            </>
+          )}
+          {studio && <a href={studio} target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a>}
+        </div>
+      </div>
+    </article>
+  );
+}

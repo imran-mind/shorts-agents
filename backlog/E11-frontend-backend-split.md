@@ -41,13 +41,13 @@ Status: done (2026-12-05) · Depends on: S11.3
 ### S11.6 Video generation (React)
 Status: done (2026-12-05) · Depends on: S11.3
 - [x] Node graph with states and live wires, step panels (approve here), Plan / Run / Tick, Reset view, live terminal
-
 - [x] Graph data, wire geometry, step status and terminal parsing are pure helpers in `src/lib` with tests; the contract now has the real fact-check flag fields and `followedUp`
 ### S11.7 Video drafts, Analytics, Comments (React)
-Status: todo · Depends on: S11.3
-- [ ] Video drafts: calendar, cards with cost and time, play, approve, reject
-- [ ] Analytics: KPIs, views chart, what's working, every Short, needs you (with review links)
-- [ ] Comments: tabs, drafts, post / skip / rewrite
+Status: done (2026-12-05) · Depends on: S11.3
+- [x] Video drafts: calendar, cards with cost and time, play, approve, reject
+- [x] Analytics: KPIs, views chart, what's working, every Short, needs you (with review links)
+- [x] Comments: tabs, drafts, post / skip / rewrite
+- [x] Chart layout and calendar keys are pure helpers with tests; 23 of 24 e2e tests pass on React (the CSP one needs the built preview: S11.8)
 
 ### S11.8 Cut over
 Status: todo · Depends on: S11.4, S11.5, S11.6, S11.7
