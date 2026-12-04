@@ -29,6 +29,7 @@ import { telegramFromEnv } from "./lib/telegram.ts";
 import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
+import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
@@ -168,9 +169,18 @@ async function main([command, ...args]: string[]): Promise<void> {
   if (existsSync(envFile)) process.loadEnvFile(envFile);
 
   switch (command) {
-    case "status":
+    case "status": {
       console.log(statusText(store, process.env));
+      const db = await connectDb(process.env).catch((e: unknown) => (console.log(`Storage: ${e instanceof Error ? e.message : e}`), undefined));
+      if (db === undefined) return;
+      if (!db) return console.log(storageLine({ kind: "file", db: null, host: null, user: userIdOf(process.env) }));
+      try {
+        console.log(storageLine(db.info, await db.countVideos(db.info.user)));
+      } finally {
+        await db.close();
+      }
       return;
+    }
     case "plan": {
       const run = await runPipeline(PLAN, runId(args), deps);
       console.log(planReport(run));
