@@ -506,6 +506,12 @@ Status: done (2026-12-04) · Depends on: S10.4
 - [x] Create videos: a prompt box with **Generate video**, or **Let AI pick**; `POST /api/generate` starts `run --new [--topic "<prompt>"]` (the prompt is one argument, no shell; 300 characters max)
 - [x] Refused while another dashboard job or a scheduled autorun is running; the page then opens Video generation
 
+### S10.6 Live terminal
+Status: done (2026-12-04) · Depends on: S10.5
+- [x] Video generation: a black terminal with green monospace output of the running job (dashboard job, else the scheduled autorun, else the last one), `GET /api/log?since=` (64 KB at most per call)
+- [x] LIVE header with what's running and since when, blinking cursor, steps bright, errors red, costs dim; follows the output unless you scroll up ("Jump to latest"), Copy; 1 s polls while live, 4 s idle
+- [x] Phone width: no page scrolls sideways (e2e)
+
 ---
 
 ## Appendix: coverage of the reference repo

@@ -75,7 +75,7 @@ src/
   dashboard/
     server.ts            # node:http server bound to 127.0.0.1
     index.html           # app shell: left sidebar, breadcrumb, one <section> per page (plain HTML/SVG/JS, no framework)
-    static/              # app.css, core.js (state, router), one script per page: profile, create, runs, analytics, comments
+    static/              # app.css, core.js (state, router), one script per page: profile, create, runs (+ terminal), analytics, comments
 prompts/                 # one .md per agent; edited far more than code
 video/                   # Remotion project (own package.json)
   src/scenes/            # scene library: reusable animated scene components

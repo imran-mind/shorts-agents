@@ -2,7 +2,7 @@
 // Nothing here touches the real data/, YouTube, Telegram or Claude.
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDashboard } from "../src/dashboard/server.ts";
@@ -74,9 +74,29 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
 // Run directly: serve the fixture until killed (Playwright's webServer).
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").pop() ?? "")) {
   const { root, store } = makeFixture();
-  const spawnCli = (args: string[]) => {
+  // Fake CLI: `run` writes pipeline-like output to its log over ~2.5 s, so the terminal has something to stream.
+  const RUN_OUTPUT = [
+    "Run 2026-12-04-2",
+    "> research",
+    "  research: 3 outliers from 12 channels",
+    "> hooks",
+    "  hooks: 2 new hooks",
+    "> strategy",
+    "  strategy: What is an AI model (your topic)",
+    "> script",
+    "  script: 13 lines, 150 words",
+    "> factcheck",
+    "  factcheck: failed to reach one source, retrying",
+    "  factcheck: passed, 3 sources",
+    "  cost: $0.31 over 5 Claude calls, 92s",
+    "Done. Claude cost: $0.31 over 5 Claude calls, 92s (API list price).",
+  ];
+  const spawnCli = (args: string[], log: string) => {
     const child = Object.assign(new EventEmitter(), { pid: 4242 });
-    setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
+    if (args[0] === "run") {
+      RUN_OUTPUT.forEach((l, i) => setTimeout(() => appendFileSync(log, `${l}\n`), 150 * (i + 1)));
+      setTimeout(() => child.emit("exit", 0), 150 * (RUN_OUTPUT.length + 2));
+    } else setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
     return child as unknown as ChildProcess;
   };
   const ask = (async (_p: string, schema: { parse(v: unknown): unknown }) => ({

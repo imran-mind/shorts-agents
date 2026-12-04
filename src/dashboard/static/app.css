@@ -190,3 +190,26 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 .chip[aria-pressed=true]{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
 .chip[aria-pressed=false]{color:var(--soft);border-style:dashed}
 #mode .seg{display:inline-flex}
+/* ---- Video generation: live terminal ---- */
+.term{margin-top:16px;border-radius:14px;background:#050805;border:1.5px solid #0b0b0b;box-shadow:0 0 0 1px rgba(57,255,20,.08) inset,0 12px 30px rgba(0,0,0,.25);overflow:hidden;color:#39ff14;font:13.5px/1.55 'JetBrains Mono',ui-monospace,Consolas,monospace}
+.term header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 14px;background:#0d140d;border-bottom:1px solid #1d2b1d;color:#7dff6a}
+.term header b{letter-spacing:.12em;font-weight:600}
+.term #term-title{color:#c8ffc0}.term #term-meta{color:#5f9a58}
+.term .led{width:10px;height:10px;border-radius:50%;background:#2a3a2a}
+.term.live .led{background:#39ff14;box-shadow:0 0 10px #39ff14;animation:pulse 1.2s ease-in-out infinite}
+.term .tbtns{margin-left:auto;display:flex;gap:6px}
+.term .tbtns button{min-height:30px;padding:0 10px;font:12px 'JetBrains Mono',monospace;background:transparent;color:#7dff6a;border:1px solid #2f4a2f;border-radius:8px}
+.term .tbtns button:hover{background:#132013}
+#term-out{margin:0;height:min(52vh,460px);overflow:auto;padding:12px 14px 16px;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 0 6px rgba(57,255,20,.35);scrollbar-color:#2f4a2f #050805}
+#term-out:focus-visible{outline:2px solid #39ff14;outline-offset:-2px}
+#term-out .ln{display:block}
+#term-out .ln::before{content:"› ";color:#2f6b28}
+#term-out .step{color:#eaffe5;font-weight:600;text-shadow:0 0 8px rgba(57,255,20,.7);margin-top:6px}
+#term-out .step::before{content:"▶ ";color:#39ff14}
+#term-out .bad{color:#ff5f56;text-shadow:0 0 6px rgba(255,95,86,.45)}
+#term-out .good{color:#a6ff8f}
+#term-out .dim{color:#4f8a49;text-shadow:none}
+#term-out .auto{color:#ffd866;text-shadow:0 0 6px rgba(255,216,102,.35)}
+.term.live #term-out::after{content:"█";display:inline-block;margin-left:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.term.live .led,.term.live #term-out::after{animation:none}}

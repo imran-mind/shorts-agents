@@ -244,3 +244,40 @@ test("create videos: Generate with a prompt starts a run and opens Video generat
   await page.goto("/#/create");
   await expect(page.getByRole("button", { name: "Let AI pick" })).toBeEnabled();
 });
+
+test("video generation: the terminal streams a run live in green, steps bright, errors red", async ({ page }) => {
+  await page.goto("/#/create");
+  await page.locator("#gen-prompt").fill("What is an AI model");
+  await page.getByRole("button", { name: "Generate video" }).click();
+  await expect(page).toHaveURL(/#\/runs$/);
+  const term = page.locator("#term");
+  await expect(term).toHaveClass(/live/);
+  await expect(page.locator("#term-state")).toHaveText("LIVE");
+  await expect(page.locator("#term-title")).toHaveText("run · What is an AI model");
+  // Lines arrive while it runs, not all at once at the end.
+  await expect(page.locator("#term-out .ln.step").first()).toBeVisible();
+  const early = await page.locator("#term-out .ln").count();
+  await expect(page.locator("#term-out .ln.step").last()).toHaveText("factcheck");
+  expect(await page.locator("#term-out .ln").count()).toBeGreaterThan(early);
+  await expect(page.locator("#term-out .ln.bad")).toContainText("failed to reach one source");
+  await expect(page.locator("#term-out .ln.dim").first()).toContainText("cost: $0.31");
+  // Green on black.
+  expect(await page.locator("#term-out").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(57, 255, 20)");
+  expect(await term.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(5, 8, 5)");
+  // When it ends the header says so and the output stays.
+  await expect(page.locator("#term-state")).toHaveText("idle", { timeout: 10_000 });
+  await expect(page.locator("#term-title")).toHaveText("run finished");
+  await expect(page.locator("#term-out")).toContainText("Done. Claude cost: $0.31");
+  await expect(page.locator("#term-out .ln")).toHaveCount(14);
+});
+
+test("phone width: no page scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["profile", "create", "runs", "analytics", "comments"]) {
+    await page.goto(`/#/${p}`);
+    await expect(page.locator(`.page[data-page="${p}"]`)).toBeVisible();
+    await page.waitForTimeout(300);
+    const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(scroll, p).toBeLessThanOrEqual(client);
+  }
+});

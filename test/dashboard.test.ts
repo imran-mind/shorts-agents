@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChildProcess } from "node:child_process";
-import { allowed, createDashboard, insideRoots, parseRange } from "../src/dashboard/server.ts";
+import { allowed, createDashboard, insideRoots, parseRange, readLogFrom } from "../src/dashboard/server.ts";
 import { kpis, needsYou, shortRows, whatsWorking } from "../src/dashboard/data.ts";
 import { cfg, createStore, ROOT } from "../src/lib/store.ts";
 
@@ -282,4 +282,44 @@ test("generate: the prompt goes to `run --new --topic` as one argument; refused 
 
   assert.equal((await send({ prompt: "x".repeat(301) })).status, 400);
   assert.equal((await send({ prompt: "x" }, {})).status, 403);
+});
+
+test("readLogFrom: from an offset, at most the last 64 KB, and again from 0 when the log got shorter", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "shorts-log-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const f = join(dir, "x.log");
+  assert.deepEqual(readLogFrom(f, 0), { text: "", next: 0, reset: false }); // not written yet
+  writeFileSync(f, "> research\n  research: 3 outliers\n");
+  const a = readLogFrom(f, 0);
+  assert.deepEqual([a.text, a.reset], ["> research\n  research: 3 outliers\n", false]);
+  writeFileSync(f, "> research\n  research: 3 outliers\n> hooks\n");
+  assert.deepEqual(readLogFrom(f, a.next), { text: "> hooks\n", next: a.next + 8, reset: false });
+  writeFileSync(f, "new\n");
+  assert.deepEqual(readLogFrom(f, a.next), { text: "new\n", next: 4, reset: true });
+  writeFileSync(f, "x".repeat(70_000));
+  const big = readLogFrom(f, 0);
+  assert.deepEqual([big.text.length, big.next, big.reset], [65_536, 70_000, true]);
+});
+
+test("log: streams the running job's output, then shows it as finished", async (t) => {
+  const s = await setup(t);
+  const log = () => fetch(`${s.base}/api/log?since=${next}&source=${source}`).then((r) => r.json() as Promise<{ text: string; next: number; live: boolean; source: string; title: string; reset: boolean }>);
+  let next = 0;
+  let source = "";
+  assert.equal((await log()).title, "nothing has run yet");
+
+  assert.equal((await fetch(`${s.base}/api/generate`, { method: "POST", headers: { "x-shorts-dashboard": "1" }, body: JSON.stringify({ prompt: "DNS" }) })).status, 202);
+  const file = join(s.store.dataDir, "logs", "dashboard-run.log");
+  writeFileSync(file, "Run 2026-12-04-2\n> research\n");
+  let b = await log();
+  assert.deepEqual([b.text, b.live, b.source, b.title, b.reset], ["Run 2026-12-04-2\n> research\n", true, "dashboard-run.log", "run · DNS", true]);
+  ({ next, source } = b);
+  writeFileSync(file, "Run 2026-12-04-2\n> research\n> hooks\n");
+  b = await log();
+  assert.deepEqual([b.text, b.reset], ["> hooks\n", false]);
+  ({ next, source } = b);
+
+  s.children.at(-1)!.emit("exit", 0);
+  b = await log();
+  assert.deepEqual([b.text, b.live, b.title], ["", false, "run finished"]);
 });

@@ -1,14 +1,32 @@
 // Dashboard server: node:http on 127.0.0.1 only. Serves index.html, local state, media files, and starts CLI commands.
 import { spawn, type ChildProcess } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
-import { liveLock } from "../autorun.ts";
+import { autorunLog, liveLock } from "../autorun.ts";
+
+const LOG_CHUNK = 65_536;
+
+/** Bytes of a log from `since` (at most the last 64 KB). A log that got shorter (a new job) starts again from 0. */
+export function readLogFrom(file: string, since: number): { text: string; next: number; reset: boolean } {
+  const size = existsSync(file) ? statSync(file).size : 0;
+  const reset = since > size;
+  const from = Math.max(reset ? 0 : since, size - LOG_CHUNK, 0);
+  if (from >= size) return { text: "", next: size, reset };
+  const fd = openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(size - from);
+    readSync(fd, buf, 0, buf.length, from);
+    return { text: buf.toString("utf8"), next: size, reset: reset || from > since };
+  } finally {
+    closeSync(fd);
+  }
+}
 import { applySchedule, applySettings, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
@@ -123,6 +141,17 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
+/** The most recently written log in data/logs, when nothing is running and nothing ran since the dashboard started. */
+function latestLog(dir: string): { file: string; live: false; title: string; started: string } | null {
+  if (!existsSync(dir)) return null;
+  const logs = readdirSync(dir)
+    .filter((f) => f.endsWith(".log"))
+    .map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t);
+  const top = logs[0];
+  return top ? { file: join(dir, top.f), live: false, title: `last: ${top.f.replace(/\.log$/, "").replace(/^dashboard-/, "")}`, started: new Date(top.t).toISOString() } : null;
+}
+
 export function createDashboard(deps: ServerDeps): Server {
   const now = deps.now ?? (() => new Date());
   const logDir = join(deps.store.dataDir, "logs");
@@ -204,6 +233,23 @@ export function createDashboard(deps: ServerDeps): Server {
       if (get && url.pathname === "/api/state") {
         const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
         return json(res, 200, { ...state, job, last });
+      }
+      if (get && url.pathname === "/api/log") {
+        // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.
+        const auto = job ? null : liveLock(deps.store.dataDir);
+        const src = job
+          ? { file: job.log, live: true, title: job.topic ? `${job.cmd} · ${job.topic}` : job.cmd, started: job.started }
+          : auto
+            ? { file: auto.log || autorunLog(deps.store.dataDir, auto.date), live: true, title: `autorun · ${auto.date}`, started: auto.started }
+            : last
+              ? { file: last.log, live: false, title: `${last.cmd} ${last.code === 0 ? "finished" : `stopped (exit ${last.code})`}`, started: last.ended }
+              : latestLog(logDir);
+        if (!src) return json(res, 200, { text: "", next: 0, live: false, source: "", title: "nothing has run yet" });
+        const since = Math.max(0, Number.parseInt(url.searchParams.get("since") ?? "0", 10) || 0);
+        const source = basename(src.file);
+        const asked = url.searchParams.get("source");
+        const r = readLogFrom(src.file, asked === source ? since : 0);
+        return json(res, 200, { ...r, reset: r.reset || asked !== source, live: src.live, source, title: src.title, started: src.started });
       }
       if (get && url.pathname === "/media") return media(req, res, url.searchParams.get("p") ?? "");
       if (req.method === "POST" && url.pathname === "/api/cmd") {
