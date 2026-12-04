@@ -7,7 +7,7 @@ import { approvalCaption, approvalOf, buttons, run, type ApprovalDeps } from "..
 import { cfg, createStore } from "../src/lib/store.ts";
 import type { Telegram, TgEvent } from "../src/lib/telegram.ts";
 import { Paused } from "../src/pipeline.ts";
-import { approveLocally, processUpdates, recentRuns } from "../src/tick.ts";
+import { approveLocally, processUpdates, recentRuns, textCommand } from "../src/tick.ts";
 
 const NOW = new Date("2026-12-04T10:00:00Z"); // Fri 15:30 IST
 
@@ -158,4 +158,20 @@ test("tick: Reject stops the episode for good; later taps are refused", async (t
   const r = s.store.runState("2026-12-04");
   await assert.rejects(run(r, s.deps), /rejected; it won't be published/);
   assert.equal(s.fake.sent.length, 1); // nothing re-sent
+});
+
+test("typed words act like buttons; anything else is an edit", () => {
+  for (const w of ["Approve", "approved ✅", "ok", "Yes!", "👍", "✅"]) assert.equal(textCommand(w), "approve", w);
+  for (const w of ["Reject", "no", "❌"]) assert.equal(textCommand(w), "reject", w);
+  for (const w of ["retry", "Try again", "🔁"]) assert.equal(textCommand(w), "retry", w);
+  for (const w of ["make line 3 shorter", "approve but shorter", "yes, but slower music"]) assert.equal(textCommand(w), null, w);
+});
+
+test("tick: typing Approve approves the waiting video (no edit)", async (t) => {
+  const s = setup(t);
+  await assert.rejects(run(s.state, s.deps), Paused);
+  const tg = fakeTg([{ kind: "text", text: "Approve", messageId: 5, chatId: "1" }]);
+  assert.deepEqual(await processUpdates(s.store, tg.tg, NOW), ["approved e03 v1"]);
+  assert.deepEqual(tg.sent, [{ kind: "message", text: "Approved ✅ e03 v1" }]);
+  assert.equal(approvalOf(s.store.runState("2026-12-04"))?.status, "approved");
 });

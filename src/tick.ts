@@ -1,7 +1,7 @@
 // tick: read my Telegram decisions, record them on the right run, and resume paused runs.
 import { RETRY_STEPS, approvalOf, type Approval } from "./agents/approval.ts";
 import type { Run, Store } from "./lib/store.ts";
-import type { Telegram } from "./lib/telegram.ts";
+import type { TgEvent, Telegram } from "./lib/telegram.ts";
 
 /** Runs from the last `days` days (by run ID date), newest first. */
 export function recentRuns(store: Pick<Store, "allRuns" | "runState">, today: string, days = 3): Run[] {
@@ -40,37 +40,65 @@ export function approveLocally(store: Pick<Store, "allRuns" | "runState">, episo
   return `Approved ${episode} v${a.version}. Run \`tick\` (or \`run\`) to continue.`;
 }
 
+/** Runs from the last week whose video waits for my decision or my edit. */
+function waitingRuns(store: Pick<Store, "allRuns" | "runState">, now: Date): Run[] {
+  return recentRuns(store, now.toISOString().slice(0, 10), 7).filter((r) => {
+    const s = approvalOf(r)?.status;
+    return s === "edit-asked" || s === "asked";
+  });
+}
+
+/** "approve", "Approved ✅", "ok", "reject", "retry" … typed instead of tapped; null for anything else (an edit). */
+export function textCommand(text: string): "approve" | "reject" | "retry" | null {
+  const t = text.trim().toLowerCase().replace(/[\s.!✅❌🔁👍👎]+/gu, " ").trim();
+  if (/^(approve|approved|ok|okay|yes|lgtm|good|publish|👍)$/.test(t) || text.trim() === "✅" || text.trim() === "👍") return "approve";
+  if (/^(reject|rejected|no|drop|cancel)$/.test(t) || text.trim() === "❌" || text.trim() === "👎") return "reject";
+  if (/^(retry|redo|again|try again)$/.test(t) || text.trim() === "🔁") return "retry";
+  return null;
+}
+
 /** Applies my Telegram button taps and messages. Returns log lines. */
 export async function processUpdates(store: Pick<Store, "allRuns" | "runState">, tg: Telegram, now: Date): Promise<string[]> {
   const out: string[] = [];
   const { events, ignored } = await tg.getUpdates();
   if (ignored) out.push(`telegram: ignored ${ignored} update(s) from other chats or without text`);
 
-  for (const ev of events) {
+  for (const raw of events) {
+    // A typed "approve" / "reject" / "retry" (or ok, yes, no) acts like that button on the waiting video.
+    const word = raw.kind === "text" ? textCommand(raw.text) : null;
+    const typedFor = word ? waitingRuns(store, now).find((r) => approvalOf(r)?.status === "asked") : undefined;
+    const typedA = typedFor && approvalOf(typedFor);
+    const ev: TgEvent = word && typedA ? { kind: "button", data: `${word}:${typedA.episode}:${typedA.version}`, callbackId: "", chatId: raw.chatId } : raw;
+    // A tap gets a toast; a typed command gets a message.
+    const toast = async (text?: string) => {
+      if (ev.kind !== "button") return;
+      if (ev.callbackId) await tg.answerCallback(ev.callbackId, text);
+      else if (text) await tg.notify(text);
+    };
     if (ev.kind === "button") {
       const [action, episode = "", v] = ev.data.split(":");
       const run = runForEpisode(store, episode);
       const a = run && approvalOf(run);
       if (!run || !a) {
-        await tg.answerCallback(ev.callbackId, `No video ${episode} is waiting`);
+        await toast(`No video ${episode} is waiting`);
         continue;
       }
       if (Number(v) !== a.version) {
-        await tg.answerCallback(ev.callbackId, `That's an old version (v${v}); the latest is v${a.version}`);
+        await toast(`That's an old version (v${v}); the latest is v${a.version}`);
         continue;
       }
       if (a.status === "approved" || a.status === "rejected") {
-        await tg.answerCallback(ev.callbackId, `${episode} v${a.version} is already ${a.status}`);
+        await toast(`${episode} v${a.version} is already ${a.status}`);
         continue;
       }
       if (action === "approve") {
         decide(run, a, "approved", now, { by: "telegram", decidedAt: now.toISOString() });
         run.note(`approval: ${episode} v${a.version} approved on Telegram`);
-        await tg.answerCallback(ev.callbackId, `Approved ✅ ${episode} v${a.version}`);
+        await toast(`Approved ✅ ${episode} v${a.version}`);
         out.push(`approved ${episode} v${a.version}`);
       } else if (action === "edit") {
         decide(run, a, "edit-asked", now);
-        await tg.answerCallback(ev.callbackId);
+        await toast();
         await tg.notify(`What should change in ${episode}? Reply with one message (e.g. "make line 3 show a server icon").`);
         out.push(`asked what to change in ${episode}`);
       } else if (action === "retry") {
@@ -78,13 +106,13 @@ export async function processUpdates(store: Pick<Store, "allRuns" | "runState">,
         run.done = run.done.filter((s) => !(RETRY_STEPS as readonly string[]).includes(s));
         run.note(`approval: retry requested for ${episode} v${a.version}`);
         run.save();
-        await tg.answerCallback(ev.callbackId, `Making ${episode} again 🔁`);
+        await toast(`Making ${episode} again 🔁`);
         await tg.notify(`Making ${episode} again from the same script. v${a.version + 1} comes here in a few minutes.`);
         out.push(`retry ${episode}`);
       } else if (action === "reject") {
         decide(run, a, "rejected", now, { by: "telegram", decidedAt: now.toISOString() });
         run.note(`approval: ${episode} v${a.version} rejected on Telegram; it won't be published`);
-        await tg.answerCallback(ev.callbackId, `Rejected ❌ ${episode}`);
+        await toast(`Rejected ❌ ${episode}`);
         await tg.notify(`Rejected ${episode}. Nothing will be published. Start another with \`run --new\` (or wait for tomorrow's run).`);
         out.push(`rejected ${episode}`);
       }
@@ -92,10 +120,7 @@ export async function processUpdates(store: Pick<Store, "allRuns" | "runState">,
     }
 
     // A text message is an edit request for the video that asked for one (or the one waiting).
-    const waiting = recentRuns(store, now.toISOString().slice(0, 10), 7).filter((r) => {
-      const s = approvalOf(r)?.status;
-      return s === "edit-asked" || s === "asked";
-    });
+    const waiting = waitingRuns(store, now);
     const target = waiting.find((r) => approvalOf(r)?.status === "edit-asked") ?? waiting[0];
     const a = target && approvalOf(target);
     if (!target || !a) {
