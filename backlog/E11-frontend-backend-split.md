@@ -1,0 +1,58 @@
+# E11 · Frontend / backend split
+
+[← Backlog](../backlog.md)
+
+**Phase:** 8 · **Goal:** `backend/` (pipeline + JSON API) and `frontend/` (React dashboard) as separate packages, each with its own CLAUDE.md · **Milestone:** The dashboard runs as two servers and every page works as before
+
+Owner decisions (2026-12-04): frontend in **React + Vite + TypeScript**; **two servers, two ports** (frontend proxies the API, CORS for other origins); the video engine moves to **`backend/video`**; **project skills** in `.claude/skills/`. Design: `architecture.md`.
+
+### S11.1 Architecture and plan
+Status: done (2026-12-04) · Depends on: S10.15
+- [x] `architecture.md`: the picture, folders, processes and ports, the API contract, data, security, scaling path, testing
+- [x] This epic, a row in `backlog.md`; `tech-stack.md` lists React, React DOM, Vite and the Vite React plugin (owner-approved) and npm workspaces
+
+### S11.2 Backend package
+Status: todo · Depends on: S11.1
+- [ ] `src/`, `test/`, `prompts/`, `config.json`, `.env` + `.env.example`, `data/` and `video/` move into `backend/`; `archive/` stays at the root (`archive.root` = `../archive`)
+- [ ] Root `package.json` is an npm workspace (`backend`, `frontend`) with `test`, `typecheck`, `e2e`, `dashboard` scripts; `backend/package.json` owns the backend dependencies and scripts
+- [ ] Saved absolute paths in run files and collections point at the new `backend/video` folder (one-off migration, with a backup); the OS tick is reinstalled at the new path
+- [ ] The dashboard API code moves to `backend/src/api/` (`server.ts`, `state.ts`, `drafts.ts`) with the contract in `types.ts`
+- [ ] `backend/CLAUDE.md` (rules, layout, commands, agent contract); root `CLAUDE.md` becomes the map + shared rules; README, prod-vision, tech-stack paths updated
+- [ ] Unit tests and e2e pass from the root; `npx tsx src/cli.ts status` works from `backend/`
+
+### S11.3 Frontend shell
+Status: todo · Depends on: S11.2
+- [ ] `frontend/` Vite + React + TypeScript (strict): sidebar (collapsible, remembered), breadcrumb, hash routes for every page, first-visit setup redirect
+- [ ] API client: typed calls from the contract, the `x-shorts-dashboard` header, a loader on the button that started a write and a top progress bar, state polling that pauses during writes
+- [ ] Vite proxies `/api` and `/media` to the backend (dev and preview); the backend accepts the frontend origins and CORS from `DASHBOARD_ORIGINS`
+- [ ] `npm run dashboard` starts the API (4788) and the frontend (4789) together; `frontend/CLAUDE.md`
+
+### S11.4 Profile & settings, Set up connections (React)
+Status: todo · Depends on: S11.3
+- [ ] Channel profile card (collapsible; Channel, Posting, Comments: Edit → Save / Cancel), Video settings (one Save, Discard, engines), Connections (masked keys, Show / Hide on this computer only)
+- [ ] Set up connections: steps, Sign in with Google and Find my chat ID with live output, Skip / Done remembered
+
+### S11.5 Create videos (React)
+Status: todo · Depends on: S11.3
+- [ ] Make a video now (prompt or AI pick), run mode (Scheduled / On demand, days, time, daily cap), ideas by date with the + row, edit, delete
+
+### S11.6 Video generation (React)
+Status: todo · Depends on: S11.3
+- [ ] Node graph with states and live wires, step panels (approve here), Plan / Run / Tick, Reset view, live terminal
+
+### S11.7 Video drafts, Analytics, Comments (React)
+Status: todo · Depends on: S11.3
+- [ ] Video drafts: calendar, cards with cost and time, play, approve, reject
+- [ ] Analytics: KPIs, views chart, what's working, every Short, needs you (with review links)
+- [ ] Comments: tabs, drafts, post / skip / rewrite
+
+### S11.8 Cut over
+Status: todo · Depends on: S11.4, S11.5, S11.6, S11.7
+- [ ] The backend serves only `/api/*` and `/media` (no HTML, no static files); the old `static/` dashboard is deleted
+- [ ] Playwright e2e moves to `frontend/e2e/`, runs a fixture backend + the frontend, and every existing test passes (same names, labels and ids)
+- [ ] Phone width, no inline script (CSP), no console errors
+
+### S11.9 Project skills
+Status: todo · Depends on: S11.8
+- [ ] `.claude/skills/`: build-story (pick, restate, build, check, record), new-agent (schema → prompt → agent → test → pipeline), new-api-route (contract → server → client → tests), new-page (route, nav, page, e2e), checks (typecheck, unit, e2e, what to look at)
+- [ ] Root `CLAUDE.md` lists them

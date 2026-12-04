@@ -7,6 +7,8 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 
 ## Runtime and shared code
 
+Two packages in one repository (npm **workspaces**, built in): `backend/` (pipeline, agents, JSON API, video engine) and `frontend/` (the dashboard). Design: `architecture.md`.
+
 | Need | Use | Notes |
 |---|---|---|
 | Language / runtime | **Node.js 22 LTS + TypeScript 5** (ESM, `strict`) | Run with **`tsx`**; no build step for the pipeline |
@@ -14,10 +16,10 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 | Lean Claude calls | `ask()` passes a short role prompt with `--system-prompt`, disables tools with `--tools ""` (or lists only what the agent needs), and uses `--strict-mcp-config --no-session-persistence` | As in the reference: keeps text-agent calls to about a cent each |
 | Output schemas | **Zod v4**, converted with `z.toJSONSchema()` and passed to `--json-schema` | One Zod schema = the type, the runtime validator and the JSON schema |
 | HTTP calls (YouTube, Telegram) | Built-in **`fetch`**, `FormData`, `Blob` | **No** `googleapis`, `axios`, `node-telegram-bot-api` |
-| Dashboard server | Built-in **`node:http`** | **No** Express/Fastify/Next |
-| Dashboard UI | **One plain HTML file** with inline JS + SVG (see prototype) | **No** React/Vue/Tailwind build. React Flow only if the owner later asks for a full editor |
-| Tests | **`node:test`** + `node:assert`, run via `node --import tsx --test` | **No** Jest/Vitest |
-| Dashboard E2E tests | **`@playwright/test`** (dev only), `npm run e2e`, against a fixture server (`e2e/fixture-server.ts`) in the installed Chrome (`channel: "chrome"`, no browser download) | Owner-approved 2026-12-04. Never runs against real `data/`, YouTube or Telegram |
+| Backend API | Built-in **`node:http`** (`backend/src/api/server.ts`), JSON only, 127.0.0.1:4788 | **No** Express/Fastify/Next |
+| Dashboard UI (frontend) | **React 19 + React DOM**, **Vite** with **`@vitejs/plugin-react`**, TypeScript `strict`, plain CSS; hand-written hash router and SVG graph/charts; 127.0.0.1:4789, proxying `/api` and `/media` to the backend | Owner-approved 2026-12-04 (E11). **No** router/state/UI libraries (React Router, Redux, Tailwind, MUI), no React Flow, no chart libraries |
+| Tests | **`node:test`** + `node:assert`, run via `node --import tsx --test`, in both packages (frontend: pure helpers only) | **No** Jest/Vitest/Testing Library |
+| Dashboard E2E tests | **`@playwright/test`** (dev only), `npm run e2e`, against a fixture backend (`frontend/e2e/fixture-server.ts`) and the frontend in the installed Chrome (`channel: "chrome"`, no browser download) | Owner-approved 2026-12-04. Never runs against real `data/`, YouTube or Telegram |
 | State | JSON files through `lib/store.ts` | SQLite only in Phase 6 if needed (`better-sqlite3`), and only after asking |
 | Secrets | `.env` loaded with `process.loadEnvFile()` (Node built-in) | **No** `dotenv` |
 | Scheduling | **launchd** (macOS), **cron** (Linux) or Task Scheduler (Windows), installed by a `schedule` command: only the tick. The tick starts `autorun` on the days and time chosen in the dashboard | A separate daily-run OS job (changing the time would need a reinstall) |
@@ -49,7 +51,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 
 ## Not used (don't add)
 
-LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · other paid TTS (ElevenLabs etc.; Google TTS is the one approved exception) · stock-footage or AI image/video generators · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, React (for the dashboard), Tailwind · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
+LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · other paid TTS (ElevenLabs etc.; Google TTS is the one approved exception) · stock-footage or AI image/video generators · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, Next.js, React Router, Redux, Tailwind, component libraries · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
 
 ## Reference project (what it used, for context)
 
