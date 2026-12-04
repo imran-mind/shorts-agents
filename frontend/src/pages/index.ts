@@ -2,6 +2,8 @@
 import { createElement, type FC } from "react";
 import type { PageId } from "../app/router.ts";
 import { Placeholder } from "./Placeholder.tsx";
+import { ProfilePage } from "./profile/ProfilePage.tsx";
+import { SetupPage } from "./setup/SetupPage.tsx";
 
 export interface PageProps {
   params: URLSearchParams;
@@ -9,8 +11,8 @@ export interface PageProps {
 const todo = (page: PageId): FC<PageProps> => () => createElement(Placeholder, { page });
 
 export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
-  profile: todo("profile"),
-  setup: todo("setup"),
+  profile: ProfilePage,
+  setup: SetupPage,
   create: todo("create"),
   runs: todo("runs"),
   drafts: todo("drafts"),

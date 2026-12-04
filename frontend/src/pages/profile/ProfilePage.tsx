@@ -1,0 +1,362 @@
+// Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
+// and the connections (read-only keys, Show / Hide on this computer only).
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
+import { useAppState } from "../../api/AppState.tsx";
+import { post, q } from "../../api/client.ts";
+import { Button } from "../../ui/Button.tsx";
+import type { PageProps } from "../index.ts";
+
+export function ProfilePage(_: PageProps) {
+  const { state } = useAppState();
+  return (
+    <section className="page band" data-page="profile">
+      <div className="phead">
+        <div>
+          <h1>Profile &amp; settings</h1>
+          <p>Who the channel is for, and how every new video sounds and how long it runs.</p>
+        </div>
+      </div>
+      {state && (
+        <>
+          <ChannelCard p={state.profile} />
+          <div className="cards">
+            <VideoSettings p={state.profile} />
+            <Connections c={state.connections} secrets={state.secrets} />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+// ---------- Channel profile ----------
+
+const DAYS: Weekday[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const isBlank = (v: string | undefined) => !v || /^\[.*\]$/.test(v.trim()); // config placeholders like "[Your channel]"
+const Val = ({ v, ph }: { v: string; ph: string }) => (isBlank(v) ? <span className="blank">{ph}</span> : <>{v}</>);
+type Section = ProfileBody["section"];
+const SECTIONS: [Section, string][] = [["channel", "Channel"], ["posting", "Posting"], ["comments", "Comments"]];
+interface Slot {
+  key: number;
+  day: Weekday;
+  time: string;
+}
+let slotKey = 0;
+const toSlots = (slots: string[]): Slot[] =>
+  slots.map((s) => {
+    const [d, t] = s.split(" ");
+    return { key: slotKey++, day: (DAYS.includes(d as Weekday) ? d : "Mon") as Weekday, time: t ?? "19:00" };
+  });
+
+function ChannelCard({ p }: { p: Profile }) {
+  const [editing, setEditing] = useState<Section | "">("");
+  const [flash, setFlash] = useState<{ sec: Section; text: string } | null>(null);
+  const name = isBlank(p.name) ? "" : p.name;
+  const handle = isBlank(p.handle) ? "" : p.handle;
+  const initials = (name || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  return (
+    <details className="panel profcard" id="pv" open>
+      <summary>
+        <span className="av" aria-hidden="true">{initials}</span>
+        <span className="pmain">
+          <b className="pname"><Val v={name} ph="Channel name" /></b>
+          <span className="handle">{handle ? (handle.startsWith("@") ? handle : `@${handle}`) : "@handle"}</span>
+          <span className="genre"><Val v={p.niche} ph="Your niche" /></span>
+        </span>
+        <span className="chev" aria-hidden="true" />
+      </summary>
+      {SECTIONS.map(([sec, title]) => (
+        <section key={sec} className={`psec${editing === sec ? " editing" : ""}`} data-sec={sec} aria-labelledby={`ps-${sec}`}>
+          <header>
+            <h3 id={`ps-${sec}`}>{title}</h3>
+            {editing !== sec && (
+              <button type="button" className="edit" aria-label={`Edit ${title.toLowerCase()}`} onClick={() => (setFlash(null), setEditing(sec))}>
+                Edit
+              </button>
+            )}
+          </header>
+          {editing === sec ? (
+            <SectionForm sec={sec} p={p} onDone={(text) => (setEditing(""), text && setFlash({ sec, text }))} />
+          ) : (
+            <SectionView sec={sec} p={p} />
+          )}
+          {editing !== sec && flash?.sec === sec && (
+            <p className="small ok" role="status">
+              {flash.text}
+            </p>
+          )}
+        </section>
+      ))}
+      <p className="small">Every writing prompt uses these, so changes apply to the next script.</p>
+    </details>
+  );
+}
+
+function SectionView({ sec, p }: { sec: Section; p: Profile }) {
+  if (sec === "channel")
+    return (
+      <dl className="facts">
+        <div><dt>Name</dt><dd><Val v={p.name} ph="Channel name" /></dd></div>
+        <div><dt>Handle</dt><dd><Val v={p.handle} ph="@handle" /></dd></div>
+        <div><dt>Niche</dt><dd><Val v={p.niche} ph="Your niche" /></dd></div>
+        <div><dt>Audience</dt><dd><Val v={p.audience} ph="Who it's for" /></dd></div>
+        <div style={{ gridColumn: "1/-1" }}><dt>Description</dt><dd className="pdesc"><Val v={p.description} ph="What every video does" /></dd></div>
+      </dl>
+    );
+  if (sec === "posting")
+    return (
+      <>
+        <dl className="facts">
+          <div><dt>Slots</dt><dd>{p.slots.join(", ")}</dd></div>
+          <div><dt>Time zone</dt><dd>{p.timezone}</dd></div>
+        </dl>
+        <p className="small">One video per slot, after you approve it.</p>
+      </>
+    );
+  return (
+    <dl className="facts">
+      <div><dt>Keyword</dt><dd>{p.keyword ? `“${p.keyword}” → your guide` : <span className="blank">Keyword for your guide</span>}</dd></div>
+      <div><dt>Guide link</dt><dd>{p.guideLink || <span className="blank">No link yet</span>}</dd></div>
+      <div style={{ gridColumn: "1/-1" }}><dt>Reply voice</dt><dd>{p.replyVoice}</dd></div>
+    </dl>
+  );
+}
+
+function Field({ id, label, value, max, onChange }: { id: string; label: string; value: string; max: number; onChange(v: string): void }) {
+  return (
+    <label htmlFor={id}>
+      {label}
+      <input type="text" id={id} value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+/** The open form of one section. Its values live here, so a refresh never touches what's typed. */
+function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(message: string): void }) {
+  const [v, setV] = useState({ channel: p.name, handle: p.handle, niche: p.niche, audience: p.audience, description: p.description, timezone: p.timezone, guideKeyword: p.keyword, guideLink: p.guideLink, voice: p.replyVoice });
+  const [slots, setSlots] = useState(() => toSlots(p.slots));
+  const [err, setErr] = useState("");
+  const [saving, setSaving] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const set = (k: keyof typeof v) => (x: string) => setV((o) => ({ ...o, [k]: x }));
+  useEffect(() => form.current?.querySelector<HTMLElement>("input, textarea, select")?.focus(), []);
+
+  const body = (): ProfileBody =>
+    sec === "channel"
+      ? { section: "channel", values: { channel: v.channel, handle: v.handle, niche: v.niche, audience: v.audience, description: v.description } }
+      : sec === "posting"
+        ? { section: "posting", values: { schedule: slots.map((s) => `${s.day} ${s.time}`), timezone: v.timezone } }
+        : { section: "comments", values: { guideKeyword: v.guideKeyword, guideLink: v.guideLink, voice: v.voice } };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setErr("");
+    try {
+      const r = await post<ApiMessage>("/api/profile", body());
+      onDone(`${r.message}.`);
+    } catch (x) {
+      setErr(`Not saved: ${(x as Error).message}`);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form ref={form} data-form={sec} onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onDone("")}>
+      {sec === "channel" && (
+        <div className="fgrid">
+          <Field id="p-channel" label="Name" value={v.channel} max={80} onChange={set("channel")} />
+          <Field id="p-handle" label="Handle" value={v.handle} max={60} onChange={set("handle")} />
+          <Field id="p-niche" label="Niche" value={v.niche} max={120} onChange={set("niche")} />
+          <Field id="p-audience" label="Audience" value={v.audience} max={200} onChange={set("audience")} />
+          <label className="wide" htmlFor="p-description">
+            Description
+            <textarea id="p-description" rows={5} maxLength={2000} value={v.description} onChange={(e) => set("description")(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {sec === "posting" && (
+        <>
+          <ol className="slots" id="p-slots">
+            {slots.map((s) => (
+              <li key={s.key}>
+                <select aria-label="Day" value={s.day} onChange={(e) => setSlots((all) => all.map((x) => (x.key === s.key ? { ...x, day: e.target.value as Weekday } : x)))}>
+                  {DAYS.map((d) => <option key={d}>{d}</option>)}
+                </select>
+                <input type="time" aria-label="Time" value={s.time} onChange={(e) => setSlots((all) => all.map((x) => (x.key === s.key ? { ...x, time: e.target.value } : x)))} />
+                <button type="button" className="rm" aria-label="Remove this slot" onClick={() => setSlots((all) => all.filter((x) => x.key !== s.key))}>×</button>
+              </li>
+            ))}
+          </ol>
+          <button type="button" id="p-addslot" onClick={() => setSlots((all) => [...all, { key: slotKey++, day: "Mon", time: "19:00" }])}>
+            + Add a slot
+          </button>
+          <Field id="p-timezone" label="Time zone" value={v.timezone} max={60} onChange={set("timezone")} />
+        </>
+      )}
+      {sec === "comments" && (
+        <div className="fgrid">
+          <Field id="p-keyword" label="Keyword" value={v.guideKeyword} max={30} onChange={set("guideKeyword")} />
+          <Field id="p-link" label="Guide link (https)" value={v.guideLink} max={300} onChange={set("guideLink")} />
+          <label className="wide" htmlFor="p-rvoice">
+            Reply voice
+            <textarea id="p-rvoice" rows={2} maxLength={300} value={v.voice} onChange={(e) => set("voice")(e.target.value)} />
+          </label>
+        </div>
+      )}
+      <div className="bar">
+        <Button main type="submit" busy={saving}>Save</Button>
+        <button type="button" onClick={() => onDone("")}>Cancel</button>
+        <span className={`small${err ? " err" : ""}`} role="status" id={`pm-${sec}`}>{err}</span>
+      </div>
+    </form>
+  );
+}
+
+// ---------- Video settings ----------
+
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "voice" | "hinglishVoice" | "engine" | "renderer">>;
+const settingsOf = (p: Profile): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, voice: p.voice, hinglishVoice: p.hinglishVoice, engine: p.engine, renderer: p.renderer });
+const voiceName = (v: string) => v.split("-").pop() ?? v; // en-IN-Chirp3-HD-Fenrir → Fenrir
+const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
+
+function VideoSettings({ p }: { p: Profile }) {
+  const fromServer = settingsOf(p);
+  const [saved, setSaved] = useState(fromServer);
+  const [cur, setCur] = useState(fromServer);
+  const [msg, setMsg] = useState<{ text: string; cls: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const dirty = changed(cur, saved);
+  // New values from the server replace the form only while the owner has no unsaved choices.
+  const serverKey = JSON.stringify(fromServer);
+  useEffect(() => {
+    if (changed(cur, saved).length) return;
+    setSaved(fromServer);
+    setCur(fromServer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverKey]);
+
+  const pick = <K extends keyof Settings>(k: K, value: Settings[K]) => {
+    setMsg(null);
+    setCur((c) => ({ ...c, [k]: value }));
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dirty.length) return;
+    const change = Object.fromEntries(dirty.map((k) => [k, cur[k]])) as SettingsBody;
+    setSaving(true);
+    try {
+      const r = await post<ApiMessage>("/api/settings", change);
+      setSaved(cur);
+      setMsg({ text: `${r.message}.`, cls: "ok" });
+    } catch (x) {
+      setMsg({ text: `Not saved: ${(x as Error).message}`, cls: "bad" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const select = (id: string, k: keyof Settings, options: [string | number, string][]) => (
+    <select id={id} data-setting={k} value={String(cur[k])} onChange={(e) => pick(k, (k === "targetSeconds" ? Number(e.target.value) : e.target.value) as never)}>
+      {options.map(([v, t]) => <option key={String(v)} value={String(v)}>{t}</option>)}
+    </select>
+  );
+  const status = dirty.length ? { text: `Unsaved changes (${dirty.length})`, cls: "warn" } : msg;
+
+  return (
+    <section className="panel" id="vset" aria-label="Video settings">
+      <h3>Video settings</h3>
+      <p className="small">Apply to the next new video. Videos already made keep theirs.</p>
+      <form id="set-form" onSubmit={submit}>
+        <dl className="facts">
+          <div><dt><label htmlFor="set-lang">Video language</label></dt><dd>{select("set-lang", "language", [["english", "English"], ["hinglish", "Hinglish (Roman script)"]])}</dd></div>
+          <div><dt><label htmlFor="set-len">Video length</label></dt><dd>{select("set-len", "targetSeconds", p.lengths.map((n) => [n, `${n} seconds`]))}</dd></div>
+          <div><dt><label htmlFor="set-engine">Voice engine</label></dt><dd>{select("set-engine", "engine", p.engines.map((e) => [e.id, e.label]))}</dd></div>
+          <div><dt><label htmlFor="set-renderer">Video engine</label></dt><dd>{select("set-renderer", "renderer", p.renderers.map((e) => [e.id, e.label]))}</dd></div>
+          <div><dt><label htmlFor="set-voice">English voice</label></dt><dd>{select("set-voice", "voice", p.voices.english.map((v) => [v, `${voiceName(v)} · Indian English male`]))}</dd></div>
+          <div><dt><label htmlFor="set-hvoice">Hinglish voice</label></dt><dd>{select("set-hvoice", "hinglishVoice", p.voices.hinglish.map((v) => [v, `${voiceName(v)} · Hindi male`]))}</dd></div>
+          <div style={{ gridColumn: "1/-1" }}><dt>Format</dt><dd id="p-format">{p.format}</dd></div>
+        </dl>
+        <p className="small" id="set-kokoro" hidden={cur.engine !== "kokoro"}>
+          Kokoro speaks with its own local voice; the English and Hinglish voices above are Google's.
+        </p>
+        <div className="bar" style={{ marginTop: 12 }}>
+          <Button main type="submit" id="set-save" disabled={!dirty.length} busy={saving}>Save</Button>
+          <button type="button" id="set-undo" hidden={!dirty.length} onClick={() => (setCur(saved), setMsg(null))}>Discard changes</button>
+          <span className={`small${status ? ` ${status.cls}` : ""}`} id="set-msg" role="status">{status?.text ?? ""}</span>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+// ---------- Connections ----------
+
+const CONN: [keyof Conn, string, string, string[]][] = [
+  ["youtubeKey", "YouTube key", "Research: finds Shorts doing far better than usual.", ["YT_API_KEY"]],
+  ["youtubeLogin", "YouTube login", "Uploads, comments and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
+  ["telegram", "Telegram", "Sends each video to your phone to Approve, Edit, Retry or Reject.", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]],
+  ["googleVoice", "Google voice", "The Indian English and Hindi voices (without it: Kokoro).", ["GOOGLE_TTS_API_KEY"]],
+];
+
+function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null } }) {
+  // Full values only while shown, only in this component: leaving the page forgets them.
+  const [shown, setShown] = useState<Record<string, string>>({});
+  const [err, setErr] = useState("");
+  const keys = Object.fromEntries(secrets.keys.map((k) => [k.name, k]));
+  const toggle = async (name: string) => {
+    setErr("");
+    if (name in shown) return setShown(({ [name]: _, ...rest }) => rest);
+    try {
+      const r = await post<SecretValue>(`/api/secret${q({ name })}`);
+      setShown((s) => ({ ...s, [name]: r.value }));
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  };
+  return (
+    <section className="panel" id="conns" aria-label="Connections">
+      <h3>Connections</h3>
+      <p className="small">
+        Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="#/setup">How to connect each one</a>
+      </p>
+      <ul className="conn">
+        {CONN.map(([k, title, what, names]) => (
+          <li key={k} className={c[k] ? "on" : "off"} data-conn={k}>
+            <b>{title}</b>
+            <span className="state">{c[k] ? "Connected" : "Not set up"}</span>
+            <p>{what}</p>
+            {names.map((n) => {
+              const key = keys[n] ?? { set: false, masked: "" };
+              const open = n in shown;
+              return (
+                <div key={n} className="key" data-key={n}>
+                  <code className="kname">{n}</code>
+                  {key.set ? (
+                    <>
+                      <code className="kval" id={`kv-${n}`}>{open ? shown[n] : key.masked}</code>
+                      {open ? (
+                        <button type="button" className="kbtn" aria-pressed="true" aria-label={`Hide ${n}`} onClick={() => void toggle(n)}>Hide</button>
+                      ) : (
+                        <Button className="kbtn" aria-pressed="false" aria-label={`Show ${n}`} action={() => toggle(n)}>Show</Button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="kval unset">not set</span>
+                  )}
+                </div>
+              );
+            })}
+            {k === "youtubeLogin" &&
+              (secrets.loginAt ? (
+                <p className="small">Signed in · token saved {new Date(secrets.loginAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
+              ) : (
+                <p className="small">Not signed in. <a href="#/setup">Sign in with Google</a></p>
+              ))}
+          </li>
+        ))}
+      </ul>
+      <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
+    </section>
+  );
+}

@@ -11,11 +11,13 @@ test.beforeEach(async ({ page }) => {
     if (!sessionStorage.getItem("e2e-fresh")) localStorage.setItem("setupDone", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#n-research")).toBeVisible();
+  await expect(page.locator("#crumbs")).toBeVisible();
 });
 
 test("profile and KPIs come from local data; the sidebar has no connection pills", async ({ page }) => {
+  await page.goto("/#/profile");
   await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
+  await page.goto("/#/analytics");
   await expect(page.locator("#kpis")).toContainText("Your normal");
   await expect(page.locator("#kpis")).toContainText("1 hit");
   await expect(page.locator("#pills")).toHaveCount(0);

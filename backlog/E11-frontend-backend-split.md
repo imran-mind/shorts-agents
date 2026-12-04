@@ -29,9 +29,10 @@ Status: done (2026-12-05) · Depends on: S11.2
 - [x] The built app sends a strict CSP (preview), proxies keep "this computer only" for keys (a tunnel header is still refused); unit tests for the helpers (`src/lib`) and the API's origin/CORS rules
 
 ### S11.4 Profile & settings, Set up connections (React)
-Status: todo · Depends on: S11.3
-- [ ] Channel profile card (collapsible; Channel, Posting, Comments: Edit → Save / Cancel), Video settings (one Save, Discard, engines), Connections (masked keys, Show / Hide on this computer only)
-- [ ] Set up connections: steps, Sign in with Google and Find my chat ID with live output, Skip / Done remembered
+Status: done (2026-12-05) · Depends on: S11.3
+- [x] Channel profile card (collapsible; Channel, Posting, Comments: Edit → Save / Cancel), Video settings (one Save, Discard, engines), Connections (masked keys, Show / Hide on this computer only)
+- [x] Set up connections: steps, Sign in with Google and Find my chat ID with live output, Skip / Done remembered
+- [x] The same e2e tests run against the React app (`playwright.react.config.ts`: fixture backend + Vite); tests open the page they check instead of relying on every page being in the DOM
 
 ### S11.5 Create videos (React)
 Status: todo · Depends on: S11.3
