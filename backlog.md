@@ -445,9 +445,9 @@ Status: done (2026-12-04) · Depends on: S1.5
 - [x] Clear Telegram message on any failure with the step and the fix command
 
 ### S9.4 Cleanup
-Status: todo · Depends on: S6.5
-- [ ] `cleanup` (run weekly by tick): deletes render temp files, contact sheets older than 14 days, research screenshots older than 30 days, raw voice WAVs of archived episodes
-- [ ] Never touches `archive/` masters or `data/*.json`
+Status: done (2026-12-04) · Depends on: S6.5
+- [x] `cleanup` (run weekly by tick): deletes render temp files, contact sheets older than 14 days, research screenshots older than 30 days, raw voice WAVs of archived episodes
+- [x] Never touches `archive/` masters or `data/*.json`
 
 ### S9.5 Runbook
 Status: todo · Depends on: all

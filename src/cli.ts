@@ -16,7 +16,8 @@ import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
 import * as video from "./agents/video.ts";
-import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
+import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
+import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
 import { createAuth, login, openBrowser } from "./lib/oauth.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
@@ -69,6 +70,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   posted <eNN> <link or id>  record a manual upload
   schedule [--print]         install the daily run + 30-min tick as OS jobs (--print: show only)
   unschedule                 remove them
+  cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   replies | analytics | seed | login | telegram-id | dashboard`;
 
 function runId(args: string[]): string {
@@ -101,6 +103,15 @@ async function checkReplies(): Promise<void> {
   lines.push(...(await replies.postReplies({ store, comments: loggedIn ? comments : null, now: () => new Date() })));
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("replies: nothing to check");
+}
+
+function runCleanup(dryRun: boolean): void {
+  const cfg = store.cfg();
+  const archived = new Set(store.posted.get().flatMap((p) => (p.archive && existsSync(p.archive) ? [p.episode] : [])));
+  const { lines, bytes } = cleanup(defaultRoots(ROOT, store.dataDir, cfg.video.project, cfg.archive.root), archived, Date.now(), dryRun);
+  for (const l of lines) console.log(l);
+  console.log(`cleanup: ${lines.length ? `${dryRun ? "would free" : "freed"} ${(bytes / 1e6).toFixed(1)} MB` : "nothing to delete"}`);
+  if (!dryRun) writeJSON(join(store.dataDir, "cleanup.json"), { at: new Date().toISOString(), freedBytes: bytes });
 }
 
 async function main([command, ...args]: string[]): Promise<void> {
@@ -156,8 +167,15 @@ async function main([command, ...args]: string[]): Promise<void> {
       await checkStats();
       // 4. Reply drafts for new comments.
       await checkReplies();
+      // 5. Weekly cleanup.
+      const marker = join(store.dataDir, "cleanup.json");
+      const lastCleanup = (readJSON(marker, {}) as { at?: string }).at;
+      if (cleanupDue(lastCleanup, Date.now())) runCleanup(false);
       return;
     }
+    case "cleanup":
+      runCleanup(args.includes("--dry-run"));
+      return;
     case "replies":
       await checkReplies();
       return;
