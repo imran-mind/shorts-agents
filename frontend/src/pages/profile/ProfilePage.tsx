@@ -1,7 +1,7 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and the connections (read-only keys, Show / Hide on this computer only).
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
+import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Storage, Weekday } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -22,7 +22,7 @@ export function ProfilePage(_: PageProps) {
           <ChannelCard p={state.profile} />
           <div className="cards">
             <VideoSettings p={state.profile} />
-            <Connections c={state.connections} secrets={state.secrets} />
+            <Connections c={state.connections} secrets={state.secrets} storage={state.storage} />
           </div>
         </>
       )}
@@ -299,7 +299,7 @@ const CONN: [keyof Conn, string, string, string[]][] = [
   ["googleVoice", "Google voice", "The Indian English and Hindi voices (without it: Kokoro).", ["GOOGLE_TTS_API_KEY"]],
 ];
 
-function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null } }) {
+function Connections({ c, secrets, storage }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null }; storage: Storage }) {
   // Full values only while shown, only in this component: leaving the page forgets them.
   const [shown, setShown] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
@@ -355,6 +355,15 @@ function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string;
               ))}
           </li>
         ))}
+        <li className={storage.kind === "mongodb" ? "on" : "off"} data-conn="storage" id="storage">
+          <b>Storage</b>
+          <span className="state">{storage.kind === "mongodb" ? "MongoDB" : "config.json"}</span>
+          <p>
+            {storage.kind === "mongodb"
+              ? `Profile, settings and videos are kept in MongoDB: database ${storage.db} at ${storage.host}, user ${storage.user}.`
+              : `Profile and settings are kept in config.json (user ${storage.user}). Set MONGODB_URI in .env to keep them, and every video, in MongoDB.`}
+          </p>
+        </li>
       </ul>
       <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
     </section>

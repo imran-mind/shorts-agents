@@ -2,6 +2,7 @@
 // The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
 import { MongoClient, type Collection } from "mongodb";
 import { configSchema, type Config } from "./schemas.ts";
+import type { StorageInfo } from "./store.ts";
 
 export interface DbEnv {
   MONGODB_URI?: string;
@@ -52,14 +53,7 @@ export interface VideoDoc {
 }
 
 /** Where the data lives, for status lines and the dashboard (never the full URI: it can hold a password). */
-export interface StorageInfo {
-  kind: "mongodb" | "file";
-  /** Database name (mongodb only). */
-  db: string | null;
-  /** Host(s) without credentials (mongodb only). */
-  host: string | null;
-  user: string;
-}
+export type { StorageInfo } from "./store.ts";
 
 export const DEFAULT_DB = "shorts_agent";
 export const DEFAULT_USER = "owner";

@@ -199,6 +199,9 @@ test("profile: voices and engines save; connections say what's missing and how t
   await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("Not set up");
   await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
   await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
+  // The fixture keeps its profile in config.json (no MONGODB_URI): the Storage row says so and how to switch.
+  await expect(page.locator("#storage")).toContainText("config.json");
+  await expect(page.locator("#storage")).toContainText("MONGODB_URI");
 });
 
 test("create videos: add ideas with + for tomorrow, edit one, delete one", async ({ page }) => {

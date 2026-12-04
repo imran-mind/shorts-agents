@@ -24,6 +24,13 @@ export type Command = "plan" | "run" | "tick" | "login" | "telegram-id";
 
 // ---------- GET /api/state ----------
 
+export interface Storage {
+  kind: "mongodb" | "file";
+  db: string | null;
+  host: string | null;
+  user: string;
+}
+
 export interface Connections {
   youtubeKey: boolean;
   youtubeLogin: boolean;
@@ -208,6 +215,8 @@ export interface AppState {
   needs: string[];
   today: string;
   secrets: { keys: { name: SecretName; set: boolean; masked: string }[]; loginAt: string | null };
+  /** Where profile, settings and videos live: MongoDB (host without credentials) or config.json. */
+  storage: Storage;
   schedule: ScheduleView;
   autorun: { pid: number; date: string; log: string; started: string } | null;
   ideas: Idea[];

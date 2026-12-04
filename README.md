@@ -22,6 +22,7 @@ A local pipeline that researches, writes, fact-checks, renders and schedules one
 5. **Keys:** copy `backend/.env.example` to `backend/.env` and fill in what you have. Every key is optional; a missing one skips that part or falls back to a manual path.
    - `YT_API_KEY`: Google Cloud console → APIs & Services → Credentials → API key (enable *YouTube Data API v3*). Used for research.
    - `YT_CLIENT_ID`, `YT_CLIENT_SECRET`: an OAuth client of type *Desktop app* (enable *YouTube Analytics API* too). Then run `cli login` and accept in the browser. This saves `backend/data/youtube-token.json`.
+   - `MONGODB_URI` (optional): `mongodb://127.0.0.1:27017` for a local MongoDB, or a remote `mongodb+srv://…` URI. Your profile, settings and a list of every video (with its file paths) are then kept in MongoDB; run `cli db sync` once to copy them in. Without it they stay in `backend/config.json`. `cli db export` writes the MongoDB profile back to `config.json`.
    - `TELEGRAM_BOT_TOKEN`: from @BotFather. Message your bot once, run `cli telegram-id`, and put **your** chat ID (not the bot's) in `TELEGRAM_CHAT_ID`.
 6. **Channel profile:** edit `backend/config.json` (or the dashboard's Profile & settings page) (name, handle, niche, audience, description, searches, schedule, `reply.guideLink`). Every writing prompt uses it.
 7. **Check:** `cli status` lists what's connected. `npm test` and `npm run typecheck` should pass.

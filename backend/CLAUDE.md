@@ -21,7 +21,8 @@ npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
 npx tsx src/cli.ts autorun           # a scheduled day's videos now (--date YYYY-MM-DD)
 npx tsx src/cli.ts cleanup           # temp files, old sheets, archived voices (--dry-run)
-npm test                             # node:test unit + API tests
+npx tsx src/cli.ts db sync           # MongoDB: copy the profile (first time) and every video in; db export writes the profile back
+npm test                             # node:test unit + API tests (MONGODB_TEST_URI=mongodb://127.0.0.1:27017 adds the database tests)
 npx tsc --noEmit                     # type check; must be clean before finishing a task
 ```
 
@@ -55,6 +56,9 @@ src/
   lib/
     llm.ts               # the ONLY module that spawns `claude`
     store.ts             # JSON read/write, run files, collections (the only data access layer)
+    db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
+    persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export
+    videos.ts            # a run → its `videos` document (paths, status, cost)
     prompts.ts           # loads prompts/*.md and fills {{vars}}
     youtube.ts oauth.ts  # Data API, OAuth, upload, comments, Analytics API
     telegram.ts          # send video, buttons, read updates (persisted offset)
@@ -88,8 +92,8 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
    - Models come from `config.models` (`text: "sonnet"`, `video: "opus"`). Don't hard-code model names elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
-7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`.
-8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`. Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
+7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
+8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The API never calls YouTube.** The tick job saves stats snapshots; the API reads local data only.
 10. **The API contract is `src/api/types.ts`.** A new or changed route updates that file, `server.ts`, `test/contract.test.ts` / `test/dashboard.test.ts`, and the frontend client in the same change. `types.ts` has no imports.
 

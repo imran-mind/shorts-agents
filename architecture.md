@@ -15,6 +15,7 @@ Product context: `prod-vision.md`. Tools: `tech-stack.md`. Build order: `backlog
                     │  ├─ API server    127.0.0.1:4788  /api/*  /media  (JSON only) │
                     │  ├─ video/        Remotion + Kokoro (own package, Python venv)│
                     │  └─ data/         run files, collections, logs (git-ignored)  │
+                    │     (MongoDB, optional: users, profiles + settings, videos)   │
                     │        ▲                                                      │
                     │        │ fetch /api/* (Vite proxy in dev and preview)         │
                     │  frontend/  (React 19 + Vite + TypeScript)                    │
@@ -100,6 +101,15 @@ the server, the frontend client and the API tests together.
 - **Collections** in `backend/data/`: hook bank, content map, lessons, posted, stats, ideas, reply drafts, Telegram offset.
 - Only `backend/src/lib/store.ts` reads or writes them (atomic writes). The API reads through the store too.
 - `config.json` is the owner's settings; the dashboard edits it only through validated API routes.
+- **MongoDB (optional, E12).** With `MONGODB_URI` in `backend/.env`, the user's profile + settings and an index of
+  their videos live in MongoDB (database `MONGODB_DB`, default `shorts_agent`), one user per machine for now
+  (`SHORTS_USER_ID`, default `owner`). Collections: `users`, `profiles` (one per user: `profile` = channel, handle,
+  niche, description, audience; `settings` = the rest of the config) and `videos` (one per user and episode: title,
+  status, version, length, cost, time to make, YouTube id, and the paths of the MP4, cover, contact sheet, archive
+  folder and upload pack). `lib/db.ts` is the only module that imports the driver; `lib/persist.ts` attaches it to
+  the store at start-up (seeding the profile from `config.json` the first time), and every run save upserts the
+  video document in the background (a failed write is logged, never fails the run). `cli db sync` backfills;
+  `cli db export` writes the profile back to `config.json`. Without `MONGODB_URI` nothing of this runs.
 
 ## Security
 
@@ -118,8 +128,9 @@ The split is built so each side can grow without the other:
 1. **Frontend anywhere.** It's a static build; host it on any static host and set `VITE_API_URL` + `DASHBOARD_ORIGINS`.
 2. **API behind a real gateway.** The API is plain request/response over the store; adding auth (session or token)
    is one middleware in `src/api/server.ts`.
-3. **Storage.** `store.ts` is the only data access layer; swapping JSON files for SQLite/Postgres changes that file
-   and its tests, not the agents or the API.
+3. **Storage.** `store.ts` is the only data access layer; MongoDB attaches behind it (E12) for profile, settings
+   and videos, keyed by user. Run files and the other collections can move the same way, one story each; several
+   users then need only a login in front of the API that picks `SHORTS_USER_ID` per request.
 4. **Jobs.** CLI jobs start one at a time through `start()`; a queue (one worker per machine, or a render box for
    `video/`) replaces it behind the same `/api/cmd` route.
 5. **Video engine.** `backend/video` is its own package; it can move to its own machine and be called by the

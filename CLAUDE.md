@@ -24,7 +24,7 @@ Each package has its own CLAUDE.md with its commands, layout and rules: **read t
 ## Repository map
 
 ```
-backend/        pipeline + agents + JSON API + video engine (Node 22, TypeScript, node:http)   → backend/CLAUDE.md
+backend/        pipeline + agents + JSON API + video engine (Node 22, TypeScript, node:http; optional MongoDB) → backend/CLAUDE.md
 frontend/       the dashboard (React + Vite + TypeScript), talks to the backend only via the API → frontend/CLAUDE.md
 archive/        masters per episode (Google Drive synced; MP4/JPG git-ignored)
 backlog/        one file per epic; backlog.md is the index
@@ -35,7 +35,7 @@ scripts/        dashboard.mjs: builds the frontend and runs both servers togethe
 
 ## Current phase
 
-**E11 · Frontend / backend split** done 2026-12-05: `backend/` (API on 4788) + `frontend/` (React on 4789). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
+**E12 · MongoDB persistence** done 2026-12-05: profile, settings and videos in MongoDB when `MONGODB_URI` is set, else `config.json`. E11 (frontend/backend split) done 2026-12-05: `backend/` (API on 4788) + `frontend/` (React on 4789). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
 
 ## Commands (repository root)
 

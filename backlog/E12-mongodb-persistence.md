@@ -25,6 +25,6 @@ Status: done (2026-12-05) · Depends on: S12.2
 - [x] `cli db sync` (idempotent) seeds the user and profile and backfills `videos` from every run file
 
 ### S12.4 Dashboard and docs
-Status: todo · Depends on: S12.2
-- [ ] `storage` in the API contract; Profile & settings shows where data lives
-- [ ] `architecture.md`, `backend/CLAUDE.md`, README and the root CLAUDE.md describe the MongoDB layer
+Status: done (2026-12-05) · Depends on: S12.2
+- [x] `storage` in the API contract; Profile & settings shows where data lives
+- [x] `architecture.md`, `backend/CLAUDE.md`, README and the root CLAUDE.md describe the MongoDB layer

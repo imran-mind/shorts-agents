@@ -241,6 +241,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
     needs: needsYou(store, conn, now),
     today: store.today(),
     secrets: secretsView(store.dataDir, env),
+    storage: store.storage(),
     schedule: scheduleOf(store, now),
     autorun: liveLock(store.dataDir),
     // The owner's ideas from a week ago to 6 weeks ahead (the Create videos page).
