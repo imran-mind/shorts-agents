@@ -468,7 +468,8 @@ Status: done (2026-12-04) · Depends on: S8.4, S9.6
 - [x] Word and line limits and the twist line derived from the length (`scriptShape`); the script step pins language + length on the run, so fact check, video, cover and edits match
 - [x] Every content prompt gets the language rule (Hinglish = Roman script, tech terms in English); replies answer in the commenter's language
 - [x] Hinglish voice samples sent (en-IN Fenrir, hi-IN Fenrir / Orus / Charon); real Claude check: Hinglish 30 s script, 84 words, fact check pass
-- [ ] **Owner check:** pick the Hinglish voice (`video.hinglishVoice`), then make one Hinglish video
+- [x] Owner picked the Hinglish voice: hi-IN Chirp3-HD Fenrir (`video.hinglishVoice`)
+- [ ] **Owner check:** make one Hinglish video
 
 ---
 

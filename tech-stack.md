@@ -68,7 +68,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4 },
   "script": { "targetSeconds": 55, "wordsPerSecond": 2.6, "maxRewrites": 2 },
   "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
-  "video": { "project": "./video", "engine": "google", "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "hinglishVoice": "en-IN-Chirp3-HD-Fenrir", "maxFixRounds": 2 },
+  "video": { "project": "./video", "engine": "google", "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir", "maxFixRounds": 2 },
   "archive": { "root": "./archive" },
   "publish": { "platforms": ["youtube"], "schedule": ["Mon 19:00", "Wed 19:00", "Fri 19:00"], "timezone": "Asia/Kolkata", "notBefore": null, "requireApproval": true, "auditPassed": false, "madeForKids": false },
   "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },

@@ -41,7 +41,7 @@
     "engine": "google",
     "voice": "en-IN-Chirp3-HD-Fenrir",
     "kokoroVoice": "af_heart",
-    "hinglishVoice": "en-IN-Chirp3-HD-Fenrir",
+    "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir",
     "maxFixRounds": 2
   },
   "archive": {
