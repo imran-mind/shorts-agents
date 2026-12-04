@@ -21,6 +21,8 @@ export const configSchema = z.strictObject({
     maxSeconds: z.number().positive(),
     outlierMultiple: z.number().positive(),
     maxDiscover: z.int().nonnegative(),
+    /** Searches only find Shorts published in the last this-many days ("trending" means recent). */
+    recentDays: z.int().positive().default(180),
   }),
   script: z.strictObject({
     /** Video length; word and line limits are derived from it (scriptShape). */
@@ -186,6 +188,8 @@ export const discoveredChannelsSchema = z.array(
     found: z.string(),
     keep: z.boolean().optional(), // false = never scan again (set by research or by hand)
     median: z.number().nullable().optional(),
+    /** Does it make Shorts in my genre? share = its recent titles that fit; checked against genre `genreHash`. */
+    fit: z.object({ share: z.number(), labelled: z.int(), checked: z.string(), genreHash: z.string() }).optional(),
   }),
 );
 export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
@@ -241,10 +245,32 @@ export const outlierSchema = z.object({
   views: z.number(),
   channelNormal: z.number(),
   multiple: z.number(),
+  /** Found by searching the owner's requested topic. */
+  fromTopic: z.boolean().optional(),
 });
 export type Outlier = z.infer<typeof outlierSchema>;
 
 // ---------- Claude outputs ----------
+
+/** The user's genre, derived from their own channel (agents/genre.ts). */
+export const genreSchema = z.object({
+  genre: z.string(),
+  topics: z.array(z.string()),
+  excluded: z.array(z.string()),
+  searches: z.array(z.string()),
+});
+export type Genre = z.infer<typeof genreSchema>;
+
+/** data/genre.json: one built genre per user, rebuilt when its inputs change or it's a week old. */
+export const genreFileSchema = z.array(
+  genreSchema.extend({ user: z.string(), inputsHash: z.string(), genreHash: z.string(), builtAt: z.string() }),
+);
+export type GenreFile = z.infer<typeof genreFileSchema>;
+
+/** Channel fit: each sampled Short title on or off the genre. */
+export const titleFitSchema = z.object({
+  labels: z.array(z.object({ id: z.string(), fits: z.boolean() })),
+});
 
 export const topicLabelsSchema = z.object({
   labels: z.array(z.object({ id: z.string(), onTopic: z.boolean(), note: z.string() })),

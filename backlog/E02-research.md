@@ -39,3 +39,11 @@ Status: todo · Depends on: S2.3
 - [ ] Config: `research.mode` (`api` | `browser`), `research.showBrowser`, `research.maxPages` (≈14 page visits); one screenshot per page, including my own channel's Shorts tab
 - [ ] Trust the channel medians it measured over any per-outlier number it reports (guards against misread view counts)
 - [ ] Only built if the owner asks (API mode is the default; the reference defaulted to browser mode)
+
+### S2.6 Genre-guided research
+Status: done (2026-12-05) · Depends on: S2.4
+- [x] The user's genre is worked out from their own channel (profile + their own recent Short titles), checked in code, saved per user and rebuilt only when those change or weekly; nothing about the genre is hard-coded
+- [x] Searches: the owner's typed topic first, then the genre's searches, then `research.searches`; recent Shorts only (`research.recentDays`, 180)
+- [x] A channel is learned from only if at least half of its recent titles fit the genre (one Claude call labels titles, the share is computed in code); off-genre channels are saved `keep: false` and checked again only if the genre changes; channels the owner lists are never gated
+- [x] Outliers: recent only, checked against the genre (its subjects and what it is not); with a topic, the topic's own search hits that beat their channel's normal come first
+- [x] Live logs show the genre, each search, each channel's fit and each outlier

@@ -22,7 +22,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 |---|---|---|---|---|
 | [E0 · Accounts and setup [Owner]](backlog/E00-accounts-and-setup.md) | 0 | Everything outside the code is ready | 3 Shorts posted by hand | 0/6 |
 | [E1 · Foundations](backlog/E01-foundations.md) | 1 | CLI, run store, Claude wrapper, resume | `step hello` round-trips and resumes | 6/6 |
-| [E2 · Research](backlog/E02-research.md) | 2 | Find outliers and my channel's normal | Outlier list with real numbers | 4/5 |
+| [E2 · Research](backlog/E02-research.md) | 2 | Find outliers and my channel's normal | Outlier list with real numbers | 5/6 |
 | [E3 · Text pipeline](backlog/E03-text-pipeline.md) | 2 | Hooks → strategy → script → fact check | **M1:** `plan` gives a script worth posting | 5/6 |
 | [E4 · Video engine](backlog/E04-video-engine.md) | 3 | Script → voiced, captioned, animated MP4 | **M2:** script → MP4 in < 5 min | 8/10 |
 | [E5 · QA and approval](backlog/E05-qa-and-approval.md) | 4 | Frame check, cover, Telegram approve/edit | Phone edit produces v2 | 6/6 |

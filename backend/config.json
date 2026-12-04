@@ -18,7 +18,8 @@
     "lastN": 30,
     "maxSeconds": 180,
     "outlierMultiple": 3,
-    "maxDiscover": 4
+    "maxDiscover": 4,
+    "recentDays": 180
   },
   "script": {
     "targetSeconds": 55,

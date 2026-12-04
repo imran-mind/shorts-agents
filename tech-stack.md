@@ -68,7 +68,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "description": "[What every video does, one sentence]",
   "audience": "[Who it's for]",
   "language": "english",
-  "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4 },
+  "research": { "mode": "api", "showBrowser": false, "maxPages": 14, "searches": ["..."], "channels": [], "lastN": 30, "maxSeconds": 180, "outlierMultiple": 3, "maxDiscover": 4, "recentDays": 180 },
   "script": { "targetSeconds": 55, "wordsPerSecond": { "english": 2.6, "hinglish": 3.2 }, "maxRewrites": 2 },
   "styles": [{ "name": "box-world" }, { "name": "neon" }, { "name": "chapters" }],
   "video": { "project": "./video", "engine": "google", "renderer": "remotion", "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir", "maxFixRounds": 2 },

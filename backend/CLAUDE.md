@@ -117,7 +117,8 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 
 ## Key domain rules
 
-- **Outlier** = views ≥ `research.outlierMultiple` (default 3) × that channel's median of its last `research.lastN` (default 30) Shorts. Shorts only (≤ 180 s).
+- **Outlier** = views ≥ `research.outlierMultiple` (default 3) × that channel's median of its last `research.lastN` (default 30) Shorts. Shorts only (≤ 180 s), published in the last `research.recentDays` (180).
+- **Genre guard**: research stays inside the user's genre, worked out from their own channel (`agents/genre.ts`: profile + their own Short titles, cached per user in `data/genre.json`). Searches come from the owner's topic, then the genre, then `research.searches`. A discovered channel is scanned only if ≥ 50% of its recent titles fit the genre (one batched Claude call, the share computed in code; a failing one is saved `keep: false`). Outliers are checked against the genre too. Channels in `research.channels` are never gated.
 - **Script**: length from `script.targetSeconds` (10–170 s, picked in the dashboard): `scriptShape()` derives words (± 10% of seconds × `wordsPerSecond[language]`: English 2.6, Hinglish 3.2), lines (seconds/5 to seconds/3.5, at least 3) and the twist line (~60% in); 55 s = 11–16 lines, 129–157 words. Language from `language` (english, or hinglish in Roman script); the script step pins both on the run (`run.settings`) so later steps and edits match. Line 0 is the hook (claim + question). The last line is a half sentence that runs back into line 0. One line = one scene. Never claim more than the sources support.
 - **Fact check**: web search for every claim. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
 - **Lessons** are mandatory constraints for strategy and script prompts.
