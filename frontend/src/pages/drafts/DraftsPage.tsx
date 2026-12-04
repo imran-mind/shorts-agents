@@ -1,11 +1,12 @@
-// Video drafts: a month calendar of finished videos; pick a day to see its videos, play them, approve or reject.
+// Video drafts: a week strip (Mon–Sun, ‹ › a week at a time) of finished videos; pick a day to see its videos,
+// play them, approve or reject.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiMessage, DraftItem, DraftsMonth, RejectBody } from "@contract";
 import { usePolled } from "../../api/AppState.tsx";
 import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
-import { moveDay } from "../../lib/calendar.ts";
-import { asDate, dayLabel, money, monthCells, safeUrl, shiftMonth, took, ymd } from "../../lib/format.ts";
+import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
+import { addDays, asDate, dayLabel, money, safeUrl, took, ymd } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
 
@@ -13,96 +14,115 @@ const STATUS: Record<DraftItem["status"], string> = {
   ready: "Being prepared", waiting: "Waiting for you", "edit-asked": "Edit asked", editing: "Being edited", retrying: "Being remade",
   approved: "Approved", rejected: "Rejected", private: "Private on YouTube", scheduled: "Scheduled", "on-youtube": "On YouTube",
 };
-const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Note = { text: string; cls: "ok" | "err" } | null;
 
 export function DraftsPage({ params }: PageProps) {
   const wantDate = params.get("date") ?? "";
   const wantEp = params.get("ep") ?? "";
-  const [month, setMonth] = useState(() => (wantDate ? wantDate.slice(0, 7) : ""));
-  const { data, reload } = usePolled<DraftsMonth>(`/api/drafts${q({ month })}`, 5000);
-  const [sel, setSel] = useState("");
-  const [focus, setFocus] = useState("");
+  const [sel, setSel] = useState(""); // the picked day: its videos show below the strip
+  const [week, setWeek] = useState(""); // the Monday of the shown week ("" until a day is picked)
+  const [focus, setFocus] = useState(""); // the day the keyboard is on
   const [note, setNote] = useState<Note>(null);
-  const grid = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const moved = useRef(false); // a key moved the focus: focus that button once it's drawn
   const today = ymd(new Date());
-  const m = data?.month ?? "";
+
+  // A week can span two months: ask for the month it starts in and, when different, the one it ends in.
+  // Before a day is picked: the asked-for date's month, or the server's choice (this month, or the latest with videos).
+  const monthA = week ? week.slice(0, 7) : wantDate.slice(0, 7);
+  const monthB = week ? addDays(week, 6).slice(0, 7) : "";
+  const a = usePolled<DraftsMonth>(`/api/drafts${q({ month: monthA })}`, 5000);
+  const b = usePolled<DraftsMonth>(monthB && monthB !== monthA ? `/api/drafts${q({ month: monthB })}` : null, 5000);
+  const loaded = [a.data, b.data].filter((d): d is DraftsMonth => !!d && (d.month === monthA || d.month === monthB));
+  const days: Record<string, number> = Object.assign({}, ...loaded.map((d) => d.days));
+  const items = loaded.flatMap((d) => d.items);
 
   // A new ?date= / ?ep= while the page is open (a "Review in Video drafts" link) picks again.
   const firstParams = useRef(true);
   useEffect(() => {
     if (firstParams.current) return void (firstParams.current = false);
     setSel("");
-    if (wantDate) setMonth(wantDate.slice(0, 7));
-    else if (wantEp) setMonth("");
+    setWeek("");
   }, [wantDate, wantEp]);
 
-  // The day to show when a month opens: the asked-for video's or date, else today if it has videos, else the latest one.
+  // The day to open on: the asked-for video's or date, else today if it has videos, else the latest one.
   useEffect(() => {
-    if (!data || sel.startsWith(data.month)) return;
-    const fromEp = wantEp ? data.items.find((d) => d.episode === wantEp) : undefined;
-    const days = Object.keys(data.days).sort();
-    const pick = fromEp?.date ?? (wantDate.startsWith(data.month) ? wantDate : data.days[today] ? today : days.at(-1) ?? (today.startsWith(data.month) ? today : `${data.month}-01`));
+    const d = a.data;
+    if (sel || !d || (monthA && d.month !== monthA)) return;
+    const fromEp = wantEp ? d.items.find((x) => x.episode === wantEp) : undefined;
+    const withVideos = Object.keys(d.days).sort();
+    const pick = fromEp?.date ?? (wantDate.startsWith(d.month) ? wantDate : d.days[today] ? today : withVideos.at(-1) ?? (today.startsWith(d.month) ? today : `${d.month}-01`));
     setSel(pick);
     setFocus(pick);
-  }, [data, sel, wantDate, wantEp, today]);
+    setWeek(weekStart(pick));
+  }, [a.data, sel, monthA, wantDate, wantEp, today]);
+
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    strip.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+  }, [focus, week]);
   useCrumb("drafts", sel ? dayLabel(sel) : "");
 
-  if (!data || !sel) return <Shell><div className="drafts" id="drafts" /></Shell>;
-  const pickDay = (d: string) => (setSel(d), setFocus(d), setNote(null));
-  const shift = (by: number) => (setSel(""), setNote(null), setMonth(shiftMonth(m, by)));
+  if (!sel || !week) return <Shell><div className="drafts" id="drafts" /></Shell>;
+  const shown = weekDays(week);
+  const pickDay = (d: string) => (setSel(d), setFocus(d), setWeek(weekStart(d)), setNote(null));
+  // ‹ ›: the week before or after the one on screen, on the picked day's weekday.
+  const shift = (by: number) => pickDay(addDays(week, 7 * by + ((asDate(sel).getDay() + 6) % 7)));
   const keys = (e: KeyboardEvent<HTMLButtonElement>) => {
     const to = moveDay(e.currentTarget.dataset.day!, e.key);
     if (!to) return;
     e.preventDefault();
+    moved.current = true;
     setFocus(to);
-    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${to}"]`)?.focus();
+    setWeek(weekStart(to));
   };
   const decide = async (f: () => Promise<ApiMessage>) => {
     try {
       setNote({ text: (await f()).message, cls: "ok" });
-      await reload();
+      await Promise.all([a.reload(), b.reload()]);
     } catch (x) {
       setNote({ text: (x as Error).message, cls: "err" });
     }
   };
-  const items = data.items.filter((d) => d.date === sel);
-  const focusDay = focus.startsWith(m) ? focus : sel.startsWith(m) ? sel : `${m}-01`;
+  const dayItems = items.filter((d) => d.date === sel);
+  const focusDay = shown.includes(focus) ? focus : shown.includes(sel) ? sel : week;
+  // The picked day's month; when the keyboard has moved the strip away from it, the month most of the week is in.
+  const title = monthTitle(shown.includes(sel) ? sel : shown[3]!);
 
   return (
     <Shell>
       <div className="drafts" id="drafts">
-        <section className="cal" aria-label="Calendar">
-          <header>
-            <button type="button" id="cal-prev" aria-label="Previous month" onClick={() => shift(-1)}>‹</button>
-            <h2 id="cal-month">{asDate(`${m}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</h2>
-            <button type="button" id="cal-next" aria-label="Next month" onClick={() => shift(1)}>›</button>
-          </header>
-          <div className="grid" role="group" aria-labelledby="cal-month" ref={grid}>
-            {DOW.map((d) => <span key={d} className="dow" aria-hidden="true">{d}</span>)}
-            {monthCells(m).map((day, i) => {
-              if (!day) return <span key={`x${i}`} className="day out" aria-hidden="true" />;
-              const c = data.days[day] ?? 0;
-              return (
-                <button
-                  key={day} type="button" data-day={day} aria-pressed={day === sel} tabIndex={day === focusDay ? 0 : -1}
-                  className={["day", c ? "has" : "", day === today ? "today" : ""].filter(Boolean).join(" ")}
-                  aria-label={`${dayLabel(day)}${c ? `, ${c} video${c > 1 ? "s" : ""}` : ", no videos"}${day === today ? " (today)" : ""}`}
-                  onClick={() => pickDay(day)} onKeyDown={keys}
-                >
-                  {Number(day.slice(8))}
-                  {c ? <b>{c}</b> : null}
-                </button>
-              );
-            })}
+        <section className="week" aria-label="Pick a day">
+          <h2 id="cal-month">{title}</h2>
+          <div className="wrow">
+            <button type="button" id="week-prev" aria-label="Previous week" onClick={() => shift(-1)}>‹</button>
+            <div className="wdays" role="group" aria-labelledby="cal-month" ref={strip}>
+              {shown.map((day) => {
+                const c = days[day] ?? 0;
+                return (
+                  <button
+                    key={day} type="button" data-day={day} aria-pressed={day === sel} tabIndex={day === focusDay ? 0 : -1}
+                    className={["wday", c ? "has" : "", day === today ? "today" : ""].filter(Boolean).join(" ")}
+                    aria-label={`${dayLabel(day)}${c ? `, ${c} video${c > 1 ? "s" : ""}` : ", no videos"}${day === today ? " (today)" : ""}`}
+                    onClick={() => pickDay(day)} onKeyDown={keys}
+                  >
+                    <small aria-hidden="true">{asDate(day).toLocaleDateString("en-GB", { weekday: "short" })}</small>
+                    <span>{Number(day.slice(8))}</span>
+                    {c ? <b>{c}</b> : <i aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" id="week-next" aria-label="Next week" onClick={() => shift(1)}>›</button>
           </div>
-          <p className="legend">A number on a day: videos made that day. Arrow keys move, Enter picks.</p>
+          <p className="legend">A number under a day: videos made that day. ‹ › move a week; arrow keys move a day, Enter picks.</p>
         </section>
         <section className="dlist" aria-live="polite">
           <h2 id="d-day">{dayLabel(sel)}</h2>
-          {items.length ? (
+          {dayItems.length ? (
             <div className="dcards">
-              {items.map((d) => (
+              {dayItems.map((d) => (
                 <Card
                   key={d.episode} d={d}
                   onApprove={() => decide(() => post<ApiMessage>(`/api/approve${q({ ep: d.episode })}`))}

@@ -86,3 +86,9 @@ Status: done (2026-12-04) · Depends on: S10.14
 - [x] Video drafts cards: **Approve** and **Reject** (asks first, optional reason saved in the approval history) while a video waits; `POST /api/reject` (`rejectLocally`); a rejected video is never published
 - [x] Every approval (dashboard, Telegram, `approve`) reaches `publish`; before the audit it makes the upload pack **and** uploads the video to YouTube as private with no publish time (`uploadPrivate`, once per run, cover as thumbnail), with a Studio link on the card and on Telegram; no login: a note, the pack still comes; an upload error doesn't fail publish (`draft <eNN>` retries)
 - [x] Without Telegram: Needs you, the approval step panel and the setup page point to Video drafts
+
+### S10.16 Video drafts week strip
+Status: done (2026-12-05) · Depends on: S10.15
+- [x] Video drafts picks a day from one horizontal week (Mon–Sun) under the page title instead of the month calendar: the month and year on top (the picked day's), ‹ › move a week back or forward across month ends (same weekday), a count under each day with videos, today outlined
+- [x] Keyboard: ←/→ a day (into the next or previous week), PageUp/PageDown a week, Home/End the week's ends, Enter picks; a week spanning two months shows both months' videos
+- [x] The day's video cards below, full width; a phone shows the whole week without scrolling sideways
