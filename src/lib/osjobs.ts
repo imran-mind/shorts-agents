@@ -1,4 +1,6 @@
-// `schedule` / `unschedule`: the daily run and the 30-minute tick as OS jobs.
+// `schedule` / `unschedule`: the tick as an OS job, every ops.tickMinutes. The tick starts the scheduled day's
+// videos itself (`autorun`, from ops.mode/days/runAt), so changing the schedule in the dashboard needs no reinstall.
+// Older installs also had a daily `run` job: install() and remove() take it away.
 // macOS: launchd agents in ~/Library/LaunchAgents. Linux: crontab lines to paste. Windows: Task Scheduler (schtasks).
 // The pure builders below are tested; install()/remove() are the only side effects.
 import { execFileSync } from "node:child_process";
@@ -9,7 +11,6 @@ import { join } from "node:path";
 export interface JobPlan {
   root: string; // project folder
   node: string; // absolute path of the Node 22 binary
-  runAt: string; // "HH:MM", machine local time
   tickMinutes: number;
   log: string; // data/agent.log
 }
@@ -25,15 +26,9 @@ export function parseRunAt(s: string): { hour: number; minute: number } {
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** One launchd agent: runs `node --import tsx src/cli.ts <cmd>` and appends to the log. */
-export function plist(p: JobPlan, cmd: "run" | "tick"): string {
-  const when =
-    cmd === "run"
-      ? (() => {
-          const { hour, minute } = parseRunAt(p.runAt);
-          return `<key>StartCalendarInterval</key><dict><key>Hour</key><integer>${hour}</integer><key>Minute</key><integer>${minute}</integer></dict>`;
-        })()
-      : `<key>StartInterval</key><integer>${p.tickMinutes * 60}</integer>`;
+/** The launchd agent: runs `node --import tsx src/cli.ts tick` every tickMinutes and appends to the log. */
+export function plist(p: JobPlan, cmd: "tick" = "tick"): string {
+  const when = `<key>StartInterval</key><integer>${p.tickMinutes * 60}</integer>`;
   const args = [p.node, "--import", "tsx", "src/cli.ts", cmd].map((a) => `<string>${xml(a)}</string>`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -50,21 +45,19 @@ ${when}
 
 const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-/** Linux: two crontab lines (machine local time). */
+/** Linux: the crontab line. */
 export function crontab(p: JobPlan): string[] {
-  const { hour, minute } = parseRunAt(p.runAt);
   const job = (cmd: string) => `cd ${sh(p.root)} && ${sh(p.node)} --import tsx src/cli.ts ${cmd} >> ${sh(p.log)} 2>&1`;
   const every = p.tickMinutes >= 60 ? `0 */${Math.round(p.tickMinutes / 60)} * * *` : `*/${p.tickMinutes} * * * *`;
-  return [`${minute} ${hour} * * * ${job("run")}  # shorts-agent run`, `${every} ${job("tick")}  # shorts-agent tick`];
+  return [`${every} ${job("tick")}  # shorts-agent tick`];
 }
 
-/** Windows: a .cmd wrapper per job (schtasks /TR is limited to 261 characters) and the schtasks arguments. */
-export function windowsJobs(p: JobPlan): { cmd: "run" | "tick"; wrapper: string; script: string; args: string[] }[] {
-  parseRunAt(p.runAt);
-  return (["run", "tick"] as const).map((cmd) => {
+/** Windows: a .cmd wrapper (schtasks /TR is limited to 261 characters) and the schtasks arguments. */
+export function windowsJobs(p: JobPlan): { cmd: "tick"; wrapper: string; script: string; args: string[] }[] {
+  return (["tick"] as const).map((cmd) => {
     const wrapper = join(p.root, "data", `scheduled-${cmd}.cmd`);
     const script = `@echo off\r\ncd /d "${p.root}"\r\n"${p.node}" --import tsx src\\cli.ts ${cmd} >> "${p.log}" 2>&1\r\n`;
-    const when = cmd === "run" ? ["/SC", "DAILY", "/ST", p.runAt] : ["/SC", "MINUTE", "/MO", String(p.tickMinutes)];
+    const when = ["/SC", "MINUTE", "/MO", String(p.tickMinutes)];
     return { cmd, wrapper, script, args: ["/Create", "/F", "/TN", `${WIN_FOLDER}\\${cmd}`, "/TR", `"${wrapper}"`, ...when] };
   });
 }
@@ -75,7 +68,7 @@ export function plistPath(cmd: string, home = homedir()): string {
 
 /** What `schedule --print` shows, and what install() does, for this platform. */
 export function describe(p: JobPlan, platform = process.platform): string {
-  if (platform === "darwin") return (["run", "tick"] as const).map((c) => `# ${plistPath(c)}\n${plist(p, c)}`).join("\n");
+  if (platform === "darwin") return `# ${plistPath("tick")}\n${plist(p)}`;
   if (platform === "win32") return windowsJobs(p).map((j) => `# ${j.wrapper}\n${j.script.replace(/\r/g, "")}schtasks ${j.args.join(" ")}`).join("\n\n");
   return `# Add these with \`crontab -e\`:\n${crontab(p).join("\n")}`;
 }
@@ -87,21 +80,34 @@ const realExec: Exec = (file, args) => void execFileSync(file, args, { stdio: "i
 export function install(p: JobPlan, platform = process.platform, exec: Exec = realExec): string[] {
   mkdirSync(join(p.root, "data"), { recursive: true });
   if (platform === "darwin") {
-    return (["run", "tick"] as const).map((c) => {
-      const file = plistPath(c);
-      mkdirSync(join(homedir(), "Library", "LaunchAgents"), { recursive: true });
-      if (existsSync(file)) exec("launchctl", ["unload", file]);
-      writeFileSync(file, plist(p, c));
-      exec("launchctl", ["load", file]);
-      return `Installed ${file}`;
-    });
+    const file = plistPath("tick");
+    mkdirSync(join(homedir(), "Library", "LaunchAgents"), { recursive: true });
+    if (existsSync(file)) exec("launchctl", ["unload", file]);
+    writeFileSync(file, plist(p));
+    exec("launchctl", ["load", file]);
+    const lines = [`Installed ${file}`];
+    const old = plistPath("run");
+    if (existsSync(old)) {
+      exec("launchctl", ["unload", old]);
+      rmSync(old);
+      lines.push(`Removed the old daily run job ${old}`);
+    }
+    return lines;
   }
   if (platform === "win32") {
-    return windowsJobs(p).map((j) => {
+    const lines = windowsJobs(p).map((j) => {
       writeFileSync(j.wrapper, j.script);
       exec("schtasks", j.args);
       return `Installed Task Scheduler job ${WIN_FOLDER}\\${j.cmd}`;
     });
+    try {
+      exec("schtasks", ["/Delete", "/F", "/TN", `${WIN_FOLDER}\\run`]);
+      rmSync(join(p.root, "data", "scheduled-run.cmd"), { force: true });
+      lines.push(`Removed the old daily run job ${WIN_FOLDER}\\run`);
+    } catch {
+      // there was no old run job
+    }
+    return lines;
   }
   return ["Paste these into `crontab -e` (machine local time):", ...crontab(p)];
 }
@@ -127,5 +133,5 @@ export function remove(root: string, platform = process.platform, exec: Exec = r
       return `Removed ${WIN_FOLDER}\\${c}`;
     });
   }
-  return ["Remove the two `# shorts-agent` lines with `crontab -e`."];
+  return ["Remove the `# shorts-agent` lines with `crontab -e`."];
 }

@@ -90,6 +90,9 @@
   },
   "ops": {
     "runAt": "09:15",
-    "tickMinutes": 30
+    "tickMinutes": 30,
+    "mode": "scheduled",
+    "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "maxPerDay": 3
   }
 }

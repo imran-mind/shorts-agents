@@ -68,7 +68,14 @@ export const configSchema = z.strictObject({
   }),
   models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
   limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
-  ops: z.strictObject({ runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), tickMinutes: z.number().int().min(5).max(720) }),
+  ops: z.strictObject({
+    runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    tickMinutes: z.number().int().min(5).max(720),
+    // on-demand: videos only when I press Generate. scheduled: the tick starts `autorun` on these days at runAt.
+    mode: z.enum(["on-demand", "scheduled"]).default("scheduled"),
+    days: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).default(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
+    maxPerDay: z.number().int().min(1).max(10).default(3),
+  }),
 });
 export type Config = z.infer<typeof configSchema>;
 

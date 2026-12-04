@@ -20,7 +20,7 @@ Related: `CLAUDE.md` (how to build), `prod-vision.md` (what and why).
 | Dashboard E2E tests | **`@playwright/test`** (dev only), `npm run e2e`, against a fixture server (`e2e/fixture-server.ts`) in the installed Chrome (`channel: "chrome"`, no browser download) | Owner-approved 2026-12-04. Never runs against real `data/`, YouTube or Telegram |
 | State | JSON files through `lib/store.ts` | SQLite only in Phase 6 if needed (`better-sqlite3`), and only after asking |
 | Secrets | `.env` loaded with `process.loadEnvFile()` (Node built-in) | **No** `dotenv` |
-| Scheduling | **launchd** (macOS) or **cron** (Linux), installed by a `schedule` command | The reference used Windows Task Scheduler (`schtasks`) |
+| Scheduling | **launchd** (macOS), **cron** (Linux) or Task Scheduler (Windows), installed by a `schedule` command: only the tick. The tick starts `autorun` on the days and time chosen in the dashboard | A separate daily-run OS job (changing the time would need a reinstall) |
 | Remote access | **cloudflared** tunnel + **Cloudflare Access** login | Owner sets this up; code only binds to 127.0.0.1 |
 
 ## Per agent
@@ -74,10 +74,10 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },
   "analytics": { "checkAfterDays": [1, 3, 7, 30], "verdictDay": 3, "normalOverLast": 10, "hitMultiple": 3, "flopMultiple": 0.5 },
   "models": { "text": "sonnet", "research": "sonnet", "video": "opus" },
-  "ops": { "runAt": "09:15", "tickMinutes": 30 }
+  "ops": { "runAt": "09:15", "tickMinutes": 30, "mode": "scheduled", "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "maxPerDay": 3 }
 }
 ```
 
 `language` (english | hinglish) and `script.targetSeconds` (10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150 or 170) are set from the dashboard's profile card (`POST /api/settings`) and apply to the next new run; word and line limits come from `scriptShape(targetSeconds, wordsPerSecond[language])` (measured: en-IN Fenrir 2.6, hi-IN Fenrir 3.2 words/s). Hinglish videos are written in Roman script and voiced with `video.hinglishVoice`.
 
-Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops.runAt` is the daily run time on the computer's own clock (`schedule`). `AGENT_DEBUG=1` prints each Claude call's cost as it happens. `DASHBOARD_ORIGIN` (optional, `.env`): the https address of the Cloudflare-Access-protected tunnel, so the dashboard's buttons work through it.
+Optional: `"limits": { "dailyUsd": 5 }` stops the pipeline before the video step once today's Claude spend (all of today's runs) reaches the limit, and notifies. `ops` is the run mode, set on the dashboard's Create videos page: `mode` `on-demand` (videos only from Generate) or `scheduled`, where the tick starts `autorun` on `days` at or after `runAt` (the computer's own clock; a computer that slept catches up), once a day. `autorun` makes that day's ideas from `data/ideas.json` in order, up to `maxPerDay` (the rest move to the next day), or one AI-picked topic when the day has none. `AGENT_DEBUG=1` prints each Claude call's cost as it happens. `DASHBOARD_ORIGIN` (optional, `.env`): the https address of the Cloudflare-Access-protected tunnel, so the dashboard's buttons work through it.

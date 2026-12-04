@@ -68,3 +68,32 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.voice) raw.video = { ...(raw.video as object), voice: input.voice };
   if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
 }
+
+// ---------- run mode (the Create videos page) ----------
+
+export const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** What the run-mode card may change (all optional; at least one). */
+export const scheduleInputSchema = z
+  .strictObject({
+    mode: z.enum(["on-demand", "scheduled"]).optional(),
+    days: z
+      .array(z.enum(WEEK))
+      .max(7)
+      .refine((d) => new Set(d).size === d.length, { message: "a day is listed twice" })
+      .optional(),
+    runAt: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "time must look like 09:15" })
+      .optional(),
+    maxPerDay: z.int().min(1).max(10).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
+export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
+
+/** Writes the run mode into config.json's ops (days kept in week order). */
+export function applySchedule(raw: Record<string, unknown>, input: ScheduleInput): void {
+  const change: Record<string, unknown> = { ...input };
+  if (input.days) change.days = WEEK.filter((d) => input.days!.includes(d));
+  raw.ops = { ...(raw.ops as object), ...change };
+}

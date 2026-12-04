@@ -10,6 +10,15 @@ import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, VOICES } from "../lib/settings.ts";
 import { ideasBetween } from "../lib/ideas.ts";
+import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
+
+/** The run mode for the Create videos page, with when the next scheduled day starts. */
+function scheduleOf(store: Store, now: Date) {
+  const o = store.cfg().ops;
+  const last = lastAutorun(store.dataDir);
+  const next = nextStart(now, o, last);
+  return { mode: o.mode, days: o.days, runAt: o.runAt, maxPerDay: o.maxPerDay, last: last ?? null, next: next ? next.toISOString() : null };
+}
 
 const weekBefore = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -203,6 +212,8 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
     },
     needs: needsYou(store, conn, now),
     today: store.today(),
+    schedule: scheduleOf(store, now),
+    autorun: liveLock(store.dataDir),
     // The owner's ideas from a week ago to 6 weeks ahead (the Create videos page).
     ideas: ideasBetween(store.ideas.get(), weekBefore(store.today()), 49),
     stores: {

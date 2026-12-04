@@ -195,3 +195,39 @@ test("create videos: add ideas line by line for tomorrow, edit one, delete one",
   }
   await expect(page.locator("#idea-list li.empty")).toBeVisible();
 });
+
+test("create videos: run mode switches, days, time and the daily cap save and survive a reload", async ({ page }) => {
+  await page.goto("/#/create");
+  const mode = (m: string) => page.locator(`#mode [data-mode="${m}"]`);
+  await expect(mode("scheduled")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#mode .chip[aria-pressed=true]")).toHaveCount(7);
+
+  await page.locator('#mode .chip[data-day="Sun"]').click();
+  await expect(page.locator("#mode-msg")).toHaveText(/Mon, Tue, Wed, Thu, Fri, Sat at/);
+  await page.locator("#mode-time").fill("18:30");
+  await page.locator("#mode-time").dispatchEvent("change");
+  await expect(page.locator("#mode-msg")).toHaveText(/at 18:30/);
+  await page.locator("#mode-max").selectOption("5");
+  await expect(page.locator("#mode-msg")).toHaveText(/up to 5 a day/);
+  await expect(page.locator("#ideas-rule")).toContainText("up to 5 of its ideas");
+  await page.reload();
+  await expect(page.locator('#mode .chip[data-day="Sun"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#mode-time")).toHaveValue("18:30");
+  await expect(page.locator("#mode-max")).toHaveValue("5");
+  await expect(page.locator("#mode-next")).toContainText(/Next:|next tick/);
+
+  await mode("on-demand").click();
+  await expect(page.locator("#mode-msg")).toHaveText("Saved: videos only when you press Generate.");
+  await expect(page.locator("#mode-sched")).toBeHidden();
+
+  // Put the defaults back.
+  await mode("scheduled").click();
+  await expect(page.locator("#mode-sched")).toBeVisible();
+  await page.locator('#mode .chip[data-day="Sun"]').click();
+  await expect(page.locator("#mode-msg")).toHaveText(/every day/);
+  await page.locator("#mode-time").fill("09:15");
+  await page.locator("#mode-time").dispatchEvent("change");
+  await expect(page.locator("#mode-msg")).toHaveText(/at 09:15/);
+  await page.locator("#mode-max").selectOption("3");
+  await expect(page.locator("#mode-msg")).toHaveText(/up to 3 a day/);
+});

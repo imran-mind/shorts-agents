@@ -73,6 +73,50 @@ $("idea-add").onclick=async()=>{const t=$("idea-text").value;const msg=$("idea-m
 $("idea-text").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("idea-add").click()};
 $("idea-date").onchange=e=>{if(e.target.value)pickDay(e.target.value)};
 
+// ---- Run mode: on demand, or scheduled days + time + a cap ----
+const WEEK=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];let lastMode="";
+$("create").insertAdjacentHTML("afterbegin",`
+<section class="panel" id="mode" aria-labelledby="mode-h">
+<h2 id="mode-h" style="font-size:22px">When the agent makes videos</h2>
+<div class="seg" role="radiogroup" aria-label="Run mode" style="margin-top:10px">
+<button type="button" role="radio" data-mode="scheduled">Scheduled</button>
+<button type="button" role="radio" data-mode="on-demand">On demand</button>
+</div>
+<p class="small" id="mode-help" style="margin-top:8px"></p>
+<div id="mode-sched">
+<div class="chips" role="group" aria-label="Days">${WEEK.map(d=>`<button type="button" class="chip" data-day="${d}" aria-pressed="false">${d}</button>`).join("")}</div>
+<div class="bar" style="margin-top:12px">
+<label class="small" for="mode-time">Start at</label><input type="time" id="mode-time" step="300">
+<label class="small" for="mode-max">Up to</label><select id="mode-max">${Array.from({length:10},(_,i)=>`<option value="${i+1}">${i+1} video${i?"s":""} a day</option>`).join("")}</select>
+</div>
+</div>
+<p class="small" style="margin-top:10px"><span id="mode-next"></span> <span id="mode-msg" role="status"></span></p>
+</section>`);
+
+function renderMode(S){
+  const o=S.schedule;if(!o)return;const key=JSON.stringify(o);if(key===lastMode)return;lastMode=key;
+  for(const b of document.querySelectorAll("#mode [data-mode]"))b.setAttribute("aria-checked",String(b.dataset.mode===o.mode));
+  const sched=o.mode==="scheduled";$("mode-sched").hidden=!sched;
+  $("mode-help").textContent=sched
+    ?"On the chosen days the agent makes your ideas for that day first (up to the limit); a day without ideas gets one video on a topic the AI picks. Each video waits for your approval on Telegram."
+    :"Videos are made only when you press Generate. Ideas wait until you switch back to Scheduled.";
+  for(const b of document.querySelectorAll("#mode .chip"))b.setAttribute("aria-pressed",String(o.days.includes(b.dataset.day)));
+  if(document.activeElement!==$("mode-time"))$("mode-time").value=o.runAt;
+  $("mode-max").value=String(o.maxPerDay);
+  const nx=o.next?new Date(o.next):null;
+  const overdue=nx&&S.now&&nx.getTime()<=Date.parse(S.now)+1000;
+  $("mode-next").textContent=!sched?"":overdue?"Today's videos start at the next tick (within 30 minutes).":nx?`Next: ${nx.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}, ${nx.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}${o.last?` · last started ${o.last}`:""}.`:"Pick at least one day.";
+}
+async function saveMode(change){const msg=$("mode-msg");
+  try{const r=await postBody("/api/schedule",change);msg.textContent=r.message+".";msg.className="ok"}
+  catch(e){msg.textContent="Not saved: "+e.message;msg.className="err"}
+  lastMode="";await poll()}
+for(const b of document.querySelectorAll("#mode [data-mode]"))b.onclick=()=>saveMode({mode:b.dataset.mode});
+for(const b of document.querySelectorAll("#mode .chip"))b.onclick=()=>{const S=window.dash.state;if(!S)return;const d=b.dataset.day;const days=S.schedule.days.includes(d)?S.schedule.days.filter(x=>x!==d):[...S.schedule.days,d];saveMode({days})};
+$("mode-time").onchange=e=>{if(e.target.value)saveMode({runAt:e.target.value})};
+$("mode-max").onchange=e=>saveMode({maxPerDay:Number(e.target.value)});
+
+window.dash.on(renderMode);
 window.dash.on(render);
 window.dash.onPage("create",()=>{const S=window.dash.state;if(S&&day)window.dash.crumb("create","Ideas · "+label(day,S.today))});
 }

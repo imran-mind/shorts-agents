@@ -29,8 +29,15 @@ test("unknown command and bad options fail with a clear message and exit 1", () 
 test("schedule --print shows the jobs without installing them", () => {
   const { code, out } = cli("schedule", "--print");
   assert.equal(code, 0);
-  assert.match(out, process.platform === "win32" ? /schtasks \/Create \/F \/TN ShortsAgent\\run/ : process.platform === "darwin" ? /com\.shortsagent\.run/ : /crontab -e/);
+  assert.match(out, process.platform === "win32" ? /schtasks \/Create \/F \/TN ShortsAgent\\tick/ : process.platform === "darwin" ? /com\.shortsagent\.tick/ : /crontab -e/);
   assert.match(out, /tick/);
+  assert.doesNotMatch(out, /ShortsAgent.run|shortsagent\.run|src\/cli\.ts run/);
+});
+
+test("autorun refuses a date that isn't one", () => {
+  const { code, err } = cli("autorun", "--date", "2026-02-30");
+  assert.equal(code, 1);
+  assert.match(err, /Usage: autorun \[--date YYYY-MM-DD\]/);
 });
 
 test("cleanup --dry-run lists and deletes nothing", () => {

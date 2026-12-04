@@ -494,6 +494,13 @@ Status: done (2026-12-04) · Depends on: S10.1
 - [x] Create videos page: a 7-day strip with idea counts, any date via a date picker (default tomorrow), add ideas one per line (blank lines and repeats skipped, 300 characters max), Edit and Delete while waiting
 - [x] Ideas over the day's cap are marked "moves to the next day"; `POST /api/ideas` (add / `action=edit|delete`) goes through the dashboard origin check
 
+### S10.4 Run mode and the scheduler
+Status: done (2026-12-04) · Depends on: S10.3, S8.7
+- [x] Create videos: **Scheduled** (day chips, start time, up to N videos a day, default 3) or **On demand**; saved to `ops` (`POST /api/schedule`), with "Next: <day>, <time>"
+- [x] `autorun [--date]`: that day's ideas in order up to the cap (each `making` → `made`/`failed`, a failure doesn't stop the rest), the rest move to the next day; no ideas → one AI-picked topic. Each video waits for approval on Telegram
+- [x] The tick starts `autorun` in the background when due (chosen day, at or after the time, once a day, catches up after sleep); lock `data/autorun.lock`, log `data/logs/autorun-<date>.log`; a run that's busy makes the tick wait instead of failing
+- [x] `schedule` installs only the tick and removes the old daily `run` job
+
 ---
 
 ## Appendix: coverage of the reference repo

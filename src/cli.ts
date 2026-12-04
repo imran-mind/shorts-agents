@@ -30,6 +30,8 @@ import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
+import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
+import { validDate } from "./lib/ideas.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
@@ -72,8 +74,9 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
   draft <eNN>                upload an approved episode as a private draft (no publish time)
-  schedule [--print]         install the daily run + 30-min tick as OS jobs (--print: show only)
-  unschedule                 remove them
+  autorun [--date YYYY-MM-DD] a scheduled day's videos now: that day's ideas (up to ops.maxPerDay), else an AI-picked topic
+  schedule [--print]         install the 30-min tick as an OS job; the tick starts autorun on the days and time set in the dashboard
+  unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   replies | analytics | seed | login | telegram-id | dashboard`;
 
@@ -87,6 +90,35 @@ function runId(args: string[]): string {
     run.save();
   }
   return id;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One video on a new run for autorun: waits (up to 3 h) while another run holds the pipeline. */
+async function makeVideo(topic: string | undefined): Promise<Made> {
+  for (let tries = 0; ; tries++) {
+    const id = newRunId();
+    try {
+      if (topic) {
+        const run = store.runState(id);
+        run.requestedTopic = topic;
+        run.save();
+      }
+      const run = await runPipeline(PIPE, id, deps);
+      const episode = typeof run.episode === "string" ? run.episode : undefined;
+      return run.failed
+        ? { runId: id, ok: false, ...(episode ? { episode } : {}), error: `${run.failed} failed: ${run.log.at(-1) ?? ""}` }
+        : { runId: id, ok: true, ...(episode ? { episode } : {}) };
+    } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      if (/Another run is in progress/.test(text) && tries < 180) {
+        if (tries === 0) console.log("autorun: another run is in progress; waiting for it");
+        await sleep(60_000);
+        continue;
+      }
+      return { runId: id, ok: false, error: text };
+    }
+  }
 }
 
 /** Stats snapshots, day-3 verdicts and what follows them (remix, lesson). */
@@ -175,16 +207,34 @@ async function main([command, ...args]: string[]): Promise<void> {
           console.log(`telegram: ${e instanceof Error ? e.message : e}`);
         }
       } else console.log("Telegram isn't set up: approve with `approve <eNN>`");
-      // 2. Resume runs from the last 3 days that are past the cover but not published, up to the last built step.
+      // 2. A scheduled day: start its videos in the background, so this tick stays quick.
+      const ops = store.cfg().ops;
+      const running = liveLock(store.dataDir);
+      if (running) console.log(`autorun: making ${running.date}'s videos (process ${running.pid})`);
+      else if (due(new Date(), ops, lastAutorun(store.dataDir))) {
+        const today = store.today();
+        writeJSON(markerPath(store.dataDir), { date: today, started: new Date().toISOString() });
+        const lock = spawnAutorun(ROOT, store.dataDir, today);
+        console.log(`autorun: started ${today}'s videos (process ${lock.pid}), log: ${lock.log}`);
+      }
+      // 3. Resume runs from the last 3 days that are past the cover but not published, up to the last built step.
       const missing = PIPE.findIndex((s) => !agents.has(s));
       const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
       for (const run of recentRuns(store, store.today(), 3).toReversed())
-        if (resumable(run) && steps.some((s) => !run.done.includes(s))) await runPipeline(steps, run.date, deps);
-      // 3. Stats of my posted videos that are due, verdicts and follow-ups.
+        if (resumable(run) && steps.some((s) => !run.done.includes(s))) {
+          try {
+            await runPipeline(steps, run.date, deps);
+          } catch (e) {
+            // A video is being made right now; the next tick resumes this run.
+            if (e instanceof Error && /Another run is in progress/.test(e.message)) console.log(`tick: ${run.date} waits, another run is in progress`);
+            else throw e;
+          }
+        }
+      // 4. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
-      // 4. Reply drafts for new comments.
+      // 5. Reply drafts for new comments.
       await checkReplies();
-      // 5. Weekly cleanup.
+      // 6. Weekly cleanup.
       const marker = join(store.dataDir, "cleanup.json");
       const lastCleanup = (readJSON(marker, {}) as { at?: string }).at;
       if (cleanupDue(lastCleanup, Date.now())) runCleanup(false);
@@ -193,6 +243,20 @@ async function main([command, ...args]: string[]): Promise<void> {
     case "cleanup":
       runCleanup(args.includes("--dry-run"));
       return;
+    case "autorun": {
+      const date = args[0] === "--date" ? (args[1] ?? "") : args.length ? "" : store.today();
+      if (!validDate(date)) throw new Error('Usage: autorun [--date YYYY-MM-DD]');
+      const other = liveLock(store.dataDir);
+      if (other && other.pid !== process.pid) throw new Error(`autorun is already making ${other.date}'s videos (process ${other.pid})`);
+      if (!other) writeJSON(lockFile(store.dataDir), { pid: process.pid, date, log: "", started: new Date().toISOString() });
+      try {
+        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date() });
+        if (r.failed) process.exitCode = 1;
+      } finally {
+        releaseLock(store.dataDir);
+      }
+      return;
+    }
     case "replies":
       await checkReplies();
       return;
@@ -248,11 +312,17 @@ async function main([command, ...args]: string[]): Promise<void> {
     case "schedule":
     case "unschedule": {
       const cfg = store.cfg();
-      const plan = { root: ROOT, node: process.execPath, runAt: cfg.ops.runAt, tickMinutes: cfg.ops.tickMinutes, log: join(store.dataDir, "agent.log") };
+      const plan = { root: ROOT, node: process.execPath, tickMinutes: cfg.ops.tickMinutes, log: join(store.dataDir, "agent.log") };
       if (command === "unschedule") return void console.log(removeJobs(ROOT).join("\n"));
       if (args.includes("--print")) return void console.log(describeJobs(plan));
       console.log(installJobs(plan).join("\n"));
-      console.log(`Daily run at ${plan.runAt} (this computer's clock), tick every ${plan.tickMinutes} min, log: ${plan.log}`);
+      const o = cfg.ops;
+      console.log(`Tick every ${plan.tickMinutes} min, log: ${plan.log}`);
+      console.log(
+        o.mode === "scheduled"
+          ? `Videos: ${o.days.join(", ")} at ${o.runAt} (this computer's clock), up to ${o.maxPerDay} a day from your ideas, else one AI-picked topic`
+          : "Videos: on demand only (Create videos → Generate). Change it on the Create videos page.",
+      );
       return;
     }
     case undefined:
@@ -275,7 +345,7 @@ try {
   process.exitCode = 1;
   // Scheduled commands run unattended: say so on the phone too.
   const command = process.argv[2];
-  if (command === "tick" || command === "run" || command === "plan") {
+  if (command === "tick" || command === "run" || command === "plan" || command === "autorun") {
     const tg = telegramFromEnv();
     if (tg.configured()) {
       await tg.notify(`Shorts Agent "${command}" failed:

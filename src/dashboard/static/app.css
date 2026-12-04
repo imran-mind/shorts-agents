@@ -183,3 +183,10 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 .addidea textarea,#gen-prompt{width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);font:15px/1.45 Inter,sans-serif;resize:vertical}
 input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
 .ok{color:#0a7a3d}
+/* ---- Create videos: run mode ---- */
+#mode .seg button[aria-checked=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{min-width:56px;min-height:40px;padding:0 12px;border-radius:999px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
+.chip[aria-pressed=false]{color:var(--soft);border-style:dashed}
+#mode .seg{display:inline-flex}

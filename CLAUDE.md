@@ -30,7 +30,8 @@ npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts dashboard         # http://127.0.0.1:4777 (--port 4788 if 4777 is taken)
-npx tsx src/cli.ts schedule          # install the daily run + 30-min tick (--print to preview); unschedule removes
+npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
+npx tsx src/cli.ts autorun           # a scheduled day's videos now: its ideas (up to ops.maxPerDay), else an AI pick (--date YYYY-MM-DD)
 npx tsx src/cli.ts cleanup           # temp files, old sheets, archived voices (--dry-run)
 npm run e2e                          # dashboard end-to-end tests (Playwright)
 npm test                             # node:test unit tests
@@ -58,6 +59,7 @@ node scripts/render.mjs <eNN>                    # render MP4 to video/out/
 src/
   cli.ts                 # command router; owns the pipeline order
   pipeline.ts            # runs steps in order, resume, failure handling, notifications
+  autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick; the tick starts it
   agents/                # one file per agent, exporting run(state): Promise<void>
     research.ts hooks.ts strategy.ts script.ts factcheck.ts style.ts
     video.ts framecheck.ts cover.ts approval.ts publish.ts
@@ -114,7 +116,7 @@ The stack is decided and listed per agent in **`tech-stack.md`**, along with wha
    - Models come from `config.models` (`text: "sonnet"`, `video: "opus"`). Don't hard-code model names elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
-7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`. Read and write them only through `lib/store.ts`.
+7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`.
 8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`. Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The dashboard never calls YouTube.** The tick job saves stats snapshots; the dashboard reads local data only.
 

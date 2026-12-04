@@ -8,7 +8,7 @@ import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk } from "../lib/llm.ts";
 import { approveLocally } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
-import { applySettings, settingsInputSchema } from "../lib/settings.ts";
+import { applySchedule, applySettings, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
 
@@ -264,6 +264,19 @@ export function createDashboard(deps: ServerDeps): Server {
               return json(res, 200, { message: "Deleted" });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/schedule") {
+        return void readBody(req)
+          .then((body) => {
+            const input = scheduleInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => i.message).join("; ") });
+            deps.store.updateConfig((raw) => applySchedule(raw, input.data));
+            const o = deps.store.cfg().ops;
+            return json(res, 200, {
+              message: o.mode === "scheduled" ? `Saved: videos ${o.days.length === 7 ? "every day" : o.days.join(", ") || "on no days"} at ${o.runAt}, up to ${o.maxPerDay} a day` : "Saved: videos only when you press Generate",
+            });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }

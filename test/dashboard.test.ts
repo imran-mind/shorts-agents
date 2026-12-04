@@ -228,3 +228,25 @@ test("ideas: add by date, edit and delete waiting ones; state shows them", async
   assert.equal((await send("", { date, text: "sneaky" }, {})).status, 403);
   assert.equal(s.store.ideas.get().length, 1);
 });
+
+test("schedule: run mode, days, time and cap save to config ops; state says when the next day starts", async (t) => {
+  const s = await setup(t);
+  const send = (b: unknown) =>
+    fetch(`${s.base}/api/schedule`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(b) });
+
+  const ok = await send({ mode: "scheduled", days: ["Fri", "Mon", "Wed"], runAt: "18:30", maxPerDay: 2 });
+  assert.equal(ok.status, 200);
+  assert.equal(((await ok.json()) as { message: string }).message, "Saved: videos Mon, Wed, Fri at 18:30, up to 2 a day");
+  const saved = JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).ops;
+  assert.deepEqual([saved.mode, saved.days, saved.runAt, saved.maxPerDay, saved.tickMinutes], ["scheduled", ["Mon", "Wed", "Fri"], "18:30", 2, 30]);
+
+  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { schedule: { mode: string; next: string | null; maxPerDay: number }; autorun: unknown };
+  assert.deepEqual([state.schedule.mode, state.schedule.maxPerDay, state.autorun], ["scheduled", 2, null]);
+  assert.ok(state.schedule.next && ["Mon", "Wed", "Fri"].includes(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(state.schedule.next).getDay()]!));
+
+  assert.equal(((await (await send({ mode: "on-demand" })).json()) as { message: string }).message, "Saved: videos only when you press Generate");
+  assert.equal(((await (await fetch(`${s.base}/api/state`)).json()) as { schedule: { next: unknown } }).schedule.next, null);
+
+  for (const bad of [{}, { mode: "hourly" }, { days: ["Mon", "Mon"] }, { days: ["Funday"] }, { runAt: "9:15" }, { maxPerDay: 0 }, { maxPerDay: 11 }, { tickMinutes: 5 }])
+    assert.equal((await send(bad)).status, 400, JSON.stringify(bad));
+});
