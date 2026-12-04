@@ -11,7 +11,7 @@ const postJson=url=>send(url,{});
 const postBody=(url,body)=>send(url,body);
 
 // ---- Pages ----
-const PAGES=[["profile","Profile & settings"],["create","Create videos"],["runs","Video generation"],["analytics","Analytics"],["comments","Comments"]];
+const PAGES=[["profile","Profile & settings"],["create","Create videos"],["runs","Video generation"],["analytics","Analytics"],["comments","Comments"],["setup","Set up connections"]];
 const TITLE=Object.fromEntries(PAGES);
 function route(){
   const m=/^#\/(\w+)/.exec(location.hash);
@@ -32,7 +32,12 @@ function render(){
   const dot=document.querySelector('.nav a[data-page="runs"] .live');if(dot)dot.hidden=!busy;
   for(const f of subs){try{f(S)}catch(e){console.error(e)}}
 }
-async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
+let firstState=true;
+/** First visit with something not connected: open the setup page (unless a page was asked for, or it was skipped). */
+function firstVisit(){if(!firstState)return;firstState=false;
+  const c=S.connections;const missing=Object.values(c).some(v=>!v);
+  if(missing&&!localStorage.getItem("setupDone")&&(!location.hash||location.hash==="#/"||location.hash==="#/runs"))location.hash="#/setup"}
+async function poll(){try{const r=await fetch("/api/state"+(picked?"?date="+encodeURIComponent(picked):""));const text=await r.text();if(text===lastJson)return;lastJson=text;S=JSON.parse(text);firstVisit();render()}catch(e){say("Dashboard server not reachable: is `dashboard` still running?",true)}}
 
 window.dash={esc,postJson,postBody,poll,say,
   get state(){return S},

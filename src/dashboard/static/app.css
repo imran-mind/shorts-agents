@@ -244,3 +244,22 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 .slots{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:8px}
 .slots li{display:flex;gap:8px;align-items:center}
 .slots .rm{min-height:38px;width:38px;padding:0;font-size:18px}
+/* ---- Profile: read-only keys ---- */
+.conn .key{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0;border-top:1px dashed var(--line)}
+.conn .kname{font:600 12px 'JetBrains Mono',monospace;color:var(--soft);min-width:170px}
+.conn .kval{font:13px 'JetBrains Mono',monospace;overflow-wrap:anywhere;flex:1 1 160px}
+.conn .kval.unset{color:var(--bad);font-family:Inter,sans-serif}
+.conn .kbtn{min-height:32px;padding:0 12px;font-size:13px}
+.conn li>.small{grid-column:1/-1;margin:4px 0 0}
+/* ---- Set up connections ---- */
+.steps{list-style:none;padding:0;margin:14px 0;display:flex;flex-direction:column;gap:12px}
+.steps>li{border:1.5px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--card)}
+.steps>li.on{border-color:var(--line)}
+.steps header{display:flex;align-items:center;gap:10px}
+.steps header h3{margin:0;font-size:18px;flex:1}
+.steps .num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--ink);font-weight:600}
+.steps li.on .num{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
+.steps .state{font-size:13px;font-weight:600}.steps li.on .state{color:#0a7a3d}.steps li.off .state{color:var(--bad)}
+.steps .how{margin:8px 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.steps code,.conn code{background:var(--bg);padding:1px 5px;border-radius:6px}
+.cmdout{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#050805;color:#39ff14;font:13px/1.5 'JetBrains Mono',monospace;white-space:pre-wrap;max-height:220px;overflow:auto}

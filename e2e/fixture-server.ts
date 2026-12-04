@@ -109,7 +109,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },
   })) as never;
-  const server = createDashboard({ store, root, env: { YT_API_KEY: "x" }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z") });
+  const server = createDashboard({ store, root, env: { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1" }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z") });
   server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`));
   const stop = () => {
     server.close();

@@ -531,6 +531,11 @@ Status: done (2026-12-04) · Depends on: S10.9
 - [x] The channel card collapses; sections **Channel** (name, handle, niche, audience, description), **Posting** (slots, time zone) and **Comments** (keyword, guide link, reply voice) each have Edit → Save / Cancel
 - [x] `POST /api/profile` validates one section (slots like "Mon 19:00", a known time zone, an https link) and writes only it to config.json
 
+### S10.11 Read-only keys and first-visit setup
+Status: done (2026-12-04) · Depends on: S10.10
+- [x] Connections card: every `.env` key read-only and masked (`AIza••••••••7Qx2`), **Show / Hide**; Show (`POST /api/secret`) answers only a browser on this computer (loopback, no proxy headers, local Origin), never through the tunnel; the state never holds a full key
+- [x] First visit with something not connected opens **Connect your accounts** (`#/setup`): steps per connection, **Sign in with Google** (`login`) and **Find my chat ID** (`telegram-id`) as dashboard jobs with their output; Skip / Done is remembered
+
 ---
 
 ## Appendix: coverage of the reference repo

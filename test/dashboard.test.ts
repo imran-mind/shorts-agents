@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChildProcess } from "node:child_process";
-import { allowed, createDashboard, insideRoots, parseRange, readLogFrom } from "../src/dashboard/server.ts";
+import { allowed, createDashboard, insideRoots, isLocal, parseRange, readLogFrom } from "../src/dashboard/server.ts";
+import { maskSecret } from "../src/dashboard/data.ts";
 import { kpis, needsYou, shortRows, whatsWorking } from "../src/dashboard/data.ts";
 import { cfg, createStore, ROOT } from "../src/lib/store.ts";
 
@@ -337,4 +338,64 @@ test("profile: a section saves to config.json; a bad one changes nothing", async
   assert.equal(bad.status, 400);
   assert.match(((await bad.json()) as { error: string }).error, /slot looks like "Mon 19:00"/);
   assert.deepEqual(s.store.cfg().publish.schedule, ["Wed 18:00", "Sat 10:00"]);
+});
+
+test("maskSecret: first and last 4 only; short values are all dots", () => {
+  assert.equal(maskSecret("AIzaSyD-example-key-7Qx2"), "AIza••••••••7Qx2");
+  assert.equal(maskSecret("12345678"), "••••••••");
+  assert.equal(maskSecret("  "), "");
+});
+
+test("isLocal: loopback without proxy headers or a foreign origin", () => {
+  const req = (headers: Record<string, string>, remoteAddress = "127.0.0.1") => ({ headers, socket: { remoteAddress } });
+  assert.equal(isLocal(req({}), 4788), true);
+  assert.equal(isLocal(req({ origin: "http://localhost:4788" }), 4788), true);
+  assert.equal(isLocal(req({}, "::1"), 4788), true);
+  assert.equal(isLocal(req({}, "192.168.1.5"), 4788), false);
+  assert.equal(isLocal(req({ "cf-connecting-ip": "1.2.3.4" }), 4788), false);
+  assert.equal(isLocal(req({ "x-forwarded-for": "1.2.3.4" }), 4788), false);
+  assert.equal(isLocal(req({ origin: "https://shorts.example.com" }), 4788), false);
+});
+
+test("secrets: state has masked keys only; Show gives the full key on this computer, never through the tunnel", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "shorts-secret-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL("../config.json", import.meta.url), join(root, "config.json"));
+  const store = createStore(root);
+  const KEY = "AIzaSyFAKE-fixture-key-9Zz1";
+  const server = createDashboard({ store, root, env: { YT_API_KEY: KEY, TELEGRAM_CHAT_ID: "123", DASHBOARD_ORIGIN: "https://shorts.example.com" } });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const stateText = await (await fetch(`${base}/api/state`)).text();
+  assert.ok(!stateText.includes(KEY), "the full key is never in the state");
+  const state = JSON.parse(stateText) as { secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null } };
+  assert.deepEqual(state.secrets.keys.find((k) => k.name === "YT_API_KEY"), { name: "YT_API_KEY", set: true, masked: "AIza••••••••9Zz1" });
+  assert.deepEqual(state.secrets.keys.find((k) => k.name === "GOOGLE_TTS_API_KEY"), { name: "GOOGLE_TTS_API_KEY", set: false, masked: "" });
+  assert.equal(state.secrets.loginAt, null);
+
+  const show = (name: string, headers: Record<string, string> = {}) => fetch(`${base}/api/secret?name=${name}`, { method: "POST", headers: { "x-shorts-dashboard": "1", ...headers } });
+  const ok = await show("YT_API_KEY");
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { name: "YT_API_KEY", value: KEY });
+  assert.equal(ok.headers.get("cache-control"), "no-store");
+  // Through the tunnel: the configured https origin may press buttons, but never see keys.
+  const tunnel = await show("YT_API_KEY", { origin: "https://shorts.example.com", "cf-connecting-ip": "203.0.113.9" });
+  assert.equal(tunnel.status, 403);
+  assert.equal(((await tunnel.json()) as { error: string }).error, "Open the dashboard on this computer to see keys");
+  assert.equal((await show("PATH")).status, 400);
+  assert.equal((await show("GOOGLE_TTS_API_KEY")).status, 404);
+  assert.equal((await fetch(`${base}/api/secret?name=YT_API_KEY`, { method: "POST" })).status, 403); // no dashboard header
+  assert.equal((await fetch(`${base}/api/secret?name=YT_API_KEY`)).status, 404); // GET isn't a route
+});
+
+test("commands: login and telegram-id run as dashboard jobs", async (t) => {
+  const s = await setup(t);
+  const r = await fetch(`${s.base}/api/cmd?c=telegram-id`, { method: "POST", headers: { "x-shorts-dashboard": "1" } });
+  assert.equal(r.status, 202);
+  assert.equal(s.spawned.at(-1), "telegram-id");
+  s.children.at(-1)!.emit("exit", 0);
+  assert.equal((await fetch(`${s.base}/api/cmd?c=login`, { method: "POST", headers: { "x-shorts-dashboard": "1" } })).status, 202);
+  assert.equal((await fetch(`${s.base}/api/cmd?c=cleanup`, { method: "POST", headers: { "x-shorts-dashboard": "1" } })).status, 400);
 });

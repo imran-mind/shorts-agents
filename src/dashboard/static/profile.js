@@ -97,14 +97,31 @@ async function save(){const change=changes();if(!Object.keys(change).length)retu
   try{const b=await postBody("/api/settings",change);saved={...saved,...change};lastVideo="";flash=[b.message+".","ok"];msg.textContent=flash[0];msg.className="ok";await poll()}
   catch(e){msg.textContent="Not saved: "+e.message;msg.className="bad";$("set-save").disabled=false}}
 
+// ---- Connections: read-only keys from .env, masked, with Show / Hide (Show works on this computer only) ----
 const CONN=[
- ["youtubeKey","YouTube key","Research: finds Shorts doing far better than usual.","Add YT_API_KEY to .env (Google Cloud → Credentials → API key)."],
- ["youtubeLogin","YouTube login","Uploads, comments and your channel's analytics.","Run npx tsx src/cli.ts login (needs YT_CLIENT_ID and YT_CLIENT_SECRET in .env)."],
- ["telegram","Telegram","Sends each video to your phone to Approve, Edit, Retry or Reject.","Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to .env (run telegram-id after messaging the bot)."],
- ["googleVoice","Google voice","The Indian English and Hindi voices.","Add GOOGLE_TTS_API_KEY to .env. Without it videos use the Kokoro voice."],
+ ["youtubeKey","YouTube key","Research: finds Shorts doing far better than usual.",["YT_API_KEY"]],
+ ["youtubeLogin","YouTube login","Uploads, comments and your channel's analytics.",["YT_CLIENT_ID","YT_CLIENT_SECRET"]],
+ ["telegram","Telegram","Sends each video to your phone to Approve, Edit, Retry or Reject.",["TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID"]],
+ ["googleVoice","Google voice","The Indian English and Hindi voices (without it: Kokoro).",["GOOGLE_TTS_API_KEY"]],
 ];
-function connections(C){const key=JSON.stringify(C);if(key===lastConn)return;lastConn=key;
-$("conns").innerHTML=`<h3>Connections</h3><p class="small">Read from .env and data/ on this computer. Restart the dashboard after changing .env.</p><ul class="conn">${CONN.map(([k,t,what,fix])=>`<li class="${C[k]?"on":"off"}" data-conn="${k}"><b>${esc(t)}</b><span class="state">${C[k]?"Connected":"Not set up"}</span><p>${esc(what)}</p>${C[k]?"":`<p class="fix">${esc(fix)}</p>`}</li>`).join("")}</ul>`}
+const shown={}; // name → full value while shown
+function connections(C,X){const key=JSON.stringify([C,X]);if(key===lastConn)return;lastConn=key;
+const keys=Object.fromEntries(((X&&X.keys)||[]).map(k=>[k.name,k]));
+const row=n=>{const k=keys[n]||{set:false,masked:""};return `<div class="key" data-key="${n}"><code class="kname">${n}</code>${k.set
+  ?`<code class="kval" id="kv-${n}">${esc(shown[n]??k.masked)}</code><button type="button" class="kbtn" data-show="${n}" aria-pressed="${n in shown}" aria-label="${n in shown?"Hide":"Show"} ${n}">${n in shown?"Hide":"Show"}</button>`
+  :`<span class="kval unset">not set</span>`}</div>`};
+$("conns").innerHTML=`<h3>Connections</h3><p class="small">Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="#/setup">How to connect each one</a></p>
+<ul class="conn">${CONN.map(([k,t,what,names])=>`<li class="${C[k]?"on":"off"}" data-conn="${k}"><b>${esc(t)}</b><span class="state">${C[k]?"Connected":"Not set up"}</span><p>${esc(what)}</p>
+${names.map(row).join("")}
+${k==="youtubeLogin"?(X&&X.loginAt?`<p class="small">Signed in · token saved ${esc(new Date(X.loginAt).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}))}</p>`:`<p class="small">Not signed in. <a href="#/setup">Sign in with Google</a></p>`):""}
+</li>`).join("")}</ul><p class="small" id="key-msg" role="status"></p>`;
+for(const b of $("conns").querySelectorAll("[data-show]"))b.onclick=()=>toggleKey(b.dataset.show)}
+async function toggleKey(n){const msg=$("key-msg");msg.textContent="";
+  if(n in shown){delete shown[n]}
+  else{try{const r=await postBody("/api/secret?name="+encodeURIComponent(n),{});shown[n]=r.value}catch(e){msg.textContent=e.message;msg.className="small err";return}}
+  lastConn="";const S=window.dash.state;connections(S.connections,S.secrets)}
+// Keys are hidden again when you leave the page.
+addEventListener("hashchange",()=>{if(!location.hash.startsWith("#/profile")&&Object.keys(shown).length){for(const n in shown)delete shown[n];lastConn=""}});
 
-window.dash.on(S=>{profile(S.profile);videoSettings(S.profile);connections(S.connections)});
+window.dash.on(S=>{profile(S.profile);videoSettings(S.profile);connections(S.connections,S.secrets)});
 }

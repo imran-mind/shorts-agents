@@ -6,6 +6,10 @@ test.beforeEach(async ({ page }) => {
     throw e;
   });
   page.on("dialog", (d) => void d.accept());
+  // Most tests skip the first-visit setup screen; the setup test asks for a fresh visit.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("e2e-fresh")) localStorage.setItem("setupDone", "1");
+  });
   await page.goto("/");
   await expect(page.locator("#n-research")).toBeVisible();
 });
@@ -380,4 +384,38 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
   await page.getByLabel("Niche").fill(before);
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.locator('.psec[data-sec="channel"]')).toContainText(before);
+});
+
+test("connections: keys are masked, Show reveals the full key, Hide masks it again", async ({ page }) => {
+  await page.goto("/#/profile");
+  const row = page.locator('[data-key="YT_API_KEY"]');
+  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
+  await row.getByRole("button", { name: "Show YT_API_KEY" }).click();
+  await expect(row.locator(".kval")).toHaveText("AIzaSyFAKE-fixture-key-9Zz1");
+  await row.getByRole("button", { name: "Hide YT_API_KEY" }).click();
+  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
+  await expect(page.locator('[data-key="TELEGRAM_BOT_TOKEN"] .kval')).toHaveText("not set");
+  await expect(page.locator('#conns input, #conns textarea')).toHaveCount(0); // read-only
+  await expect(page.locator('#conns li[data-conn="youtubeLogin"]')).toContainText("Not signed in");
+});
+
+test("first visit with missing connections opens setup; Skip stays skipped", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("e2e-fresh", "1");
+    localStorage.removeItem("setupDone");
+  });
+  await page.goto("/");
+  await expect(page).toHaveURL(/#\/setup$/);
+  await expect(page.locator(".page:not([hidden]) h1")).toHaveText("Connect your accounts");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 4 connected.");
+  await expect(page.locator('[data-step="youtubeKey"]')).toContainText("Connected");
+  await expect(page.locator('[data-step="telegram"]')).toContainText("@BotFather");
+  // Find my chat ID runs telegram-id as a job and shows its output.
+  await page.getByRole("button", { name: "Find my chat ID" }).click();
+  await expect(page.locator("#out-telegram-id")).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(/#\/profile$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/(#\/runs)?$/);
+  await expect(page.locator("#n-research")).toBeVisible();
 });

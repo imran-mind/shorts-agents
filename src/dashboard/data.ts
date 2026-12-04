@@ -1,5 +1,5 @@
 // The dashboard's view of local data: one JSON object for /api/state. Pure reads, no YouTube calls.
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { baseline, verdictSnapshot } from "../agents/analytics.ts";
 import { approvalOf } from "../agents/approval.ts";
@@ -39,6 +39,27 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
     youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && existsSync(join(dataDir, "youtube-token.json")),
     telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
     googleVoice: !!env.GOOGLE_TTS_API_KEY,
+  };
+}
+
+/** The .env keys the Profile page shows (masked; Show asks /api/secret on this computer). */
+export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY"] as const;
+export type SecretName = (typeof SECRET_NAMES)[number];
+
+/** "AIzaSyD…7Qx2" → "AIza••••••••7Qx2"; short values are all dots, so they never show. */
+export function maskSecret(value: string): string {
+  const v = value.trim();
+  if (!v) return "";
+  if (v.length < 12) return "•".repeat(8);
+  return `${v.slice(0, 4)}${"•".repeat(8)}${v.slice(-4)}`;
+}
+
+/** What the Connections card shows: each key masked, and when the YouTube login was saved. */
+export function secretsView(dataDir: string, env: NodeJS.ProcessEnv): { keys: { name: SecretName; set: boolean; masked: string }[]; loginAt: string | null } {
+  const token = join(dataDir, "youtube-token.json");
+  return {
+    keys: SECRET_NAMES.map((name) => ({ name, set: !!env[name]?.trim(), masked: maskSecret(env[name] ?? "") })),
+    loginAt: existsSync(token) ? statSync(token).mtime.toISOString() : null,
   };
 }
 
@@ -219,6 +240,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
     },
     needs: needsYou(store, conn, now),
     today: store.today(),
+    secrets: secretsView(store.dataDir, env),
     schedule: scheduleOf(store, now),
     autorun: liveLock(store.dataDir),
     // The owner's ideas from a week ago to 6 weeks ahead (the Create videos page).

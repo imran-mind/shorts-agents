@@ -29,10 +29,10 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
 }
 import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
-import { dashboardState } from "./data.ts";
+import { dashboardState, SECRET_NAMES } from "./data.ts";
 
 export const PORT = 4777;
-export const COMMANDS = ["plan", "run", "tick", "replies"] as const;
+export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -97,6 +97,17 @@ export function allowed(req: Pick<IncomingMessage, "method" | "headers">, port: 
   if (req.headers["x-shorts-dashboard"] !== "1") return false;
   const origin = req.headers.origin;
   return origin === undefined || hosts.some((h) => origin === `http://${h}`) || extraOrigins.includes(origin);
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+/** A request from a browser on this computer, not through the tunnel (which adds proxy headers and its https Origin). */
+export function isLocal(req: Pick<IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined } }, port: number): boolean {
+  if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return false;
+  const h = req.headers;
+  if (h["cf-connecting-ip"] || h["cf-ray"] || h["x-forwarded-for"] || h["forwarded"]) return false;
+  const origin = h.origin;
+  return origin === undefined || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
 }
 
 export interface ServerDeps {
@@ -329,6 +340,15 @@ export function createDashboard(deps: ServerDeps): Server {
             return json(res, 400, { error: `unknown action "${action}"` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/secret") {
+        // Show on the Connections card: one key from .env, only to a browser on this computer.
+        const name = url.searchParams.get("name") ?? "";
+        if (!(SECRET_NAMES as readonly string[]).includes(name)) return json(res, 400, { error: `"${name}" isn't one of the keys shown here` });
+        if (!isLocal(req, port)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
+        const value = deps.env[name]?.trim() ?? "";
+        if (!value) return json(res, 404, { error: `${name} isn't set in .env` });
+        return json(res, 200, { name, value });
       }
       if (req.method === "POST" && url.pathname === "/api/profile") {
         return void readBody(req)
