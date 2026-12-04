@@ -22,7 +22,10 @@
   },
   "script": {
     "targetSeconds": 55,
-    "wordsPerSecond": { "english": 2.6, "hinglish": 3.2 },
+    "wordsPerSecond": {
+      "english": 2.6,
+      "hinglish": 3.2
+    },
     "maxRewrites": 2
   },
   "styles": [
