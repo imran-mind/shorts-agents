@@ -11,7 +11,7 @@
 | User journey mockups (8 screens) | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1 |
 | Clickable journey (Play mode) | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#play-Main |
 | Dashboard prototype (node graph + channel) | https://claude.ai/artifact/J7TTGgdkMxHC9UCjXg8MZL |
-| Build backlog (epics → stories) | `backlog.md` |
+| Build backlog (epics → stories) | `backlog.md` (index) + `backlog/` (one file per epic) |
 | Reference implementation | https://github.com/Amanshakya-code/BitsLogicReelAutomation |
 
 ---

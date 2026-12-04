@@ -91,7 +91,8 @@ test/                    # node:test unit tests
 CLAUDE.md                # this file: how to build (rules, layout, workflow)
 prod-vision.md           # what and why: product, journey, mockups, metrics, risks, phases
 tech-stack.md            # which tool per agent, what not to use, config.json shape
-backlog.md               # epics → stories with acceptance criteria; the build order
+backlog.md               # index: how to work, one row per epic with progress
+backlog/                 # E<nn>-<slug>.md: one file per epic, its stories with acceptance criteria
 config.json              # channel profile + settings (committed, no secrets)
 .env                     # secrets (never committed); .env.example is committed
 ```
@@ -169,7 +170,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 ## How to work in this repo
 
 1. Read `prod-vision.md`, `tech-stack.md` and this file before starting a task.
-2. **Work from `backlog.md`, one story at a time**: the first `todo` story whose dependencies are `done`, unless the owner names one. Restate its acceptance criteria first; mark it `done (date)` when all are met and the owner has seen it. Build only what the story needs; if it needs something from a later story, stub it and say so.
+2. **Work from `backlog.md` (index) and `backlog/E<nn>-*.md` (one file per epic), one story at a time**: the first `todo` story whose dependencies are `done`, unless the owner names one. Restate its acceptance criteria first; mark it `done (date)` when all are met and the owner has seen it. Build only what the story needs; if it needs something from a later story, stub it and say so.
 3. For a new agent: write the schema → the prompt file → the agent → a test for its non-LLM logic → wire it into the pipeline → try it with `step <name>`.
 4. Before finishing: `npx tsc --noEmit` and `npm test` pass; update `.env.example`, `config.json` defaults and the config shape in `tech-stack.md` if you added settings; update "Current phase" if a phase finished.
 5. Keep prompts and schemas in sync: changing one means checking the other.

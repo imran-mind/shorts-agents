@@ -2,7 +2,7 @@
 
 A local pipeline that researches, writes, fact-checks, renders and schedules one YouTube Short per run. You approve each video on your phone (Telegram), and it learns from each video's day-3 results. Every step calls Claude Code headless (`claude -p`) and saves its result to a JSON run file in `data/runs/`.
 
-- What and why: `prod-vision.md` · tools: `tech-stack.md` · how to build: `CLAUDE.md` · stories: `backlog.md`
+- What and why: `prod-vision.md` · tools: `tech-stack.md` · how to build: `CLAUDE.md` · stories: `backlog.md` (one file per epic in `backlog/`)
 
 All commands below are run from the project folder. `cli` means `npx tsx src/cli.ts`.
 
