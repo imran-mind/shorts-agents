@@ -19,6 +19,7 @@ import * as video from "./agents/video.ts";
 import { currentRunId, newRunId, ROOT, store } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
 import { createAuth, login, openBrowser } from "./lib/oauth.ts";
+import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./dashboard/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
 import { createComments, youtube } from "./lib/youtube.ts";
@@ -56,9 +57,7 @@ const deps: PipelineDeps = {
 };
 
 // Commands that exist but are built later: name -> story in backlog.md.
-const LATER = new Map([
-  ["schedule", "S9.1"],
-]);
+const LATER = new Map<string, string>();
 
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
@@ -68,7 +67,9 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   tick                       publish approved, replies, analytics (every 30 min)
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
-  replies | analytics | seed | login | telegram-id | dashboard | schedule`;
+  schedule [--print]         install the daily run + 30-min tick as OS jobs (--print: show only)
+  unschedule                 remove them
+  replies | analytics | seed | login | telegram-id | dashboard`;
 
 function runId(args: string[]): string {
   const unknown = args.find((a) => a !== "--new");
@@ -194,6 +195,16 @@ async function main([command, ...args]: string[]): Promise<void> {
       if (!chats.length) console.log("No messages yet: send your bot any message on Telegram, then run this again.");
       for (const c of chats) console.log(`TELEGRAM_CHAT_ID=${c.id}   (${c.name})`);
       if (process.env.TELEGRAM_CHAT_ID) console.log(`.env has TELEGRAM_CHAT_ID=${process.env.TELEGRAM_CHAT_ID}`);
+      return;
+    }
+    case "schedule":
+    case "unschedule": {
+      const cfg = store.cfg();
+      const plan = { root: ROOT, node: process.execPath, runAt: cfg.ops.runAt, tickMinutes: cfg.ops.tickMinutes, log: join(store.dataDir, "agent.log") };
+      if (command === "unschedule") return void console.log(removeJobs(ROOT).join("\n"));
+      if (args.includes("--print")) return void console.log(describeJobs(plan));
+      console.log(installJobs(plan).join("\n"));
+      console.log(`Daily run at ${plan.runAt} (this computer's clock), tick every ${plan.tickMinutes} min, log: ${plan.log}`);
       return;
     }
     case undefined:

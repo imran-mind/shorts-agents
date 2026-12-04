@@ -81,5 +81,9 @@
     "text": "sonnet",
     "research": "sonnet",
     "video": "opus"
+  },
+  "ops": {
+    "runAt": "09:15",
+    "tickMinutes": 30
   }
 }
