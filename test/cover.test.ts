@@ -71,7 +71,7 @@ function setup(t: TestContext, answers: Meta[]) {
   state.episode = "e02";
   state.script = { slug: "s-s", title: "T", lines: LINES };
   state.topic = { topic: "jwt decode", fromMap: true, angle: "a", twist: "decode doesn't verify", why: "w" };
-  return { state, deps: { store: { ...store, cfg }, ask: fakeAsk, exec: fakeExec, videoDir: root } as CoverDeps, prompts, calls };
+  return { state, deps: { store: { ...store, cfg: () => ({ ...cfg(), reply: { ...cfg().reply, guideLink: "" } }) }, ask: fakeAsk, exec: fakeExec, videoDir: root } as CoverDeps, prompts, calls };
 }
 
 test("cover writes the metadata and renders the cover from the chosen line, with one retry", async (t) => {
