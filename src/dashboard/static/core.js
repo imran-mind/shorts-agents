@@ -68,6 +68,13 @@ window.dash={esc,postJson,postBody,poll,say,
   /** Extra breadcrumb text for a page (e.g. the chosen date). */
   crumb(id,text){crumbTail[id]=text;if(current===id)crumbs()},
   go(id){location.hash="#/"+id}};
+// ---- Sidebar: hide to an icon rail and back; remembered on this browser ----
+function sidebar(collapsed){const app=document.querySelector(".app"),t=$("sidetoggle");if(!app||!t)return;
+  app.classList.toggle("collapsed",collapsed);const label=collapsed?"Show menu":"Hide menu";
+  t.setAttribute("aria-expanded",String(!collapsed));t.setAttribute("aria-label",label);t.title=label;
+  for(const a of document.querySelectorAll(".nav a")){const name=a.querySelector("span").textContent;if(collapsed){a.setAttribute("aria-label",name);a.title=name}else{a.removeAttribute("aria-label");a.removeAttribute("title")}}}
+addEventListener("DOMContentLoaded",()=>{sidebar(localStorage.getItem("sidebar")==="collapsed");
+  $("sidetoggle").onclick=()=>{const c=!document.querySelector(".app").classList.contains("collapsed");localStorage.setItem("sidebar",c?"collapsed":"open");sidebar(c)}});
 addEventListener("hashchange",route);
 addEventListener("DOMContentLoaded",()=>{route();poll();setInterval(()=>poll(true),2000)});
 }

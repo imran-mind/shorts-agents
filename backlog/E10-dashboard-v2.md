@@ -69,3 +69,8 @@ Status: done (2026-12-04) · Depends on: S10.10
 Status: done (2026-12-04) · Depends on: S10.11
 - [x] Every POST shows a thin progress bar at the top; the button that started it is disabled with a spinner and a working label (Saving…, Adding…, Approving…), for at least 300 ms so it never flickers, then goes back
 - [x] One place (`send()` in `core.js`) does it for every page; background refresh pauses while a save is in flight so no form redraws half-saved
+
+### S10.13 Collapsible sidebar
+Status: done (2026-12-04) · Depends on: S10.12
+- [x] A chevron button by the logo hides the sidebar to a 72 px icon rail (each icon keeps its name as label and tooltip) and shows it again; the content takes the width
+- [x] Remembered on this browser; under 860 px (top icon bar) there is no toggle

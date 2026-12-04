@@ -148,6 +148,8 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
   .nav{flex-direction:row;gap:4px}
   .nav a{min-height:40px;padding:0 10px;white-space:nowrap;font-size:14px}
   .nav a span{display:none}.nav a[aria-current=page] span{display:inline}
+  .sidetoggle{display:none!important}
+  .app.collapsed{grid-template-columns:1fr}.app.collapsed .brand span{display:none}
 }
 
 /* ---- Profile: connections ---- */
@@ -268,3 +270,18 @@ button[aria-busy=true]{display:inline-flex;align-items:center;justify-content:ce
 .spin{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none;border-style:dotted}.progress i{animation:none;width:100%;opacity:.5}}
+/* ---- Sidebar: hide / show ---- */
+.app{transition:grid-template-columns .18s ease}
+.brand{position:relative}
+.sidetoggle{margin-left:auto;width:32px;height:32px;min-height:32px;padding:0;display:grid;place-items:center;border-radius:9px;border:1.5px solid var(--line);background:var(--card);color:var(--soft)}
+.sidetoggle:hover{color:var(--ink);border-color:var(--ink)}
+.sidetoggle svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+.app.collapsed{grid-template-columns:72px minmax(0,1fr)}
+.app.collapsed .sidebar{padding:20px 10px;align-items:center}
+.app.collapsed .brand{flex-direction:column;gap:12px;padding:4px 0 16px}
+.app.collapsed .brand span,.app.collapsed .nav a span{display:none}
+.app.collapsed .sidetoggle{margin:0}
+.app.collapsed .sidetoggle svg{transform:rotate(180deg)}
+.app.collapsed .nav a{justify-content:center;padding:0;width:48px;position:relative}
+.app.collapsed .nav a .live{position:absolute;top:6px;right:6px;margin:0}
+@media(prefers-reduced-motion:reduce){.app,.sidetoggle svg{transition:none}}

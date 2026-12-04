@@ -30,6 +30,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E7 · Feedback loop](backlog/E07-feedback-loop.md) | 6 | Stats, verdicts, remix, lessons, replies | Flop → lesson → next script obeys | 6/6 |
 | [E8 · Dashboard](backlog/E08-dashboard.md) | 7 | Node graph + channel page | Matches the prototype | 6/6 |
 | [E9 · Operations](backlog/E09-operations.md) | 7 | Schedule, safety, cleanup, runbook | **M4:** a week runs on phone approvals only | 7/7 |
-| [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 12/12 |
+| [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 13/13 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

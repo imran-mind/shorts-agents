@@ -451,3 +451,27 @@ test("loaders: a save shows a spinner on its button and a progress bar, then bot
   await expect(page.locator("#progress")).toBeHidden();
   await expect(page.getByText("Why GPUs love matrix maths")).toBeVisible();
 });
+
+test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {
+  await page.goto("/#/profile");
+  const toggle = page.getByRole("button", { name: "Hide menu" });
+  const label = page.locator('.nav a[data-page="create"] span');
+  await expect(label).toBeVisible();
+  const wide = (await page.locator("main").boundingBox())!.width;
+  await toggle.click();
+  await expect(page.getByRole("button", { name: "Show menu" })).toHaveAttribute("aria-expanded", "false");
+  await expect(label).toBeHidden();
+  // Icons still lead to each page and say where they go.
+  await expect(page.getByRole("link", { name: "Create videos" })).toHaveAttribute("title", "Create videos");
+  await expect.poll(async () => (await page.locator("main").boundingBox())!.width).toBeGreaterThan(wide + 100);
+  await page.reload();
+  await expect(label).toBeHidden();
+  await page.getByRole("link", { name: "Create videos" }).click();
+  await expect(page).toHaveURL(/#\/create$/);
+  await page.getByRole("button", { name: "Show menu" }).click();
+  await expect(label).toBeVisible();
+  await page.reload();
+  await expect(label).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator("#sidetoggle")).toBeHidden();
+});
