@@ -109,3 +109,67 @@ export function applySchedule(raw: Record<string, unknown>, input: ScheduleInput
   if (input.days) change.days = WEEK.filter((d) => input.days!.includes(d));
   raw.ops = { ...(raw.ops as object), ...change };
 }
+
+// ---------- channel profile (Profile & settings, one section at a time) ----------
+
+const text = (max: number, min = 1) => z.string().trim().min(min, { message: "can't be empty" }).max(max, { message: `at most ${max} characters` });
+const SLOT = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A time zone this computer's Intl knows ("Asia/Kolkata", "UTC"). */
+export function validTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One profile section: what its Save sends. */
+export const profileInputSchema = z.discriminatedUnion("section", [
+  z.strictObject({
+    section: z.literal("channel"),
+    values: z.strictObject({
+      channel: text(80),
+      handle: z.string().trim().max(60).regex(/^@?[A-Za-z0-9._-]*$/, { message: "a handle has letters, digits, . _ - only" }),
+      niche: text(120),
+      audience: text(200),
+      description: text(2000),
+    }),
+  }),
+  z.strictObject({
+    section: z.literal("posting"),
+    values: z.strictObject({
+      schedule: z
+        .array(z.string().regex(SLOT, { message: 'a slot looks like "Mon 19:00"' }))
+        .min(1, { message: "add at least one posting slot" })
+        .max(21)
+        .refine((s) => new Set(s).size === s.length, { message: "a slot is listed twice" }),
+      timezone: z.string().refine(validTimezone, { message: "unknown time zone (e.g. Asia/Kolkata)" }),
+    }),
+  }),
+  z.strictObject({
+    section: z.literal("comments"),
+    values: z.strictObject({
+      guideKeyword: z.string().trim().max(30).regex(/^\S*$/, { message: "one word, no spaces" }),
+      guideLink: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "an https link" })]),
+      voice: text(300),
+    }),
+  }),
+]);
+export type ProfileInput = z.infer<typeof profileInputSchema>;
+
+const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const slotKey = (s: string) => DAY_ORDER.indexOf(s.slice(0, 3)) * 10000 + Number(s.slice(4).replace(":", ""));
+
+/** Writes one profile section into the parsed config.json; other keys stay as they are. */
+export function applyProfile(raw: Record<string, unknown>, input: ProfileInput): void {
+  if (input.section === "channel") {
+    const v = input.values;
+    Object.assign(raw, { channel: v.channel, handle: v.handle && !v.handle.startsWith("@") ? `@${v.handle}` : v.handle, niche: v.niche, audience: v.audience, description: v.description });
+  } else if (input.section === "posting") {
+    raw.publish = { ...(raw.publish as object), schedule: [...input.values.schedule].sort((a, b) => slotKey(a) - slotKey(b)), timezone: input.values.timezone };
+  } else {
+    raw.reply = { ...(raw.reply as object), ...input.values };
+  }
+}

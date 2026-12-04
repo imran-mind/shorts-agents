@@ -27,7 +27,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
     closeSync(fd);
   }
 }
-import { applySchedule, applySettings, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
+import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema } from "../lib/settings.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState } from "./data.ts";
 
@@ -327,6 +327,16 @@ export function createDashboard(deps: ServerDeps): Server {
               return json(res, 200, { message: "Deleted" });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/profile") {
+        return void readBody(req)
+          .then((body) => {
+            const input = profileInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${String(i.path.at(-1) ?? "input")}: ${i.message}`).join("; ") });
+            deps.store.updateConfig((raw) => applyProfile(raw, input.data));
+            return json(res, 200, { message: "Saved: every new script uses it" });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }

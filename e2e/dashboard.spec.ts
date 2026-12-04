@@ -340,3 +340,44 @@ test("video generation: no run picker; Reset view clears the selected step and f
   await page.waitForTimeout(2500);
   await expect(page.locator("#info h3")).toHaveText("Click any node");
 });
+
+test("profile: collapsible card; edit a section, save, cancel", async ({ page }) => {
+  await page.goto("/#/profile");
+  const card = page.locator("details#pv");
+  await expect(card).toHaveAttribute("open", "");
+  await page.locator("#pv > summary").click();
+  await expect(page.getByRole("button", { name: "Edit channel" })).toBeHidden();
+  await page.locator("#pv > summary").click();
+
+  // Edit → change the niche → Save → survives a reload.
+  await page.getByRole("button", { name: "Edit channel" }).click();
+  const niche = page.getByLabel("Niche");
+  const before = await niche.inputValue();
+  await niche.fill("Backend and system design");
+  await page.waitForTimeout(2500); // a refresh doesn't wipe what's typed
+  await expect(niche).toHaveValue("Backend and system design");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Saved: every new script uses it.");
+  await page.reload();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Backend and system design");
+
+  // Cancel discards.
+  await page.getByRole("button", { name: "Edit comments" }).click();
+  await page.getByLabel("Keyword").fill("NOPE");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator('.psec[data-sec="comments"]')).toContainText("GUIDE");
+
+  // Posting: add a slot; a bad time zone is refused and the form stays open.
+  await page.getByRole("button", { name: "Edit posting" }).click();
+  await page.getByRole("button", { name: "+ Add a slot" }).click();
+  await page.getByLabel("Time zone").fill("Mars/Base");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator("#pm-posting")).toContainText("unknown time zone");
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // Put the niche back.
+  await page.getByRole("button", { name: "Edit channel" }).click();
+  await page.getByLabel("Niche").fill(before);
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText(before);
+});

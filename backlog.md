@@ -526,6 +526,11 @@ Status: done (2026-12-04) · Depends on: S10.8
 - [x] Video settings change nothing until **Save** (disabled until something changed, "Unsaved changes (n)", Discard); one `POST /api/settings`
 - [x] **Voice engine** dropdown (Google Chirp3-HD, Kokoro) → `video.engine`; **Video engine** dropdown (Remotion, the only one today) → `video.renderer` (default `remotion`)
 
+### S10.10 Editable, collapsible profile
+Status: done (2026-12-04) · Depends on: S10.9
+- [x] The channel card collapses; sections **Channel** (name, handle, niche, audience, description), **Posting** (slots, time zone) and **Comments** (keyword, guide link, reply voice) each have Edit → Save / Cancel
+- [x] `POST /api/profile` validates one section (slots like "Mon 19:00", a known time zone, an https link) and writes only it to config.json
+
 ---
 
 ## Appendix: coverage of the reference repo

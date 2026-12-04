@@ -220,3 +220,27 @@ input[type=date],input[type=time]{font:inherit;min-height:40px;padding:0 10px;bo
 .ideas li.adding{border-color:var(--ink);border-style:solid}
 .ideas li.adding::before{content:"+"!important}
 .warn{color:#9a6700;font-weight:600}
+/* ---- Profile: collapsible card with editable sections ---- */
+.profcard{margin-top:18px;padding:0}
+.profcard>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:14px;padding:16px 18px}
+.profcard>summary::-webkit-details-marker{display:none}
+.profcard>summary .pmain{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;flex:1}
+.profcard .pname{font:700 22px 'Space Grotesk',Inter,sans-serif}
+.profcard .chev{width:12px;height:12px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg);transition:transform .2s;margin-right:6px}
+.profcard[open] .chev{transform:rotate(-135deg)}
+.profcard>summary:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:12px}
+.profcard>p.small{padding:0 18px 16px;margin:0}
+.psec{border-top:1.5px solid var(--line);padding:14px 18px}
+.psec header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.psec header h3{margin:0;font-size:17px}
+.psec .edit{min-height:36px;padding:0 14px;font-size:14px}
+.psec.editing{background:var(--bg)}
+.psec .facts{margin-top:8px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px 14px;margin:10px 0}
+.fgrid label,.psec form>label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft)}
+.fgrid .wide{grid-column:1/-1}
+.psec input[type=text],.psec textarea{font:15px/1.4 Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+.psec form>label{margin:10px 0;max-width:320px}
+.slots{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:8px}
+.slots li{display:flex;gap:8px;align-items:center}
+.slots .rm{min-height:38px;width:38px;padding:0;font-size:18px}

@@ -323,3 +323,18 @@ test("log: streams the running job's output, then shows it as finished", async (
   b = await log();
   assert.deepEqual([b.text, b.live, b.title], ["", false, "run finished"]);
 });
+
+test("profile: a section saves to config.json; a bad one changes nothing", async (t) => {
+  const s = await setup(t);
+  const send = (b: unknown) =>
+    fetch(`${s.base}/api/profile`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(b) });
+  const r = await send({ section: "posting", values: { schedule: ["Wed 18:00", "Sat 10:00"], timezone: "Asia/Kolkata" } });
+  assert.equal(r.status, 200);
+  const cfg = JSON.parse(readFileSync(join(s.root, "config.json"), "utf8"));
+  assert.deepEqual([cfg.publish.schedule, cfg.publish.timezone, cfg.publish.requireApproval], [["Wed 18:00", "Sat 10:00"], "Asia/Kolkata", true]);
+  assert.deepEqual(s.store.cfg().publish.schedule, ["Wed 18:00", "Sat 10:00"]);
+  const bad = await send({ section: "posting", values: { schedule: ["Wed 6pm"], timezone: "Asia/Kolkata" } });
+  assert.equal(bad.status, 400);
+  assert.match(((await bad.json()) as { error: string }).error, /slot looks like "Mon 19:00"/);
+  assert.deepEqual(s.store.cfg().publish.schedule, ["Wed 18:00", "Sat 10:00"]);
+});

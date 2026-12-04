@@ -1,4 +1,4 @@
-// Profile & settings page: the channel card, video settings (language, length, voices, engines) and the connections.
+// Profile & settings page: the channel card (editable, collapsible), video settings (language, length, voices, engines) and the connections.
 {
 const {esc,postBody,poll}=window.dash;const $=id=>document.getElementById(id);let lastProfile="",lastVideo="",lastConn="";
 const val=(v,ph)=>v?esc(v):`<span class="blank">${esc(ph)}</span>`;
@@ -6,13 +6,56 @@ const isBlank=v=>!v||/^\[.*\]$/.test(String(v).trim()); // config placeholders l
 const voiceName=v=>String(v).split("-").pop(); // en-IN-Chirp3-HD-Fenrir → Fenrir
 const select=(id,key,options,current)=>`<select id="${id}" data-setting="${key}">${options.map(([v,t])=>`<option value="${esc(v)}"${String(current)===String(v)?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
 
-function profile(P){const pkey=JSON.stringify([P.name,P.handle,P.niche,P.description,P.audience,P.schedule,P.keyword]);if(pkey===lastProfile)return;lastProfile=pkey;
-const name=isBlank(P.name)?"":P.name;
-const ini=(name||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
-const handle=isBlank(P.handle)?"":P.handle;
-$("pv").innerHTML=`<div class="av" aria-hidden="true">${esc(ini)}</div><div class="pmain"><h2>${val(name,"Channel name")}<span class="handle">${handle?esc(handle.startsWith("@")?handle:"@"+handle):"@handle (set it in config.json)"}</span></h2><span class="genre">${val(isBlank(P.niche)?"":P.niche,"Add your niche in config.json")}</span><p class="pdesc">${val(isBlank(P.description)?"":P.description,"What every video does: set description in config.json")}</p></div>
-<dl class="facts"><div><dt>Audience</dt><dd>${val(isBlank(P.audience)?"":P.audience,"Who it's for")}</dd></div><div><dt>Posting schedule</dt><dd>${esc(P.schedule)}</dd></div><div><dt>Comment keyword</dt><dd>${P.keyword?"“"+esc(P.keyword)+"” → your guide":val("","Keyword for your guide")}</dd></div></dl>
-<p class="small" style="flex:1 1 100%">Name, niche, description and audience live in config.json; every writing prompt uses them.</p>`}
+// ---- Channel profile: a collapsible card; each section has Edit, then Save / Cancel ----
+let editing="",flashSec=null; // flashSec: [section, message, class] after a save or a refusal
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const SECTIONS={
+  channel:{title:"Channel",
+    view:P=>`<dl class="facts"><div><dt>Name</dt><dd>${val(isBlank(P.name)?"":P.name,"Channel name")}</dd></div><div><dt>Handle</dt><dd>${val(isBlank(P.handle)?"":P.handle,"@handle")}</dd></div><div><dt>Niche</dt><dd>${val(isBlank(P.niche)?"":P.niche,"Your niche")}</dd></div><div><dt>Audience</dt><dd>${val(isBlank(P.audience)?"":P.audience,"Who it's for")}</dd></div><div style="grid-column:1/-1"><dt>Description</dt><dd class="pdesc">${val(isBlank(P.description)?"":P.description,"What every video does")}</dd></div></dl>`,
+    form:P=>`<div class="fgrid">${field("p-channel","Name",P.name,80)}${field("p-handle","Handle",P.handle,60)}${field("p-niche","Niche",P.niche,120)}${field("p-audience","Audience",P.audience,200)}<label class="wide" for="p-description">Description<textarea id="p-description" rows="5" maxlength="2000">${esc(P.description)}</textarea></label></div>`,
+    values:()=>({channel:$("p-channel").value,handle:$("p-handle").value,niche:$("p-niche").value,audience:$("p-audience").value,description:$("p-description").value})},
+  posting:{title:"Posting",
+    view:P=>`<dl class="facts"><div><dt>Slots</dt><dd>${esc((P.slots||[]).join(", "))}</dd></div><div><dt>Time zone</dt><dd>${esc(P.timezone)}</dd></div></dl><p class="small">One video per slot, after you approve it.</p>`,
+    form:P=>`<ol class="slots" id="p-slots">${(P.slots||[]).map(slotRow).join("")}</ol><button type="button" id="p-addslot">+ Add a slot</button>${field("p-timezone","Time zone",P.timezone,60)}`,
+    values:()=>({schedule:[...document.querySelectorAll("#p-slots li")].map(li=>`${li.querySelector("select").value} ${li.querySelector("input").value}`),timezone:$("p-timezone").value})},
+  comments:{title:"Comments",
+    view:P=>`<dl class="facts"><div><dt>Keyword</dt><dd>${P.keyword?"“"+esc(P.keyword)+"” → your guide":val("","Keyword for your guide")}</dd></div><div><dt>Guide link</dt><dd>${val(P.guideLink,"No link yet")}</dd></div><div style="grid-column:1/-1"><dt>Reply voice</dt><dd>${esc(P.replyVoice)}</dd></div></dl>`,
+    form:P=>`<div class="fgrid">${field("p-keyword","Keyword",P.keyword,30)}${field("p-link","Guide link (https)",P.guideLink,300)}<label class="wide" for="p-rvoice">Reply voice<textarea id="p-rvoice" rows="2" maxlength="300">${esc(P.replyVoice)}</textarea></label></div>`,
+    values:()=>({guideKeyword:$("p-keyword").value,guideLink:$("p-link").value,voice:$("p-rvoice").value})},
+};
+function field(id,label,v,max){return `<label for="${id}">${esc(label)}<input type="text" id="${id}" value="${esc(v??"")}" maxlength="${max}"></label>`}
+function slotRow(slot){const [d,t]=String(slot||"Mon 19:00").split(" ");return `<li><select aria-label="Day">${DAYS.map(x=>`<option${x===d?" selected":""}>${x}</option>`).join("")}</select><input type="time" aria-label="Time" value="${esc(t)}"><button type="button" class="rm" aria-label="Remove this slot">×</button></li>`}
+
+function profile(P){
+  if(editing)return; // never redraw under the owner's typing
+  const pkey=JSON.stringify([P.name,P.handle,P.niche,P.description,P.audience,P.slots,P.timezone,P.keyword,P.guideLink,P.replyVoice,flashSec]);if(pkey===lastProfile)return;lastProfile=pkey;
+  draw(P)}
+function draw(P){
+  const name=isBlank(P.name)?"":P.name;
+  const ini=(name||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+  const handle=isBlank(P.handle)?"":P.handle;
+  const card=$("pv");
+  card.innerHTML=`<summary><span class="av" aria-hidden="true">${esc(ini)}</span><span class="pmain"><b class="pname">${val(name,"Channel name")}</b><span class="handle">${handle?esc(handle.startsWith("@")?handle:"@"+handle):"@handle"}</span><span class="genre">${val(isBlank(P.niche)?"":P.niche,"Your niche")}</span></span><span class="chev" aria-hidden="true"></span></summary>
+  ${Object.entries(SECTIONS).map(([k,sec])=>`<section class="psec${editing===k?" editing":""}" data-sec="${k}" aria-labelledby="ps-${k}">
+  <header><h3 id="ps-${k}">${sec.title}</h3>${editing===k?"":`<button type="button" class="edit" data-edit="${k}" aria-label="Edit ${sec.title.toLowerCase()}">Edit</button>`}</header>
+  ${editing===k?`<form data-form="${k}">${sec.form(P)}<div class="bar"><button class="main" type="submit">Save</button><button type="button" data-cancel>Cancel</button><span class="small" role="status" id="pm-${k}"></span></div></form>`:sec.view(P)}
+  ${editing!==k&&flashSec&&flashSec[0]===k?`<p class="small ${flashSec[2]}" role="status">${esc(flashSec[1])}</p>`:""}
+  </section>`).join("")}
+  <p class="small">Every writing prompt uses these, so changes apply to the next script.</p>`;
+  for(const b of card.querySelectorAll("[data-edit]"))b.onclick=()=>{editing=b.dataset.edit;flashSec=null;draw(window.dash.state.profile);const f=card.querySelector("form input,form textarea");if(f)f.focus()};
+  const form=card.querySelector("form[data-form]");
+  if(form){
+    form.querySelector("[data-cancel]").onclick=()=>{editing="";lastProfile="";profile(window.dash.state.profile)};
+    form.onsubmit=e=>{e.preventDefault();saveSection(form.dataset.form)};
+    form.onkeydown=e=>{if(e.key==="Escape")form.querySelector("[data-cancel]").click()};
+    const add=$("p-addslot");if(add)add.onclick=()=>{$("p-slots").insertAdjacentHTML("beforeend",slotRow("Mon 19:00"));bindSlots()};
+    bindSlots();
+  }
+}
+function bindSlots(){for(const b of document.querySelectorAll("#p-slots .rm"))b.onclick=()=>b.closest("li").remove()}
+async function saveSection(k){const msg=$("pm-"+k);
+  try{const r=await postBody("/api/profile",{section:k,values:SECTIONS[k].values()});editing="";flashSec=[k,r.message+".","ok"];lastProfile="";await poll();profile(window.dash.state.profile)}
+  catch(e){msg.textContent="Not saved: "+e.message;msg.className="small err"}}
 
 // ---- Video settings: a form with one Save ----
 const FIELDS=[["set-lang","language"],["set-len","targetSeconds"],["set-voice","voice"],["set-hvoice","hinglishVoice"],["set-engine","engine"],["set-renderer","renderer"]];
