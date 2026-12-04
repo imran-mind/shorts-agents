@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { readJSON, writeJSON } from "./store.ts";
+import { retrying } from "./retry.ts";
 
 export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
@@ -72,7 +73,7 @@ async function postForm(doFetch: typeof fetch, body: Record<string, string>): Pr
 /** Exchanges the redirect's code for tokens and saves the refresh token. */
 export async function exchangeCode(c: OAuthClient, code: string, redirectUri: string, verifier: string): Promise<SavedToken> {
   const { id, secret } = requireClient(c);
-  const json = await postForm(c.fetch ?? fetch, {
+  const json = await postForm(c.fetch ?? retrying(fetch, { retryWrites: true }), {
     code, client_id: id, client_secret: secret, redirect_uri: redirectUri, grant_type: "authorization_code", code_verifier: verifier,
   });
   if (typeof json.refresh_token !== "string") throw new Error("Google sent no refresh token: remove the app's access at myaccount.google.com/permissions and run `login` again");
@@ -95,7 +96,7 @@ export function createAuth(c: OAuthClient) {
       const saved = readJSON(tokenPath(c.dataDir), null) as SavedToken | null;
       if (!saved?.refresh_token) throw new Error("YouTube login missing: run `npx tsx src/cli.ts login`");
       const { id, secret } = requireClient(c);
-      const json = await postForm(c.fetch ?? fetch, { client_id: id, client_secret: secret, refresh_token: saved.refresh_token, grant_type: "refresh_token" });
+      const json = await postForm(c.fetch ?? retrying(fetch, { retryWrites: true }), { client_id: id, client_secret: secret, refresh_token: saved.refresh_token, grant_type: "refresh_token" });
       const token = String(json.access_token ?? "");
       if (!token) throw new Error("Google returned no access token");
       cached = { token, until: now() + (Number(json.expires_in ?? 3600) - 60) * 1000 };

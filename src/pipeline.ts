@@ -20,6 +20,20 @@ export class Paused extends Error {}
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lockPath = (store: Store) => join(store.dataDir, "run.lock");
 
+const CLI = "npx tsx src/cli.ts";
+
+/** The Telegram text for a failed step: what broke, and the commands that fix and resume it. */
+export function failureText(step: string, error: string, runId: string): string {
+  const fix = error.match(/`(npx tsx src\/cli\.ts [^`]+|claude)`/)?.[1];
+  return [
+    `Shorts Agent stopped at "${step}" (run ${runId}):`,
+    error.slice(0, 400),
+    ...(fix ? [`Fix: ${fix}`] : []),
+    `Then resume with: ${CLI} run`,
+    `Or redo only this step: ${CLI} step ${step}`,
+  ].join("\n");
+}
+
 /** Runs one step and records the outcome. Returns false if it failed. */
 async function execute(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
   if (step === "video") {
@@ -61,7 +75,7 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
     run.note(`${step} FAILED: ${message(e)}`);
     process.exitCode = 1;
     try {
-      await deps.notify?.(`Shorts Agent stopped at "${step}": ${message(e).slice(0, 300)}`);
+      await deps.notify?.(failureText(step, message(e), run.date));
     } catch (notifyError) {
       run.note(`notification failed: ${message(notifyError)}`);
     }

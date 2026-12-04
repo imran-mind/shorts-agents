@@ -222,6 +222,17 @@ async function main([command, ...args]: string[]): Promise<void> {
 try {
   await main(process.argv.slice(2));
 } catch (e) {
-  console.error(e instanceof Error ? e.message : e);
+  const text = e instanceof Error ? e.message : String(e);
+  console.error(text);
   process.exitCode = 1;
+  // Scheduled commands run unattended: say so on the phone too.
+  const command = process.argv[2];
+  if (command === "tick" || command === "run" || command === "plan") {
+    const tg = telegramFromEnv();
+    if (tg.configured()) {
+      await tg.notify(`Shorts Agent "${command}" failed:
+${text.slice(0, 400)}
+Fix it, then: npx tsx src/cli.ts ${command}`).catch(() => {});
+    }
+  }
 }

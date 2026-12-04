@@ -3,6 +3,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { store as defaultStore, type Store } from "./store.ts";
+import { retrying } from "./retry.ts";
 
 export const MAX_VIDEO_BYTES = 49 * 1024 * 1024; // the Bot API's upload limit is 50 MB
 export const MAX_CAPTION = 1024;
@@ -61,7 +62,7 @@ export interface TelegramOptions {
 }
 
 export function createTelegram(opts: TelegramOptions) {
-  const doFetch = opts.fetch ?? fetch;
+  const doFetch = opts.fetch ?? retrying(fetch, { retryWrites: true }); // a repeated message is harmless
   const configured = () => Boolean(opts.token && opts.chatId);
 
   async function call<T>(method: string, body: Record<string, unknown> | FormData): Promise<T> {

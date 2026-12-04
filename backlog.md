@@ -440,9 +440,9 @@ Status: done (2026-12-04) · Depends on: S1.3
 - [x] Optional `limits.dailyUsd` in config: the pipeline stops before the video step if exceeded, and notifies
 
 ### S9.3 Resilience
-Status: todo · Depends on: S1.5
-- [ ] Retries with backoff for network calls (YouTube, Telegram), not for Claude schema failures
-- [ ] Clear Telegram message on any failure with the step and the fix command
+Status: done (2026-12-04) · Depends on: S1.5
+- [x] Retries with backoff for network calls (YouTube, Telegram), not for Claude schema failures
+- [x] Clear Telegram message on any failure with the step and the fix command
 
 ### S9.4 Cleanup
 Status: todo · Depends on: S6.5

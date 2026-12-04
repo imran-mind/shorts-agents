@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { readJSON, store, writeJSON } from "./store.ts";
+import { retrying } from "./retry.ts";
 
 const API = "https://www.googleapis.com/youtube/v3/";
 /** Google's default daily quota per project. */
@@ -152,7 +153,7 @@ function apiError(endpoint: Endpoint, status: number, body: unknown): Error {
 }
 
 export function createYouTube(deps: YouTubeDeps) {
-  const fetchFn = deps.fetch ?? fetch;
+  const fetchFn = deps.fetch ?? retrying(fetch);
 
   async function get(endpoint: Endpoint, params: Record<string, string>): Promise<unknown> {
     // The key never goes into the cache key, the cache file or an error message.
@@ -351,7 +352,7 @@ async function uploadError(what: string, res: Response): Promise<Error> {
 
 /** Resumable videos.insert and thumbnails.set, with an OAuth access token. */
 export function createUploader(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch; readFile?: (path: string) => Promise<Uint8Array<ArrayBuffer>> }) {
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? retrying(fetch); // writes only retried on 429
   const read = deps.readFile ?? (async (p: string) => new Uint8Array(await (await import("node:fs/promises")).readFile(p)));
   const auth = async () => ({ authorization: `Bearer ${await deps.accessToken()}` });
   return {
@@ -403,7 +404,7 @@ export function parseReport(body: unknown): AnalyticsMetrics | null {
 }
 
 export function createAnalytics(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch }) {
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? retrying(fetch); // writes only retried on 429
   return {
     /** Lifetime totals for one of my videos between two dates (YYYY-MM-DD). */
     async video(videoId: string, startDate: string, endDate: string): Promise<AnalyticsMetrics | null> {
@@ -478,7 +479,7 @@ export function parseThreads(body: unknown): CommentThread[] {
  * login; replying needs the login (youtube.force-ssl).
  */
 export function createComments(deps: { apiKey: () => string | undefined; accessToken: (() => Promise<string>) | null; fetch?: typeof fetch }) {
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? retrying(fetch); // writes only retried on 429
   return {
     async threads(videoId: string, max = 100): Promise<CommentThread[]> {
       const q = new URLSearchParams({ part: "snippet,replies", videoId, maxResults: String(Math.min(max, 100)), order: "time", textFormat: "plainText" });

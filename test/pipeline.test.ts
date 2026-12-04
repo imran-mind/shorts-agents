@@ -57,7 +57,8 @@ test("a failure stops, is recorded and notified; the next run resumes there", as
   const saved = s.store.runState(ID);
   assert.deepEqual([saved.done, saved.current, saved.failed, saved.costUsd], [["a"], null, "b", 0.5]);
   assert.match(saved.log.at(-1) ?? "", /b FAILED: no luck$/);
-  assert.deepEqual(s.notices, ['Shorts Agent stopped at "b": no luck']);
+  assert.equal(s.notices.length, 1);
+  assert.match(s.notices[0] ?? "", /^Shorts Agent stopped at "b" \(run .+\):\nno luck\nThen resume with: npx tsx src\/cli\.ts run\nOr redo only this step: npx tsx src\/cli\.ts step b$/);
   assert.equal(existsSync(s.lock), false);
 
   s.fail.clear();
