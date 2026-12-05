@@ -16,7 +16,7 @@ Look for:
 - Repetition: the same scene type more than twice in a row.
 
 How to fix:
-- Prefer editing the plan file {{plan}}: change props, the scene type, or the cue word. Keep it valid: exactly one scene per line, cue words copied from their line, LoopEnd on the last line, props within the limits in src/lib/scenes.ts of the parent repo (labels ≤ 30 characters, BigText ≤ 40, code ≤ 8 lines of ≤ 34 characters; icons only from that file's list).
+- Prefer editing the plan file {{plan}}: change props, the scene type, or the cue word. Keep it valid: exactly one scene per line, cue words copied from their line, Takeaway on the last line (older episodes may keep LoopEnd), props within the limits in src/lib/scenes.ts of the parent repo (labels ≤ 30 characters, BigText ≤ 40, code ≤ 8 lines of ≤ 34 characters; icons only from that file's list).
 - Edit a scene component in src/scenes/ only for a layout bug that props can't fix, and then run `npx tsc --noEmit`.
 - Never change the script's words, src/scripts.json, the timing or the voice.
 - Fix only real problems. If the sheet looks right, change nothing.

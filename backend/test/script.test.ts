@@ -16,7 +16,7 @@ function goodScript(): ScriptOutput {
   const line = "one two three four five six seven eight nine ten eleven twelve thirteen.";
   const lines = Array.from({ length: 14 }, () => line);
   lines[0] = "You shipped this bug a hundred times, so why does it keep coming back?"; // 14 words
-  lines[13] = "and that is exactly why one click turns into two orders when"; // 12 words, no end stop
+  lines[13] = "So one click turns into two orders when the server forgets it."; // 12 words: the takeaway
   return { slug: "junior-vs-senior", title: "Junior vs senior code", lines };
 }
 
@@ -39,7 +39,6 @@ test("line count and total words must be in range", () => {
   assert.deepEqual(checkScript(short, LIMITS), [
     "11 lines; it must have 12 to 16",
     "144 spoken words; it must have 170 to 210",
-    'the last line ends with "."; it must be a half sentence that runs back into line 0',
   ]);
   const long = { ...goodScript(), lines: [...goodScript().lines.slice(0, 13), ...goodScript().lines.slice(0, 4)] };
   assert.ok(checkScript(long, LIMITS).includes("17 lines; it must have 12 to 16"));
@@ -60,17 +59,21 @@ test("no line over 22 words; no empty lines", () => {
   assert.ok(failures.includes("line 4 is empty"));
 });
 
-test("the last line must be a half sentence: no . ! or ? at the end; … is fine", () => {
-  for (const end of [".", "!", "?"]) {
+test("the last line is the complete takeaway: it ends with . or !, never ? … or a half sentence", () => {
+  const base = "So one click turns into two orders when the server forgets it";
+  for (const end of [".", "!", ".\"", "!)"]) {
     const s = goodScript();
-    s.lines[13] = `and that is exactly why one click turns into two orders when${end}`;
-    assert.match(checkScript(s, LIMITS).join(), /last line ends with/, end);
-  }
-  for (const end of ["...", "…", ""]) {
-    const s = goodScript();
-    s.lines[13] = `and that is exactly why one click turns into two orders when${end}`;
+    s.lines[13] = `${base}${end}`;
     assert.deepEqual(checkScript(s, LIMITS), [], end);
   }
+  for (const end of ["?", "...", "…", "", ","]) {
+    const s = goodScript();
+    s.lines[13] = `${base}${end}`;
+    assert.match(checkScript(s, LIMITS).join(), /last line ends with .*complete takeaway/, JSON.stringify(end));
+  }
+  const s = goodScript();
+  s.lines[13] = "So that is why we call it an [A P I|API]."; // markup at the end: the shown side counts
+  assert.deepEqual(checkScript(s, { ...LIMITS, minWords: 0 }), []);
 });
 
 test("unfilled hook slots, unmatched brackets and bad slugs are caught", () => {
@@ -124,6 +127,18 @@ test("script sends topic, hook, lessons and limits, and saves a valid script", a
   assert.deepEqual([saved.slug, saved.lines.length, saved.words, saved.hookType], ["junior-vs-senior", 14, 182, "Question"]);
   // The run keeps the settings it was written with.
   assert.deepEqual(s.state.settings, { language: "hinglish", targetSeconds: 70 });
+});
+
+test("the takeaway goes into the prompt; a run from before S3.7 (no takeaway) uses its twist", async (t) => {
+  const withTakeaway = setup(t, [goodScript()]);
+  withTakeaway.state.topic = { ...(withTakeaway.state.topic as object), takeaway: "A server needs a key to spot the same order twice." };
+  await run(withTakeaway.state, withTakeaway.deps);
+  assert.ok(withTakeaway.prompts[0]?.includes("The takeaway (what the viewer must leave with): A server needs a key to spot the same order twice."));
+  assert.ok(withTakeaway.prompts[0]?.includes("The last line is the takeaway"));
+
+  const old = setup(t, [goodScript()]); // its topic has no takeaway
+  await run(old.state, old.deps);
+  assert.ok(old.prompts[0]?.includes("The takeaway (what the viewer must leave with): disabling the button isn't enough"));
 });
 
 test("a failing script gets one retry with the failures listed, then the step fails", async (t) => {

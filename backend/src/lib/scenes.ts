@@ -40,8 +40,10 @@ export const sceneProps = {
   }),
   /** A question with a big "?". Cue: the "?" shakes. */
   QuestionCard: z.object({ question: text(70) }),
-  /** The last line: text with a loop arrow. Cue: the arrow spins. */
+  /** Older episodes' last line: text with a loop arrow. Cue: the arrow spins. New plans end on Takeaway. */
   LoopEnd: z.object({ text: text(50) }),
+  /** The last line: the lesson, with a check mark. Cue: the check draws itself (S3.7). */
+  Takeaway: z.object({ text: text(50) }),
 };
 
 export type SceneName = keyof typeof sceneProps;
@@ -59,7 +61,7 @@ const entry = <N extends SceneName>(scene: N) =>
 
 export const sceneEntrySchema = z.discriminatedUnion("scene", [
   entry("BigText"), entry("IconPop"), entry("Compare"), entry("NumberCounter"),
-  entry("Steps"), entry("CodeBlock"), entry("QuestionCard"), entry("LoopEnd"),
+  entry("Steps"), entry("CodeBlock"), entry("QuestionCard"), entry("LoopEnd"), entry("Takeaway"),
 ]);
 export type SceneEntry = z.infer<typeof sceneEntrySchema>;
 

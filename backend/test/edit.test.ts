@@ -16,15 +16,15 @@ test("parseChanged reads the CHANGED line", () => {
   assert.equal(parseChanged("did a thing"), "did a thing");
 });
 
-// 14 lines of 13 words (182 words); the last a half sentence.
+// 14 lines of 13 words (182 words); the last the takeaway.
 const LINES = Array.from({ length: 14 }, (_, i) =>
-  i === 13 ? "and that is exactly why one click turns into two orders when" : `line ${i} says something about servers and their retries in production today, sure.`,
+  i === 13 ? "So one click turns into two orders when the server forgets it." : `line ${i} says something about servers and their retries in production today, sure.`,
 );
 const PLAN: ScenePlan = {
   mood: "calm",
   scenes: LINES.map((_, i) =>
     i === 13
-      ? { line: i, scene: "LoopEnd" as const, cueWord: "orders", props: { text: "Loop" } }
+      ? { line: i, scene: "Takeaway" as const, cueWord: "orders", props: { text: "One key, one order" } }
       : { line: i, scene: "IconPop" as const, cueWord: "servers", props: { icon: "server" as const, label: `L${i}` } },
   ),
 };

@@ -44,3 +44,13 @@ Status: done (2026-12-04) · Depends on: S1.5
 Status: blocked (owner check M1: run `plan` on 3 different days; built and verified 2026-12-04) · Depends on: S3.4, S3.5
 - [x] `plan` runs research → hooks → strategy → script → factcheck → style and prints title + numbered lines + fact-check summary + cost
 - [ ] **Owner check (M1):** run `plan` on 3 different days; iterate prompts until the owner would post the script
+
+### S3.7 Conclusive ending
+Status: done (2026-12-05) · Depends on: S3.3, S4.4
+The owner: explainers felt half-finished. Every Short is a small complete story with a happy ending, not a loop.
+- [x] Strategy also returns `takeaway`: the one complete idea the viewer leaves with (old runs fall back to the twist)
+- [x] Script prompt: the hook asks a question this Short answers; mechanism without gaps; twist; resolution of the opening problem; the last line is the takeaway as one complete sentence. No loop, cliffhanger, "part 2" or call to action
+- [x] Checked in code: the last line ends with `.` or `!` (not `?`, `…` or a half sentence); revise, edit and fact-check prompts keep it (the takeaway is fact-checked like any claim)
+- [x] New `Takeaway` scene (check mark + the lesson) on the last line; `LoopEnd` stays valid only so older episodes can be edited
+- [x] Hooks must ask something a Short can fully answer; dashboard format says "explainer Short"
+- [x] **Owner check:** a `plan` on an explainer topic (e.g. "What are tokens in AI") reads as complete, and its video ends on the Takeaway scene

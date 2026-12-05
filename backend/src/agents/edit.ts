@@ -6,7 +6,7 @@ import { ask, work } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { checkPlan, planScenes } from "../lib/scenePlan.ts";
 import { scenePlanSchema } from "../lib/scenes.ts";
-import { scriptSchema, strategySchema } from "../lib/schemas.ts";
+import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { languageRule, settingsOf } from "../lib/settings.ts";
@@ -97,7 +97,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
       const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));
       if (!plan.success || checkPlan(plan.data, checked).length) {
-        const topic = strategySchema.safeParse(state.topic);
+        const topic = savedTopicSchema.safeParse(state.topic);
         const fresh = await planScenes(
           { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
           { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "edit") },

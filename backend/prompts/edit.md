@@ -11,8 +11,8 @@ Working folder: the video project (Remotion). Files:
 
 Rules:
 - Change only what the request asks for. Keep everything else as it is.
-- Change the script's words only if the request is about what is said. Then keep the same number of lines, keep the last line a half sentence that runs back into line 0 (no full stop), keep the total between {{min_words}} and {{max_words}} spoken words, and never add a claim the original script didn't make.
-- Keep the plan valid: one scene per line, cue words copied from their line, LoopEnd on the last line.
+- Change the script's words only if the request is about what is said. Then keep the same number of lines, keep the last line the complete takeaway, one sentence ending with a full stop (if it is still an old half sentence, finish it into that takeaway), keep the total between {{min_words}} and {{max_words}} spoken words, and never add a claim the original script didn't make.
+- Keep the plan valid: one scene per line, cue words copied from their line, Takeaway on the last line (older episodes may keep LoopEnd).
 - Don't touch the timing, the voice or anything in out/.
 
 Finish with exactly one last line: `CHANGED: <one short sentence the owner will read on their phone>`

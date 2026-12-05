@@ -114,7 +114,7 @@ test("video settings: changes wait for Save, then survive a reload", async ({ pa
   await save.click();
   await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
   expect(posts).toBe(1);
-  await expect(page.locator("#p-format")).toContainText("≈30 s loop Short (86–106 words)");
+  await expect(page.locator("#p-format")).toContainText("≈30 s explainer Short (86–106 words)");
   await expect(save).toBeDisabled();
 
   await page.reload();

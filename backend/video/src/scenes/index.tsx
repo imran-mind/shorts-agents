@@ -9,10 +9,11 @@ import { LoopEnd } from "./LoopEnd.tsx";
 import { NumberCounter } from "./NumberCounter.tsx";
 import { QuestionCard } from "./QuestionCard.tsx";
 import { Steps } from "./Steps.tsx";
+import { Takeaway } from "./Takeaway.tsx";
 import type { SceneProps } from "./kit.tsx";
 
 export const SCENES: { [N in SceneName]: React.FC<SceneProps<N>> } = {
-  BigText, IconPop, Compare, NumberCounter, Steps, CodeBlock, QuestionCard, LoopEnd,
+  BigText, IconPop, Compare, NumberCounter, Steps, CodeBlock, QuestionCard, LoopEnd, Takeaway,
 };
 
 /** Renders one planned scene. */

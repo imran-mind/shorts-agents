@@ -15,4 +15,4 @@ Rules:
 - Add no new facts. Never claim more than a source says.
 - Make each fixed line the same length or shorter: the whole script must stay under {{max_words}} spoken words.
 - Keep the line's voice, its role in the story, and [spoken|SHOWN] markup for anything the voice would misread.
-- The last line, if flagged, must stay a half sentence that runs back into line 0 (no full stop, "!" or "?").
+- The last line, if flagged, must stay the complete takeaway: one sentence that answers the hook's question and ends with a full stop (never a question or a half sentence).

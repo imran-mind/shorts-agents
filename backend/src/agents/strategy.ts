@@ -173,5 +173,5 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
 
   store.contentMap.set(markToday(map, choice, state.date, store.today()));
   state.topic = choice;
-  state.note(`strategy: "${choice.topic}" ${choice.fromMap ? "(proven)" : "(new idea)"} — twist: ${choice.twist}`);
+  state.note(`strategy: "${choice.topic}" ${choice.fromMap ? "(proven)" : "(new idea)"} — twist: ${choice.twist} — takeaway: ${choice.takeaway}`);
 }

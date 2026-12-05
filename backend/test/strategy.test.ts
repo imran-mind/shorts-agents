@@ -11,7 +11,7 @@ import type { ContentMap, Strategy } from "../src/lib/schemas.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 
 const added = "2026-11-01";
-const pick = (topic: string, fromMap = true): Strategy => ({ topic, fromMap, angle: "a", twist: "t", why: "w" });
+const pick = (topic: string, fromMap = true): Strategy => ({ topic, fromMap, angle: "a", twist: "t", takeaway: "k", why: "w" });
 
 function temp(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "shorts-strategy-"));

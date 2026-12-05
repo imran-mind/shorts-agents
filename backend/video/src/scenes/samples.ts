@@ -25,4 +25,5 @@ export const SAMPLE_SCENES: SceneEntry[] = [
   },
   { line: 6, scene: "QuestionCard", cueWord: "why", props: { question: "So why does it still break?" } },
   { line: 7, scene: "LoopEnd", cueWord: "look", props: { text: "And if you're wondering how I knew where to look" } },
+  { line: 8, scene: "Takeaway", cueWord: "key", props: { text: "One key = one order" } },
 ];
