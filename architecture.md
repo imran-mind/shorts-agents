@@ -91,6 +91,8 @@ without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx stat
 | `/api/schedule` · `/api/settings` · `/api/profile` | POST | run mode, video settings, channel profile sections |
 | `/api/reply?id=&action=` | POST | post, skip or rewrite a reply draft |
 | `/api/secret?name=` | POST | one key in full: only for a browser on this computer, never through a tunnel |
+| `/api/auth/me` | GET | login on? and the signed-in email (open without a session) |
+| `/api/auth/request` · `/api/auth/verify` · `/api/auth/logout` | POST | email a 6-digit code · check it and set the session cookie · end the session (open without a session) |
 
 Types for every request and response live in `backend/src/api/types.ts`. Changing a route means changing that file,
 the server, the frontend client and the API tests together.
@@ -119,6 +121,15 @@ the server, the frontend client and the API tests together.
   proxy/tunnel headers and a local Origin.
 - The frontend sends a strict CSP (`script-src 'self'`), renders text through React (no `dangerouslySetInnerHTML`),
   and builds links only from `https:` URLs.
+- **Login with an email code (E13).** On when MongoDB and SMTP (`SMTP_USER`, `SMTP_PASS`: Gmail + app password) are
+  set; off otherwise (the dashboard prints why). When on, every route except `/api/auth/*` answers 401 without a session
+  (the session check sits right after the Host/Origin/header checks in `server.ts`); the frontend shows its login page
+  until `/api/auth/me` has an email, and goes back to it on any 401. Rules (`backend/src/lib/auth.ts`): 6-digit codes
+  from `crypto.randomInt`, valid 10 minutes, salted SHA-256 stored only, 5 wrong tries burn a code, resend after 60 s,
+  5 codes per email per hour, 10 requests per IP per 10 minutes; sessions are 32 random bytes in an `HttpOnly;
+  SameSite=Strict` cookie (`Secure` over https) for 30 days, SHA-256 stored only; TTL indexes clean up. Anyone can
+  sign up unless `AUTH_ALLOWED_EMAILS` lists who may. The cookie works because the browser reaches the API through the
+  frontend's proxy (one origin); a frontend on another origin would need CORS credentials (not built).
 - Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
 
 ## Scaling path

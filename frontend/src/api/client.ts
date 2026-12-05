@@ -40,8 +40,17 @@ async function parse<T>(r: Response): Promise<T> {
   return body as T;
 }
 
+// ---- Login (E13): a 401 outside /api/auth means the session ended: the app shows the login page ----
+let unauthorized: (() => void) | null = null;
+export const onUnauthorized = (f: () => void) => void (unauthorized = f);
+function checkSession(path: string, r: Response) {
+  if (r.status === 401 && !path.startsWith("/api/auth/")) unauthorized?.();
+}
+
 export async function get<T>(path: string, init?: RequestInit): Promise<T> {
-  return parse<T>(await fetch(API + path, { ...init, cache: "no-store" }));
+  const r = await fetch(API + path, { ...init, cache: "no-store" });
+  checkSession(path, r);
+  return parse<T>(r);
 }
 
 const MIN_MS = 300;
@@ -59,6 +68,7 @@ export async function post<T>(path: string, body: unknown = {}): Promise<T> {
       headers: { [DASHBOARD_HEADER]: "1", "content-type": "application/json" },
       body: JSON.stringify(body ?? {}),
     });
+    checkSession(path, r);
     return await parse<T>(r);
   } finally {
     const wait = MIN_MS - (Date.now() - t0);

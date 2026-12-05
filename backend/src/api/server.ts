@@ -31,6 +31,7 @@ import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES } from "./state.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
+import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 
 export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
@@ -135,6 +136,14 @@ export interface ServerDeps {
   ask?: typeof realAsk;
   /** Starts `npx tsx src/cli.ts <args>` in the background (replaced in tests). */
   spawnCli?: (args: string[], log: string) => ChildProcess;
+  /** Login with an email code (E13). When set, every route but /api/auth/* needs a session; unset = login off. */
+  auth?: Auth;
+}
+
+/** The client's address for the per-IP code limit: Cloudflare's header through the tunnel, else the socket. */
+function clientIp(req: IncomingMessage): string {
+  const cf = req.headers["cf-connecting-ip"];
+  return (typeof cf === "string" && cf) || req.socket.remoteAddress || "unknown";
 }
 
 /** A small JSON body (at most 64 KB); {} when empty. */
@@ -253,6 +262,60 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+      // Login on (E13): every other route needs a signed-in session.
+      if (!deps.auth) return routes(req, res, url, port);
+      return void deps.auth
+        .session(sessionCookie(req.headers.cookie))
+        .then((email) => (email ? routes(req, res, url, port) : json(res, 401, { error: "login required" })))
+        .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+    } catch (e) {
+      return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  /** /api/auth/*: who is signed in, ask for a code, check it (sets the session cookie), log out. Open without a session. */
+  async function authRoutes(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const auth = deps.auth;
+    const token = sessionCookie(req.headers.cookie);
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/auth/me") {
+      const email = auth ? await auth.session(token) : null;
+      return json(res, 200, { enabled: !!auth, ...(email ? { email } : {}) });
+    }
+    if (req.method !== "POST") return json(res, 404, { error: "not found" });
+    if (!auth) return json(res, 404, { error: "Login is off: it needs MongoDB and email (SMTP) settings in backend/.env" });
+    const body = await readBody(req).catch((e: unknown) => e as Error);
+    if (body instanceof Error) return json(res, 400, { error: body.message });
+    try {
+      if (url.pathname === "/api/auth/request") {
+        try {
+          await auth.request(body.email, clientIp(req));
+        } catch (e) {
+          if (e instanceof AuthError) throw e;
+          return json(res, 502, { error: `Couldn't send the email: ${e instanceof Error ? e.message : String(e)}` });
+        }
+        return json(res, 200, { message: "Code sent: check your email (and the spam folder)" });
+      }
+      if (url.pathname === "/api/auth/verify") {
+        const s = await auth.verify(body.email, body.code, String(req.headers["user-agent"] ?? ""));
+        res.setHeader("set-cookie", setCookie(s.token, s.maxAgeSeconds, String(req.headers.origin ?? "").startsWith("https://")));
+        return json(res, 200, { message: "Signed in", email: s.email });
+      }
+      if (url.pathname === "/api/auth/logout") {
+        await auth.logout(token);
+        res.setHeader("set-cookie", setCookie("", 0, String(req.headers.origin ?? "").startsWith("https://")));
+        return json(res, 200, { message: "Logged out" });
+      }
+    } catch (e) {
+      if (e instanceof AuthError) return json(res, e.status, { error: e.message });
+      throw e;
+    }
+    return json(res, 404, { error: "not found" });
+  }
+
+  /** Every other route (behind the session check when login is on). */
+  function routes(req: IncomingMessage, res: ServerResponse, url: URL, port: number): void {
+    try {
       const get = req.method === "GET" || req.method === "HEAD";
 
       if (get && url.pathname === "/api/state") {
@@ -422,7 +485,7 @@ export function createDashboard(deps: ServerDeps): Server {
     } catch (e) {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
-  });
+  }
 }
 
 /** `dashboard` command: listen on 127.0.0.1 only. */

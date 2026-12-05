@@ -78,7 +78,7 @@ A failure stops the run, records `failed` and a log line in `backend/data/runs/<
 
 ## 5. Remote access: tunnel + Cloudflare Access
 
-The dashboard (`npm run dashboard`: the frontend on 4789, the API on 4788) listens on `127.0.0.1` only and has no login of its own. The tunnel points at the frontend; it passes `/api` and `/media` on to the API. To open it from your phone:
+The dashboard (`npm run dashboard`: the frontend on 4789, the API on 4788) listens on `127.0.0.1` only. It has its own login with an email code once MongoDB and Gmail are set up (below), but keep Cloudflare Access in front of the tunnel too. The tunnel points at the frontend; it passes `/api` and `/media` on to the API. To open it from your phone:
 
 1. Install `cloudflared` and log in: `cloudflared tunnel login`.
 2. Create a tunnel: `cloudflared tunnel create shorts` and route a hostname: `cloudflared tunnel route dns shorts shorts.<your-domain>`.
@@ -97,6 +97,17 @@ The dashboard (`npm run dashboard`: the frontend on 4789, the API on 4788) liste
 5. `cloudflared tunnel run shorts` (or install it as a service). Open `https://shorts.<your-domain>` and sign in through Access.
 
 Never expose ports 4788 or 4789 directly, and never run the tunnel without the Access policy.
+
+### Dashboard login (email code)
+
+With MongoDB connected (`MONGODB_URI`), the dashboard can ask for a 6-digit code sent to your email. It's free through Gmail:
+
+1. On your Google account, turn on 2-step verification, then make an app password at https://myaccount.google.com/apppasswords.
+2. In `backend/.env`: `SMTP_USER=<your Gmail address>` and `SMTP_PASS=<the app password>`. Optional: `AUTH_ALLOWED_EMAILS=you@gmail.com` so only you can sign in (empty = anyone can sign up).
+3. Check it: `npm run cli -- mail-test you@gmail.com`.
+4. Restart `npm run dashboard`: it prints `Login: on`. Open the dashboard, type your email, then the code from the email. You stay signed in for 30 days on that browser; **Log out** is at the bottom of the sidebar.
+
+Without MongoDB or the SMTP settings, login is off and the dashboard opens as before (it prints why).
 
 ## 6. Rotating keys
 

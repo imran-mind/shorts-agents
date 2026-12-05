@@ -7,8 +7,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDashboard } from "../src/api/server.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
+import { createAuth, memoryAuthStore, sha256, type Auth } from "../src/lib/auth.ts";
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
+
+/** E2E_AUTH=1 (E13): login on, in memory. Codes are always 123456 and nothing is emailed; this session token is
+ * already signed in as owner@example.com, so the e2e tests can start signed in. */
+export const E2E_SESSION = "e2e-fixture-session-token-0123456789abcdef";
+export const E2E_CODE = "123456";
+export function fixtureAuth(): Auth {
+  const store = memoryAuthStore();
+  const now = Date.now();
+  void store.putSession({ tokenHash: sha256(E2E_SESSION), email: "owner@example.com", createdAt: new Date(now), expiresAt: new Date(now + 86_400_000), userAgent: "e2e" });
+  return createAuth({ store, send: async () => {}, newCode: () => E2E_CODE });
+}
 
 // A 1×1 PNG (browsers sniff the type, so it also works as the .jpg cover and sheet).
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -149,7 +161,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },
   })) as never;
-  const server = createDashboard({ store, root, env: { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z") });
+  const server = createDashboard({ store, root, env: { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(process.env.E2E_AUTH === "1" ? { auth: fixtureAuth() } : {}) });
   server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`));
   const stop = () => {
     server.close();

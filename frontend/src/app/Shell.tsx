@@ -2,6 +2,8 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
 import { writes } from "../api/client.ts";
+import { Button } from "../ui/Button.tsx";
+import { useAuth } from "./Auth.tsx";
 import { TITLE, type PageId, type Route } from "./router.ts";
 
 const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
@@ -33,6 +35,7 @@ function Progress() {
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const { state, offline } = useAppState();
+  const { me, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed");
   const [tails, setTails] = useState<Partial<Record<PageId, string>>>({});
   const toggle = () => {
@@ -68,6 +71,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
               </a>
             ))}
           </nav>
+          {me.email && (
+            <div className="who" id="who">
+              <span title={me.email}>{me.email}</span>
+              <Button id="b-logout" aria-label="Log out" title="Log out" action={logout}>Log out</Button>
+            </div>
+          )}
         </aside>
         <main className="main">
           <Progress />

@@ -30,7 +30,9 @@ import { createComments, youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
-import { exportConfig, openStore, syncVideos } from "./lib/persist.ts";
+import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
+import { loginFromEnv } from "./lib/auth.ts";
+import { mailSettings, sendMail } from "./lib/mail.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
@@ -81,7 +83,8 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
-  replies | analytics | seed | login | telegram-id | dashboard`;
+  replies | analytics | seed | login | telegram-id | dashboard
+  mail-test <email>          send a test email (SMTP_USER + SMTP_PASS in .env: the dashboard's login codes)`;
 
 function runId(args: string[]): string {
   const { fresh, topic } = parseRunArgs(args);
@@ -166,13 +169,16 @@ function runCleanup(dryRun: boolean): void {
   if (!dryRun) writeJSON(join(store.dataDir, "cleanup.json"), { at: new Date().toISOString(), freedBytes: bytes });
 }
 
+/** The open storage (MongoDB or files); the dashboard's login uses its database. */
+let opened: Opened | null = null;
+
 async function main([command, ...args]: string[]): Promise<void> {
   const envFile = join(ROOT, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
 
   // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
   // status and db connect on their own; the dashboard keeps the store open while it serves.
-  if (!["status", "db", "help", "--help", undefined].includes(command)) await openStore(store, process.env);
+  if (!["status", "db", "help", "--help", undefined].includes(command)) opened = await openStore(store, process.env);
   try {
     await command_(command, args);
   } finally {
@@ -334,8 +340,21 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const i = args.indexOf("--port");
       const port = i >= 0 ? Number(args[i + 1]) : PORT;
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");
-      await serve({ store, root: ROOT, env: process.env }, port);
+      // Login (E13): on with MongoDB + SMTP, else off (the line says why).
+      const login = loginFromEnv(process.env, opened?.db?.auth ?? null);
+      await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
+      console.log(login.line);
+      return;
+    }
+    case "mail-test": {
+      // One email, to check SMTP_USER and SMTP_PASS (the Gmail app password) before turning login on.
+      const to = args[0] ?? "";
+      const s = mailSettings(process.env);
+      if (!s) throw new Error("Set SMTP_USER (your Gmail address) and SMTP_PASS (a Google app password) in backend/.env first");
+      if (!to) throw new Error("Usage: mail-test <email>");
+      await sendMail({ to, subject: "Shorts Agent: test email", text: "This is a test from Shorts Agent. Email works: login codes will arrive like this.\n" }, s);
+      console.log(`Sent a test email to ${to} from ${s.user}`);
       return;
     }
     case "telegram-id": {

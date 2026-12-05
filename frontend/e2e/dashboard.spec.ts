@@ -1,10 +1,14 @@
 // End to end: the built React dashboard in Chrome, against the fixture API (backend/test/fixture-server.ts).
 import { expect, test } from "@playwright/test";
 
-test.beforeEach(async ({ page }) => {
+// The fixture API runs with login on (E2E_AUTH=1): this session is already signed in as owner@example.com.
+const SESSION = "e2e-fixture-session-token-0123456789abcdef";
+
+test.beforeEach(async ({ page, baseURL }) => {
   page.on("pageerror", (e) => {
     throw e;
   });
+  await page.context().addCookies([{ name: "shorts_session", value: SESSION, url: baseURL!, httpOnly: true, sameSite: "Strict" }]);
   page.on("dialog", (d) => void d.accept());
   // Most tests skip the first-visit setup screen; the setup test asks for a fresh visit.
   await page.addInitScript(() => {
@@ -44,7 +48,8 @@ test("approve from the approval panel, then a tick starts", async ({ page }) => 
   await expect(page.locator("#n-approval")).not.toHaveAttribute("data-s", "you", { timeout: 10_000 });
 });
 
-test("plan button starts a job; a second command is refused while it runs", async ({ page, request }) => {
+test("plan button starts a job; a second command is refused while it runs", async ({ page }) => {
+  const request = page.request; // shares the signed-in cookie
   await page.locator("#b-plan").click();
   await expect(page.locator("#job")).toContainText(/plan/i);
   const r = await request.post("/api/cmd?c=tick", { headers: { "x-shorts-dashboard": "1" } });
@@ -77,7 +82,8 @@ test("replies: escaped comment, rewrite, skip, post", async ({ page }) => {
   await expect(c1).toContainText(/Approved/);
 });
 
-test("the API refuses other sites and unknown files", async ({ request }) => {
+test("the API refuses other sites and unknown files", async ({ page }) => {
+  const request = page.request; // signed in, so unknown files are a 404 (not the 401 a stranger gets)
   expect((await request.post("/api/cmd?c=run")).status()).toBe(403); // no dashboard header
   expect((await request.post("/api/cmd?c=run", { headers: { "x-shorts-dashboard": "1", origin: "https://evil.example" } })).status()).toBe(403);
   expect((await request.get("/media?p=.env")).status()).toBe(404);
@@ -157,7 +163,8 @@ test("sidebar: every page has its own address, breadcrumb and title", async ({ p
   await expect(page.locator("#bars")).toBeVisible();
 });
 
-test("the page runs no inline script (CSP script-src 'self')", async ({ page, request }) => {
+test("the page runs no inline script (CSP script-src 'self')", async ({ page }) => {
+  const request = page.request; // shares the signed-in cookie
   const r = await request.get("/");
   expect(r.headers()["content-security-policy"]).toContain("script-src 'self';");
   const html = await r.text();
@@ -588,4 +595,44 @@ test("video drafts: the week strip marks days with videos; a day shows its cards
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.locator('#drafts [data-day="2026-11-29"]')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("login: signed out shows the login page; a wrong code is refused; the right one signs in; reload stays; Log out", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await expect(page.locator("#login")).toBeVisible();
+  await expect(page.locator("#crumbs")).toHaveCount(0);
+  await expect(page).toHaveTitle("Sign in · Shorts Agent");
+
+  await page.locator("#b-send-code").click();
+  await expect(page.locator("#login-msg")).toHaveText("Type a valid email address");
+  await page.locator("#login-email").fill("New@Example.com");
+  await page.locator("#b-send-code").click();
+  await expect(page.locator("#login-to")).toHaveText("new@example.com");
+  await expect(page.locator("#login-msg")).toContainText("Code sent");
+  await expect(page.locator("#b-resend")).toBeDisabled();
+  await expect(page.locator("#b-resend")).toHaveText(/Resend in \d+ s/);
+
+  await page.locator("#login-code").fill("000000");
+  await page.locator("#b-verify").click();
+  await expect(page.locator("#login-msg")).toHaveText("That code is wrong: 4 tries left");
+  await page.locator("#login-code").fill("123 456"); // pasted with a space
+  await expect(page.locator("#login-code")).toHaveValue("123456");
+  await page.locator("#b-verify").click();
+
+  await expect(page.locator("#crumbs")).toBeVisible();
+  await expect(page.locator("#who")).toContainText("new@example.com");
+  await page.reload();
+  await expect(page.locator("#who")).toContainText("new@example.com");
+
+  await page.locator("#b-logout").click();
+  await expect(page.locator("#login")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#login")).toBeVisible();
+});
+
+test("login: a session that ends while the dashboard is open goes back to the login page", async ({ page, context }) => {
+  await expect(page.locator("#who")).toContainText("owner@example.com");
+  await context.clearCookies(); // the next state poll gets 401
+  await expect(page.locator("#login")).toBeVisible({ timeout: 10_000 });
 });
