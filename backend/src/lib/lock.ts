@@ -56,3 +56,9 @@ export async function withLock<T>(path: string, fn: () => Promise<T>): Promise<T
     if (readPid(path) === process.pid) rmSync(path, { force: true });
   }
 }
+
+/** True while a live process holds this lock (not stale). Used for the one-video-at-a-time limit across users. */
+export function runLockAlive(path: string): boolean {
+  const stat = statSync(path, { throwIfNoEntry: false });
+  return !!stat && !isStale(path);
+}

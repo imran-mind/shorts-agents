@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createDashboard } from "../src/api/server.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { createAuth, memoryAuthStore, sha256, type Auth } from "../src/lib/auth.ts";
+import { createUsers, memoryDirectory } from "../src/lib/users.ts";
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
 
@@ -161,7 +162,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },
   })) as never;
-  const server = createDashboard({ store, root, env: { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) }, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(process.env.E2E_AUTH === "1" ? { auth: fixtureAuth() } : {}) });
+  const env = { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
+  const server = createDashboard({ store, root, env, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(process.env.E2E_AUTH === "1" ? { auth: fixtureAuth(), users: createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) } : {}) });
   server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`));
   const stop = () => {
     server.close();

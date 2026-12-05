@@ -13,6 +13,8 @@ import { createUploader, type Uploader } from "../lib/youtube.ts";
 import { approvalOf } from "./approval.ts";
 import { uploadPrivate } from "./draft.ts";
 import { markMade } from "./strategy.ts";
+import { blobFromEnv, type BlobStore } from "../lib/blob.ts";
+import { BLOB_TMP, coverOf, mp4Of } from "../lib/videofiles.ts";
 
 export interface Meta {
   title: string;
@@ -31,6 +33,8 @@ export interface PublishState {
   youtubeId?: string;
   thumbnail?: boolean;
   notified?: boolean;
+  /** E15: when the video reached YouTube (the scheduled upload); one day later its files are deleted. */
+  uploadedAt?: string;
 }
 
 /** The description as posted: the text, then the hashtags. */
@@ -100,6 +104,8 @@ export interface PublishDeps {
   root: string;
   /** YouTube uploads, or null when there's no login. */
   uploader: () => Uploader | null;
+  /** E15: Cloud Storage, when the video's files live there (BLOB_BUCKET). */
+  blob?: () => BlobStore | null;
 }
 
 /** An uploader when the OAuth client is in .env and `login` has been run. */
@@ -129,6 +135,10 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   const meta = state.meta as Meta | undefined;
   const render = state.render as { mp4?: string; mb?: number } | undefined;
   if (!meta?.title || !render?.mp4) throw new Error("No rendered video or metadata yet: run `step cover` first");
+  // E15: the working copy, or the file back from Cloud Storage.
+  const blob = (deps.blob ?? (() => blobFromEnv(process.env)))();
+  const mp4 = await mp4Of(state, blob, BLOB_TMP);
+  const cover = (await coverOf(state, blob, BLOB_TMP)) ?? undefined;
   const script = scriptSchema.parse(state.script);
   const previous = state.publish as PublishState | undefined;
 
@@ -138,7 +148,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   const label = slotLabel(postAt, cfg.publish.timezone);
 
   const dir = archiveEpisode(
-    { root: cfg.archive.root, episode: id, slug: script.slug, year: yearIn(postAt, cfg.publish.timezone), mp4: render.mp4, cover: meta.cover, script: state.script, meta, factcheck: state.factcheck },
+    { root: cfg.archive.root, episode: id, slug: script.slug, year: yearIn(postAt, cfg.publish.timezone), mp4, cover, script: state.script, meta, factcheck: state.factcheck, copyMedia: !blob },
     deps.root,
   );
 
@@ -150,22 +160,22 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   );
 
   deps.store.contentMap.set(markMade(deps.store.contentMap.get(), state.date, topic, id, localDate(deps.now())));
-  await otherPlatforms(state, deps, id, render.mp4);
+  await otherPlatforms(state, deps, id, mp4);
 
   const uploader = cfg.publish.auditPassed ? deps.uploader() : null;
-  if (uploader) return upload(state, deps, uploader, { id, meta, mp4: render.mp4, postAt, label, dir, previous });
+  if (uploader) return upload(state, deps, uploader, { id, meta: { ...meta, ...(cover ? { cover } : {}) }, mp4, postAt, label, dir, previous });
   if (cfg.publish.auditPassed) state.note("publish: publish.auditPassed is true but there's no YouTube login (run `login`); making an upload pack instead");
 
   const pack = join(dir, "upload-pack.txt");
-  writeFileSync(pack, packText({ episode: id, meta, mp4: render.mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids }));
+  writeFileSync(pack, packText({ episode: id, meta, mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids }));
   const result: PublishState = { mode: "pack", postAt: postAt.toISOString(), archive: dir, pack, youtubeId: mine?.youtubeId, notified: previous?.notified };
   if (!result.notified) {
     const tg = deps.tg();
     if (tg.configured()) {
       const seconds = (state.video as { duration?: number } | undefined)?.duration ?? 0;
-      const mb = render.mb ?? statSync(render.mp4).size / 1e6;
+      const mb = render.mb ?? statSync(mp4).size / 1e6;
       try {
-        await tg.notify(packMessage({ episode: id, mp4: render.mp4, mb, seconds, postAt: label, dir }));
+        await tg.notify(packMessage({ episode: id, mp4, mb, seconds, postAt: label, dir }));
         await tg.notify(meta.title);
         await tg.notify(`${fullDescription(meta)}\n\nTags: ${meta.tags.join(", ")}`);
         await tg.notify(meta.pinnedComment);
@@ -247,7 +257,7 @@ async function upload(
     state.note(`publish: uploaded ${o.id} as ${youtubeId}, scheduled for ${o.label}`);
   } else state.note(`publish: ${o.id} is already on YouTube (${youtubeId})`);
 
-  const result: PublishState = { mode: "upload", postAt: o.postAt.toISOString(), archive: o.dir, youtubeId, thumbnail: o.previous?.thumbnail, notified: o.previous?.notified };
+  const result: PublishState = { mode: "upload", postAt: o.postAt.toISOString(), archive: o.dir, youtubeId, thumbnail: o.previous?.thumbnail, notified: o.previous?.notified, uploadedAt: o.previous?.uploadedAt ?? deps.now().toISOString() };
   if (o.meta.cover && !result.thumbnail) {
     try {
       await uploader.setThumbnail(youtubeId, o.meta.cover);

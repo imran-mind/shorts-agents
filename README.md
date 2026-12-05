@@ -109,6 +109,28 @@ With MongoDB connected (`MONGODB_URI`), the dashboard can ask for a 6-digit code
 
 Without MongoDB or the SMTP settings, login is off and the dashboard opens as before (it prints why).
 
+### Several users: each with their own channel
+
+With login on, every email is its own user with their own channel, profile, videos, ideas, comments and keys:
+
+1. In `backend/.env`: `OWNER_EMAIL=<your login email>` (your existing data becomes yours) and `SECRETS_KEY=<random>` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Optional: `ANTHROPIC_API_KEY` so Claude is billed to your API key, and `JOBS_PARALLEL` (videos made at once, default 1).
+2. Google Cloud → Credentials → your OAuth client: add the redirect URI `http://127.0.0.1:4789/api/youtube/callback` (and `https://<your-domain>/api/youtube/callback` when deployed; set `YT_REDIRECT_URL` to it). If Google refuses it for a Desktop client, create a **Web application** client and use its id and secret.
+3. While the OAuth consent screen is in *Testing*, add each user's Google account under **Test users** (up to 100). Opening it to everyone needs Google's verification.
+4. A new user signs in, presses **Connect YouTube** on Profile, signs in to Google, and their channel fills in. Their Telegram bot (optional) goes on the Connect page.
+   - Uploads go to the user's own channel even with your shared keys: the Google account they sign in with decides the channel.
+   - Optionally, a user can enter **their own Google app** on the Connect page: a Web application OAuth client with the redirect URI shown there, plus an API key. Their own keys replace yours for them only: they get their own quota, and they are a test user of their own project, so they don't need you to add them.
+5. `cli tick` now goes through every user.
+
+### Deploy to Google Cloud (E15)
+
+One VM runs everything in Docker; GitHub Actions deploys every green push to `main`. Videos go to Cloud Storage and are deleted one day after they're done.
+
+1. `gcloud auth login` as the owner account, create a project and link billing (console).
+2. Copy `deploy/prod.env.example` to `deploy/prod.env` (git-ignored) and fill it: your MongoDB URI, SMTP, `OWNER_EMAIL`, `SECRETS_KEY`, `ANTHROPIC_API_KEY`, the Google keys.
+3. `PROJECT=<project-id> bash deploy/setup-gcp.sh`: APIs, bucket, Artifact Registry, service accounts, secret, static IP, VM, keyless GitHub access, and the repository variables. It prints the site, e.g. `https://34-1-2-3.sslip.io`.
+4. Allow the VM's IP in MongoDB's Network Access; add `https://<site>/api/youtube/callback` to the OAuth client.
+5. Merge to `main` (or run the **Deploy** workflow by hand). Changing a secret: edit `deploy/prod.env`, run step 3 again (it adds a new version), then re-run Deploy.
+
 ## 6. Rotating keys
 
 | Secret | Rotate | Then |

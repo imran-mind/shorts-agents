@@ -1,0 +1,53 @@
+// Each user's own keys (E14: their Telegram bot), encrypted at rest with AES-256-GCM. The key comes from SECRETS_KEY
+// in backend/.env (any random string of 32+ characters); without it, users can't save keys.
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+
+/** The names a user may save (their values go into that user's job environment). */
+export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY"] as const;
+/** Never shared: another user's job never gets the owner's, only their own. The YouTube keys are shared until a user saves their own (S14.9). */
+export const PRIVATE_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] as const;
+/** A user's own Google app (S14.9): with them, Connect YouTube, uploads and research use the user's project and quota. */
+export const GOOGLE_SECRET_NAMES = ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY"] as const;
+export type UserSecretName = (typeof USER_SECRET_NAMES)[number];
+
+export interface SecretBox {
+  seal(plain: string): string;
+  open(sealed: string): string;
+}
+
+/** The box for SECRETS_KEY, or null when it isn't set. A short key is refused. */
+export function secretBox(env: { SECRETS_KEY?: string }): SecretBox | null {
+  const raw = env.SECRETS_KEY?.trim() ?? "";
+  if (!raw) return null;
+  if (raw.length < 32) throw new Error("SECRETS_KEY in backend/.env must be at least 32 characters (make one with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\")");
+  const key = createHash("sha256").update(raw).digest();
+  return {
+    seal(plain) {
+      const iv = randomBytes(12);
+      const c = createCipheriv("aes-256-gcm", key, iv);
+      const body = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+      return `v1.${iv.toString("base64url")}.${c.getAuthTag().toString("base64url")}.${body.toString("base64url")}`;
+    },
+    open(sealed) {
+      const [v, iv, tag, body] = sealed.split(".");
+      if (v !== "v1" || !iv || !tag || body === undefined) throw new Error("a saved key isn't in the expected format");
+      const d = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+      d.setAuthTag(Buffer.from(tag, "base64url"));
+      try {
+        return Buffer.concat([d.update(Buffer.from(body, "base64url")), d.final()]).toString("utf8");
+      } catch {
+        throw new Error("a saved key can't be decrypted: was SECRETS_KEY in backend/.env changed?");
+      }
+    },
+  };
+}
+
+/** Checks a value before it is saved; returns an error to show, or null. */
+export function checkSecret(name: UserSecretName, value: string): string | null {
+  if (name === "TELEGRAM_BOT_TOKEN" && !/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(value)) return "That doesn't look like a bot token from @BotFather (digits, a colon, then about 35 letters)";
+  if (name === "TELEGRAM_CHAT_ID" && !/^-?\d{3,20}$/.test(value)) return "The chat id is a number, like 123456789";
+  if (name === "YT_CLIENT_ID" && !/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(value)) return "The client ID ends with .apps.googleusercontent.com (Google Cloud → Credentials → your OAuth client)";
+  if (name === "YT_CLIENT_SECRET" && !/^[A-Za-z0-9_-]{20,64}$/.test(value)) return "The client secret is about 35 letters and digits, usually starting GOCSPX- (Google Cloud → Credentials → your OAuth client)";
+  if (name === "YT_API_KEY" && !/^AIza[0-9A-Za-z_-]{35}$/.test(value)) return "The API key starts with AIza and has 39 characters (Google Cloud → Credentials → API key)";
+  return null;
+}

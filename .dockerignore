@@ -1,0 +1,24 @@
+# Never in the image: secrets, runtime state, media, local tools.
+**/.env
+**/.env.*
+!backend/.env.example
+deploy/prod.env
+backend/data
+backend/video/out
+backend/video/public/voice
+backend/video/public/music
+backend/video/tts/.venv
+backend/video/src/scripts.json
+backend/video/src/plans/*.json
+backend/video/src/timing/*.json
+archive
+**/node_modules
+frontend/dist
+frontend/dist-e2e
+test-results
+playwright-report
+.git
+.github
+.claude
+video
+**/__pycache__

@@ -1,7 +1,7 @@
 // The data access layer: config (config.json, or MongoDB once attached: lib/persist.ts), shared collections, and one
 // state file per run. Agents use it synchronously; a database attaches behind the same calls.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import {
   channelStatsSchema,
@@ -21,6 +21,21 @@ import {
 } from "./schemas.ts";
 
 export const ROOT = join(import.meta.dirname, "..", "..");
+
+/**
+ * The data folder a CLI process works in (E14): SHORTS_DATA_DIR (set by the dashboard and the tick for one user's
+ * job), else data/. It must be data/ itself or one folder directly under data/users/.
+ */
+export function dataDirFromEnv(root: string, env: { SHORTS_DATA_DIR?: string }): string {
+  const base = join(root, "data");
+  const asked = env.SHORTS_DATA_DIR?.trim();
+  if (!asked) return base;
+  const dir = resolve(asked);
+  if (dir === resolve(base)) return dir;
+  const rel = relative(join(base, "users"), dir);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel) || /[/\\]/.test(rel)) throw new Error(`SHORTS_DATA_DIR must be backend/data or a folder in backend/data/users (got ${asked})`);
+  return dir;
+}
 
 // ---------- JSON files ----------
 
@@ -116,9 +131,12 @@ export interface StoreBackend {
   close(): Promise<void>;
 }
 
-/** Everything that lives under one project root. Tests pass a temp folder and a fixed clock. */
-export function createStore(root: string, now: () => Date = () => new Date()) {
-  const data = join(root, "data");
+/**
+ * Everything that lives under one project root. Tests pass a temp folder and a fixed clock. `dataDir` is the user's
+ * data folder (E14): data/ for the owner, data/users/<id>/ for anyone else (lib/users.ts).
+ */
+export function createStore(root: string, now: () => Date = () => new Date(), dataDir: string = join(root, "data")) {
+  const data = dataDir;
   const runs = join(data, "runs");
 
   function collection<T>(name: string, schema: z.ZodType<T>, fallback: T): Collection<T> {
@@ -133,6 +151,8 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
   let backend: StoreBackend | null = null;
   let info: StorageInfo = { kind: "file", db: null, host: null, user: "owner" };
   const pending = new Set<Promise<void>>();
+  /** Run saves reach the database one after another, in order, so a quick second save never loses to the first. */
+  let runSaves: Promise<void> = Promise.resolve();
 
   /** Hands config and run saves to a database from now on (lib/persist.ts). */
   function attach(b: StoreBackend): void {
@@ -223,7 +243,13 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
       save() {
         writeJSON(path, run); // JSON.stringify leaves the methods out
         // A snapshot as the file has it (JSON drops the methods), so later edits don't change what's being written.
-        if (backend?.onRunSaved) queue(backend.onRunSaved(JSON.parse(JSON.stringify(run)) as RunData), `run ${id}`);
+        if (backend?.onRunSaved) {
+          const b = backend;
+          const snapshot = JSON.parse(JSON.stringify(run)) as RunData;
+          const next = runSaves.then(() => b.onRunSaved?.(snapshot));
+          runSaves = next.catch(() => undefined); // one failed save doesn't block the next
+          queue(next, `run ${id}`);
+        }
       },
       mark(step) {
         if (!run.done.includes(step)) run.done.push(step);
@@ -273,7 +299,8 @@ export function createStore(root: string, now: () => Date = () => new Date()) {
 }
 
 export type Store = ReturnType<typeof createStore>;
-export const store = createStore(ROOT);
+// A job for one user runs with SHORTS_DATA_DIR set to that user's folder (the dashboard and the tick set it).
+export const store = createStore(ROOT, undefined, dataDirFromEnv(ROOT, process.env));
 
 export const {
   cfg,

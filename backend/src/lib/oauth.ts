@@ -164,3 +164,9 @@ export function login(c: OAuthClient, opts: { open?: (url: string) => void; log?
     });
   });
 }
+
+/** The saved refresh token of a data folder, or null. */
+export function readToken(dataDir: string): SavedToken | null {
+  const saved = readJSON(tokenPath(dataDir), null) as SavedToken | null;
+  return saved?.refresh_token ? saved : null;
+}

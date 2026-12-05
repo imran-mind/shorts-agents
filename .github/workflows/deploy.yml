@@ -1,0 +1,76 @@
+# CD (E15): after CI passes on main (or by hand), build the images, push them to Artifact Registry and start them
+# on the VM. Google Cloud access is keyless (Workload Identity Federation, limited to this repository).
+# Repository variables (set by deploy/setup-gcp.sh): GCP_PROJECT GCP_REGION GCP_ZONE GAR_REPO VM_NAME WIF_PROVIDER
+# DEPLOY_SA BLOB_BUCKET SITE.
+name: Deploy
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/${{ vars.GAR_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push the app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: app
+          push: true
+          tags: ${{ env.REGISTRY }}/app:${{ env.SHA }},${{ env.REGISTRY }}/app:latest
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/app:cache
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/app:cache,mode=max
+      - name: Build and push the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: web
+          push: true
+          tags: ${{ env.REGISTRY }}/web:${{ env.SHA }},${{ env.REGISTRY }}/web:latest
+      - name: Start the new images on the VM
+        run: |
+          set -euo pipefail
+          cat > deploy.conf <<EOF
+          PROJECT=${{ vars.GCP_PROJECT }}
+          REGION=${{ vars.GCP_REGION }}
+          REPO=${{ vars.GAR_REPO }}
+          BLOB_BUCKET=${{ vars.BLOB_BUCKET }}
+          SITE=${{ vars.SITE }}
+          EOF
+          ssh() { gcloud compute ssh "${{ vars.VM_NAME }}" --zone="${{ vars.GCP_ZONE }}" --project="${{ vars.GCP_PROJECT }}" --tunnel-through-iap --quiet "$@"; }
+          gcloud compute scp deploy/compose.yml deploy/vm-deploy.sh deploy.conf "${{ vars.VM_NAME }}":/tmp/ --zone="${{ vars.GCP_ZONE }}" --project="${{ vars.GCP_PROJECT }}" --tunnel-through-iap --quiet
+          ssh --command="sudo install -d -m 755 /opt/shorts && sudo install -m 644 /tmp/compose.yml /tmp/deploy.conf /opt/shorts/ && sudo install -m 755 /tmp/vm-deploy.sh /opt/shorts/ && sudo /opt/shorts/vm-deploy.sh ${SHA}"
+      - name: Smoke check
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "https://${{ vars.SITE }}/api/auth/me"; then echo; echo "https://${{ vars.SITE }} is up"; exit 0; fi
+            sleep 6
+          done
+          echo "https://${{ vars.SITE }} didn't answer" >&2; exit 1

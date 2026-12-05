@@ -162,7 +162,11 @@ function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<v
   const waiting = d.status === "waiting" || d.status === "edit-asked";
   return (
     <article className={`dcard${playing ? " playing" : ""}`} data-ep={d.episode}>
-      {playing ? (
+      {d.deleted ? (
+        <div className="dthumb gone" title={`Deleted ${new Date(d.deleted).toLocaleString("en-GB")}`}>
+          <p className="small">Video deleted 1 day after it was {d.status === "rejected" ? "rejected" : "on YouTube"}</p>
+        </div>
+      ) : playing ? (
         <video controls autoPlay playsInline src={media(d.mp4)} poster={d.cover ? media(d.cover) : undefined} aria-label={d.title} onEnded={() => setPlaying(false)} />
       ) : (
         <div className="dthumb">

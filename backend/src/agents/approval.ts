@@ -6,6 +6,9 @@ import { nextSlot, slotLabel } from "../lib/schedule.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Button, type Telegram } from "../lib/telegram.ts";
 import { Paused } from "../pipeline.ts";
+import { blobFromEnv, type BlobStore } from "../lib/blob.ts";
+import { userIdOf } from "../lib/db.ts";
+import { saveToBlob } from "../lib/videofiles.ts";
 import { editEpisode } from "./edit.ts";
 
 /** retry = make the video again from the same script; rejected = never publish this episode. */
@@ -68,6 +71,9 @@ export interface ApprovalDeps {
   now: () => Date;
   /** Applies a typed edit request and re-renders (S5.6). Returns a one-line "what changed". */
   edit?: (state: Run, request: string) => Promise<string>;
+  /** E15: Cloud Storage (BLOB_BUCKET), and the user whose folder the files go in. */
+  blob?: () => BlobStore | null;
+  userId?: string;
 }
 
 const defaultDeps: ApprovalDeps = {
@@ -117,6 +123,12 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
   const render = state.render as { mp4?: string } | undefined;
   const meta = state.meta as { cover?: string } | undefined;
   if (!render?.mp4) throw new Error("No rendered video yet: run `step framecheck` first");
+  // E15: the video goes to Cloud Storage before it's shown, so the dashboard and MongoDB have its URL.
+  const blob = (deps.blob ?? (() => blobFromEnv(process.env)))();
+  if (blob) {
+    await saveToBlob(state, blob, deps.userId ?? userIdOf(process.env), version, now);
+    state.note(`approval: ${id} v${version} stored in Cloud Storage`);
+  }
   const postAt = slotLabel(nextSlot(cfg.publish.schedule, cfg.publish.timezone, now, { notBefore: cfg.publish.notBefore }), cfg.publish.timezone);
   const caption = approvalCaption(state, { version, postAt, changed });
 

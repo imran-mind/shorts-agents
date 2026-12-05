@@ -1,0 +1,49 @@
+# On the VM (E15): the API, the 30-min tick and the web server. Host networking keeps the API on 127.0.0.1 (the
+# repository rule); only Caddy listens publicly (80/443). State lives on the VM's disk under /opt/shorts/state.
+# IMAGE and WEB_IMAGE come from vm-deploy.sh (the commit's tag in Artifact Registry).
+x-app: &app
+  image: ${IMAGE}
+  network_mode: host
+  restart: unless-stopped
+  env_file: /opt/shorts/.env
+  environment:
+    # From deploy.conf on the VM, so .env needn't repeat the site's address.
+    BLOB_BUCKET: ${BLOB_BUCKET}
+    DASHBOARD_ORIGINS: https://${SITE}
+    YT_REDIRECT_URL: https://${SITE}/api/youtube/callback
+  volumes:
+    - /opt/shorts/state/data:/app/backend/data
+    - /opt/shorts/state/video-out:/app/backend/video/out
+    - /opt/shorts/state/voice:/app/backend/video/public/voice
+    - /opt/shorts/state/music:/app/backend/video/public/music
+    - /opt/shorts/state/scripts.json:/app/backend/video/src/scripts.json
+    - /opt/shorts/state/plans:/app/backend/video/src/plans
+    - /opt/shorts/state/timing:/app/backend/video/src/timing
+    - /opt/shorts/state/archive:/app/archive
+    - /opt/shorts/state/claude:/home/node/.claude
+  logging:
+    driver: local
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  api:
+    <<: *app
+    command: ["node", "--import", "tsx", "src/cli.ts", "dashboard"]
+
+  tick:
+    <<: *app
+    # Every 30 minutes, for every user (cli tick goes through them one by one).
+    command: ["sh", "-c", "while true; do node --import tsx src/cli.ts tick || true; sleep 1800; done"]
+
+  web:
+    image: ${WEB_IMAGE}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      SITE: ${SITE}
+    volumes:
+      - /opt/shorts/state/caddy-data:/data
+      - /opt/shorts/state/caddy-config:/config
+    logging:
+      driver: local
+      options: { max-size: "10m", max-file: "3" }

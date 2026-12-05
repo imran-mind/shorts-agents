@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { connectDb, userIdOf, type Database, type DbEnv } from "./db.ts";
 import { configSchema } from "./schemas.ts";
 import { videoDocOf } from "./videos.ts";
+import { syncVideo } from "./videofiles.ts";
 import { writeJSON, type Store, type StorageInfo } from "./store.ts";
 
 export interface Opened {
@@ -34,8 +35,8 @@ export async function openStore(store: Store, env: DbEnv): Promise<Opened> {
     saveConfig: (c) => db.saveConfig(user, c),
     // Every run save keeps the user's video document (paths, status, cost) up to date.
     onRunSaved: async (run) => {
-      const doc = videoDocOf(user, run);
-      if (doc) await db.upsertVideo(doc);
+      // An expired run (E15) deletes its entry instead: the files are gone too.
+      await syncVideo(run, videoDocOf(user, run), { upsert: (d) => db.upsertVideo(d), remove: (ep) => db.deleteVideo(user, ep) });
     },
     close: () => db.close(),
   });

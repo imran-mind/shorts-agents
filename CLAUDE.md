@@ -31,11 +31,13 @@ backlog/        one file per epic; backlog.md is the index
 .claude/skills/ project skills for the jobs done here again and again (see below)
 package.json    npm workspaces: root scripts run both packages
 scripts/        dashboard.mjs: builds the frontend and runs both servers together
+deploy/         Google Cloud (E15): setup-gcp.sh (one time), compose.yml + Caddyfile + vm-deploy.sh (the VM); Dockerfile at the root
+.github/        CI (every push) and Deploy (main, after CI) workflows
 ```
 
 ## Current phase
 
-**E13 · Login with an email code** done 2026-12-05: Gmail SMTP codes, users and sessions in MongoDB, every API route behind a session when MongoDB + SMTP are set. **E12 · MongoDB persistence** done 2026-12-05: profile, settings and videos in MongoDB when `MONGODB_URI` is set, else `config.json`. E11 (frontend/backend split) done 2026-12-05: `backend/` (API on 4788) + `frontend/` (React on 4789). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
+**E15 · Deploy to Google Cloud** built 2026-12-05 (first deploy pending, S15.7): one VM with Docker + Caddy (`Dockerfile`, `deploy/`), CI/CD in `.github/workflows/`, videos in Cloud Storage deleted 1 day after done. **E14 · Every user has their own channel** built 2026-12-05 (owner check pending): each login is its own user (data folder, MongoDB profile, Connect YouTube, own Telegram), Claude on `ANTHROPIC_API_KEY`, the tick for every user. **E13 · Login with an email code** done 2026-12-05: Gmail SMTP codes, users and sessions in MongoDB, every API route behind a session when MongoDB + SMTP are set. **E12 · MongoDB persistence** done 2026-12-05: profile, settings and videos in MongoDB when `MONGODB_URI` is set, else `config.json`. E11 (frontend/backend split) done 2026-12-05: `backend/` (API on 4788) + `frontend/` (React on 4789). Phases 1–7 and E10 built 2026-12-03/04; owner checks still pending: M1 (S3.6), M2 (S4.9; music waits for S0.6), M3 (`login` done, uploads wait for the API audit), M4 (a full week with only phone approvals), phase 6 (needs real day-3 results). Update this line when an epic is done. Only build what the current story needs.
 
 ## Commands (repository root)
 

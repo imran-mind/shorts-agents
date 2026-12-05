@@ -1,14 +1,17 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and the connections (read-only keys, Show / Hide on this computer only).
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Storage, Weekday } from "@contract";
+import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
+import { useAuth } from "../../app/Auth.tsx";
+import { isOwner, youtubeNote } from "../../lib/auth.ts";
 import type { PageProps } from "../index.ts";
 
-export function ProfilePage(_: PageProps) {
+export function ProfilePage({ params }: PageProps) {
   const { state } = useAppState();
+  const owner = isOwner(useAuth().me);
   return (
     <section className="page band" data-page="profile">
       <div className="phead">
@@ -19,13 +22,47 @@ export function ProfilePage(_: PageProps) {
       </div>
       {state && (
         <>
+          <YouTubeCard connected={state.connections.youtubeLogin} p={state.profile} note={youtubeNote(params.get("youtube"))} />
           <ChannelCard p={state.profile} />
           <div className="cards">
             <VideoSettings p={state.profile} />
-            <Connections c={state.connections} secrets={state.secrets} storage={state.storage} />
+            {owner ? <Connections c={state.connections} secrets={state.secrets} /> : <UserConnections c={state.connections} ownGoogle={!!(state.google?.own.oauth || state.google?.own.apiKey)} />}
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+// ---------- Connect YouTube (E14) ----------
+
+/** Connect your own channel (Google sign-in in this browser), or disconnect it. */
+function YouTubeCard({ connected, p, note }: { connected: boolean; p: Profile; note: { text: string; cls: "ok" | "err" } | null }) {
+  const { refresh } = useAppState();
+  const [msg, setMsg] = useState(note);
+  if (connected)
+    return (
+      <section className="panel ytcard on" id="yt" aria-label="YouTube">
+        <p>
+          <b>YouTube connected</b> {p.name && <>· {p.name}{p.handle && ` (${p.handle})`}</>}
+        </p>
+        <Button id="b-yt-disconnect" onClick={(e) => !confirm("Disconnect YouTube? Uploads, analytics and replies stop until you connect again.") && e.preventDefault()} action={async () => {
+          try {
+            setMsg({ text: (await post<ApiMessage>("/api/youtube/disconnect")).message, cls: "ok" });
+            await refresh();
+          } catch (x) {
+            setMsg({ text: (x as Error).message, cls: "err" });
+          }
+        }}>Disconnect</Button>
+        {msg && <p className={`small ${msg.cls}`} id="yt-msg" role="status">{msg.text}</p>}
+      </section>
+    );
+  return (
+    <section className="panel ytcard off" id="yt" aria-labelledby="yt-h">
+      <h2 id="yt-h">Connect your YouTube channel</h2>
+      <p className="small">Sign in with the Google account that owns your channel. Your channel's name, picture and Shorts fill in here, and videos are made, uploaded and measured for it.</p>
+      <a className="btn main" id="b-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
+      {msg && <p className={`small ${msg.cls}`} id="yt-msg" role="status">{msg.text}</p>}
     </section>
   );
 }
@@ -58,7 +95,7 @@ function ChannelCard({ p }: { p: Profile }) {
   return (
     <details className="panel profcard" id="pv" open>
       <summary>
-        <span className="av" aria-hidden="true">{initials}</span>
+        {p.avatar ? <img className="av" src={p.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="av" aria-hidden="true">{initials}</span>}
         <span className="pmain">
           <b className="pname"><Val v={name} ph="Channel name" /></b>
           <span className="handle">{handle ? (handle.startsWith("@") ? handle : `@${handle}`) : "@handle"}</span>
@@ -296,10 +333,39 @@ const CONN: [keyof Conn, string, string, string[]][] = [
   ["youtubeKey", "YouTube key", "Research: finds Shorts doing far better than usual.", ["YT_API_KEY"]],
   ["youtubeLogin", "YouTube login", "Uploads, comments and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
   ["telegram", "Telegram", "Sends each video to your phone to Approve, Edit, Retry or Reject.", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]],
-  ["googleVoice", "Google voice", "The Indian English and Hindi voices (without it: Kokoro).", ["GOOGLE_TTS_API_KEY"]],
 ];
 
-function Connections({ c, secrets, storage }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null }; storage: Storage }) {
+/** A signed-in user's own connections (E14): their YouTube and their Telegram bot. The app keys are the owner's. */
+function UserConnections({ c, ownGoogle }: { c: Conn; ownGoogle: boolean }) {
+  return (
+    <section className="panel" id="conns" aria-label="Connections">
+      <h3>Connections</h3>
+      <ul className="conn">
+        <li className={c.youtubeLogin ? "on" : "off"} data-conn="youtubeLogin">
+          <b>YouTube</b>
+          <span className="state">{c.youtubeLogin ? "Connected" : "Not connected"}</span>
+          <p>Uploads, comments and your channel's analytics. {c.youtubeLogin ? "" : "Press Connect YouTube above."}</p>
+        </li>
+        <li className="on" data-conn="google">
+          <b>Google app</b>
+          <span className="state">{ownGoogle ? "Your own" : "Shared"}</span>
+          <p>
+            {ownGoogle ? "Your own Google Cloud keys: your own YouTube quota." : "The app's Google keys. You can use your own for your own quota."} <a href="#/setup">{ownGoogle ? "Change" : "Use your own"}</a>
+          </p>
+        </li>
+        <li className={c.telegram ? "on" : "off"} data-conn="telegram">
+          <b>Telegram</b>
+          <span className="state">{c.telegram ? "Connected" : "Not set up"}</span>
+          <p>
+            Each video comes to your phone to approve. <a href="#/setup">{c.telegram ? "Change" : "Set it up"}</a>
+          </p>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null } }) {
   // Full values only while shown, only in this component: leaving the page forgets them.
   const [shown, setShown] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
@@ -355,15 +421,6 @@ function Connections({ c, secrets, storage }: { c: Conn; secrets: { keys: { name
               ))}
           </li>
         ))}
-        <li className={storage.kind === "mongodb" ? "on" : "off"} data-conn="storage" id="storage">
-          <b>Storage</b>
-          <span className="state">{storage.kind === "mongodb" ? "MongoDB" : "config.json"}</span>
-          <p>
-            {storage.kind === "mongodb"
-              ? `Profile, settings and videos are kept in MongoDB: database ${storage.db} at ${storage.host}, user ${storage.user}.`
-              : `Profile and settings are kept in config.json (user ${storage.user}). Set MONGODB_URI in .env to keep them, and every video, in MongoDB.`}
-          </p>
-        </li>
       </ul>
       <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
     </section>

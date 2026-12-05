@@ -17,3 +17,12 @@ export const resendLabel = (left: number) => (left > 0 ? `Resend in ${left} s` :
 
 /** Seconds left of the resend wait, from when the code was sent. */
 export const secondsLeft = (sentAt: number, now: number) => Math.max(0, Math.ceil((sentAt + RESEND_SECONDS * 1000 - now) / 1000));
+
+/** The note after Connect YouTube comes back (#/profile?youtube=connected or an error to show). */
+export function youtubeNote(param: string | null): { text: string; cls: "ok" | "err" } | null {
+  if (!param) return null;
+  return param === "connected" ? { text: "YouTube connected: your channel is filled in, and your Shorts are being measured", cls: "ok" } : { text: param.slice(0, 300), cls: "err" };
+}
+
+/** Owner view (app keys): login off (one user), or the API said this user owns the dashboard. Unknown = not the owner. */
+export const isOwner = (me: { enabled: boolean; owner?: boolean }): boolean => !me.enabled || me.owner === true;

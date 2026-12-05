@@ -6,6 +6,9 @@ import { z } from "zod";
 export const configSchema = z.strictObject({
   channel: z.string(),
   handle: z.string(),
+  /** From Connect YouTube (E14): the channel's picture (https) and id. */
+  avatar: z.string().optional(),
+  channelId: z.string().optional(),
   niche: z.string(),
   description: z.string(),
   audience: z.string(),
