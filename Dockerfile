@@ -35,7 +35,7 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 # Kokoro in a venv where the backend looks for it (backend/video/tts/.venv), CPU-only torch.
 RUN python3 -m venv backend/video/tts/.venv \
-    && backend/video/tts/.venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+    && backend/video/tts/.venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
     && backend/video/tts/.venv/bin/pip install --no-cache-dir "kokoro>=0.9.4" soundfile "misaki[en]" \
     && chown -R node:node backend/video/tts/.venv
 USER node
