@@ -98,3 +98,9 @@ Status: done (2026-12-05) · Depends on: S10.16
 - [x] Every Claude call streams (`stream-json`): Live logs show what it's doing as it happens (a start line with what the call is for, each web search, page read, file read or edit, command, MCP tool, a failed tool in red, "still working" while it thinks, and a done line with time, cost and tool count)
 - [x] Research narrates each YouTube lookup: my channel, each search and its best hit, each new channel, each channel's normal and its outliers (★), skipped made topics; the run file's log keeps only the summaries
 - [x] The terminal colours live lines: tools cyan, done and outliers green, failures red, waiting dim
+
+### S10.18 Restart from the first step + a shorter graph
+Status: done (2026-12-05) · Depends on: S10.17
+- [x] Video generation has a **Restart** button: after a confirm naming the topic, it starts a new run from the first step (`POST /api/generate`, `run --new`) on the latest run's topic (the owner's typed topic, else the one it picked, else the AI picks); disabled while a job or autorun runs; the view resets; the old run's file stays
+- [x] The graph and the step panel are shorter: up to 520 px / 60% of the window (was 640 px / 72%)
+- [x] **Owner check:** the page looks right and Restart starts the run again from the first node

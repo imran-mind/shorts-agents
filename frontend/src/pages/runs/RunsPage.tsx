@@ -1,10 +1,10 @@
 // Video generation: every step of the latest run as a graph; click a step to see what it made; Plan / Run / Tick;
 // the run log and the live terminal.
 import { useEffect, useRef, useState } from "react";
-import type { ApproveResult, CommandStarted } from "@contract";
+import type { ApiMessage, ApproveResult, CommandStarted } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
-import { NODES, statusOf } from "../../lib/graph.ts";
+import { NODES, restartQuestion, restartTopic, statusOf } from "../../lib/graph.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
 import { Graph, type GraphHandle } from "./Graph.tsx";
@@ -22,6 +22,7 @@ export function RunsPage({ params }: PageProps) {
   const logEl = useRef<HTMLOListElement>(null);
   const { st, sub } = S ? statusOf(S) : { st: {}, sub: {} };
   const busy = !!S?.job;
+  const again = restartTopic(S?.run);
 
   const cmd = async (c: "plan" | "run" | "tick") => {
     try {
@@ -35,6 +36,16 @@ export function RunsPage({ params }: PageProps) {
     try {
       const r = await post<ApproveResult>(`/api/approve${q({ ep })}`);
       setNote({ text: `${r.message} Tick ${r.tick}.` });
+    } catch (x) {
+      setNote({ text: (x as Error).message, bad: true });
+    }
+  };
+  /** Restart: a new run from the first step, on the same topic (S10.18). The old run's file stays. */
+  const restart = async () => {
+    try {
+      const r = await post<ApiMessage>("/api/generate", { prompt: again ?? "" });
+      reset();
+      setNote({ text: r.message });
     } catch (x) {
       setNote({ text: (x as Error).message, bad: true });
     }
@@ -71,6 +82,15 @@ export function RunsPage({ params }: PageProps) {
       <div className="bar">
         <Button main id="b-plan" disabled={busy} action={() => cmd("plan")}>Plan</Button>
         <Button id="b-run" disabled={busy} onClick={(e) => !confirm("Run the full pipeline? It makes a video and costs a few dollars of Claude usage.") && e.preventDefault()} action={() => cmd("run")}>Run</Button>
+        <Button
+          id="b-restart"
+          disabled={busy || !!S?.autorun}
+          title="Start a new run from the first step, on the same topic"
+          onClick={(e) => !confirm(restartQuestion(again)) && e.preventDefault()}
+          action={restart}
+        >
+          Restart
+        </Button>
         <Button id="b-tick" disabled={busy} action={() => cmd("tick")}>Tick</Button>
         <button id="reset" type="button" title="Fit the graph, clear the selected step, show the latest run" onClick={reset}>Reset view</button>
         <span className="job" id="job" role="status" aria-live="polite">

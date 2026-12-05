@@ -1,5 +1,5 @@
 // The pipeline graph as data, wire geometry, and each step's status from the state. Pure: no React, no DOM.
-import type { AppState } from "@contract";
+import type { AppState, RunView } from "@contract";
 
 export interface GraphNode {
   id: string;
@@ -141,3 +141,17 @@ export function wireClass(s1: NodeState | undefined, s2: NodeState | undefined, 
   if (edge.arc && rewriting) cls += " done";
   return { cls, live };
 }
+
+/**
+ * The topic Restart runs again: what the owner asked for, else what the run picked, else none (the AI picks).
+ * Trimmed and capped like the API's prompt (300 characters).
+ */
+export function restartTopic(run: Pick<RunView, "requestedTopic" | "topic"> | null | undefined): string | undefined {
+  const t = (run?.requestedTopic ?? run?.topic?.topic ?? "").trim().replace(/\s+/g, " ");
+  return t ? t.slice(0, 300) : undefined;
+}
+
+/** What Restart asks before it starts a new run. */
+export const restartQuestion = (topic: string | undefined) =>
+  `Start a new run from the first step ${topic ? `about "${topic}"` : "on a topic the AI picks"}? ` +
+  "It makes a video and costs a few dollars of Claude usage.";
