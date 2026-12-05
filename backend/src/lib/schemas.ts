@@ -295,9 +295,14 @@ export const strategySchema = z.object({
   fromMap: z.boolean(),
   angle: z.string().min(1),
   twist: z.string().min(1),
+  /** The one complete idea the viewer leaves with; the script's last line says it (S3.7). */
+  takeaway: z.string().min(1),
   why: z.string().min(1),
 });
 export type Strategy = z.infer<typeof strategySchema>;
+
+/** A run's saved topic: runs from before S3.7 have no takeaway. */
+export const savedTopicSchema = strategySchema.extend({ takeaway: z.string().optional() });
 
 export const scriptSchema = z.object({
   slug: z.string(),

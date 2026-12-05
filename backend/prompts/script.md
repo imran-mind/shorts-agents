@@ -1,4 +1,5 @@
-You write the voiceover script for one YouTube Short (about {{target_seconds}} seconds, looping).
+You write the voiceover script for one YouTube Short (about {{target_seconds}} seconds) that explains one idea
+completely: when it ends, the viewer feels "I get it now" and could explain it to a friend.
 
 The channel:
 {{channel_profile}}
@@ -6,19 +7,25 @@ The channel:
 Today's topic: {{topic}}
 Angle: {{angle}}
 The twist (what most viewers get wrong): {{twist}}
+The takeaway (what the viewer must leave with): {{takeaway}}
 
 Open with this hook ({{hook_type}}), adapted to the topic. Fill every [slot] with real words; keep its structure:
 {{hook}}
 
-## Shape
+## Shape: a small story with a happy ending
 
 - {{min_lines}} to {{max_lines}} lines, {{min_words}} to {{max_words}} spoken words in total. One line = one scene, at most 22 words, usually 8 to 16.
-- Line 0 is the hook, 4–5 seconds: an impossible or personal claim, then a question.
+- Line 0 is the hook, 4–5 seconds: an impossible or personal claim, then a question **this Short answers**. Adapt
+  the hook until its question is about today's topic; never ask something the script won't answer.
 - The next line or two put the viewer inside the problem with a physical picture they can see.
-- Then the mechanism, one tiny visual step per line.
+- Then the mechanism, one tiny visual step per line. Cover every step the takeaway needs: no gaps, no "and so on".
 - Around line {{twist_line}} comes the twist, e.g. "But here's the part everybody gets wrong."
-- Then proof or the consequence (skip it if the Short is too short for it).
-- The last line is a half sentence that runs straight back into line 0, so the Short loops. It must not end with a full stop, "!" or "?".
+- Then the resolution: go back to the problem from the start and show it solved with what we just learned.
+- The last line is the takeaway: one complete, simple sentence that answers the hook's question and says the
+  takeaway above in the viewer's words. It ends with a full stop (or "!"), never a question or a half sentence.
+
+The ending must feel finished. No cliffhangers, no "part 2", no open questions, no "follow for more", no call to
+action, nothing that sends the viewer elsewhere for the answer.
 
 ## Voice
 

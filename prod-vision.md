@@ -35,7 +35,7 @@ Lives in `backend/config.json`. Every agent reads it. Replace the bracketed valu
 | Genre / niche | [e.g. Everyday tech, explained] |
 | What every video does (one sentence) | [e.g. Each Short answers one "why does my gadget do that?" question in under a minute, with a twist most people get wrong.] |
 | Audience | [e.g. Curious people 16–35 who use tech daily but aren't engineers] |
-| Format | ~55-second looping Short, animated, voiceover |
+| Format | ~55-second explainer Short that ends with the full answer, animated, voiceover |
 | Schedule | [e.g. Mon, Wed, Fri at 7:00 PM IST] |
 | Voice of replies | Friendly, short, a bit nerdy, never salesy, max 2 sentences |
 | Comment keyword → free guide | [e.g. GUIDE] → [GUIDE LINK] |
@@ -63,7 +63,7 @@ Two schedules drive everything:
 | 1 | Research | Finds outlier Shorts in the niche: views ≥ 3× that channel's median. Also measures my own channel's median. | config, YouTube Data API | run.outliers, channel-stats.json, discovered-channels.json | Light |
 | 2 | Hooks | Extracts how each outlier opens and rewrites it as a reusable template for my niche | outliers, hook bank | hook-bank.json, content-map.json (status `proven`) | Yes |
 | 3 | Strategy | Picks today's topic: proven, not made yet, obeys every lesson, has a twist people get wrong | content map, lessons, outliers, my stats | run.topic, content map (status `today`) | Yes |
-| 4 | Script | 12–16 lines, 170–210 words, ~55 s, one line = one scene. Hook → mechanism → twist (~line 9) → loops back to line 0 | topic, best hooks, lessons | run.script | Yes |
+| 4 | Script | 12–16 lines, 170–210 words, ~55 s, one line = one scene. Hook (a question it answers) → mechanism → twist (~line 9) → resolution → the takeaway as a complete last sentence | topic, best hooks, lessons | run.script | Yes |
 | 5 | Fact check | Web-searches every factual claim. A major flag sends the script back (max 2 rewrites) | script | run.factcheck (flags + sources) | Yes + web |
 | 6 | Style | Rotates visual styles so analytics can compare them | posted history | run.style | No |
 | 7 | Video build | Builds the episode in the video engine: voice, word timing, music, scenes, captions | script, style | video project files | Yes (heaviest) |

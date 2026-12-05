@@ -26,11 +26,12 @@ DRAFT: written from the engine's rules. Update it with what the owner learns fro
 | Steps | a sequence of 2–4 short steps (a request flow, a fix) |
 | CodeBlock | real code the viewer should read: ≤ 8 lines, ≤ 34 characters each, one highlighted line, verdict good or bad |
 | QuestionCard | the hook's question, or a "so why…?" turn |
-| LoopEnd | the last line only, which runs back into line 0 |
+| Takeaway | the last line only: the lesson in a few words, with a check mark |
+| LoopEnd | older episodes only (their last line looped back to line 0); never in a new plan |
 
 - Line 0 (the hook) gets the strongest visual: usually BigText, QuestionCard or CodeBlock.
 - The twist line (around line 9) gets a scene that changes the picture: Compare, CodeBlock with a "bad" verdict, or BigText.
-- The last line always uses LoopEnd.
+- The last line always uses Takeaway. Its text is the lesson, short and plain ("Answers are calculated, not stored").
 - Never use the same scene type more than twice in a row. Use at least 5 different scene types in an episode.
 - Show the idea, don't repeat the caption: the captions already show every word, so scene text adds a label, a number or code, not the sentence again.
 

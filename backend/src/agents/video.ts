@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { pickTrack, tracksFor } from "../lib/music.ts";
 import { planScenes } from "../lib/scenePlan.ts";
-import { scriptSchema, strategySchema } from "../lib/schemas.ts";
+import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
@@ -67,7 +67,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   const fc = state.factcheck as { pass?: boolean } | undefined;
   if (!fc?.pass) throw new Error("The script hasn't passed the fact check: run `step factcheck` first");
   const style = typeof state.style === "string" ? state.style : (cfg.styles[0]?.name ?? "box-world");
-  const topic = strategySchema.safeParse(state.topic);
+  const topic = savedTopicSchema.safeParse(state.topic);
 
   // 1. Episode ID: keep this run's ID on a re-run; otherwise the next one never used anywhere.
   const scriptsPath = join(videoDir, "src", "scripts.json");

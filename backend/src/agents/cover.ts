@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { settingsOf } from "../lib/settings.ts";
-import { metaSchema, scriptSchema, strategySchema, type Meta } from "../lib/schemas.ts";
+import { metaSchema, scriptSchema, savedTopicSchema, type Meta } from "../lib/schemas.ts";
 import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
@@ -67,7 +67,7 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   const id = state.episode;
   if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
   const script = scriptSchema.parse(state.script);
-  const topic = strategySchema.safeParse(state.topic);
+  const topic = savedTopicSchema.safeParse(state.topic);
   const guide = { keyword: cfg.reply.guideKeyword, link: cfg.reply.guideLink };
   const past = deps.store.posted.get().slice(-6).map((p) => `- ${p.title}`);
 

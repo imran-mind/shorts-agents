@@ -1,7 +1,7 @@
 // Script agent: writes today's script from the topic and a proven hook, checked in code.
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
-import { scriptSchema, strategySchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
+import { scriptSchema, savedTopicSchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { pinSettings, settingsOf } from "../lib/settings.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -37,7 +37,7 @@ export interface ScriptDeps {
 export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, ask }): Promise<void> {
   const { store } = deps;
   const cfg = store.cfg();
-  const parsed = strategySchema.safeParse(state.topic);
+  const parsed = savedTopicSchema.safeParse(state.topic);
   if (!parsed.success) throw new Error("No topic in this run yet: run `step strategy` first");
   const topic = parsed.data;
 
@@ -51,6 +51,8 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
     topic: topic.topic,
     angle: topic.angle,
     twist: topic.twist,
+    // Runs from before S3.7 have no takeaway: the twist, stated plainly, is the closest thing.
+    takeaway: topic.takeaway ?? topic.twist,
     hook: hook.hook,
     hook_type: hook.type,
     min_lines: shape.minLines,

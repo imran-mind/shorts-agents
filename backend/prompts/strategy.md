@@ -15,6 +15,9 @@ Write:
 - `topic`: if it comes from the lists, copy it exactly as written there and set `fromMap` to true.
 - `angle`: how our Short approaches it, in one sentence (what the viewer sees and learns).
 - `twist`: the part most viewers get wrong, in one sentence. True and checkable, never clickbait.
+- `takeaway`: the one complete idea a viewer should leave with, in one plain sentence they could repeat to a friend
+  (e.g. "An AI model doesn't look answers up; it calculates them from numbers it learned."). It fully answers the
+  topic's question; it never teases, never says "more in part 2".
 - `why`: why this topic today, in one or two sentences (the proof, and how it fits the lessons).
 
 How our channel is doing:

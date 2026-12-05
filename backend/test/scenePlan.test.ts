@@ -6,10 +6,10 @@ import { checkPlan, cueInLine, planScenes } from "../src/lib/scenePlan.ts";
 import type { ScenePlan } from "../src/lib/scenes.ts";
 import { cfg } from "../src/lib/store.ts";
 
-const LINES = ["Your [A P I|API] leaks tokens. Why?", "It only reads the payload.", "and that's how I knew"];
+const LINES = ["Your [A P I|API] leaks tokens. Why?", "It only reads the payload.", "So check the header, not the payload."];
 const big = (line: number, cueWord: string) => ({ line, scene: "BigText" as const, cueWord, props: { text: "x" } });
-const loop = (line: number, cueWord: string) => ({ line, scene: "LoopEnd" as const, cueWord, props: { text: "x" } });
-const GOOD: ScenePlan = { mood: "curious", scenes: [loop(2, "knew"), big(0, "API"), big(1, "payload")] };
+const end = (line: number, cueWord: string) => ({ line, scene: "Takeaway" as const, cueWord, props: { text: "x" } });
+const GOOD: ScenePlan = { mood: "curious", scenes: [end(2, "header"), big(0, "API"), big(1, "payload")] };
 
 test("cue words match spoken or shown words, loosely", () => {
   assert.equal(cueInLine("API", LINES[0] as string), true); // shown side
@@ -19,15 +19,18 @@ test("cue words match spoken or shown words, loosely", () => {
   assert.equal(cueInLine("", LINES[0] as string), false);
 });
 
-test("a plan with one scene per line, real cue words and LoopEnd last passes", () => {
+test("a plan with one scene per line, real cue words and Takeaway last passes", () => {
   assert.deepEqual(checkPlan(GOOD, LINES), []);
+  // An older episode's plan (LoopEnd last) still passes, so it can be edited.
+  const old: ScenePlan = { ...GOOD, scenes: [{ line: 2, scene: "LoopEnd", cueWord: "header", props: { text: "x" } }, ...GOOD.scenes.slice(1)] };
+  assert.deepEqual(checkPlan(old, LINES), []);
 });
 
 test("missing, doubled and extra lines, bad cues, highlight and last scene are caught", () => {
   const bad: ScenePlan = {
     mood: "calm",
     scenes: [
-      big(0, "banana"), big(0, "API"), big(2, "knew"), big(5, "x"),
+      big(0, "banana"), big(0, "API"), big(2, "header"), big(5, "x"),
       { line: 1, scene: "CodeBlock", cueWord: "reads", props: { title: "t", code: ["a"], highlight: 3, verdict: "bad" } },
     ],
   };
@@ -36,7 +39,7 @@ test("missing, doubled and extra lines, bad cues, highlight and last scene are c
     'line 0: cue word "banana" is not a word in that line',
     "scene for line 5, but the script has lines 0 to 2",
     "line 1: CodeBlock highlight 3 but only 1 code lines",
-    "the last line (2) must use LoopEnd, not BigText",
+    "the last line (2) must use Takeaway, not BigText",
   ]);
 });
 

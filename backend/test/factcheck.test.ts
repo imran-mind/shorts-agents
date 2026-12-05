@@ -13,9 +13,9 @@ const flag = (line: number, severity: "major" | "minor", fix = `fixed line ${lin
   line, claim: `claim ${line}`, problem: `problem ${line}.`, fix, severity,
 });
 
-/** 14 lines of 13 words (182 words), the last one a half sentence. */
+/** 14 lines of 13 words (182 words), the last one the takeaway. */
 const LINES = Array.from({ length: 14 }, (_, i) =>
-  i === 13 ? "and that is exactly why one click turns into two orders when" : `line ${i} has a claim about [A P I|API] servers and their retries today.`,
+  i === 13 ? "So one click turns into two orders when the server forgets it." : `line ${i} has a claim about [A P I|API] servers and their retries today.`,
 );
 
 test("majorFlags keeps major flags on real lines", () => {

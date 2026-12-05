@@ -36,7 +36,9 @@ export function checkPlan(plan: ScenePlan, lines: string[]): string[] {
       failures.push(`line ${s.line}: CodeBlock highlight ${s.props.highlight} but only ${s.props.code.length} code lines`);
   }
   const last = plan.scenes.find((s) => s.line === lines.length - 1);
-  if (last && last.scene !== "LoopEnd") failures.push(`the last line (${lines.length - 1}) must use LoopEnd, not ${last.scene}`);
+  // New plans end on Takeaway (S3.7); LoopEnd stays valid so older episodes can still be edited.
+  if (last && last.scene !== "Takeaway" && last.scene !== "LoopEnd")
+    failures.push(`the last line (${lines.length - 1}) must use Takeaway, not ${last.scene}`);
   return failures;
 }
 

@@ -1,4 +1,4 @@
-// Script rules checked in code (not by the model): line count, word counts, the loop ending, markup.
+// Script rules checked in code (not by the model): line count, word counts, the takeaway ending, markup.
 
 export const MAX_LINE_WORDS = 22;
 
@@ -70,9 +70,12 @@ export function checkScript(script: Script, limits: Omit<ScriptShape, "twistLine
     else if (/[[\]]/.test(outside)) failures.push(`line ${i} has an unmatched bracket: ${line}`);
   });
 
-  const last = lines.at(-1)?.trim() ?? "";
-  if (/(?<!\.)[.!?]$/.test(last) && !/\.\.\.$|…$/.test(last))
-    failures.push(`the last line ends with "${last.at(-1)}"; it must be a half sentence that runs back into line 0`);
+  // The last line is the takeaway: a complete sentence, so the Short ends finished (S3.7).
+  const last = shown(lines.at(-1) ?? "").trim().replace(/["'”’)]+$/, "");
+  if (last && !(/[.!]$/.test(last) && !/\.\.$|…$/.test(last)))
+    failures.push(
+      `the last line ends with "${last.at(-1)}"; it must be the complete takeaway, one sentence ending with a full stop (not a question or a half sentence)`,
+    );
 
   return failures;
 }

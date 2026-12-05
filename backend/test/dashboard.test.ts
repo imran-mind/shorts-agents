@@ -198,7 +198,7 @@ test("settings: the profile dropdowns save language and length to config.json", 
 
   const state = (await (await fetch(`${s.base}/api/state`)).json()) as { profile: { language: string; targetSeconds: number; lengths: number[]; format: string } };
   assert.deepEqual([state.profile.language, state.profile.targetSeconds, state.profile.lengths.length], ["hinglish", 30, 12]);
-  assert.match(state.profile.format, /≈30 s loop Short \(86–106 words\)/); // Hinglish pace: 3.2 words/s
+  assert.match(state.profile.format, /≈30 s explainer Short \(86–106 words\)/); // Hinglish pace: 3.2 words/s
 
   for (const bad of [{ targetSeconds: 25 }, { language: "tamil" }, {}, { language: "english", extra: 1 }]) {
     const r = await send(bad);

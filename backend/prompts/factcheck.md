@@ -17,6 +17,6 @@ The script (line number: text as shown on screen):
    - `minor`: true but simplified or imprecise in a way a viewer wouldn't be misled by.
 4. For each flag give `line` (the line number), `claim`, `problem` (one sentence), and `fix`: the complete replacement text for that line, true and supported, no longer than the original. Keep the line's voice and any [spoken|SHOWN] markup style. If the claim can't be saved, the fix drops it from the line.
 
-Not facts, so never flag them: the first-person story framing of the hook ("I changed one line…") when it's plausible and isn't a statistic, opinions, jokes, sound words, and the half-sentence last line that loops back to the start.
+Not facts, so never flag them: the first-person story framing of the hook ("I changed one line…") when it's plausible and isn't a statistic, opinions, jokes, and sound words. The last line (the takeaway) is a claim like any other: check it.
 
 `sources`: every page you actually used, with what it supports. `pass`: true only if there are no major flags.

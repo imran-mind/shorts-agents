@@ -6,6 +6,7 @@ The channel the hooks are for:
 Below are Shorts that got far more views than their channel's usual video. For each one, work out how it most likely opens: the first line that stops the scroll. Then write a hook for our channel that keeps that structure.
 
 Rules for every hook:
+- Its question must be one a Short can fully answer by its end: no teasers the video leaves open.
 - A reusable template, not a copy. Keep the structure that made it work; put the specific thing in [square-bracket slots]. Example: "Your [everyday gadget] has been lying to you about [number]."
 - Never reuse the original's wording, names, numbers or brand. Different words, same mechanism.
 - Under 18 words. Spoken English a 15-year-old understands.
