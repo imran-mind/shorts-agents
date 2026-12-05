@@ -1,6 +1,8 @@
-// MongoDB: users, each user's profile + settings, and each user's videos (with their file paths).
+// MongoDB: users, each user's profile + settings, each user's videos (with their file paths), and the login data
+// (auth_users, auth_codes, auth_sessions: hashes only, E13).
 // The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
 import { MongoClient, type Collection } from "mongodb";
+import type { AuthStore, AuthUserDoc, CodeDoc, SessionDoc } from "./auth.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import type { StorageInfo } from "./store.ts";
 
@@ -110,6 +112,8 @@ export interface Database {
   videos(userId: string): Promise<VideoDoc[]>;
   countVideos(userId: string): Promise<number>;
   users(): Promise<UserDoc[]>;
+  /** Login users, codes and sessions (E13). */
+  auth: AuthStore;
   /** Drops the whole database (tests only). */
   dropDatabase(): Promise<void>;
   close(): Promise<void>;
@@ -142,7 +146,28 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     videos.createIndex({ userId: 1, episode: 1 }, { unique: true }),
     videos.createIndex({ userId: 1, date: -1 }),
   ]);
+  const authUsers: Collection<AuthUserDoc> = db.collection("auth_users");
+  const codes: Collection<CodeDoc> = db.collection("auth_codes");
+  const sessions: Collection<SessionDoc> = db.collection("auth_sessions");
+  await Promise.all([
+    authUsers.createIndex({ email: 1 }, { unique: true }),
+    codes.createIndex({ email: 1 }, { unique: true }),
+    codes.createIndex({ sentAt: 1 }, { expireAfterSeconds: 3600 }), // kept an hour for the hourly cap, then gone
+    sessions.createIndex({ tokenHash: 1 }, { unique: true }),
+    sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+  ]);
   const noId = { projection: { _id: 0 } } as const;
+  const auth: AuthStore = {
+    getCode: (email) => codes.findOne({ email }, noId),
+    putCode: async (doc) => void (await codes.replaceOne({ email: doc.email }, doc, { upsert: true })),
+    async login(email, at) {
+      const r = await authUsers.updateOne({ email }, { $set: { lastLoginAt: at }, $setOnInsert: { email, createdAt: at } }, { upsert: true });
+      return r.upsertedCount > 0;
+    },
+    putSession: async (doc) => void (await sessions.insertOne({ ...doc })),
+    getSession: (tokenHash) => sessions.findOne({ tokenHash }, noId),
+    deleteSession: async (tokenHash) => void (await sessions.deleteOne({ tokenHash })),
+  };
 
   return {
     info: { kind: "mongodb", db: s.name, host: safeHost(s.uri), user: s.user },
@@ -168,6 +193,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     videos: (userId) => videos.find({ userId }, noId).sort({ episode: 1 }).toArray(),
     countVideos: (userId) => videos.countDocuments({ userId }),
     users: () => users.find({}).sort({ _id: 1 }).toArray(),
+    auth,
     dropDatabase: async () => void (await db.dropDatabase()),
     close: () => client.close(),
   };

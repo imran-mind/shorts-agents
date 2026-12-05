@@ -21,6 +21,7 @@ npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
 npx tsx src/cli.ts autorun           # a scheduled day's videos now (--date YYYY-MM-DD)
 npx tsx src/cli.ts cleanup           # temp files, old sheets, archived voices (--dry-run)
+npx tsx src/cli.ts mail-test <email> # one test email (SMTP_USER + SMTP_PASS: the dashboard's login codes)
 npx tsx src/cli.ts db sync           # MongoDB: copy the profile (first time) and every video in; db export writes the profile back
 npm test                             # node:test unit + API tests (MONGODB_TEST_URI=mongodb://127.0.0.1:27017 adds the database tests)
 npx tsc --noEmit                     # type check; must be clean before finishing a task
@@ -66,6 +67,8 @@ src/
     archive.ts           # copy masters + metadata to ../archive/<year>/<slug>/
     schemas.ts           # Zod schemas for every Claude output and every stored file
     settings.ts          # dashboard-editable settings: input schemas + apply functions
+    mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
+    auth.ts              # login with an email code: code/session rules, AuthStore (MongoDB in db.ts, memory in tests)
   api/                   # the HTTP API for the dashboard (JSON only; no HTML)
     server.ts            # node:http routes, security checks, jobs
     state.ts             # GET /api/state: what the pages show
@@ -95,7 +98,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
 7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
-8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
+8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`), `SMTP_PASS` (the Gmail app password for login codes). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The API never calls YouTube.** The tick job saves stats snapshots; the API reads local data only.
 10. **The API contract is `src/api/types.ts`.** A new or changed route updates that file, `server.ts`, `test/contract.test.ts` / `test/dashboard.test.ts`, and the frontend client in the same change. `types.ts` has no imports.
 
@@ -133,6 +136,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Telegram**: accept updates only from `TELEGRAM_CHAT_ID`; persist the update offset to `data/telegram-offset.json`.
 - **YouTube quota**: cache research results for the day; avoid repeated `search.list` calls (expensive). Respect the default 10,000 units/day.
 - **Browser research** (if used): reject cookie dialogs, never sign in, read only public pages.
+- **Login (E13)**: with `deps.auth` set (MongoDB + SMTP), every route except `/api/auth/*` needs a session: a new route goes in `routes()` in `server.ts`, behind the check, never in `authRoutes()` unless it is part of signing in. Never store, log or return a code or session token in plain text (hashes only); never put the SMTP password in an error.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 
 ## Code style

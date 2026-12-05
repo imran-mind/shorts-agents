@@ -33,5 +33,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 18/18 |
 | [E11 · Frontend / backend split](backlog/E11-frontend-backend-split.md) | 8 | `backend/` (pipeline + JSON API) and `frontend/` (React dashboard), each with its own CLAUDE.md | The dashboard runs as two servers and every page works as before | 9/9 |
 | [E12 · MongoDB persistence](backlog/E12-mongodb-persistence.md) | 9 | Users, profile + settings and videos (with paths) in MongoDB; `config.json` fallback | Settings and videos persist in MongoDB per user | 4/4 |
+| [E13 · Login with an email code](backlog/E13-auth-email-otp.md) | 10 | Email OTP login (Gmail SMTP), users and sessions in MongoDB, every API route behind a session | With MongoDB and SMTP set, nothing opens without signing in | 6/6 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

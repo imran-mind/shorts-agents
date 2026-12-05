@@ -1,7 +1,8 @@
-// Routes the hash to a page, and on a first visit with something not connected opens Set up connections.
+// The login gate (E13), then routes the hash to a page, and on a first visit with something not connected opens Set up connections.
 import { useEffect, useRef, type ReactNode } from "react";
 import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
+import { AuthGate } from "./Auth.tsx";
 import { go, useRoute, type PageId } from "./router.ts";
 import { PAGE_COMPONENTS } from "../pages/index.ts";
 
@@ -31,9 +32,11 @@ function Pages() {
 
 export function App(): ReactNode {
   return (
-    <AppStateProvider>
-      <Pages />
-    </AppStateProvider>
+    <AuthGate>
+      <AppStateProvider>
+        <Pages />
+      </AppStateProvider>
+    </AuthGate>
   );
 }
 

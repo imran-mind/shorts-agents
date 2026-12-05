@@ -16,9 +16,9 @@ export default defineConfig({
     {
       command: "node --import tsx test/fixture-server.ts",
       cwd: "../backend",
-      url: `http://127.0.0.1:${API}/api/state`,
+      url: `http://127.0.0.1:${API}/api/auth/me`,
       reuseExistingServer: false,
-      env: { E2E_PORT: String(API), DASHBOARD_ORIGINS: `http://127.0.0.1:${WEB}` },
+      env: { E2E_PORT: String(API), DASHBOARD_ORIGINS: `http://127.0.0.1:${WEB}`, E2E_AUTH: "1" }, // login on (E13)
       timeout: 30_000,
     },
     {

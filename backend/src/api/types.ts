@@ -328,3 +328,25 @@ export interface SecretValue {
   name: SecretName;
   value: string;
 }
+
+// ---------- Login with an email code (E13) ----------
+// Open without a session. When login is on, every other route answers 401 { error: "login required" } without one.
+
+/** GET /api/auth/me: is login on, and who is signed in (no email = nobody). */
+export interface AuthMe {
+  enabled: boolean;
+  email?: string;
+}
+/** POST /api/auth/request → 200 ApiMessage · 400 bad email · 429 too soon or too many · 502 the email failed. */
+export interface AuthRequestBody {
+  email: string;
+}
+/** POST /api/auth/verify → 200 AuthSignedIn + the session cookie (HttpOnly) · 400 · 401 wrong or expired code. */
+export interface AuthVerifyBody {
+  email: string;
+  code: string;
+}
+export interface AuthSignedIn extends ApiMessage {
+  email: string;
+}
+// POST /api/auth/logout → 200 ApiMessage; the cookie is cleared.
