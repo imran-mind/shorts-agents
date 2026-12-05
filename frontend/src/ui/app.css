@@ -344,3 +344,18 @@ button[aria-busy=true]{display:inline-flex;align-items:center;justify-content:ce
 .app.collapsed .who span{display:none}
 .app.collapsed .who button{padding:0 6px;font-size:12px}
 @media(max-width:860px){.who{margin:0 0 0 auto;padding:0;border:0;flex-direction:row;align-items:center}.who span{display:none}.who button{min-height:40px}}
+
+/* ---- Connect YouTube, Connections (E14) ---- */
+a.btn{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);text-decoration:none;width:max-content}
+a.btn.main{background:var(--ink);color:var(--bg)}
+.ytcard{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.ytcard.on{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.ytcard.on p{margin:0}
+.ytcard.off{border-width:2.5px;border-style:dashed}
+.ytcard h2{font-size:22px;margin:0}
+img.av{object-fit:cover;background:var(--card)}
+.tgform{display:flex;flex-direction:column;gap:6px;max-width:520px}
+.tgform label{font-weight:600;font-size:14px}
+.tgform input{font:15px/1.4 Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+.tgform .bar{flex-wrap:wrap;margin-top:6px}
+.dthumb.gone{display:grid;place-items:center;text-align:center;padding:16px;background:var(--card);border:1.5px dashed var(--line)}

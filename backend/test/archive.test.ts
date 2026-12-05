@@ -20,7 +20,8 @@ test("archive writes masters and metadata into <root>/<year>/<eNN>-<slug>/, safe
   archiveEpisode({ ...input, meta: { title: "T2" } }, base);
   assert.equal(readFileSync(join(dir, "stats.json"), "utf8"), '{"day3":100}'); // stats kept
   assert.equal(JSON.parse(readFileSync(join(dir, "meta.json"), "utf8")).title, "T2");
-  assert.equal(archiveDir("D:/Drive/Shorts", 2027, "e01", "x-y", base), join("D:/Drive/Shorts", "2027", "e01-x-y"));
+  const absolute = process.platform === "win32" ? "D:/Drive/Shorts" : "/mnt/drive/shorts"; // an absolute root is used as is
+  assert.equal(archiveDir(absolute, 2027, "e01", "x-y", base), join(absolute, "2027", "e01-x-y"));
   assert.throws(() => archiveEpisode({ ...input, mp4: join(base, "missing.mp4") }, base), /video to archive is missing/);
   assert.equal(existsSync(join(base, "archive", "2026", "e03-jwt-trap", "e03-jwt-trap.mp4")), true);
 });

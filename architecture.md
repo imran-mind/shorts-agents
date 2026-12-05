@@ -91,7 +91,9 @@ without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx stat
 | `/api/schedule` · `/api/settings` · `/api/profile` | POST | run mode, video settings, channel profile sections |
 | `/api/reply?id=&action=` | POST | post, skip or rewrite a reply draft |
 | `/api/secret?name=` | POST | one key in full: only for a browser on this computer, never through a tunnel |
-| `/api/auth/me` | GET | login on? and the signed-in email (open without a session) |
+| `/api/auth/me` | GET | login on? the signed-in email, user id and whether they own the dashboard (open without a session) |
+| `/api/youtube/connect` · `/api/youtube/callback` | GET | Connect YouTube: off to Google, and back (the callback is checked by its one-time `state`, not the cookie) |
+| `/api/youtube/disconnect` · `/api/connections/telegram` | POST | disconnect YouTube · save or remove the user's own Telegram bot (encrypted) |
 | `/api/auth/request` · `/api/auth/verify` · `/api/auth/logout` | POST | email a 6-digit code · check it and set the session cookie · end the session (open without a session) |
 
 Types for every request and response live in `backend/src/api/types.ts`. Changing a route means changing that file,
@@ -130,7 +132,48 @@ the server, the frontend client and the API tests together.
   SameSite=Strict` cookie (`Secure` over https) for 30 days, SHA-256 stored only; TTL indexes clean up. Anyone can
   sign up unless `AUTH_ALLOWED_EMAILS` lists who may. The cookie works because the browser reaches the API through the
   frontend's proxy (one origin); a frontend on another origin would need CORS credentials (not built).
+- **Several users (E14).** With login on, each email is a user: `OWNER_EMAIL` is the existing user (`SHORTS_USER_ID`,
+  `backend/data/`); any other email gets `u-<8 chars>` and `backend/data/users/<id>/` (runs, collections, YouTube
+  token, logs, locks) plus its own MongoDB profile, which starts empty with the app's settings. `lib/users.ts` keeps one
+  store per user; every route runs on the request's user (`Ctx`), and `/media` serves only the user's own folder,
+  archive (`archive/users/<id>`) and episodes in the shared `video/out` (episode ids are unique across users through
+  the shared `video/src/scripts.json`). Jobs run with `SHORTS_USER_ID`, `SHORTS_DATA_DIR` and the user's own keys:
+  app keys from `.env` (YouTube API key, OAuth client, Google TTS, `ANTHROPIC_API_KEY`), and the user's Telegram bot
+  from `user_secrets` (AES-256-GCM with `SECRETS_KEY`), never the owner's. Only one video job runs at a time across
+  users (`JOBS_PARALLEL`). Users connect YouTube in the browser (web OAuth, PKCE, one-time `state`), which fills their
+  profile from `channels.list?mine=true`. A user may save their own Google app (`YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_API_KEY`,
+  S14.9): these replace the shared keys in that user's env only, and changing their client drops their YouTube token.
+  Only the owner sees app keys and runs the CLI's `login`; a user sees only the keys they saved. With MongoDB,
+  `cli tick` runs one child tick per user (`SHORTS_TICK_ONE=1`).
 - Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
+
+## Deployment (E15)
+
+```
+GitHub (push) ── CI: typecheck · unit + MongoDB · Playwright · image build
+      │ main, CI green
+      ▼
+Deploy workflow ── WIF (no keys) ──► Artifact Registry (app + web images)
+      │ gcloud compute ssh --tunnel-through-iap → /opt/shorts/vm-deploy.sh <sha>
+      ▼
+Compute Engine VM (Docker, host network)
+  web  : Caddy :443  https://<ip>.sslip.io → /srv (dashboard) · /api, /media → 127.0.0.1:4788 (Host rewritten)
+  api  : cli dashboard (127.0.0.1:4788)              ─┐  .env from Secret Manager (shorts-env)
+  tick : cli tick every 30 min, every user            ─┤  state on the VM disk: /opt/shorts/state
+                                                        └► Cloud Storage gs://shorts-videos-<project>/users/<id>/<ep>/…
+                                                        └► MongoDB (the owner's cluster): profiles, users, sessions, videos (URLs only)
+```
+
+- **Videos in Cloud Storage.** When a video is ready (approval asks), `saveToBlob` uploads the MP4, cover and contact
+  sheet to `users/<userId>/<episode>/v<n>-<file>`; `run.blob` keeps the URLs and the MongoDB video entry keeps only
+  them. The dashboard plays them through `/media?p=gs://…` (streamed with Range, only the user's own prefix). Steps that
+  need the file (`publish`, `draft`, the thumbnail) use the working copy or download it back (`mp4Of`).
+- **Deleted one day after done** (`lib/videofiles.ts`): rejected → one day after the decision; approved → one day
+  after it reached YouTube (the scheduled upload or the private draft). The tick deletes the objects and local files and
+  marks `run.expired`; that save deletes the MongoDB entry (`syncVideo`), and Video drafts shows "Video deleted".
+  An approved video still waiting for its slot is never deleted.
+- **Security.** The API still binds to 127.0.0.1; only Caddy listens publicly. SSH only through IAP. The VM's service
+  account may touch only its bucket, pull images and read its secret.
 
 ## Scaling path
 

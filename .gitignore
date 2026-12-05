@@ -30,3 +30,7 @@ frontend/dist-e2e/
 
 # Left over after the move to backend/ (delete once Windows releases it)
 /video/
+
+# Deploy (E15): the production .env, uploaded to Secret Manager; never committed
+deploy/prod.env
+deploy.conf

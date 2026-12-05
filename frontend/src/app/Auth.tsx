@@ -21,7 +21,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     get<AuthMe>("/api/auth/me").then(setMe, () => setMe({ enabled: false }));
   }, []);
   if (!me) return null;
-  if (me.enabled && !me.email) return <LoginPage onSignedIn={(email) => setMe({ enabled: true, email })} />;
+  // Signed in: ask again, for the user id and whether this user owns the dashboard (E14).
+  if (me.enabled && !me.email) return <LoginPage onSignedIn={(email) => void get<AuthMe>("/api/auth/me").then(setMe, () => setMe({ enabled: true, email }))} />;
   const logout = async () => {
     await post<ApiMessage>("/api/auth/logout").catch(() => undefined);
     setMe({ enabled: true });

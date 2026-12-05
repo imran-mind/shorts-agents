@@ -34,5 +34,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E11 · Frontend / backend split](backlog/E11-frontend-backend-split.md) | 8 | `backend/` (pipeline + JSON API) and `frontend/` (React dashboard), each with its own CLAUDE.md | The dashboard runs as two servers and every page works as before | 9/9 |
 | [E12 · MongoDB persistence](backlog/E12-mongodb-persistence.md) | 9 | Users, profile + settings and videos (with paths) in MongoDB; `config.json` fallback | Settings and videos persist in MongoDB per user | 4/4 |
 | [E13 · Login with an email code](backlog/E13-auth-email-otp.md) | 10 | Email OTP login (Gmail SMTP), users and sessions in MongoDB, every API route behind a session | With MongoDB and SMTP set, nothing opens without signing in | 6/6 |
+| [E14 · Every user has their own channel](backlog/E14-multi-user.md) | 11 | Each login is its own user: their YouTube (Connect YouTube), profile, runs, videos, keys; Claude on the owner's API key; the tick for every user | Two people sign in and each sees only their own channel and videos | 8/9 |
+| [E15 · Deploy to Google Cloud](backlog/E15-deploy-gcp.md) | 12 | One VM with Docker + Caddy, CI/CD on GitHub Actions (keyless), videos in Cloud Storage deleted 1 day after done | A push to main deploys; videos play from the bucket and are deleted a day after done | 6/7 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

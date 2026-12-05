@@ -25,6 +25,8 @@ export interface DraftItem {
   youtubeId: string | null;
   /** When a scheduled upload goes public. */
   postAt: string | null;
+  /** E15: when the files were deleted (one day after rejected or on YouTube); null while kept. */
+  deleted: string | null;
 }
 
 export interface StepTiming {
@@ -104,13 +106,17 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
     const publish = run.publish as { mode?: string; youtubeId?: string; postAt?: string } | undefined;
     const status = statusOf(run);
     const { ms, estimated } = makeTime(run);
+    // E15: with Cloud Storage the files play from the bucket (gs://…, streamed by /media); deleted one day after done.
+    const blob = run.blob as { mp4?: string; cover?: string } | undefined;
+    const expired = run.expired as { at?: string } | undefined;
     out.push({
       episode,
       runId: run.date,
       date: run.date.slice(0, 10),
       title: meta?.title || topic || episode,
-      cover: meta?.cover ?? null,
-      mp4,
+      cover: expired ? null : blob ? (blob.cover ?? null) : (meta?.cover ?? null),
+      mp4: blob?.mp4 ?? mp4,
+      deleted: expired?.at ?? null,
       seconds: (run.video as { duration?: number } | undefined)?.duration ?? null,
       costUsd: Math.round(run.costUsd * 100) / 100,
       makeMs: ms,

@@ -32,6 +32,11 @@ import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
 import { loginFromEnv } from "./lib/auth.ts";
+import { busyJobs, createUsers, type Users } from "./lib/users.ts";
+import { spawnSync } from "node:child_process";
+import type { Database } from "./lib/db.ts";
+import { blobFromEnv } from "./lib/blob.ts";
+import { BLOB_TMP, expireRun } from "./lib/videofiles.ts";
 import { mailSettings, sendMail } from "./lib/mail.ts";
 import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
@@ -172,6 +177,43 @@ function runCleanup(dryRun: boolean): void {
 /** The open storage (MongoDB or files); the dashboard's login uses its database. */
 let opened: Opened | null = null;
 
+/** Every user's profile and data (E14), with MongoDB. OWNER_EMAIL is the login of the existing user (SHORTS_USER_ID). */
+function usersOf(db: Database): Users {
+  const ownerId = userIdOf(process.env);
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined;
+  return createUsers({ root: ROOT, dir: db.directory(ownerId, ownerEmail), ownerId, ownerStore: store, env: process.env });
+}
+
+/** E15: deletes each video one day after it was done (bucket objects, local files, then the MongoDB entry via the save). */
+async function expireVideos(): Promise<void> {
+  const blob = blobFromEnv(process.env);
+  const now = new Date();
+  for (const id of store.allRuns()) {
+    const run = store.runState(id);
+    try {
+      if (await expireRun(run, blob, BLOB_TMP, now)) console.log(`  ${String(run.episode)}: video deleted (1 day after it was done)`);
+    } catch (e) {
+      console.log(`  ${String(run.episode)}: couldn't delete the video yet (${e instanceof Error ? e.message : e}); the next tick tries again`);
+    }
+  }
+}
+
+/** `tick` with MongoDB: one tick per user, one after another, each with that user's folder and keys. */
+async function tickAll(db: Database): Promise<void> {
+  const users = usersOf(db);
+  for (const id of await users.userIds()) {
+    const u = await users.forId(id);
+    if (!u.owner && !u.store.cfg().channel.trim()) {
+      console.log(`— ${id}: skipped (YouTube not connected yet)`);
+      continue;
+    }
+    console.log(`— ${id}`);
+    const env = { ...(await users.envFor(u)), SHORTS_TICK_ONE: "1" };
+    const r = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "src", "cli.ts"), "tick"], { cwd: ROOT, env, stdio: "inherit", windowsHide: true });
+    if (r.status !== 0) console.log(`— ${id}: tick failed (exit ${r.status ?? r.error?.message}); the other users go on`);
+  }
+}
+
 async function main([command, ...args]: string[]): Promise<void> {
   const envFile = join(ROOT, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -244,6 +286,8 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       return;
     }
     case "tick": {
+      // With MongoDB, the tick goes through every user (E14); each user's tick runs as its own child (SHORTS_TICK_ONE).
+      if (opened?.db && !process.env.SHORTS_TICK_ONE) return tickAll(opened.db);
       // 1. My decisions from Telegram.
       const tg = telegramFromEnv();
       if (tg.configured()) {
@@ -257,6 +301,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const ops = store.cfg().ops;
       const running = liveLock(store.dataDir);
       if (running) console.log(`autorun: making ${running.date}'s videos (process ${running.pid})`);
+      else if (due(new Date(), ops, lastAutorun(store.dataDir)) && !store.cfg().channel.trim()) console.log("autorun: connect YouTube first (Profile → Connect YouTube)");
+      else if (due(new Date(), ops, lastAutorun(store.dataDir)) && busyJobs(ROOT) >= Math.max(1, Number.parseInt(process.env.JOBS_PARALLEL ?? "", 10) || 1))
+        console.log("autorun: waits, another video is being made (the next tick starts it)");
       else if (due(new Date(), ops, lastAutorun(store.dataDir))) {
         const today = store.today();
         writeJSON(markerPath(store.dataDir), { date: today, started: new Date().toISOString() });
@@ -280,10 +327,13 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       await checkStats();
       // 5. Reply drafts for new comments.
       await checkReplies();
-      // 6. Weekly cleanup.
+      // 6. Videos done a day ago (rejected, or on YouTube): their files and MongoDB entry are deleted (E15).
+      await expireVideos();
+      // 7. Weekly cleanup.
       const marker = join(store.dataDir, "cleanup.json");
       const lastCleanup = (readJSON(marker, {}) as { at?: string }).at;
-      if (cleanupDue(lastCleanup, Date.now())) runCleanup(false);
+      // The shared video folder is cleaned by the owner's tick only (E14).
+      if (store.dataDir === join(ROOT, "data") && cleanupDue(lastCleanup, Date.now())) runCleanup(false);
       return;
     }
     case "cleanup":
@@ -340,11 +390,19 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const i = args.indexOf("--port");
       const port = i >= 0 ? Number(args[i + 1]) : PORT;
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port needs a number from 1024 to 65535, e.g. --port 4788");
-      // Login (E13): on with MongoDB + SMTP, else off (the line says why).
+      // Login (E13): on with MongoDB + SMTP, else off (the line says why). With login, each email is its own user (E14).
       const login = loginFromEnv(process.env, opened?.db?.auth ?? null);
-      await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}) }, port);
+      const users = login.auth && opened?.db ? usersOf(opened.db) : undefined;
+      await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);
+      if (users)
+        console.log(
+          process.env.OWNER_EMAIL?.trim()
+            ? `Users: each login has its own channel; ${process.env.OWNER_EMAIL.trim()} is the owner (your data)`
+            : "Users: each login has its own channel. Set OWNER_EMAIL in backend/.env to link your existing data to your login",
+        );
+      console.log(process.env.ANTHROPIC_API_KEY?.trim() ? "Claude: billed to ANTHROPIC_API_KEY" : "Claude: this computer's Claude login (set ANTHROPIC_API_KEY to bill an API key)");
       return;
     }
     case "mail-test": {

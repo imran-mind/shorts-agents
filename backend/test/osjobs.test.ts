@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { crontab, describe, install, parseRunAt, plist, remove, windowsJobs } from "../src/lib/osjobs.ts";
 
 const plan = { root: "/home/me/shorts agent", node: "/usr/bin/node", tickMinutes: 30, log: "/home/me/shorts agent/data/agent.log" };
@@ -38,10 +41,13 @@ test("Windows: one .cmd wrapper and schtasks arguments for the tick", () => {
   assert.deepEqual(tick?.args.slice(-4), ["/SC", "MINUTE", "/MO", "30"]);
 });
 
-test("install/remove call the OS tools and take away an old daily run job; Linux only prints", () => {
+test("install/remove call the OS tools and take away an old daily run job; Linux only prints", (t) => {
   const calls: string[] = [];
   const exec = (f: string, a: string[]) => void calls.push([f, ...a].join(" "));
-  assert.match(install(plan, "linux", exec).join("\n"), /crontab -e[\s\S]*# shorts-agent tick/);
+  // install() creates <root>/data: a temp root, never a real folder like /home/me (refused on Linux, made on Windows).
+  const root = mkdtempSync(join(tmpdir(), "shorts agent-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.match(install({ ...plan, root }, "linux", exec).join("\n"), /crontab -e[\s\S]*# shorts-agent tick/);
   assert.deepEqual(calls, []);
   assert.match(remove(plan.root, "linux", exec)[0] ?? "", /crontab -e/);
   assert.match(describe(plan, "darwin"), /com.shortsagent.tick.plist/);

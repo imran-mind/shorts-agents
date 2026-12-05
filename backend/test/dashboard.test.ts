@@ -157,7 +157,7 @@ test("kpis and needsYou from local data", (t) => {
   const needs = needsYou(store, { youtubeKey: true, youtubeLogin: false, telegram: true, googleVoice: true }, NOW);
   assert.ok(needs.includes("Upload e05 by hand from its upload pack, then run `posted e05 <link>`"));
   assert.ok(needs.includes("1 reply draft is waiting for you to post or skip"));
-  assert.ok(needs.some((n) => /YouTube login missing/.test(n)));
+  assert.ok(needs.some((n) => /YouTube isn.t connected: press Connect YouTube/.test(n)));
 });
 
 test("replies: skip, rewrite (fresh draft from Claude), post (approves, then starts `replies`)", async (t) => {

@@ -55,8 +55,9 @@ playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + 
 5. **Accessible by default.** Real buttons and links, labels on inputs, `aria-label` on icon buttons, `role="status"` on messages, keyboard paths for custom widgets (calendar, graph). Phone width must not scroll sideways.
 6. **Keep names stable.** Ids, labels and button names are what the Playwright tests use; change them only with the tests.
 7. **No new libraries** beyond React, React DOM and Vite (`../tech-stack.md`): no router, state, UI, chart or CSS-in-JS packages without asking the owner.
-8. **Login (E13).** Never read or store the session yourself: it is an `HttpOnly` cookie the browser sends. Calls go through `get()`/`post()` so a 401 returns the app to the login page. e2e tests start signed in (the fixture's session cookie in `beforeEach`); use `page.request`, not the bare `request` fixture, for API calls in tests.
-9. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
+8. **Several users (E14).** `useAuth().me.owner` is false for anyone but the dashboard's owner: they never see app keys (Profile shows `UserConnections`; Setup shows `UserSetup`: Connect YouTube + their Telegram). Connect YouTube is a plain link to `/api/youtube/connect` (a navigation, not `post()`); the result comes back as `#/profile?youtube=…`.
+9. **Login (E13).** Never read or store the session yourself: it is an `HttpOnly` cookie the browser sends. Calls go through `get()`/`post()` so a 401 returns the app to the login page. e2e tests start signed in (the fixture's session cookie in `beforeEach`); use `page.request`, not the bare `request` fixture, for API calls in tests.
+10. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
 
 ## New page
 

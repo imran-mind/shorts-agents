@@ -32,6 +32,12 @@ import { dashboardState, SECRET_NAMES } from "./state.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
+import { busyJobs, type Users } from "../lib/users.ts";
+import { checkSecret, GOOGLE_SECRET_NAMES, PRIVATE_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
+import { tokenPath } from "../lib/oauth.ts";
+import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
+import { Readable } from "node:stream";
+import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 
 export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
@@ -134,11 +140,55 @@ export interface ServerDeps {
   now?: () => Date;
   /** Claude, for Rewrite (replaced in tests). */
   ask?: typeof realAsk;
-  /** Starts `npx tsx src/cli.ts <args>` in the background (replaced in tests). */
-  spawnCli?: (args: string[], log: string) => ChildProcess;
+  /** Starts `npx tsx src/cli.ts <args>` in the background with this environment (replaced in tests). */
+  spawnCli?: (args: string[], log: string, env: NodeJS.ProcessEnv) => ChildProcess;
   /** Login with an email code (E13). When set, every route but /api/auth/* needs a session; unset = login off. */
   auth?: Auth;
+  /** Several users (E14): each signed-in email gets their own store, data folder and keys. Unset = one user. */
+  users?: Users;
+  /** Connect YouTube from the browser (replaced in tests). */
+  connect?: Connect;
+  /** E15: fetch for Cloud Storage (tests pass a fake); default the global fetch. */
+  fetch?: typeof fetch;
 }
+
+/** Who a request is for: their store (profile, settings, runs) and the environment their jobs run with. */
+interface Ctx {
+  userId: string;
+  owner: boolean;
+  email: string | null;
+  store: Store;
+  env: NodeJS.ProcessEnv;
+  /** The keys this user saved themselves (E14/S14.9): only these are ever shown to a user who isn't the owner. */
+  own: string[];
+}
+
+interface Job {
+  cmd: string;
+  pid?: number;
+  started: string;
+  log: string;
+  topic?: string;
+}
+type Started = { ok: true; log: string } | { ok: false; running: string; error: string };
+
+/** Commands that make a video: one at a time across all users (JOBS_PARALLEL raises it). */
+const HEAVY = new Set(["plan", "run"]);
+
+/** The profile from the user's YouTube channel (Connect YouTube). Their own words (niche, audience) stay. */
+export function applyChannel(raw: Record<string, unknown>, ch: MyChannel): void {
+  raw.channel = ch.title;
+  if (ch.handle) raw.handle = ch.handle;
+  raw.channelId = ch.id;
+  if (ch.avatar) raw.avatar = ch.avatar;
+  else delete raw.avatar;
+  if (!String(raw.description ?? "").trim()) raw.description = ch.description.slice(0, 2000);
+  const reply = raw.reply as { guideLink?: string } | undefined;
+  if (reply && !reply.guideLink && ch.handle) reply.guideLink = `https://www.youtube.com/${ch.handle}`;
+}
+
+/** The episode id a media file belongs to ("e09-ai-tokens.mp4", "e09.jpg" → "e09"), or null. */
+export const episodeOfFile = (file: string) => /^(e\d+)(?!\d)/.exec(basename(file))?.[1] ?? null;
 
 /** The client's address for the per-IP code limit: Cloudflare's header through the tunnel, else the socket. */
 function clientIp(req: IncomingMessage): string {
@@ -190,50 +240,119 @@ function latestLog(dir: string): { file: string; live: false; title: string; sta
 
 export function createDashboard(deps: ServerDeps): Server {
   const now = deps.now ?? (() => new Date());
-  const logDir = join(deps.store.dataDir, "logs");
+  const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
+  const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
+  const connect = deps.connect ?? createConnect({ env: deps.env });
+  const parallel = Math.max(1, Number.parseInt(deps.env.JOBS_PARALLEL ?? "", 10) || 1);
+
+  /** The signed-in user's context (one user without E14's directory). */
+  async function ctxFor(email: string | null, userId?: string): Promise<Ctx> {
+    if (!deps.users) return { ...ownerCtx, email };
+    const u = email ? await deps.users.forEmail(email) : await deps.users.forId(userId ?? deps.users.ownerId);
+    let keys = envs.get(u.userId);
+    if (!keys) envs.set(u.userId, (keys = { env: await deps.users.envFor(u), own: await deps.users.ownKeys(u.userId) }));
+    return { ...u, email, ...keys };
+  }
+
+  /** Saves (or with null removes) a user's own keys after checking each; the user's env is rebuilt on the next request. */
+  async function saveKeys(c: Ctx, values: [UserSecretName, string | null][]): Promise<string | null> {
+    if (!deps.users) return "Keys are set in backend/.env on this dashboard";
+    for (const [n, v] of values) {
+      const bad = v === null ? null : checkSecret(n, v);
+      if (bad) return bad;
+    }
+    for (const [n, v] of values) await deps.users.saveSecret(c.userId, n, v);
+    envs.delete(c.userId);
+    return null;
+  }
   // DASHBOARD_ORIGIN: the tunnel's https address (behind Cloudflare Access), whose pages may press buttons.
   const tunnels = (deps.env.DASHBOARD_ORIGIN ?? "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => /^https:\/\/[^/]+$/.test(o));
   // The React frontend (E11): its pages call the API through its proxy (Origin = the frontend) or directly with CORS.
   const frontends = frontendOrigins(deps.env);
   const origins = [...tunnels, ...frontends];
-  let job: { cmd: string; pid?: number; started: string; log: string; topic?: string } | null = null;
-  let last: { cmd: string; code: number | null; ended: string; log: string } | null = null;
+  // Each user's own job and last job (E14); a video job counts against the limit for everyone.
+  const jobs = new Map<string, Job>();
+  const lasts = new Map<string, { cmd: string; code: number | null; ended: string; log: string }>();
 
   const spawnCli =
     deps.spawnCli ??
-    ((args: string[], log: string) => {
+    ((args: string[], log: string, env: NodeJS.ProcessEnv) => {
       const out = openSync(log, "a");
-      return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env: deps.env, stdio: ["ignore", out, out], windowsHide: true });
+      return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env, stdio: ["ignore", out, out], windowsHide: true });
     });
 
-  function start(cmd: Command, args: string[] = [cmd], topic?: string): { ok: true; log: string } | { ok: false; running: string } {
-    if (job) return { ok: false, running: job.cmd };
-    const auto = liveLock(deps.store.dataDir);
-    if (auto) return { ok: false, running: `autorun (${auto.date}'s scheduled videos)` };
+  function start(c: Ctx, cmd: string, args: string[] = [cmd], topic?: string): Started {
+    const mine = jobs.get(c.userId);
+    if (mine) return { ok: false, running: mine.cmd, error: `"${mine.cmd}" is still running` };
+    const auto = liveLock(c.store.dataDir);
+    if (auto) {
+      const running = `autorun (${auto.date}'s scheduled videos)`;
+      return { ok: false, running, error: `"${running}" is still running` };
+    }
+    if (HEAVY.has(cmd)) {
+      const making = Math.max([...jobs.values()].filter((j) => HEAVY.has(j.cmd)).length, busyJobs(deps.root));
+      if (making >= parallel) return { ok: false, running: "another video", error: "Another video is being made right now (one at a time): try again in a few minutes" };
+    }
+    const logDir = join(c.store.dataDir, "logs");
     mkdirSync(logDir, { recursive: true });
     const log = join(logDir, `dashboard-${cmd}.log`);
     writeFileSync(log, ""); // each job starts a fresh log, so the terminal shows only this job
-    const child = spawnCli(args, log);
-    job = { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) };
-    child.on("exit", (code) => {
-      last = { cmd, code, ended: now().toISOString(), log };
-      job = null;
-    });
-    child.on("error", () => {
-      last = { cmd, code: -1, ended: now().toISOString(), log };
-      job = null;
-    });
+    const child = spawnCli(args, log, c.env);
+    jobs.set(c.userId, { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) });
+    const end = (code: number | null) => {
+      lasts.set(c.userId, { cmd, code, ended: now().toISOString(), log });
+      jobs.delete(c.userId);
+    };
+    child.on("exit", (code) => end(code));
+    child.on("error", () => end(-1));
     return { ok: true, log };
   }
 
-  function mediaRoots(): string[] {
-    const cfg = deps.store.cfg();
-    return [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.archive.root), deps.store.dataDir];
+  // The episodes a user made (their runs and posted list), cached for 10 s: /media serves only these from video/out.
+  const episodes = new Map<string, { at: number; ids: Set<string> }>();
+  function episodesOf(c: Ctx): Set<string> {
+    const hit = episodes.get(c.userId);
+    if (hit && Date.now() - hit.at < 10_000) return hit.ids;
+    const ids = new Set<string>(c.store.posted.get().map((p) => p.episode));
+    for (const id of c.store.allRuns()) {
+      const ep = c.store.runState(id).episode;
+      if (typeof ep === "string") ids.add(ep);
+    }
+    episodes.set(c.userId, { at: Date.now(), ids });
+    return ids;
   }
 
-  function media(req: IncomingMessage, res: ServerResponse, p: string): void {
+  /** A file this user may see: their own data folder and archive, and their own episodes in the shared video/out. */
+  function mediaAllowed(c: Ctx, file: string): boolean {
+    const cfg = c.store.cfg();
+    const others = deps.users ? [join(deps.root, "data", "users"), resolve(deps.root, cfg.archive.root, "users")] : [];
+    if (others.some((d) => insideRoots(file, [d]))) return false; // the owner's folders hold the other users' folders
+    if (insideRoots(file, [c.store.dataDir, resolve(deps.root, cfg.archive.root)])) return true;
+    if (!insideRoots(file, [resolve(deps.root, cfg.video.project, "out")])) return false;
+    if (!deps.users) return true;
+    const ep = episodeOfFile(file);
+    return !!ep && episodesOf(c).has(ep);
+  }
+
+  /** E15: a gs:// URL streams from Cloud Storage (Range passes through), only under users/<the request's user>/. */
+  async function blobMedia(c: Ctx, req: IncomingMessage, res: ServerResponse, url: string): Promise<void> {
+    const blob = blobFromEnv(c.env, deps.fetch ?? fetch);
+    if (!blob || !blobAllowed(url, blob.bucket, c.userId)) return json(res, 404, { error: "not found" });
+    const r = await blob.open(url, typeof req.headers.range === "string" ? req.headers.range : undefined).catch(() => null);
+    if (!r?.body) return json(res, 404, { error: "not found" });
+    const headers: Record<string, string> = { "accept-ranges": "bytes", "cache-control": "private, max-age=300" };
+    for (const h of ["content-type", "content-length", "content-range"]) {
+      const v = r.headers.get(h);
+      if (v) headers[h] = v;
+    }
+    res.writeHead(r.status === 206 ? 206 : 200, headers);
+    Readable.fromWeb(r.body as import("node:stream/web").ReadableStream).on("error", () => res.destroy()).pipe(res);
+  }
+
+  function media(c: Ctx, req: IncomingMessage, res: ServerResponse, p: string): void {
+    if (isGs(p)) return void blobMedia(c, req, res, p).catch(() => (res.headersSent ? res.destroy() : json(res, 404, { error: "not found" })));
     const file = isAbsolute(p) ? p : resolve(deps.root, p);
-    if (!p || !existsSync(file) || !statSync(file).isFile() || !insideRoots(file, mediaRoots())) return json(res, 404, { error: "not found" });
+    if (!p || !existsSync(file) || !statSync(file).isFile() || !mediaAllowed(c, file)) return json(res, 404, { error: "not found" });
     const size = statSync(file).size;
     const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
     const range = req.headers.range;
@@ -262,13 +381,16 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-      if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
-      // Login on (E13): every other route needs a signed-in session.
-      if (!deps.auth) return routes(req, res, url, port);
+      const fail = (e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+      if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch(fail);
+      // Google's redirect after Connect YouTube: a cross-site navigation, so no session cookie; `state` says who.
+      if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(res, url).catch(fail);
+      // Login on (E13): every other route needs a signed-in session, and runs as that user (E14).
+      if (!deps.auth) return routes(req, res, url, port, ownerCtx);
       return void deps.auth
         .session(sessionCookie(req.headers.cookie))
-        .then((email) => (email ? routes(req, res, url, port) : json(res, 401, { error: "login required" })))
-        .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+        .then(async (email) => (email ? routes(req, res, url, port, await ctxFor(email)) : json(res, 401, { error: "login required" })))
+        .catch(fail);
     } catch (e) {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -280,7 +402,9 @@ export function createDashboard(deps: ServerDeps): Server {
     const token = sessionCookie(req.headers.cookie);
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/auth/me") {
       const email = auth ? await auth.session(token) : null;
-      return json(res, 200, { enabled: !!auth, ...(email ? { email } : {}) });
+      if (!email) return json(res, 200, { enabled: !!auth });
+      const c = await ctxFor(email);
+      return json(res, 200, { enabled: true, email, userId: c.userId, owner: c.owner });
     }
     if (req.method !== "POST") return json(res, 404, { error: "not found" });
     if (!auth) return json(res, 404, { error: "Login is off: it needs MongoDB and email (SMTP) settings in backend/.env" });
@@ -313,20 +437,47 @@ export function createDashboard(deps: ServerDeps): Server {
     return json(res, 404, { error: "not found" });
   }
 
-  /** Every other route (behind the session check when login is on). */
-  function routes(req: IncomingMessage, res: ServerResponse, url: URL, port: number): void {
+  /** Back from Google: save the token in the user's folder, fill their profile from their channel, measure it. */
+  async function youtubeCallback(res: ServerResponse, url: URL): Promise<void> {
+    const back = (q: string) => {
+      res.writeHead(302, { location: `/#/profile?youtube=${encodeURIComponent(q)}`, "cache-control": "no-store" });
+      res.end();
+    };
+    let done: Awaited<ReturnType<Connect["finish"]>>;
+    try {
+      done = await connect.finish(url.searchParams);
+    } catch (e) {
+      return back(e instanceof Error ? e.message : String(e));
+    }
+    const c = await ctxFor(null, done.userId);
+    episodes.delete(c.userId);
+    if (!done.channel) return back("Connected, but this Google account has no YouTube channel: connect the account that owns your channel");
+    const ch = done.channel;
+    await c.store.updateConfig((raw) => applyChannel(raw, ch));
+    if (c.env.YT_API_KEY) start(c, "seed", ["seed"]); // your Shorts and your normal views, in the background
+    return back("connected");
+  }
+
+  /** Every other route (behind the session check when login is on), for the request's user. */
+  function routes(req: IncomingMessage, res: ServerResponse, url: URL, port: number, c: Ctx): void {
     try {
       const get = req.method === "GET" || req.method === "HEAD";
 
+      const job = jobs.get(c.userId) ?? null;
+      const last = lasts.get(c.userId) ?? null;
       if (get && url.pathname === "/api/state") {
-        const state = dashboardState(deps.store, deps.env, now(), url.searchParams.get("date") ?? undefined);
-        return json(res, 200, { ...state, job, last });
+        const state = dashboardState(c.store, c.env, now(), url.searchParams.get("date") ?? undefined);
+        // App keys are the owner's: other users see only their own (E14).
+        // A user sees only the keys they saved, never the app's shared ones (S14.9).
+        const secrets = c.owner ? state.secrets : { ...state.secrets, keys: state.secrets.keys.filter((k) => c.own.includes(k.name)) };
+        const google = { own: { oauth: c.own.includes("YT_CLIENT_ID") && c.own.includes("YT_CLIENT_SECRET"), apiKey: c.own.includes("YT_API_KEY") }, redirectUri: connect.redirect() };
+        return json(res, 200, { ...state, secrets, google, job, last });
       }
       if (get && url.pathname === "/api/drafts") {
         // Video drafts page: one month of finished videos. No month: this month, or the latest month with videos.
         const asked = url.searchParams.get("month") ?? "";
         if (asked && !/^\d{4}-(0[1-9]|1[0-2])$/.test(asked)) return json(res, 400, { error: "month must look like 2026-12" });
-        const items = draftsOf(deps.store.allRuns().map((id) => deps.store.runState(id)));
+        const items = draftsOf(c.store.allRuns().map((id) => c.store.runState(id)));
         const thisMonth = localDate(now()).slice(0, 7);
         const latest = items.at(-1)?.date.slice(0, 7);
         const month = asked || (items.some((d) => d.date.startsWith(thisMonth)) || !latest ? thisMonth : latest);
@@ -334,14 +485,14 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (get && url.pathname === "/api/log") {
         // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.
-        const auto = job ? null : liveLock(deps.store.dataDir);
+        const auto = job ? null : liveLock(c.store.dataDir);
         const src = job
           ? { file: job.log, live: true, title: job.topic ? `${job.cmd} · ${job.topic}` : job.cmd, started: job.started }
           : auto
-            ? { file: auto.log || autorunLog(deps.store.dataDir, auto.date), live: true, title: `autorun · ${auto.date}`, started: auto.started }
+            ? { file: auto.log || autorunLog(c.store.dataDir, auto.date), live: true, title: `autorun · ${auto.date}`, started: auto.started }
             : last
               ? { file: last.log, live: false, title: `${last.cmd} ${last.code === 0 ? "finished" : `stopped (exit ${last.code})`}`, started: last.ended }
-              : latestLog(logDir);
+              : latestLog(join(c.store.dataDir, "logs"));
         if (!src) return json(res, 200, { text: "", next: 0, live: false, source: "", title: "nothing has run yet" });
         const since = Math.max(0, Number.parseInt(url.searchParams.get("since") ?? "0", 10) || 0);
         const source = basename(src.file);
@@ -349,12 +500,71 @@ export function createDashboard(deps: ServerDeps): Server {
         const r = readLogFrom(src.file, asked === source ? since : 0);
         return json(res, 200, { ...r, reset: r.reset || asked !== source, live: src.live, source, title: src.title, started: src.started });
       }
-      if (get && url.pathname === "/media") return media(req, res, url.searchParams.get("p") ?? "");
+      if (get && url.pathname === "/media") return media(c, req, res, url.searchParams.get("p") ?? "");
+      if (get && url.pathname === "/api/youtube/connect") {
+        // Connect YouTube (E14): off to Google; it comes back to /api/youtube/callback.
+        let to: string;
+        try {
+          to = connect.start(c.userId, c.store.dataDir, c.env);
+        } catch (e) {
+          to = `/#/profile?youtube=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
+        }
+        res.writeHead(302, { location: to, "cache-control": "no-store" });
+        return void res.end();
+      }
+      if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
+        return void connect
+          .disconnect(c.store.dataDir)
+          .then(() => json(res, 200, { message: "YouTube disconnected: your channel info stays until you connect again" }))
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/connections/telegram") {
+        // Your own Telegram bot (E14): saved encrypted; your jobs and approvals use it. remove: true deletes both.
+        if (!deps.users) return json(res, 400, { error: "Telegram is set in backend/.env on this dashboard (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)" });
+        return void readBody(req)
+          .then(async (body) => {
+            const values: [UserSecretName, string | null][] = body.remove === true
+              ? PRIVATE_SECRET_NAMES.map((n) => [n, null])
+              : ([["TELEGRAM_BOT_TOKEN", body.token], ["TELEGRAM_CHAT_ID", body.chatId]] as const).flatMap(([n, v]) => (typeof v === "string" && v.trim() ? [[n, v.trim()] as [UserSecretName, string]] : []));
+            if (!values.length) return json(res, 400, { error: "Paste the bot token, the chat id, or both" });
+            const bad = await saveKeys(c, values);
+            if (bad) return json(res, 400, { error: bad });
+            return json(res, 200, { message: body.remove === true ? "Telegram removed" : "Saved: your approvals go to your bot" });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/connections/google") {
+        // Your own Google app (S14.9): your OAuth client (Connect YouTube, uploads) and API key (research quota), saved
+        // encrypted; without them the app's shared keys are used. A token only refreshes with the client that issued
+        // it, so a new or removed client disconnects YouTube.
+        if (!deps.users || c.owner) return json(res, 400, { error: "Your Google keys are the app's keys in backend/.env (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_API_KEY)" });
+        return void readBody(req)
+          .then(async (body) => {
+            const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+            const [id, secret, apiKey] = [str(body.clientId), str(body.clientSecret), str(body.apiKey)];
+            const values: [UserSecretName, string | null][] = body.remove === true
+              ? GOOGLE_SECRET_NAMES.map((n) => [n, null])
+              : [...(id || secret ? ([["YT_CLIENT_ID", id], ["YT_CLIENT_SECRET", secret]] as [UserSecretName, string | null][]) : []), ...(apiKey ? ([["YT_API_KEY", apiKey]] as [UserSecretName, string][]) : [])];
+            if (!values.length) return json(res, 400, { error: "Paste your client ID and client secret, your API key, or all three" });
+            if (body.remove !== true && (id || secret) && !(id && secret)) return json(res, 400, { error: "The client ID and client secret go together: paste both" });
+            const clientChanges = values.some(([n]) => n === "YT_CLIENT_ID");
+            const hadToken = existsSync(tokenPath(c.store.dataDir));
+            const bad = await saveKeys(c, values);
+            if (bad) return json(res, 400, { error: bad });
+            if (clientChanges && hadToken) await connect.disconnect(c.store.dataDir);
+            const again = clientChanges && hadToken ? ": connect YouTube again, with your own app" : "";
+            return json(res, 200, { message: body.remove === true ? `Removed: the app's shared Google keys are used again${hadToken ? ". Connect YouTube again" : ""}` : `Saved: your own Google app is used${again}` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
       if (req.method === "POST" && url.pathname === "/api/cmd") {
-        const c = url.searchParams.get("c") ?? "";
-        if (!(COMMANDS as readonly string[]).includes(c)) return json(res, 400, { error: `unknown command "${c}"` });
-        const r = start(c as Command);
-        return r.ok ? json(res, 202, { started: c }) : json(res, 409, { error: `"${r.running}" is still running` });
+        const cmd = url.searchParams.get("c") ?? "";
+        if (!(COMMANDS as readonly string[]).includes(cmd)) return json(res, 400, { error: `unknown command "${cmd}"` });
+        // The CLI's YouTube login opens a browser on the server: the owner's. Everyone else uses Connect YouTube.
+        if (cmd === "login" && !c.owner) return json(res, 403, { error: "Use Connect YouTube on your Profile page" });
+        if (HEAVY.has(cmd) && !c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
+        const r = start(c, cmd);
+        return r.ok ? json(res, 202, { started: cmd }) : json(res, 409, { error: r.error });
       }
       if (req.method === "POST" && url.pathname === "/api/generate") {
         // Make a video now: the owner's prompt as the topic, or the AI's pick. The prompt is one argv item (no shell).
@@ -362,19 +572,20 @@ export function createDashboard(deps: ServerDeps): Server {
           .then((body) => {
             const prompt = typeof body.prompt === "string" ? body.prompt.trim().replace(/\s+/g, " ") : "";
             if (prompt.length > 300) return json(res, 400, { error: "Keep the prompt under 300 characters" });
-            const r = start("run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
+            if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
-              : json(res, 409, { error: `${r.running} is still running: wait for it to finish` });
+              : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/approve") {
         const ep = url.searchParams.get("ep") ?? "";
         if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
-        const message = approveLocally(deps.store, ep, "dashboard", now());
+        const message = approveLocally(c.store, ep, "dashboard", now());
         // Approving continues the run: the tick publishes it.
-        const t = start("tick");
+        const t = start(c, "tick");
         return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
       }
       if (req.method === "POST" && url.pathname === "/api/reject") {
@@ -383,7 +594,7 @@ export function createDashboard(deps: ServerDeps): Server {
         return void readBody(req)
           .then((body) => {
             const reason = typeof (body as { reason?: unknown } | null)?.reason === "string" ? (body as { reason: string }).reason : "";
-            json(res, 200, { message: rejectLocally(deps.store, ep, "dashboard", now(), reason) });
+            json(res, 200, { message: rejectLocally(c.store, ep, "dashboard", now(), reason) });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
@@ -393,18 +604,18 @@ export function createDashboard(deps: ServerDeps): Server {
         return void readBody(req)
           .then(async (body) => {
             if (action === "skip") {
-              skipReply(deps.store, id);
+              skipReply(c.store, id);
               return json(res, 200, { message: "Skipped" });
             }
             if (action === "rewrite") {
-              const draft = await redraftReply({ store: deps.store, ask: deps.ask ?? realAsk, now }, id);
+              const draft = await redraftReply({ store: c.store, ask: deps.ask ?? realAsk, now }, id);
               return json(res, 200, { message: "New draft ready", draft });
             }
             if (action === "post") {
               const text = typeof body.text === "string" ? body.text : undefined;
-              approveReply(deps.store, id, text);
+              approveReply(c.store, id, text);
               // The replies command posts approved drafts (it needs the YouTube login).
-              const t = start("replies");
+              const t = start(c, "replies");
               return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
@@ -417,21 +628,21 @@ export function createDashboard(deps: ServerDeps): Server {
         const action = url.searchParams.get("action") ?? "add";
         return void readBody(req)
           .then((body) => {
-            const list = deps.store.ideas.get();
+            const list = c.store.ideas.get();
             const text = typeof body.text === "string" ? body.text : undefined;
             const date = typeof body.date === "string" ? body.date : undefined;
             if (action === "add") {
               const r = addIdeas(list, date ?? "", text ?? "", now());
-              deps.store.ideas.set(r.list);
+              c.store.ideas.set(r.list);
               const skipped = (text ?? "").split("\n").filter((l) => l.trim()).length - r.added.length;
               return json(res, 200, { message: `Added ${r.added.length} idea${r.added.length === 1 ? "" : "s"} for ${date}${skipped ? ` (${skipped} already there)` : ""}` });
             }
             if (action === "edit") {
-              deps.store.ideas.set(editIdea(list, id, { text, date }));
+              c.store.ideas.set(editIdea(list, id, { text, date }));
               return json(res, 200, { message: "Saved" });
             }
             if (action === "delete") {
-              deps.store.ideas.set(deleteIdea(list, id));
+              c.store.ideas.set(deleteIdea(list, id));
               return json(res, 200, { message: "Deleted" });
             }
             return json(res, 400, { error: `unknown action "${action}"` });
@@ -443,7 +654,9 @@ export function createDashboard(deps: ServerDeps): Server {
         const name = url.searchParams.get("name") ?? "";
         if (!(SECRET_NAMES as readonly string[]).includes(name)) return json(res, 400, { error: `"${name}" isn't one of the keys shown here` });
         if (!isLocal(req, port, frontends)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
-        const value = deps.env[name]?.trim() ?? "";
+        // App keys only for the owner; another user may see only their own (E14).
+        if (!c.owner && !c.own.includes(name)) return json(res, 403, { error: "Only the owner of this dashboard sees its app keys" });
+        const value = c.env[name]?.trim() ?? "";
         if (!value) return json(res, 404, { error: `${name} isn't set in .env` });
         return json(res, 200, { name, value });
       }
@@ -452,7 +665,7 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = profileInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${String(i.path.at(-1) ?? "input")}: ${i.message}`).join("; ") });
-            await deps.store.updateConfig((raw) => applyProfile(raw, input.data));
+            await c.store.updateConfig((raw) => applyProfile(raw, input.data));
             return json(res, 200, { message: "Saved: every new script uses it" });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
@@ -462,8 +675,8 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = scheduleInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => i.message).join("; ") });
-            await deps.store.updateConfig((raw) => applySchedule(raw, input.data));
-            const o = deps.store.cfg().ops;
+            await c.store.updateConfig((raw) => applySchedule(raw, input.data));
+            const o = c.store.cfg().ops;
             return json(res, 200, {
               message: o.mode === "scheduled" ? `Saved: videos ${o.days.length === 7 ? "every day" : o.days.join(", ") || "on no days"} at ${o.runAt}, up to ${o.maxPerDay} a day` : "Saved: videos only when you press Generate",
             });
@@ -476,7 +689,7 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = settingsInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
-            const cfg = await deps.store.updateConfig((raw) => applySettings(raw, input.data));
+            const cfg = await c.store.updateConfig((raw) => applySettings(raw, input.data));
             return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));

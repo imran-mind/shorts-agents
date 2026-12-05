@@ -205,10 +205,9 @@ test("profile: voices and engines save; connections say what's missing and how t
   await expect(page.locator('#conns li[data-conn="youtubeKey"]')).toContainText("Connected");
   await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("Not set up");
   await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
-  await expect(page.locator('#conns li[data-conn="googleVoice"]')).toContainText("GOOGLE_TTS_API_KEY");
-  // The fixture keeps its profile in config.json (no MONGODB_URI): the Storage row says so and how to switch.
-  await expect(page.locator("#storage")).toContainText("config.json");
-  await expect(page.locator("#storage")).toContainText("MONGODB_URI");
+  // Google voice and Storage are the same for every user: not listed under Connections.
+  await expect(page.locator('#conns li[data-conn="googleVoice"]')).toHaveCount(0);
+  await expect(page.locator("#storage")).toHaveCount(0);
 });
 
 test("create videos: add ideas with + for tomorrow, edit one, delete one", async ({ page }) => {
@@ -635,4 +634,73 @@ test("login: a session that ends while the dashboard is open goes back to the lo
   await expect(page.locator("#who")).toContainText("owner@example.com");
   await context.clearCookies(); // the next state poll gets 401
   await expect(page.locator("#login")).toBeVisible({ timeout: 10_000 });
+});
+
+test("a second user: their own empty profile with Connect YouTube and their own connections; the owner's data stays hidden", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await page.locator("#login-email").fill("second@example.com");
+  await page.locator("#b-send-code").click();
+  await page.locator("#login-code").fill("123456");
+  await page.locator("#b-verify").click();
+  await expect(page.locator("#who")).toContainText("second@example.com");
+
+  await page.goto("/#/profile");
+  await expect(page.locator("#b-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
+  await expect(page.locator("#pv")).not.toContainText("imranshaikh0404");
+  await expect(page.locator("#pv")).toContainText("Channel name");
+  await expect(page.locator("#conns")).not.toContainText("YT_API_KEY");
+  await expect(page.locator('#conns [data-conn="telegram"]')).toContainText("Not set up");
+
+  await page.goto("/#/drafts");
+  await expect(page.locator("body")).not.toContainText("e05");
+
+  await page.goto("/#/setup");
+  await expect(page.locator("#setup-count")).toHaveText("0 of 2 connected.");
+  await page.locator("#tg-token").fill("not-a-token");
+  await page.locator("#tg-save").click();
+  await expect(page.locator("#tg-msg")).toContainText("BotFather");
+  await page.locator("#tg-token").fill("123456789:AAH-abcdefghijklmnopqrstuvwxyz012345");
+  await page.locator("#tg-chat").fill("555000111");
+  await page.locator("#tg-save").click();
+  await expect(page.locator("#tg-msg")).toHaveText("Saved: your approvals go to your bot");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 2 connected.");
+
+  await page.goto("/#/create");
+  await page.locator("#gen-prompt").fill("what is a token");
+  await page.locator("#gen-go").click();
+  await expect(page.locator("#gen-msg")).toContainText("Connect YouTube first");
+});
+
+test("a second user brings their own Google app: saved, shown as their own, removed back to the shared keys", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await page.locator("#login-email").fill("third@example.com");
+  await page.locator("#b-send-code").click();
+  await page.locator("#login-code").fill("123456");
+  await page.locator("#b-verify").click();
+  await expect(page.locator("#who")).toContainText("third@example.com");
+
+  await page.goto("/#/setup");
+  await expect(page.locator("#google-state")).toHaveText("Using the app's shared keys");
+  await expect(page.locator("#google-redirect")).toHaveText("http://127.0.0.1:4789/api/youtube/callback");
+  await page.locator("#g-id").fill("987654321-ownclient.apps.googleusercontent.com");
+  await page.locator("#g-save").click();
+  await expect(page.locator("#g-msg")).toContainText("go together");
+  await page.locator("#g-secret").fill("GOCSPX-own-secret-abcdefghijklmnop");
+  await page.locator("#g-key").fill("not-a-key");
+  await page.locator("#g-save").click();
+  await expect(page.locator("#g-msg")).toContainText("AIza");
+  await page.locator("#g-key").fill("AIzaSyOWN-key-abcdefghijklmnopqrstuvwxy");
+  await page.locator("#g-save").click();
+  await expect(page.locator("#g-msg")).toContainText("Saved: your own Google app is used");
+  await expect(page.locator("#google-state")).toHaveText("Using your own keys");
+
+  await page.goto("/#/profile");
+  await expect(page.locator('#conns [data-conn="google"]')).toContainText("Your own");
+
+  await page.goto("/#/setup");
+  await page.locator("#g-remove").click();
+  await expect(page.locator("#g-msg")).toContainText("shared Google keys");
+  await expect(page.locator("#google-state")).toHaveText("Using the app's shared keys");
 });

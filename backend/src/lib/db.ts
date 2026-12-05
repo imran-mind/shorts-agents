@@ -3,6 +3,7 @@
 // The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
 import { MongoClient, type Collection } from "mongodb";
 import type { AuthStore, AuthUserDoc, CodeDoc, SessionDoc } from "./auth.ts";
+import { newUserId, type UserDirectory } from "./users.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import type { StorageInfo } from "./store.ts";
 
@@ -18,6 +19,8 @@ type ProfileKey = (typeof PROFILE_KEYS)[number];
 
 export interface UserDoc {
   _id: string;
+  /** The login email (E14); unset for a user nobody has signed in as yet. */
+  email?: string;
   name: string;
   handle: string;
   createdAt: Date;
@@ -109,11 +112,15 @@ export interface Database {
   /** Saves the user's profile + settings and keeps the user record's name and handle in step. */
   saveConfig(userId: string, config: Config): Promise<void>;
   upsertVideo(doc: VideoDoc): Promise<void>;
+  /** Deletes a video's entry (E15: one day after the video was done, with its files). */
+  deleteVideo(userId: string, episode: string): Promise<void>;
   videos(userId: string): Promise<VideoDoc[]>;
   countVideos(userId: string): Promise<number>;
   users(): Promise<UserDoc[]>;
   /** Login users, codes and sessions (E13). */
   auth: AuthStore;
+  /** Every user's profile, settings, keys and videos, by login email (E14). */
+  directory(ownerId: string, ownerEmail: string | undefined): UserDirectory;
   /** Drops the whole database (tests only). */
   dropDatabase(): Promise<void>;
   close(): Promise<void>;
@@ -149,7 +156,10 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   const authUsers: Collection<AuthUserDoc> = db.collection("auth_users");
   const codes: Collection<CodeDoc> = db.collection("auth_codes");
   const sessions: Collection<SessionDoc> = db.collection("auth_sessions");
+  const userSecrets: Collection<{ userId: string; name: string; sealed: string; updatedAt: Date }> = db.collection("user_secrets");
   await Promise.all([
+    users.createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } }),
+    userSecrets.createIndex({ userId: 1, name: 1 }, { unique: true }),
     authUsers.createIndex({ email: 1 }, { unique: true }),
     codes.createIndex({ email: 1 }, { unique: true }),
     codes.createIndex({ sentAt: 1 }, { expireAfterSeconds: 3600 }), // kept an hour for the hourly cap, then gone
@@ -185,6 +195,9 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
         { upsert: true },
       );
     },
+    async deleteVideo(userId, episode) {
+      await videos.deleteOne({ userId, episode });
+    },
     async upsertVideo(v) {
       const now = new Date();
       const { createdAt: _c, updatedAt: _u, ...fields } = v;
@@ -194,6 +207,47 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     countVideos: (userId) => videos.countDocuments({ userId }),
     users: () => users.find({}).sort({ _id: 1 }).toArray(),
     auth,
+    directory(ownerId, ownerEmail) {
+      const self = this as Database;
+      return {
+        info: { ...self.info, user: ownerId },
+        async userIdFor(email) {
+          const now = new Date();
+          if (ownerEmail && email === ownerEmail) {
+            // The owner's existing user (SHORTS_USER_ID) gets this login email.
+            await users.updateOne({ _id: ownerId }, { $set: { email, updatedAt: now }, $setOnInsert: { name: "", handle: "", createdAt: now } }, { upsert: true });
+            return ownerId;
+          }
+          const found = await users.findOne({ email });
+          if (found) return found._id;
+          try {
+            const id = newUserId();
+            await users.insertOne({ _id: id, email, name: "", handle: "", createdAt: now, updatedAt: now });
+            return id;
+          } catch (e) {
+            const again = await users.findOne({ email }); // two first logins at once: the other one won
+            if (again) return again._id;
+            throw e;
+          }
+        },
+        async userIds() {
+          const ids = (await users.find({}, { projection: { _id: 1 } }).toArray()).map((u) => u._id);
+          return [ownerId, ...ids.filter((id) => id !== ownerId)];
+        },
+        loadConfig: (id) => self.loadConfig(id),
+        saveConfig: (id, c) => self.saveConfig(id, c),
+        async secrets(userId) {
+          const rows = await userSecrets.find({ userId }).toArray();
+          return Object.fromEntries(rows.map((r) => [r.name, r.sealed]));
+        },
+        async setSecret(userId, name, sealed) {
+          if (sealed === null) await userSecrets.deleteOne({ userId, name });
+          else await userSecrets.updateOne({ userId, name }, { $set: { sealed, updatedAt: new Date() } }, { upsert: true });
+        },
+        upsertVideo: (doc) => self.upsertVideo(doc),
+        deleteVideo: (userId, episode) => self.deleteVideo(userId, episode),
+      };
+    },
     dropDatabase: async () => void (await db.dropDatabase()),
     close: () => client.close(),
   };

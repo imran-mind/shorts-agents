@@ -82,6 +82,8 @@ export interface RunView {
 export interface Profile {
   name: string;
   handle: string;
+  /** The channel's picture (https), once YouTube is connected (E14). */
+  avatar: string | null;
   niche: string;
   description: string;
   audience: string;
@@ -214,7 +216,10 @@ export interface AppState {
   };
   needs: string[];
   today: string;
+  /** The owner sees the app keys; another user only the keys they saved themselves (E14). */
   secrets: { keys: { name: SecretName; set: boolean; masked: string }[]; loginAt: string | null };
+  /** S14.9: whether this user uses their own Google app, and the redirect URI their OAuth client needs (added by the server). */
+  google?: GoogleApp;
   /** Where profile, settings and videos live: MongoDB (host without credentials) or config.json. */
   storage: Storage;
   schedule: ScheduleView;
@@ -263,6 +268,8 @@ export interface DraftItem {
   status: DraftStatus;
   youtubeId: string | null;
   postAt: string | null;
+  /** E15: when the video's files were deleted (one day after it was rejected or reached YouTube); null while kept. */
+  deleted: string | null;
 }
 
 export interface DraftsMonth {
@@ -336,6 +343,30 @@ export interface SecretValue {
 export interface AuthMe {
   enabled: boolean;
   email?: string;
+  /** E14: the signed-in user's id, and whether they own this dashboard (app keys, the CLI's YouTube login). */
+  userId?: string;
+  owner?: boolean;
+}
+
+// ---------- Connections (E14) ----------
+// GET /api/youtube/connect → 302 to Google; Google → GET /api/youtube/callback → 302 to #/profile?youtube=connected|<error>.
+// POST /api/youtube/disconnect → ApiMessage.
+/** POST /api/connections/google → ApiMessage. Your own Google app (S14.9); the client id and secret go together. */
+export interface GoogleKeysBody {
+  clientId?: string;
+  clientSecret?: string;
+  apiKey?: string;
+  remove?: boolean;
+}
+export interface GoogleApp {
+  own: { oauth: boolean; apiKey: boolean };
+  redirectUri: string;
+}
+/** POST /api/connections/telegram → ApiMessage. Your own bot; saved encrypted. */
+export interface TelegramBody {
+  token?: string;
+  chatId?: string;
+  remove?: boolean;
 }
 /** POST /api/auth/request → 200 ApiMessage · 400 bad email · 429 too soon or too many · 502 the email failed. */
 export interface AuthRequestBody {

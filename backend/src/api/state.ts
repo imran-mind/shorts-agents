@@ -179,7 +179,8 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "
   }
   if (!cfg.publish.auditPassed) out.push("The YouTube API audit is still pending, so videos come as upload packs");
   if (!conn.telegram) out.push("Telegram isn't set up: review and approve videos in Video drafts (or with `approve <eNN>`)");
-  if (!conn.youtubeLogin) out.push("YouTube login missing: run `npx tsx src/cli.ts login` for Analytics and replies");
+  if (!cfg.channel.trim()) out.push("Connect YouTube on your Profile page: your channel fills in, then videos can be made for it");
+  else if (!conn.youtubeLogin) out.push("YouTube isn't connected: press Connect YouTube on your Profile page for Analytics and replies");
   if (!cfg.reply.guideLink) out.push(`reply.guideLink is empty, so "${cfg.reply.guideKeyword}" comments are skipped`);
   return out;
 }
@@ -204,6 +205,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
     profile: {
       name: cfg.channel,
       handle: cfg.handle,
+      avatar: cfg.avatar ?? null,
       niche: cfg.niche,
       description: cfg.description,
       audience: cfg.audience,

@@ -69,6 +69,9 @@ src/
     settings.ts          # dashboard-editable settings: input schemas + apply functions
     mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
     auth.ts              # login with an email code: code/session rules, AuthStore (MongoDB in db.ts, memory in tests)
+    users.ts             # several users (E14): email → user, a store and data folder per user, job env, the job limit
+    secrets.ts           # each user's own keys (Telegram), AES-256-GCM with SECRETS_KEY
+    ytconnect.ts         # Connect YouTube in the browser: web OAuth, the user's own channel (mine=true)
   api/                   # the HTTP API for the dashboard (JSON only; no HTML)
     server.ts            # node:http routes, security checks, jobs
     state.ts             # GET /api/state: what the pages show
@@ -136,6 +139,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Telegram**: accept updates only from `TELEGRAM_CHAT_ID`; persist the update offset to `data/telegram-offset.json`.
 - **YouTube quota**: cache research results for the day; avoid repeated `search.list` calls (expensive). Respect the default 10,000 units/day.
 - **Browser research** (if used): reject cookie dialogs, never sign in, read only public pages.
+- **Several users (E14)**: inside `routes()` use the request's `c.store`/`c.env`, never `deps.store`; jobs go through `start(c, …)` (the user's folder, keys and the one-video limit); `/media` stays limited to the user's files; app keys and the CLI's `login` are the owner's only; a user's job never gets the owner's Telegram keys. A user may save their own Google app (S14.9: `/api/connections/google`), which replaces the shared `YT_*` keys in their env only; a user is shown only the keys in `c.own`, never the shared ones.
 - **Login (E13)**: with `deps.auth` set (MongoDB + SMTP), every route except `/api/auth/*` needs a session: a new route goes in `routes()` in `server.ts`, behind the check, never in `authRoutes()` unless it is part of signing in. Never store, log or return a code or session token in plain text (hashes only); never put the SMTP password in an error.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 

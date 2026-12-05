@@ -160,7 +160,7 @@ test("routes, login on: 401 without a session; request → verify → cookie →
   assert.match(cookie, /^shorts_session=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/); // no Secure over http
   const jar = { cookie: cookie.split(";")[0]! };
 
-  assert.deepEqual(await (await fetch(`${base}/api/auth/me`, { headers: jar })).json(), { enabled: true, email: "me@example.com" });
+  assert.deepEqual(await (await fetch(`${base}/api/auth/me`, { headers: jar })).json(), { enabled: true, email: "me@example.com", userId: "owner", owner: true });
   assert.equal((await fetch(`${base}/api/state`, { headers: jar })).status, 200);
 
   const out = await post(`${base}/api/auth/logout`, {}, jar);
