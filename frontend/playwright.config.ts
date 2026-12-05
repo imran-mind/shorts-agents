@@ -23,7 +23,8 @@ export default defineConfig({
     },
     {
       // Its own build folder, so a test run never replaces the dashboard you're using.
-      command: `${vite} build && ${vite} preview`,
+      // --bypass-lock: vite refuses a second preview of this project (even on another port) while the dashboard runs.
+      command: `${vite} build && ${vite} preview --bypass-lock`,
       url: `http://127.0.0.1:${WEB}/`,
       reuseExistingServer: false,
       env: { FRONTEND_PORT: String(WEB), API_URL: `http://127.0.0.1:${API}`, OUT_DIR: "dist-e2e" },

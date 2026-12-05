@@ -44,3 +44,16 @@ test("terminal: lines split across chunks join; colours by kind; ANSI stripped",
   assert.equal(t.lines[3]!.text, "Done. ok");
   assert.equal(classify("autorun: 2 ideas").cls, "auto");
 });
+
+test("terminal: live lines from Claude and research get their own colours", () => {
+  const cls = (l: string) => classify(l).cls;
+  assert.equal(cls('  🔎 web search "error handling in Rust"'), "tool"); // "error" in a search is not an error
+  assert.equal(cls("  📄 reading arxiv.org/abs/2005.11401"), "tool");
+  assert.equal(cls("  ▸ Claude (sonnet): writing the script…"), "tool");
+  assert.equal(cls("  $ node scripts/sheet.mjs e07"), "tool");
+  assert.equal(cls("  ✓ Claude done in 41 s · $0.09 · 6 tool uses"), "good");
+  assert.equal(cls('  ★ outlier "What is RAG" 94k views (11.6×)'), "good");
+  assert.equal(cls("  ✗ WebFetch failed: 403 Forbidden"), "bad");
+  assert.equal(cls("  … still working (45 s)"), "dim");
+  assert.equal(cls("  · skipped 2 outliers on topics I've already made"), "dim");
+});

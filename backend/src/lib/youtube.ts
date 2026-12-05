@@ -278,7 +278,7 @@ export function createYouTube(deps: YouTubeDeps) {
    */
   async function search(
     query: string,
-    opts: { shorts?: boolean; maxSeconds?: number; maxResults?: number } = {},
+    opts: { shorts?: boolean; maxSeconds?: number; maxResults?: number; publishedAfter?: string } = {},
   ): Promise<Video[]> {
     const params: Record<string, string> = {
       part: "id",
@@ -287,6 +287,7 @@ export function createYouTube(deps: YouTubeDeps) {
       maxResults: String(opts.maxResults ?? 50),
     };
     if (opts.shorts) params.videoDuration = "short"; // YouTube's "short" means under 4 minutes
+    if (opts.publishedAfter) params.publishedAfter = opts.publishedAfter; // RFC 3339, e.g. 2026-06-08T00:00:00Z
     const body = searchResponse.parse(await get("search", params));
     const videos = await videoStats(body.items.flatMap((i) => i.id.videoId ?? []));
     const maxSeconds = opts.maxSeconds ?? 180;

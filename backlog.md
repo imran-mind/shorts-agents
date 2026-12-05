@@ -22,7 +22,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 |---|---|---|---|---|
 | [E0 · Accounts and setup [Owner]](backlog/E00-accounts-and-setup.md) | 0 | Everything outside the code is ready | 3 Shorts posted by hand | 0/6 |
 | [E1 · Foundations](backlog/E01-foundations.md) | 1 | CLI, run store, Claude wrapper, resume | `step hello` round-trips and resumes | 6/6 |
-| [E2 · Research](backlog/E02-research.md) | 2 | Find outliers and my channel's normal | Outlier list with real numbers | 4/5 |
+| [E2 · Research](backlog/E02-research.md) | 2 | Find outliers and my channel's normal | Outlier list with real numbers | 5/6 |
 | [E3 · Text pipeline](backlog/E03-text-pipeline.md) | 2 | Hooks → strategy → script → fact check | **M1:** `plan` gives a script worth posting | 5/6 |
 | [E4 · Video engine](backlog/E04-video-engine.md) | 3 | Script → voiced, captioned, animated MP4 | **M2:** script → MP4 in < 5 min | 8/10 |
 | [E5 · QA and approval](backlog/E05-qa-and-approval.md) | 4 | Frame check, cover, Telegram approve/edit | Phone edit produces v2 | 6/6 |
@@ -30,7 +30,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E7 · Feedback loop](backlog/E07-feedback-loop.md) | 6 | Stats, verdicts, remix, lessons, replies | Flop → lesson → next script obeys | 6/6 |
 | [E8 · Dashboard](backlog/E08-dashboard.md) | 7 | Node graph + channel page | Matches the prototype | 6/6 |
 | [E9 · Operations](backlog/E09-operations.md) | 7 | Schedule, safety, cleanup, runbook | **M4:** a week runs on phone approvals only | 7/7 |
-| [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 15/15 |
+| [E10 · Dashboard v2](backlog/E10-dashboard-v2.md) | 7+ | Pages, ideas by date, run modes, live terminal, settings | The owner runs everything from the dashboard | 17/17 |
 | [E11 · Frontend / backend split](backlog/E11-frontend-backend-split.md) | 8 | `backend/` (pipeline + JSON API) and `frontend/` (React dashboard), each with its own CLAUDE.md | The dashboard runs as two servers and every page works as before | 9/9 |
 | [E12 · MongoDB persistence](backlog/E12-mongodb-persistence.md) | 9 | Users, profile + settings and videos (with paths) in MongoDB; `config.json` fallback | Settings and videos persist in MongoDB per user | 4/4 |
 

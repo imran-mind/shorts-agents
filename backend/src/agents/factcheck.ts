@@ -64,7 +64,7 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
     const check = await deps.ask(
       prompt("factcheck", { topic, script: numbered(lines, shown), language }),
       factcheckSchema,
-      { model: cfg.models.text, tools: ["WebSearch", "WebFetch"] },
+      { model: cfg.models.text, tools: ["WebSearch", "WebFetch"], label: `fact-checking ${lines.length} lines on the web` },
     );
     state.addCost(check.usage.usd, check.usage.ms, "factcheck");
     sources = mergeSources(sources, check.data.sources);
@@ -97,7 +97,7 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
         language,
       }),
       revisionSchema,
-      { model: cfg.models.text },
+      { model: cfg.models.text, label: `rewriting ${majors.length} flagged line${majors.length === 1 ? "" : "s"}` },
     );
     state.addCost(revision.usage.usd, revision.usage.ms, "factcheck");
 

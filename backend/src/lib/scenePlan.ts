@@ -77,7 +77,7 @@ export async function planScenes(input: PlanInput, deps: PlanDeps): Promise<Scen
   let retry = "";
   let failures: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const { data, usage } = await deps.ask(prompt("scenes", { ...vars, retry }), scenePlanSchema, { model: deps.cfg().models.text });
+    const { data, usage } = await deps.ask(prompt("scenes", { ...vars, retry }), scenePlanSchema, { model: deps.cfg().models.text, label: retry ? "re-planning the scenes" : "planning the scenes" });
     deps.onCost(usage.usd, usage.ms);
     failures = checkPlan(data, input.lines);
     if (failures.length === 0) return ordered(data);

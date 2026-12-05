@@ -153,6 +153,7 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { data, usage } = await deps.ask(prompt("strategy", { ...vars, retry }), strategySchema, {
       model: store.cfg().models.text,
+      label: retry ? "picking the topic again" : "picking the topic and angle",
     });
     state.addCost(usage.usd, usage.ms, "strategy");
     const requested = typeof state.requestedTopic === "string" ? state.requestedTopic : undefined;

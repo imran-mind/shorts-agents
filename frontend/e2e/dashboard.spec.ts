@@ -313,6 +313,11 @@ test("video generation: the terminal streams a run live in green, steps bright, 
   expect(await page.locator("#term-out .ln").count()).toBeGreaterThan(early);
   await expect(page.locator("#term-out .ln.bad")).toContainText("failed to reach one source");
   await expect(page.locator("#term-out .ln.dim").first()).toContainText("cost: $0.31");
+  // Live lines: each search Claude or research makes, in their own colour; finished calls and outliers green.
+  await expect(page.locator("#term-out .ln.tool").first()).toHaveText('  🔎 YouTube search "ai model explained"');
+  await expect(page.locator("#term-out .ln.tool")).toContainText(['🔎 YouTube search', "▸ Claude (sonnet): fact-checking 13 lines", '🔎 web search "how many parameters']);
+  await expect(page.locator("#term-out .ln.good").first()).toContainText("★ outlier");
+  expect(await page.locator("#term-out .ln.tool").first().evaluate((e) => getComputedStyle(e).color)).toBe("rgb(127, 231, 255)");
   // Green on black.
   expect(await page.locator("#term-out").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(57, 255, 20)");
   expect(await term.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(5, 8, 5)");
@@ -320,7 +325,7 @@ test("video generation: the terminal streams a run live in green, steps bright, 
   await expect(page.locator("#term-state")).toHaveText("idle", { timeout: 10_000 });
   await expect(page.locator("#term-title")).toHaveText("run finished");
   await expect(page.locator("#term-out")).toContainText("Done. Claude cost: $0.31");
-  await expect(page.locator("#term-out .ln")).toHaveCount(14);
+  await expect(page.locator("#term-out .ln")).toHaveCount(19);
 });
 
 test("phone width: no page scrolls sideways", async ({ page }) => {
@@ -483,7 +488,7 @@ test("sidebar: hide to an icon rail, show again, remembered after a reload; no t
   await expect(page.locator("#sidetoggle")).toBeHidden();
 });
 
-test("video drafts: calendar marks days with videos; a day shows its cards with cost and time; play; approve", async ({ page }) => {
+test("video drafts: the week strip marks days with videos; a day shows its cards with cost and time; play; approve", async ({ page }) => {
   await page.goto("/#/drafts?date=2026-12-04");
   await expect(page.locator("#cal-month")).toHaveText("December 2026");
   await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAttribute("aria-pressed", "true");
@@ -514,13 +519,31 @@ test("video drafts: calendar marks days with videos; a day shows its cards with 
   await expect(e06.getByRole("link", { name: "Open in YouTube Studio" })).toHaveAttribute("href", "https://studio.youtube.com/video/e06privatey/edit");
   await expect(e06.getByRole("button", { name: "Approve" })).toHaveCount(0);
 
-  // An empty day, then another month.
+  // An empty day.
   await page.locator('#drafts [data-day="2026-12-03"]').click();
   await expect(page.getByText("No videos made on this day.")).toBeVisible();
-  await page.getByRole("button", { name: "Previous month" }).click();
+  // The strip is one week, Monday first: 30 Nov – 6 Dec.
+  const strip = page.locator("#drafts [data-day]");
+  await expect(strip).toHaveCount(7);
+  await expect(strip.first()).toHaveAttribute("data-day", "2026-11-30");
+  await expect(strip.last()).toHaveAttribute("data-day", "2026-12-06");
+
+  // The keyboard crosses into the previous week; Next week comes back to the picked weekday.
+  await page.locator('#drafts [data-day="2026-11-30"]').focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('#drafts [data-day="2026-11-29"]')).toBeFocused();
+  await expect(strip.first()).toHaveAttribute("data-day", "2026-11-23");
   await expect(page.locator("#cal-month")).toHaveText("November 2026");
-  // The month opens on its latest day with videos.
-  await expect(page.locator('#drafts [data-day="2026-11-28"]')).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.locator('#drafts [data-day="2026-12-03"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#cal-month")).toHaveText("December 2026");
+
+  // Previous week: the same weekday a week back, and the month and year follow it.
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.locator("#cal-month")).toHaveText("November 2026");
+  await expect(page.locator('#drafts [data-day="2026-11-26"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#drafts [data-day="2026-11-28"] b')).toHaveText("2");
+  await page.locator('#drafts [data-day="2026-11-28"]').click();
 
   // Approve a waiting video from its card (no cover: the card still works).
   const e08 = page.locator('.dcard[data-ep="e08"]');
@@ -537,4 +560,9 @@ test("video drafts: calendar marks days with videos; a day shows its cards with 
   await expect(page.locator("#d-msg")).toContainText("Rejected e09 v1: it won't be published.");
   await expect(e09.locator(".dbadge")).toHaveText("Rejected");
   await expect(e09.getByRole("button")).toHaveCount(1); // only Play
+
+  // A phone: the whole week fits, nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator('#drafts [data-day="2026-11-29"]')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

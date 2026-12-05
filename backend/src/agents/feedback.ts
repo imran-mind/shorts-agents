@@ -56,7 +56,7 @@ export async function remix(entry: Entry, deps: FeedbackDeps): Promise<string> {
   let problems: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     const retry = problems.length ? `\n\nYour last answer had these problems; fix them:\n${problems.map((p) => `- ${p}`).join("\n")}` : "";
-    const { data, usage } = await deps.ask(base + retry, remixSchema, { model: store.cfg().models.text });
+    const { data, usage } = await deps.ask(base + retry, remixSchema, { model: store.cfg().models.text, label: `writing remix hooks for ${entry.episode}` });
     run?.addCost(usage.usd, usage.ms, "remix");
     hooks = data.hooks;
     problems = checkRemix(hooks, entry.hook, bank);
@@ -150,7 +150,7 @@ export async function flopLesson(entry: Entry, deps: FeedbackDeps): Promise<stri
   let problems: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     const retry = problems.length ? `\n\nYour last answer had these problems; fix them:\n${problems.map((p) => `- ${p}`).join("\n")}` : "";
-    const { data, usage } = await deps.ask(base + retry, lessonSchema, { model: store.cfg().models.text });
+    const { data, usage } = await deps.ask(base + retry, lessonSchema, { model: store.cfg().models.text, label: `writing a lesson from ${entry.episode}` });
     run?.addCost(usage.usd, usage.ms, "lesson");
     out = data;
     problems = checkLesson(data, lessons.length);

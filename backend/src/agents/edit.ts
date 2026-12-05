@@ -63,7 +63,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       max_words: shape.maxWords,
       language_rule: languageRule(language),
     }),
-    { cwd: videoDir, allowedTools: EDIT_TOOLS, model: cfg.models.video },
+    { cwd: videoDir, allowedTools: EDIT_TOOLS, model: cfg.models.video, label: `editing ${id}: ${request.trim().slice(0, 60)}` },
   );
   state.addCost(usage.usd, usage.ms, "edit");
   const what = parseChanged(text);

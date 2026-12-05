@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, dayLabel, fmt, money, monthCells, relDay, safeUrl, shiftMonth, took, workLabel } from "./format.ts";
+import { addDays, dayLabel, fmt, money, relDay, safeUrl, took, workLabel } from "./format.ts";
 
 test("workLabel: the verb of the button's text, a generic label otherwise, none for icons", () => {
   assert.equal(workLabel("Save"), "Saving…");
@@ -23,15 +23,7 @@ test("money and time to make", () => {
   assert.equal(fmt(null), "—");
 });
 
-test("calendar: Monday-first cells, month shifts across years, day labels", () => {
-  const dec = monthCells("2026-12"); // 1 Dec 2026 is a Tuesday
-  assert.equal(dec.length, 1 + 31);
-  assert.equal(dec[0], null);
-  assert.equal(dec[1], "2026-12-01");
-  assert.equal(dec.at(-1), "2026-12-31");
-  assert.equal(monthCells("2027-02").length, 0 + 28); // 1 Feb 2027 is a Monday
-  assert.equal(shiftMonth("2026-12", 1), "2027-01");
-  assert.equal(shiftMonth("2026-01", -1), "2025-12");
+test("dayLabel: short weekday, day and month", () => {
   assert.equal(dayLabel("2026-12-04"), "Fri 4 Dec");
 });
 

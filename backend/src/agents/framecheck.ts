@@ -85,7 +85,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
         plan: relative(videoDir, planFile).replaceAll("\\", "/"),
         language_rule: languageRule(settingsOf(state, cfg).language),
       }),
-      { cwd: videoDir, allowedTools: FRAMECHECK_TOOLS, model: cfg.models.text },
+      { cwd: videoDir, allowedTools: FRAMECHECK_TOOLS, model: cfg.models.text, label: `checking ${id}'s frames (round ${round})` },
     );
     state.addCost(usage.usd, usage.ms, "framecheck");
     const verdict = parseVerdict(text);

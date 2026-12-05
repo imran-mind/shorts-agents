@@ -5,7 +5,13 @@ import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
 import { test } from "node:test";
 import { z } from "zod";
-import { ask, ClaudeError, work, type SpawnClaude } from "../src/lib/llm.ts";
+import { ask, ClaudeError, describeTool, eventLines, parseReply, work, type SpawnClaude } from "../src/lib/llm.ts";
+import { setLive } from "../src/lib/live.ts";
+
+// Live lines are captured, so the test output stays quiet and tests can read them.
+const liveLines: string[] = [];
+const NL = String.fromCharCode(10);
+setLive((l) => void liveLines.push(l));
 
 /** A fake `claude` that reads its stdin, prints `out`, and records how it was called. */
 function fakeClaude(out: unknown, { code = 0, stderr = "" } = {}) {
@@ -55,7 +61,8 @@ test("ask returns validated data and usage, with the prompt on stdin", async () 
   assert.equal(stdin, prompt);
   assert.ok(!args.includes(prompt));
   for (const f of ["-p", "--no-session-persistence", "--strict-mcp-config"]) assert.ok(args.includes(f), f);
-  assert.equal(flag(args, "--output-format"), "json");
+  assert.equal(flag(args, "--output-format"), "stream-json");
+  assert.ok(args.includes("--verbose"));
   assert.equal(flag(args, "--model"), "test-model");
   assert.equal(flag(args, "--tools"), "");
   assert.ok(!args.includes("--allowedTools"));
@@ -135,4 +142,47 @@ test("work passes cwd, tools, edit mode and extra folders, and returns the text"
 
 test("work refuses an empty tool list", async () => {
   await assert.rejects(work("x", { cwd: ".", allowedTools: [] }), /explicit allowedTools/);
+});
+
+test("stream-json: tool calls show live as they come; the result line gives the data; a closing line with cost", async () => {
+  liveLines.length = 0;
+  const events = [
+    { type: "system", subtype: "init" },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "WebSearch", input: { query: "RAG Lewis 2020" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "…" }] } },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "t2", name: "WebFetch", input: { url: "https://www.arxiv.org/abs/2005.11401?x=1" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t2", is_error: true, content: "403 Forbidden" }] } },
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "t3", name: "StructuredOutput", input: { greeting: "hi" } }] } },
+    reply({ structured_output: { greeting: "hi" } }),
+  ];
+  const fake = fakeClaude(events.map((e) => JSON.stringify(e)).join(NL) + NL);
+  const { data } = await ask("x", schema, { spawn: fake.spawn, model: "sonnet", label: "checking 14 lines" });
+  assert.deepEqual(data, { greeting: "hi" });
+  assert.deepEqual(liveLines, [
+    "▸ Claude (sonnet): checking 14 lines…",
+    '🔎 web search "RAG Lewis 2020"',
+    "📄 reading arxiv.org/abs/2005.11401",
+    "✗ WebFetch failed: 403 Forbidden",
+    "✓ Claude done in 3.4 s · $0.01 · 2 tool uses",
+  ]);
+});
+
+test("describeTool: one short line per tool; bookkeeping tools hidden", () => {
+  assert.equal(describeTool("Read", { file_path: "C:/x/video/src/E07.tsx" }), "📖 reading E07.tsx");
+  assert.equal(describeTool("Edit", { file_path: "/a/b/scene.tsx" }), "✎ editing scene.tsx");
+  assert.equal(describeTool("Bash", { command: `node scripts/sheet.mjs e07${NL}rm x` }), "$ node scripts/sheet.mjs e07");
+  assert.equal(describeTool("Grep", { pattern: "durationInFrames" }), "🔍 looking for durationInFrames");
+  assert.equal(describeTool("mcp__playwright__browser_navigate", { url: "x" }), "🧩 playwright: browser_navigate");
+  assert.equal(describeTool("Task", {}), "⚙ Task");
+  assert.equal(describeTool("StructuredOutput", {}), null);
+  assert.equal(describeTool("TodoWrite", {}), null);
+  assert.ok(describeTool("WebSearch", { query: "q ".repeat(200) })!.length <= 110);
+});
+
+test("parseReply: the last result line of a stream, one object, or an array; else null", () => {
+  assert.equal(parseReply(`{"type":"system"}${NL}${JSON.stringify(reply({ result: "a" }))}${NL}`)?.result, "a");
+  assert.equal(parseReply(JSON.stringify(reply({ result: "b" })))?.result, "b");
+  assert.equal(parseReply(JSON.stringify([{ type: "system" }, reply({ result: "c" })]))?.result, "c");
+  assert.equal(parseReply(`{"type":"system"}${NL}not json`), null);
+  assert.equal(eventLines().feed({ type: "assistant" }).length, 0);
 });

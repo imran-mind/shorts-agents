@@ -67,6 +67,7 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { data, usage } = await deps.ask(prompt("script", { ...vars, retry }), scriptSchema, {
       model: cfg.models.text,
+      label: retry ? "rewriting the script to fit the rules" : "writing the script",
     });
     state.addCost(usage.usd, usage.ms, "script");
     const script = { ...data, slug: data.slug.trim(), title: data.title.trim(), lines: data.lines.map((l) => l.trim()) };

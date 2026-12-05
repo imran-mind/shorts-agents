@@ -37,20 +37,6 @@ export function took(ms: number | null, estimated = false): string {
 /** 1234 → "1,234"; null → "—". */
 export const fmt = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("en-US"));
 
-/** The days of a month as calendar cells, Monday first: null = blank lead cell. */
-export function monthCells(month: string): (string | null)[] {
-  const first = asDate(`${month}-01`);
-  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const lead = (first.getDay() + 6) % 7;
-  return [...Array<null>(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${pad(i + 1)}`)];
-}
-
-/** "2026-12" moved by n months. */
-export function shiftMonth(month: string, by: number): string {
-  const f = asDate(`${month}-01`);
-  return ymd(new Date(f.getFullYear(), f.getMonth() + by, 1)).slice(0, 7);
-}
-
 /** Only https: links become clickable (nothing from data can make a javascript: link). */
 export const safeUrl = (u: string | undefined | null) => (u && /^https:\/\//i.test(u) ? u : null);
 
