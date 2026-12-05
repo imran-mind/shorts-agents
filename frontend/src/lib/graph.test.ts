@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AppState } from "@contract";
-import { EDGES, NODES, statusOf, wire, wireClass } from "./graph.ts";
+import { EDGES, NODES, restartQuestion, restartTopic, statusOf, wire, wireClass } from "./graph.ts";
 import { append, classify } from "./terminal.ts";
 
 test("graph: every edge joins two known nodes", () => {
@@ -56,4 +56,14 @@ test("terminal: live lines from Claude and research get their own colours", () =
   assert.equal(cls("  ✗ WebFetch failed: 403 Forbidden"), "bad");
   assert.equal(cls("  … still working (45 s)"), "dim");
   assert.equal(cls("  · skipped 2 outliers on topics I've already made"), "dim");
+});
+
+test("restartTopic: the owner's topic first, then the run's pick, else none; restartQuestion names it", () => {
+  assert.equal(restartTopic({ requestedTopic: " What are  tokens ", topic: { topic: "picked" } }), "What are tokens");
+  assert.equal(restartTopic({ topic: { topic: "what is a RAG pipeline" } }), "what is a RAG pipeline");
+  assert.equal(restartTopic({ requestedTopic: "  " }), undefined);
+  assert.equal(restartTopic(null), undefined);
+  assert.equal(restartTopic({ requestedTopic: "x".repeat(400) })?.length, 300);
+  assert.match(restartQuestion("RAG"), /^Start a new run from the first step about "RAG"\? It makes a video/);
+  assert.match(restartQuestion(undefined), /on a topic the AI picks\?/);
 });

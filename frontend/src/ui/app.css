@@ -18,7 +18,7 @@ select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:
 .job{font-size:14px;color:var(--soft)}
 .job b{color:var(--ink)}
 .wrap{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
-.fig{position:relative;flex:999 1 620px;height:min(640px,72vh);min-height:460px;border:1.5px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.4px) 0 0/22px 22px;touch-action:none;cursor:grab}
+.fig{position:relative;flex:999 1 620px;height:min(520px,60vh);min-height:400px;border:1.5px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.4px) 0 0/22px 22px;touch-action:none;cursor:grab}
 .fig.drag{cursor:grabbing}
 #world{position:absolute;left:0;top:0;transform-origin:0 0}
 #wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -56,7 +56,7 @@ select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:
 #log li span{color:var(--soft);margin-right:6px;font-variant-numeric:tabular-nums}
 .small{font-size:13px;color:var(--soft);margin:0}
 .err{color:var(--bad)}
-#info{max-height:min(640px,72vh);overflow:auto}
+#info{max-height:min(520px,60vh);overflow:auto}
 #info h4{font:600 14px Inter,sans-serif;color:var(--soft);margin:14px 0 4px}
 #info p{margin:6px 0 0;font-size:14px}
 .dl{margin:4px 0 0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}

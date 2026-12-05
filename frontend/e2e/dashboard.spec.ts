@@ -357,6 +357,29 @@ test("video generation: no run picker; Reset view clears the selected step and f
   await expect(page.locator("#info h3")).toHaveText("Click any node");
 });
 
+test("video generation: Restart asks, then starts a new run from the first step on the same topic; the graph is shorter", async ({ page }) => {
+  await page.goto("/#/runs");
+  const box = await page.locator("#stage").boundingBox();
+  expect(box?.height ?? 999).toBeLessThanOrEqual(521); // min(520px, 60vh)
+
+  // Dismissed: nothing starts. (This test answers each dialog itself, instead of beforeEach's accept-all.)
+  page.removeAllListeners("dialog");
+  let asked = "";
+  page.once("dialog", (d) => ((asked = d.message()), void d.dismiss()));
+  await page.getByRole("button", { name: "Restart" }).click();
+  expect(asked).toMatch(/^Start a new run from the first step about "what is a RAG pipeline"\?/);
+  await expect(page.locator("#job")).not.toContainText("Making a video");
+
+  // Accepted: the same topic goes to /api/generate (run --new), the view resets and the status says so.
+  await page.locator("#n-script").click();
+  page.once("dialog", (d) => void d.accept());
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
+  await page.getByRole("button", { name: "Restart" }).click();
+  expect((await sent).postDataJSON()).toEqual({ prompt: "what is a RAG pipeline" });
+  await expect(page.locator("#info h3")).toHaveText("Click any node");
+  await expect(page.locator("#job")).toContainText(/Making a video about "what is a RAG pipeline"|run is running/);
+});
+
 test("profile: collapsible card; edit a section, save, cancel", async ({ page }) => {
   await page.goto("/#/profile");
   const card = page.locator("details#pv");
