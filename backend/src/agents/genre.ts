@@ -1,6 +1,6 @@
 // The user's genre, derived from their own channel: their profile and the titles of their own recent Shorts.
 // Research uses it to stay inside that genre: its searches, which channels it learns from, which outliers it keeps.
-// Built by Claude, checked in code, saved per user in data/genre.json, rebuilt only when its inputs change or weekly.
+// Built by Claude, checked in code, saved per user in data/genre.json, rebuilt only when the profile changes or weekly.
 import { createHash } from "node:crypto";
 import { live } from "../lib/live.ts";
 import { ask } from "../lib/llm.ts";
@@ -16,9 +16,12 @@ export type BuiltGenre = Genre & { genreHash: string };
 const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
-/** What the genre is built from; a change in any of it means a new genre. */
-export function genreInputs(cfg: Pick<Config, "channel" | "niche" | "description" | "audience">, myTitles: string[]): string {
-  return JSON.stringify([cfg.channel, cfg.niche, cfg.description, cfg.audience, myTitles]);
+/**
+ * What decides whether the saved genre is still valid: the profile only. My own Short titles are evidence Claude reads,
+ * but they change with every upload, so they don't trigger a rebuild (the weekly rebuild picks them up).
+ */
+export function genreInputs(cfg: Pick<Config, "channel" | "niche" | "description" | "audience">): string {
+  return JSON.stringify([cfg.channel, cfg.niche, cfg.description, cfg.audience]);
 }
 
 /** Identifies the genre's content, so channels checked against an older genre are checked again. */
@@ -58,7 +61,7 @@ export interface GenreDeps {
 }
 
 /**
- * The user's genre: the saved one if its inputs are unchanged and it's under a week old, else a new one from Claude.
+ * The user's genre: the saved one if the profile is unchanged and it's under a week old, else a new one from Claude.
  * `myTitles` are the user's own recent Short titles (empty for a new channel: the profile alone then).
  */
 export async function ensureGenre(
@@ -68,7 +71,7 @@ export async function ensureGenre(
 ): Promise<{ genre: BuiltGenre; built: boolean }> {
   const cfg = deps.store.cfg();
   const user = deps.store.storage().user;
-  const inputsHash = sha(genreInputs(cfg, myTitles));
+  const inputsHash = sha(genreInputs(cfg));
   const saved = deps.store.genre.get();
   const mine = saved.find((g) => g.user === user);
   const ageDays = mine ? (deps.now().getTime() - Date.parse(mine.builtAt)) / 86_400_000 : Infinity;

@@ -337,6 +337,51 @@ test("the genre is built once and reused until its inputs change", async (t) => 
   assert.equal(s.genreCalls.length, 2);
 });
 
+test("a new upload of mine doesn't rebuild the genre (only the profile or a week does)", async (t) => {
+  const s = setup(t);
+  await run(s.store.runState("2026-11-28"), s.deps);
+  // My channel now has one more Short, and on the next run my channel can't even be measured: same genre both times.
+  const lastShorts = s.deps.yt.lastShorts;
+  const newUpload: ResearchDeps = {
+    ...s.deps,
+    yt: { ...s.deps.yt, lastShorts: async (p, k, m) => (p === "UUUCme" ? [video("UCme", 100, "My new Short"), ...(await lastShorts(p, k, m))] : lastShorts(p, k, m)) },
+  };
+  await run(s.store.runState("2026-11-28"), newUpload);
+  await run(s.store.runState("2026-11-28"), { ...s.deps, yt: { ...s.deps.yt, channelByHandle: async () => null } });
+  assert.equal(s.genreCalls.length, 1);
+
+  // A week later it's worked out again, with my latest titles.
+  await run(s.store.runState("2026-12-05"), { ...newUpload, now: () => new Date(2026, 11, 5, 9) });
+  assert.equal(s.genreCalls.length, 2);
+  assert.ok(s.genreCalls[1]?.includes("My new Short"));
+});
+
+test("a new channel whose fit can't be told is kept without a fit and checked again next run", async (t) => {
+  const s = setup(t);
+  // Claude labels none of UCnew2's titles this time.
+  const ask = s.deps.ask;
+  const silent = (async (text: string, schema: never, opts?: never) => {
+    const r = (await ask(text, schema, opts)) as { data: unknown; usage: unknown };
+    if (schema !== titleFitSchema) return r;
+    const data = r.data as { labels: { id: string; fits: boolean }[] };
+    return { ...r, data: { labels: data.labels.filter((l) => !l.id.startsWith("UCnew2-")) } };
+  }) as typeof ask;
+  await run(s.store.runState("2026-11-28"), { ...s.deps, ask: silent });
+  const first = s.store.discoveredChannels.get().find((d) => d.channelId === "UCnew2");
+  assert.equal(first?.keep, true); // not dropped for good
+  assert.equal(first?.fit, undefined);
+
+  // Next run (Claude labels it now): it's read again and checked against the genre.
+  s.scanned.length = 0;
+  s.fitCalls.length = 0;
+  await run(s.store.runState("2026-11-28"), s.deps);
+  assert.ok(s.scanned.includes("UCnew2"));
+  assert.ok((s.fitCalls[0] ?? "").includes("UCnew2-"));
+  const second = s.store.discoveredChannels.get().find((d) => d.channelId === "UCnew2");
+  assert.equal(second?.keep, true);
+  assert.equal(second?.fit?.share, 1);
+});
+
 test("with my topic: it's searched first and its outliers lead the list", async (t) => {
   const s = setup(t);
   const state = s.store.runState("2026-11-28");

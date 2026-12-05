@@ -331,7 +331,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
     const f = decided.get(t.id);
     if (!f) {
       offGenre.add(t.id); // too few titles to tell: not used today, checked again next run
-      live(`· ${t.title}: too few Shorts to tell its genre, skipped today`);
+      live(`· ${t.title}: too few titles labelled to tell its genre, skipped today, checked again next run`);
     } else if (fits(f)) live(`▸ ${t.title}: fits your genre (${f.fitting}/${f.labelled} titles)`);
     else {
       offGenre.add(t.id);
@@ -363,7 +363,9 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
     }
     const f = decided.get(t.id);
     if (t.why && shorts) {
-      const keep = normal !== null && normal >= MIN_CHANNEL_MEDIAN && inGenre && f !== null;
+      // Undecided (f null: too few titles labelled) is kept without a fit, so the next run checks it again;
+      // only a channel that failed the check is dropped for this genre.
+      const keep = normal !== null && normal >= MIN_CHANNEL_MEDIAN && (!f || fits(f));
       added.push({ channelId: t.id, title: t.title, why: t.why, found: today, keep, median: normal, ...(f ? { fit: { share: f.share, labelled: f.labelled, checked: today, genreHash: genre.genreHash } } : {}) });
     }
   }
