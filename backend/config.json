@@ -89,6 +89,10 @@
     "research": "sonnet",
     "video": "opus"
   },
+  "llm": {
+    "provider": "claude",
+    "openaiModel": "gpt-5.4-mini"
+  },
   "ops": {
     "runAt": "09:15",
     "tickMinutes": 30,

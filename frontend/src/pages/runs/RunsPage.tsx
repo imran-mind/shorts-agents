@@ -10,6 +10,7 @@ import type { PageProps } from "../index.ts";
 import { Graph, type GraphHandle } from "./Graph.tsx";
 import { StepPanel } from "./StepPanel.tsx";
 import { Terminal } from "./Terminal.tsx";
+import { ordinal } from "../../lib/format.ts";
 
 const ids = new Set(NODES.map((n) => n.id));
 
@@ -26,8 +27,8 @@ export function RunsPage({ params }: PageProps) {
 
   const cmd = async (c: "plan" | "run" | "tick") => {
     try {
-      await post<CommandStarted>(`/api/cmd${q({ c })}`);
-      setNote({ text: `${c} started` });
+      const r = await post<CommandStarted>(`/api/cmd${q({ c })}`);
+      setNote({ text: r.queued ? `${c} is waiting in line (${ordinal(r.queued)}): it starts by itself` : `${c} started` });
     } catch (x) {
       setNote({ text: (x as Error).message, bad: true });
     }

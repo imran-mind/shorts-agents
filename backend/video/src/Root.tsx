@@ -14,15 +14,13 @@ function byId<T>(context: WebpackContext): Map<string, T> {
   return new Map(context.keys().map((key) => [key.replace(/^\.\/|\.json$/g, ""), context(key) as T]));
 }
 
-const scriptsFile = require.context(".", false, /^\.\/scripts\.json$/);
-const scripts: Record<string, ScriptEntry> = scriptsFile.keys().length
-  ? (scriptsFile(scriptsFile.keys()[0] as string) as Record<string, ScriptEntry>)
-  : {};
+// One script file per episode (src/scripts/<id>.json), so each job can be limited to its own episode's files.
+const scripts = byId<ScriptEntry>(require.context("./scripts", false, /\.json$/));
 const timings = byId<Timing>(require.context("./timing", false, /\.json$/));
 const plans = byId<ScenePlan>(require.context("./plans", false, /\.json$/));
 
 /** Episodes ready to render: a script and its timing. */
-export const episodes: EpisodeProps[] = Object.entries(scripts).flatMap(([id, script]) => {
+export const episodes: EpisodeProps[] = [...scripts].flatMap(([id, script]) => {
   const timing = timings.get(id);
   return timing ? [{ id, script, timing, plan: plans.get(id) ?? null }] : [];
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -61,7 +61,8 @@ function setup(t: TestContext, change: (videoDir: string) => string) {
 }
 
 const planPath = (videoDir: string) => join(videoDir, "src", "plans", "e05.json");
-const scriptsPath = (videoDir: string) => join(videoDir, "src", "scripts.json");
+// The setup writes the old shared scripts.json: the edit splits it into one file per episode first (E17).
+const scriptsPath = (videoDir: string) => join(videoDir, "src", "scripts", "e05.json");
 
 test("a visual edit changes the plan, then sheet, MP4 and cover are re-rendered", async (t) => {
   const s = setup(t, (videoDir) => {
@@ -80,7 +81,7 @@ test("a visual edit changes the plan, then sheet, MP4 and cover are re-rendered"
 test("changed words: script rules, fact check, voice, then render", async (t) => {
   const s = setup(t, (videoDir) => {
     const scripts = JSON.parse(readFileSync(scriptsPath(videoDir), "utf8"));
-    scripts.e05.lines[3] = "line 3 says something about servers and their retries in staging today, sure.";
+    scripts.lines[3] = "line 3 says something about servers and their retries in staging today, sure.";
     writeFileSync(scriptsPath(videoDir), JSON.stringify(scripts));
     return "CHANGED: line 3 now says staging";
   });
@@ -93,12 +94,13 @@ test("changed words: script rules, fact check, voice, then render", async (t) =>
 test("a rule-breaking word change is reverted, files and run alike", async (t) => {
   const s = setup(t, (videoDir) => {
     const scripts = JSON.parse(readFileSync(scriptsPath(videoDir), "utf8"));
-    scripts.e05.lines = scripts.e05.lines.slice(0, 5);
+    scripts.lines = scripts.lines.slice(0, 5);
     writeFileSync(scriptsPath(videoDir), JSON.stringify(scripts));
     return "CHANGED: cut it down";
   });
   await assert.rejects(editEpisode(s.state, "make it much shorter", s.deps), /couldn't be applied: the new script breaks the rules/);
-  assert.equal(JSON.parse(readFileSync(scriptsPath(s.videoDir), "utf8")).e05.lines.length, 14);
+  assert.equal(JSON.parse(readFileSync(scriptsPath(s.videoDir), "utf8")).lines.length, 14);
+  assert.ok(!existsSync(join(s.videoDir, "src", "scripts.json"))); // split once, then gone
   assert.equal((s.state.script as { lines: string[] }).lines.length, 14);
   assert.deepEqual(s.calls, []);
 });

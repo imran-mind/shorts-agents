@@ -1,6 +1,6 @@
 // Create videos: make one now (a prompt or the AI's pick), when the agent makes videos (run mode), and ideas by date.
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import type { ApiMessage, AppState, CommandStarted, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
+import type { ApiMessage, AppState, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { go } from "../../app/router.ts";
@@ -36,22 +36,34 @@ export function CreatePage(_: PageProps) {
 function MakeNow({ s }: { s: AppState }) {
   const [prompt, setPrompt] = useState("");
   const [note, setNote] = useState<Note>(null);
-  const busy = !!(s.job || s.autorun);
+  const daily = s.dailyVideos;
+  const full = daily.limit !== null && daily.made >= daily.limit; // E17: this user's videos today
+  const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      await post<CommandStarted>("/api/generate", { prompt: p });
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p });
       setPrompt("");
-      go("runs");
+      if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
+      else go("runs");
     } catch (x) {
       setNote({ text: (x as Error).message, cls: "err" });
     }
   };
-  const busyNote: Note = busy ? { text: s.autorun ? `The scheduled videos for ${s.autorun.date} are being made.` : `${s.job!.cmd} is running.`, cls: "ok" } : null;
+  const busyNote: Note = busy
+    ? full
+      ? { text: `You've made ${daily.made} videos today (the limit is ${daily.limit}): it resets at midnight.`, cls: "err" }
+      : { text: s.autorun ? `The scheduled videos for ${s.autorun.date} are being made.` : s.job ? `${s.job.cmd} is running.` : "Your video is waiting in line.", cls: "ok" }
+    : null;
   return (
     <section className="panel" id="gen" aria-labelledby="gen-h">
       <h2 id="gen-h" style={{ fontSize: 22 }}>Make a video now</h2>
       <p className="small">Write what the video is about, or leave it empty and the AI picks a topic that's doing well. It waits for your approval like every video.</p>
       <label htmlFor="gen-prompt" className="small" style={{ display: "block", marginTop: 10 }}>Video prompt (optional)</label>
+      {daily.limit !== null && (
+        <p className="small" id="gen-daily">
+          {daily.made} of {daily.limit} videos today
+        </p>
+      )}
       <textarea id="gen-prompt" rows={2} maxLength={300} placeholder="What is an AI model, in layman's terms" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       <div className="bar" style={{ marginTop: 8 }}>
         <Button main id="gen-go" disabled={busy} action={() => generate(prompt.trim())}>Generate video</Button>

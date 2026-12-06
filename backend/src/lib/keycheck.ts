@@ -1,0 +1,135 @@
+// Check my keys (E17): one cheap, read-only call per saved key, so a new user learns which key is wrong and how to fix it
+// before a video fails half way. Runs as the `check-keys` job (the API itself never calls outside services). Key values
+// never appear in a line: errors are turned into plain advice.
+
+export type KeyCheck = { what: string; ok: boolean | null; text: string }; // ok null = not set (optional or still to add)
+
+export interface KeyCheckDeps {
+  env: NodeJS.ProcessEnv;
+  fetch?: typeof fetch;
+  /** Whether YouTube is connected, and a fresh access token for it (refreshing proves the OAuth client works). */
+  youtube?: { connected: boolean; accessToken(): Promise<string> };
+  provider?: "claude" | "openai";
+}
+
+const TIMEOUT_MS = 15_000;
+
+/** Status and JSON (or null) of a GET, with a timeout. */
+async function getJson(f: typeof fetch, url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
+  const res = await f(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+/** Google's error reason ("API_KEY_INVALID", "accessNotConfigured", …), from either error shape. */
+function googleReason(body: unknown): string {
+  const e = (body as { error?: { errors?: { reason?: string }[]; details?: { reason?: string }[]; status?: string } } | null)?.error;
+  return e?.details?.find((d) => d.reason)?.reason ?? e?.errors?.[0]?.reason ?? e?.status ?? "";
+}
+
+function googleAdvice(status: number, body: unknown, api: string): string {
+  const reason = googleReason(body);
+  if (/API_KEY_INVALID|keyInvalid|badRequest/i.test(reason) || status === 400) return "Google refused this key: copy it again from Google Cloud → Credentials";
+  if (/SERVICE_DISABLED|accessNotConfigured|PERMISSION_DENIED/i.test(reason)) return `The ${api} isn't enabled for this key's project (or the key is restricted to other APIs): enable it in Google Cloud → APIs & Services`;
+  if (status === 429 || /quota/i.test(reason)) return "The key works, but today's quota is used up";
+  return `Google answered ${status}${reason ? ` (${reason})` : ""}`;
+}
+
+/** One check, with network failures turned into a line instead of an error. */
+async function attempt(what: string, run: () => Promise<KeyCheck>): Promise<KeyCheck> {
+  try {
+    return await run();
+  } catch (e) {
+    const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    return { what, ok: false, text: timeout ? "No answer in 15 s: try again" : "Couldn't reach the service: check the server's internet connection" };
+  }
+}
+
+export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
+  const f = deps.fetch ?? fetch;
+  const env = deps.env;
+  const set = (n: string) => !!env[n]?.trim();
+  const provider = deps.provider ?? "claude";
+  const out: KeyCheck[] = [];
+
+  // YouTube API key: videoCategories costs 1 quota unit.
+  out.push(
+    !set("YT_API_KEY")
+      ? { what: "YouTube API key", ok: false, text: "Not added: research and view counts need it (Profile → Connections → YouTube)" }
+      : await attempt("YouTube API key", async () => {
+          const r = await getJson(f, `https://www.googleapis.com/youtube/v3/videoCategories?part=id&regionCode=US&key=${encodeURIComponent(env.YT_API_KEY!.trim())}`);
+          return r.status === 200 ? { what: "YouTube API key", ok: true, text: "Works" } : { what: "YouTube API key", ok: false, text: googleAdvice(r.status, r.body, "YouTube Data API v3") };
+        }),
+  );
+
+  // YouTube login: the client ID/secret are proven by refreshing the saved token.
+  const what = "YouTube login";
+  if (!set("YT_CLIENT_ID") || !set("YT_CLIENT_SECRET")) out.push({ what, ok: false, text: "Add your client ID and client secret, then press Connect YouTube" });
+  else if (!deps.youtube?.connected) out.push({ what, ok: false, text: "Keys saved: press Connect YouTube" });
+  else
+    out.push(
+      await attempt(what, async () => {
+        try {
+          await deps.youtube!.accessToken();
+          return { what, ok: true, text: "Connected" };
+        } catch (e) {
+          const m = e instanceof Error ? e.message : "";
+          return /invalid_grant|expired|revoked/i.test(m)
+            ? { what, ok: false, text: "Google ended the login (an app in \"Testing\" does after 7 days): switch your app to \"In production\", then Connect YouTube again" }
+            : /invalid_client|unauthorized_client/i.test(m)
+              ? { what, ok: false, text: "Google refused the client ID or secret: paste both again, then Connect YouTube" }
+              : { what, ok: false, text: "The login didn't refresh: press Connect YouTube again" };
+        }
+      }),
+    );
+
+  // The AI: the chosen provider must work; the other is optional (Claude still does edits and the frame check).
+  const claude = async (): Promise<KeyCheck> => {
+    const r = await getJson(f, "https://api.anthropic.com/v1/models?limit=1", { "x-api-key": env.ANTHROPIC_API_KEY!.trim(), "anthropic-version": "2023-06-01" });
+    if (r.status === 200) return { what: "Claude API key", ok: true, text: "Works" };
+    if (r.status === 401) return { what: "Claude API key", ok: false, text: "Anthropic refused this key: make a new one at console.anthropic.com → API keys" };
+    if (r.status === 403) return { what: "Claude API key", ok: false, text: "This key isn't allowed to use the API: check its workspace and billing at console.anthropic.com" };
+    return { what: "Claude API key", ok: false, text: `Anthropic answered ${r.status}: try again in a minute` };
+  };
+  const openai = async (): Promise<KeyCheck> => {
+    const r = await getJson(f, "https://api.openai.com/v1/models", { authorization: `Bearer ${env.OPENAI_API_KEY!.trim()}` });
+    if (r.status === 200) return { what: "OpenAI API key", ok: true, text: "Works" };
+    if (r.status === 401) return { what: "OpenAI API key", ok: false, text: "OpenAI refused this key: make a new one at platform.openai.com → API keys" };
+    if (r.status === 429) return { what: "OpenAI API key", ok: false, text: "The key works, but the account has no credit or hit its limit: check billing at platform.openai.com" };
+    return { what: "OpenAI API key", ok: false, text: `OpenAI answered ${r.status}: try again in a minute` };
+  };
+  if (set("ANTHROPIC_API_KEY")) out.push(await attempt("Claude API key", claude));
+  else out.push({ what: "Claude API key", ok: provider === "claude" ? false : null, text: provider === "claude" ? "Not added: your videos are written with Claude, so add a key (Profile → Connections → AI)" : "Not added (optional: edits and the frame check use Claude)" });
+  if (set("OPENAI_API_KEY")) out.push(await attempt("OpenAI API key", openai));
+  else if (provider === "openai") out.push({ what: "OpenAI API key", ok: false, text: "Not added: your videos are written with OpenAI, so add a key (Profile → Connections → AI)" });
+
+  // The Google voice: listing voices is free.
+  out.push(
+    !set("GOOGLE_TTS_API_KEY")
+      ? { what: "Google voice", ok: null, text: "Not added: videos use the free Kokoro voice" }
+      : await attempt("Google voice", async () => {
+          const r = await getJson(f, `https://texttospeech.googleapis.com/v1/voices?languageCode=en-IN&key=${encodeURIComponent(env.GOOGLE_TTS_API_KEY!.trim())}`);
+          return r.status === 200 ? { what: "Google voice", ok: true, text: "Works" } : { what: "Google voice", ok: false, text: googleAdvice(r.status, r.body, "Cloud Text-to-Speech API") };
+        }),
+  );
+
+  // Telegram: getMe proves the token; the chat ID is only checked for shape (sending a message would disturb the user).
+  if (!set("TELEGRAM_BOT_TOKEN")) out.push({ what: "Telegram", ok: null, text: "Not set up (optional: approve videos on your phone)" });
+  else
+    out.push(
+      await attempt("Telegram", async () => {
+        const r = await getJson(f, `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN!.trim()}/getMe`);
+        const name = (r.body as { result?: { username?: string } } | null)?.result?.username;
+        if (r.status !== 200) return { what: "Telegram", ok: false, text: "Telegram refused the bot token: copy it again from @BotFather" };
+        if (!set("TELEGRAM_CHAT_ID")) return { what: "Telegram", ok: false, text: `Bot @${name ?? "?"} works: now press Find my chat ID and save it` };
+        return { what: "Telegram", ok: true, text: `Bot @${name ?? "?"} works` };
+      }),
+    );
+  return out;
+}
+
+/** The job's printout: one line per key, then a summary. */
+export function keyReport(checks: KeyCheck[]): string {
+  const mark = (c: KeyCheck) => (c.ok === true ? "OK  " : c.ok === false ? "FIX " : "--  ");
+  const bad = checks.filter((c) => c.ok === false).length;
+  return [...checks.map((c) => `${mark(c)}${c.what}: ${c.text}`), bad ? `${bad} to fix` : "All set"].join("\n");
+}

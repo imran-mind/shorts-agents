@@ -29,12 +29,15 @@ export function remotion(args, { quiet = false } = {}) {
   });
 }
 
-/** The episode's entry in src/scripts.json and its timing; throws a clear error when missing. */
+/** The episode's script (src/scripts/<id>.json, one file per episode) and its timing; throws a clear error when missing. */
 export function episode(id) {
   if (!/^e\d{2,}$/.test(id ?? "")) throw new Error(`Usage: node scripts/<script>.mjs <eNN>  (got "${id ?? ""}")`);
-  const scripts = JSON.parse(readFileSync(join(VIDEO, "src", "scripts.json"), "utf8"));
-  const script = scripts[id];
-  if (!script) throw new Error(`${id} is not in src/scripts.json`);
+  let script;
+  try {
+    script = JSON.parse(readFileSync(join(VIDEO, "src", "scripts", `${id}.json`), "utf8"));
+  } catch {
+    throw new Error(`${id} has no script: src/scripts/${id}.json is missing`);
+  }
   let timing;
   try {
     timing = JSON.parse(readFileSync(join(VIDEO, "src", "timing", `${id}.json`), "utf8"));

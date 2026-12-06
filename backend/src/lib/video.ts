@@ -26,6 +26,6 @@ export function voiceArgs(
   const google = language === "hinglish" ? v.hinglishVoice : v.voice;
   if (v.engine === "google" && env.GOOGLE_TTS_API_KEY) return { args: [...base, "--engine", "google", "--voice", google] };
   if (v.engine === "google")
-    return { args: [...base, "--voice", v.kokoroVoice], note: `GOOGLE_TTS_API_KEY missing in .env, so Kokoro ${v.kokoroVoice} voiced it instead of ${google}` };
+    return { args: [...base, "--voice", v.kokoroVoice], note: `no Google voice key (Profile → Connections), so the free Kokoro voice ${v.kokoroVoice} voiced it instead of ${google}` };
   return { args: [...base, "--voice", v.voice] };
 }

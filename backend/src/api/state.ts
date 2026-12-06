@@ -10,6 +10,7 @@ import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
 import { ideasBetween } from "../lib/ideas.ts";
+import { OPENAI_MODELS } from "../lib/openai.ts";
 import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
 
 /** The run mode for the Create videos page, with when the next scheduled day starts. */
@@ -42,8 +43,24 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
   };
 }
 
+/** E16: the Claude models a user can pick for the text steps (Claude Code's short names). */
+export const CLAUDE_MODELS = ["sonnet", "opus", "haiku"] as const;
+
+/** E16: what this month's runs cost, by AI (run ids start with the local date; old entries are Claude). */
+export function spendThisMonth(store: Pick<Store, "allRuns" | "runState">, now: Date): { month: string; claude: number; openai: number } {
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const spend = { month, claude: 0, openai: 0 };
+  for (const id of store.allRuns()) {
+    if (!id.startsWith(month)) continue;
+    for (const c of store.runState(id).costs ?? []) spend[c.provider === "openai" ? "openai" : "claude"] += c.usd;
+  }
+  spend.claude = Math.round(spend.claude * 10_000) / 10_000;
+  spend.openai = Math.round(spend.openai * 10_000) / 10_000;
+  return spend;
+}
+
 /** The .env keys the Profile page shows (masked; Show asks /api/secret on this computer). */
-export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY"] as const;
+export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 /** "AIzaSyD…7Qx2" → "AIza••••••••7Qx2"; short values are all dots, so they never show. */
@@ -231,6 +248,15 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       keyword: cfg.reply.guideKeyword,
     },
     reply: { voice: cfg.reply.voice, guideLink: cfg.reply.guideLink, autoPost: cfg.reply.autoPost },
+    ai: {
+      provider: cfg.llm.provider,
+      claudeModel: cfg.models.text,
+      openaiModel: cfg.llm.openaiModel,
+      claudeModels: [...CLAUDE_MODELS],
+      openaiModels: [...OPENAI_MODELS],
+      spend: spendThisMonth(store, now),
+      missing: null as string | null,
+    },
     rules: { hit: cfg.analytics.hitMultiple, flop: cfg.analytics.flopMultiple, verdictDay: cfg.analytics.verdictDay },
     kpis: k,
     channel: {

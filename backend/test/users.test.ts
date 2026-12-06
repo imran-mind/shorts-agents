@@ -55,11 +55,11 @@ test("secrets: sealed values open again; another key can't; bad values are refus
   assert.match(checkSecret("TELEGRAM_CHAT_ID", "abc") ?? "", /number/);
 });
 
-test("users: the owner email is the owner; others get their own store; jobs never get the owner's Telegram", async (t) => {
+test("users: the owner email is the owner; others get their own store; jobs never get the owner's keys (E16)", async (t) => {
   const r = root(t);
   const ownerStore = createStore(r);
   const dir = memoryDirectory("owner", "boss@example.com");
-  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore, env: { TELEGRAM_BOT_TOKEN: "owner-bot", TELEGRAM_CHAT_ID: "1", YT_API_KEY: "app", SECRETS_KEY: KEY } });
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore, env: { TELEGRAM_BOT_TOKEN: "owner-bot", TELEGRAM_CHAT_ID: "1", YT_API_KEY: "app", ANTHROPIC_API_KEY: "sk-ant-owner", OPENAI_API_KEY: "sk-owner", CLAUDE_CODE_OAUTH_TOKEN: "owner-login", PATH: "/bin", SECRETS_KEY: KEY } });
   const boss = await users.forEmail("boss@example.com");
   assert.deepEqual([boss.userId, boss.owner, boss.store === ownerStore], ["owner", true, true]);
   const a = await users.forEmail("a@example.com");
@@ -70,10 +70,15 @@ test("users: the owner email is the owner; others get their own store; jobs neve
   assert.equal((await users.forEmail("a@example.com")).userId, a.userId); // the same user next time
 
   const envA = await users.envFor(a);
-  assert.deepEqual([envA.TELEGRAM_BOT_TOKEN, envA.YT_API_KEY, envA.SHORTS_USER_ID, envA.SHORTS_DATA_DIR], [undefined, "app", a.userId, a.store.dataDir]);
+  assert.deepEqual([envA.TELEGRAM_BOT_TOKEN, envA.YT_API_KEY, envA.SHORTS_USER_ID, envA.SHORTS_DATA_DIR], [undefined, undefined, a.userId, a.store.dataDir]);
+  assert.deepEqual([envA.ANTHROPIC_API_KEY, envA.OPENAI_API_KEY, envA.CLAUDE_CODE_OAUTH_TOKEN, envA.SHORTS_OWN_KEYS, envA.PATH], [undefined, undefined, undefined, "1", "/bin"]);
   await users.saveSecret(a.userId, "TELEGRAM_BOT_TOKEN", "a-bot");
+  await users.saveSecret(a.userId, "OPENAI_API_KEY", "sk-amy");
   assert.equal((await users.envFor(a)).TELEGRAM_BOT_TOKEN, "a-bot");
-  assert.equal((await users.envFor(boss)).TELEGRAM_BOT_TOKEN, "owner-bot");
+  assert.equal((await users.envFor(a)).OPENAI_API_KEY, "sk-amy");
+  const envBoss = await users.envFor(boss);
+  // One rule for everyone (E16): the owner's jobs don't get .env's personal keys or this machine's Claude login either.
+  assert.deepEqual([envBoss.ANTHROPIC_API_KEY, envBoss.CLAUDE_CODE_OAUTH_TOKEN, envBoss.TELEGRAM_BOT_TOKEN, envBoss.SHORTS_OWN_KEYS, envBoss.PATH], [undefined, undefined, undefined, "1", "/bin"]);
   assert.ok(!JSON.stringify(await dir.secrets(a.userId)).includes("a-bot")); // stored sealed
 
   const noKey = createUsers({ root: r, dir, ownerId: "owner", ownerStore, env: {} });
@@ -130,7 +135,7 @@ test("Connect YouTube: start gives Google's URL; finish checks state, saves the 
   await assert.rejects(c.finish(new URLSearchParams({ state, code: "again" })), /expired/); // a state works once
   await c.disconnect(dataDir);
   assert.ok(!existsSync(tokenPath(dataDir)));
-  assert.throws(() => createConnect({ env: {} }).start("u-a", dataDir), /YT_CLIENT_ID/);
+  assert.throws(() => createConnect({ env: {} }).start("u-a", dataDir), /client ID and client secret/);
   assert.equal(await myChannel("t", (async () => Response.json({ items: [] })) as unknown as typeof fetch), null);
 });
 
@@ -149,9 +154,13 @@ async function twoUsers(t: TestContext) {
   let n = 0;
   const codes = ["111111", "222222"];
   const auth = createAuth({ store: memoryAuthStore(), send: async () => {}, newCode: () => codes[n++ % 2]! });
-  const spawned: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
+  const spawned: { args: string[]; env: NodeJS.ProcessEnv; child: import("node:events").EventEmitter }[] = [];
   const { EventEmitter } = await import("node:events");
-  const spawnCli = (args: string[], _log: string, e: NodeJS.ProcessEnv) => (spawned.push({ args, env: e }), Object.assign(new EventEmitter(), { pid: 1 }) as never);
+  const spawnCli = (args: string[], _log: string, e: NodeJS.ProcessEnv) => {
+    const child = Object.assign(new EventEmitter(), { pid: 1 });
+    spawned.push({ args, env: e, child });
+    return child as never;
+  };
   const connect = createConnect({ env, fetch: google });
   const server = createDashboard({ store: ownerStore, root: r, env, auth, users, spawnCli, connect });
   await new Promise<void>((d) => server.listen(0, "127.0.0.1", d));
@@ -167,7 +176,7 @@ async function twoUsers(t: TestContext) {
   const boss = await signIn("boss@example.com", "111111");
   const amy = await signIn("amy@example.com", "222222");
   const get = (path: string, cookie: string) => fetch(base + path, { headers: { cookie }, redirect: "manual" });
-  return { r, base, boss, amy, get, post, spawned };
+  return { r, base, boss, amy, get, post, spawned, users };
 }
 
 test("API, two users: each sees their own profile, runs and ideas; media, keys and the CLI login are the owner's", async (t) => {
@@ -203,8 +212,8 @@ test("API, two users: each sees their own profile, runs and ideas; media, keys a
 test("API, two users: jobs run with the user's folder and keys; one video at a time; Telegram saved per user", async (t) => {
   const s = await twoUsers(t);
   const me = (await (await s.get("/api/auth/me", s.amy)).json()) as { userId: string };
-  assert.equal((await s.post("/api/connections/telegram", { token: "bad" }, s.amy)).status, 400);
-  const saved = await s.post("/api/connections/telegram", { token: "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345", chatId: "555" }, s.amy);
+  assert.equal((await s.post("/api/connections/keys", { values: { TELEGRAM_BOT_TOKEN: "bad" } }, s.amy)).status, 400);
+  const saved = await s.post("/api/connections/keys", { values: { TELEGRAM_BOT_TOKEN: "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345", TELEGRAM_CHAT_ID: "555" } }, s.amy);
   assert.equal(saved.status, 200);
   assert.equal((await (await s.get("/api/state", s.amy)).json()).connections.telegram, true);
 
@@ -213,13 +222,20 @@ test("API, two users: jobs run with the user's folder and keys; one video at a t
   assert.deepEqual([job.args, job.env.SHORTS_USER_ID, job.env.SHORTS_DATA_DIR, job.env.TELEGRAM_CHAT_ID], [["telegram-id"], me.userId, join(s.r, "data", "users", me.userId), "555"]);
   assert.equal((await (await s.get("/api/state", s.boss)).json()).job, null); // Amy's job isn't the owner's
 
+  // The owner too makes videos only with a key they saved (E16), and their jobs get their saved keys, not .env's.
+  assert.equal((await s.post("/api/generate", { prompt: "tokens" }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/connections/keys", { values: { ANTHROPIC_API_KEY: "sk-ant-api03-boss-abcdefghijklmnopqrstuv" } }, s.boss)).status, 200);
   assert.equal((await s.post("/api/generate", { prompt: "tokens" }, s.boss)).status, 202);
-  assert.equal(s.spawned.at(-1)!.env.SHORTS_USER_ID, "owner");
-  assert.equal(s.spawned.at(-1)!.env.TELEGRAM_BOT_TOKEN, "owner-bot");
+  const bossJob = s.spawned.at(-1)!.env;
+  assert.deepEqual([bossJob.SHORTS_USER_ID, bossJob.ANTHROPIC_API_KEY, bossJob.TELEGRAM_BOT_TOKEN], ["owner", "sk-ant-api03-boss-abcdefghijklmnopqrstuv", undefined]);
 });
 
 test("API: Connect YouTube redirects to Google and back; the profile fills in from the channel", async (t) => {
   const s = await twoUsers(t);
+  // E16: without their own app keys, Connect YouTube says where to add them.
+  const none = await s.get("/api/youtube/connect", s.amy);
+  assert.match(decodeURIComponent(none.headers.get("location") ?? ""), /YouTube app keys .* Profile → Connections/);
+  assert.equal((await s.post("/api/connections/keys", { values: { YT_CLIENT_ID: OWN.clientId, YT_CLIENT_SECRET: OWN.clientSecret } }, s.amy)).status, 200);
   const start = await s.get("/api/youtube/connect", s.amy);
   assert.equal(start.status, 302);
   const google = new URL(start.headers.get("location")!);
@@ -250,7 +266,7 @@ test("Google keys: format checks", () => {
   assert.match(checkSecret("YT_API_KEY", "nope") ?? "", /AIza/);
 });
 
-test("users: a user's own Google keys replace the shared ones for them only; Telegram stays private", async (t) => {
+test("users: a user's own Google keys are theirs only; the app's are never theirs (E16)", async (t) => {
   const r = root(t);
   const dir = memoryDirectory("owner", "boss@example.com");
   const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { YT_API_KEY: "shared", YT_CLIENT_ID: "shared-id", YT_CLIENT_SECRET: "shared-secret", SECRETS_KEY: KEY } });
@@ -259,12 +275,12 @@ test("users: a user's own Google keys replace the shared ones for them only; Tel
   await users.saveSecret(a.userId, "YT_CLIENT_ID", OWN.clientId);
   await users.saveSecret(a.userId, "YT_API_KEY", OWN.apiKey);
   const envA = await users.envFor(a);
-  assert.deepEqual([envA.YT_CLIENT_ID, envA.YT_CLIENT_SECRET, envA.YT_API_KEY], [OWN.clientId, "shared-secret", OWN.apiKey]);
+  assert.deepEqual([envA.YT_CLIENT_ID, envA.YT_CLIENT_SECRET, envA.YT_API_KEY], [OWN.clientId, undefined, OWN.apiKey]);
   const envB = await users.envFor(b);
-  assert.deepEqual([envB.YT_CLIENT_ID, envB.YT_API_KEY], ["shared-id", "shared"]);
+  assert.deepEqual([envB.YT_CLIENT_ID, envB.YT_API_KEY], [undefined, undefined]);
   assert.deepEqual((await users.ownKeys(a.userId)).sort(), ["YT_API_KEY", "YT_CLIENT_ID"]);
   assert.deepEqual(await users.ownKeys(b.userId), []);
-  assert.equal((await users.envFor(await users.forEmail("boss@example.com"))).YT_CLIENT_ID, "shared-id");
+  assert.equal((await users.envFor(await users.forEmail("boss@example.com"))).YT_CLIENT_ID, undefined); // the owner too: only saved keys
 });
 
 test("Connect YouTube with the user's own client: Google sees their client id; the code is exchanged with their secret", async (t) => {
@@ -281,46 +297,179 @@ test("Connect YouTube with the user's own client: Google sees their client id; t
   await c.finish(new URLSearchParams({ state: url.searchParams.get("state")!, code: "c" }));
   const exchange = new URLSearchParams(bodies[0]);
   assert.deepEqual([exchange.get("client_id"), exchange.get("client_secret")], [OWN.clientId, OWN.clientSecret]);
-  assert.throws(() => c.start("u-a", dataDir, {}), /your own on the Connect page/);
+  assert.throws(() => c.start("u-a", dataDir, {}), /YouTube app keys .* Profile → Connections/);
 });
 
 test("API: a user saves their own Google app; the client id and secret go together; a new client disconnects YouTube", async (t) => {
   const s = await twoUsers(t);
   const me = (await (await s.get("/api/auth/me", s.amy)).json()) as { userId: string };
-  // Connected with the shared client first.
+  // A user other than the owner can't connect with the app's client (E16).
+  assert.match(decodeURIComponent((await s.get("/api/youtube/connect", s.amy)).headers.get("location") ?? ""), /YouTube app keys/);
+
+  const keys = (values: Record<string, string | null>, who = s.amy) => s.post("/api/connections/keys", { values }, who);
+  assert.equal((await keys({ YT_CLIENT_ID: OWN.clientId })).status, 400); // secret missing
+  assert.equal((await keys({ YT_CLIENT_ID: OWN.clientId, YT_CLIENT_SECRET: null })).status, 400); // one saved, one removed
+  assert.match((await (await keys({ YT_API_KEY: "bad" })).json()).error, /AIza/);
+  assert.match((await (await keys({ SMTP_PASS: "x" })).json()).error, /isn't a key/);
+  assert.equal((await keys({ YT_CLIENT_ID: "111-bossclient.apps.googleusercontent.com", YT_CLIENT_SECRET: OWN.clientSecret }, s.boss)).status, 200); // the owner saves theirs the same way
+  assert.equal((await keys({ YT_CLIENT_ID: OWN.clientId, YT_CLIENT_SECRET: OWN.clientSecret, YT_API_KEY: OWN.apiKey })).status, 200);
+
+  // Connected with their own client; a new client disconnects YouTube (the token belongs to the old one).
   const g = new URL((await s.get("/api/youtube/connect", s.amy)).headers.get("location")!);
-  assert.equal(g.searchParams.get("client_id"), "cid");
+  assert.equal(g.searchParams.get("client_id"), OWN.clientId);
   await fetch(`${s.base}/api/youtube/callback?state=${g.searchParams.get("state")}&code=c1`, { redirect: "manual" });
   assert.equal((await (await s.get("/api/state", s.amy)).json()).connections.youtubeLogin, true);
-
-  assert.equal((await s.post("/api/connections/google", { clientId: OWN.clientId }, s.amy)).status, 400); // secret missing
-  assert.match((await (await s.post("/api/connections/google", { apiKey: "bad" }, s.amy)).json()).error, /AIza/);
-  assert.equal((await s.post("/api/connections/google", { clientId: OWN.clientId }, s.boss)).status, 400); // the owner's are in .env
-  const saved = await s.post("/api/connections/google", OWN, s.amy);
-  assert.equal(saved.status, 200);
-  assert.match((await saved.json()).message, /connect YouTube again/);
+  const other = "123-otherclient.apps.googleusercontent.com";
+  const changed = await keys({ YT_CLIENT_ID: other, YT_CLIENT_SECRET: OWN.clientSecret });
+  assert.match((await changed.json()).message, /connect YouTube again/);
   const st = await (await s.get("/api/state", s.amy)).json();
   assert.deepEqual(st.google.own, { oauth: true, apiKey: true });
-  assert.equal(st.connections.youtubeLogin, false); // the old token belonged to the shared client
+  assert.equal(st.connections.youtubeLogin, false);
   assert.deepEqual(st.secrets.keys.map((k: { name: string }) => k.name).sort(), ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET"]);
   assert.ok(!JSON.stringify(st.secrets).includes(OWN.clientSecret)); // masked
   assert.equal((await s.post("/api/secret?name=YT_CLIENT_SECRET", {}, s.amy)).status, 200); // their own, on this computer
-  assert.equal((await (await s.get("/api/state", s.boss)).json()).google.own.oauth, false);
+  const bossState = await (await s.get("/api/state", s.boss)).json();
+  assert.deepEqual([bossState.google.own.oauth, bossState.secrets.keys.map((k: { name: string }) => k.name).sort()], [true, ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]]); // only the owner's own
 
-  // Connect YouTube now goes to Google with their own client, and their jobs get their keys.
-  const own = new URL((await s.get("/api/youtube/connect", s.amy)).headers.get("location")!);
-  assert.equal(own.searchParams.get("client_id"), OWN.clientId);
-  assert.equal((await s.post("/api/cmd?c=telegram-id", {}, s.amy)).status, 202);
+  // Their jobs get their keys: connecting started "seed" (their Shorts) with their own API key.
+  assert.deepEqual(s.spawned.at(-1)!.args, ["seed"]);
   assert.equal(s.spawned.at(-1)!.env.YT_API_KEY, OWN.apiKey);
   assert.equal(s.spawned.at(-1)!.env.SHORTS_USER_ID, me.userId);
 
-  const removed = await s.post("/api/connections/google", { remove: true }, s.amy);
-  assert.match((await removed.json()).message, /shared Google keys/);
+  const removed = await keys({ YT_CLIENT_ID: null, YT_CLIENT_SECRET: null, YT_API_KEY: null });
+  assert.match((await removed.json()).message, /^Removed/);
   const back = await (await s.get("/api/state", s.amy)).json();
   assert.deepEqual([back.google.own, back.secrets.keys], [{ oauth: false, apiKey: false }, []]);
-  // Removing Google keys keeps Telegram, and the reverse.
-  await s.post("/api/connections/telegram", { chatId: "555" }, s.amy);
-  await s.post("/api/connections/google", { apiKey: OWN.apiKey }, s.amy);
-  await s.post("/api/connections/telegram", { remove: true }, s.amy);
+  // Removing one key keeps the others.
+  await keys({ TELEGRAM_CHAT_ID: "555", YT_API_KEY: OWN.apiKey });
+  await keys({ TELEGRAM_CHAT_ID: null });
   assert.equal((await (await s.get("/api/state", s.amy)).json()).google.own.apiKey, true);
+});
+
+// ---------- E16: each user's own AI key and choice ----------
+
+test("API: a user picks their AI; without its key no video starts (the message names it); the owner's .env never serves them", async (t) => {
+  const s = await twoUsers(t);
+  const profile = { section: "channel", values: { channel: "Amy", handle: "@amy", niche: "tech", audience: "devs", description: "x" } };
+  assert.equal((await s.post("/api/profile", profile, s.amy)).status, 200);
+  const ai = async (who = s.amy) => (await (await s.get("/api/state", who)).json()).ai;
+  assert.deepEqual([(await ai()).provider, (await ai()).missing], ["claude", "Add your Claude API key in Profile → Connections"]);
+  assert.equal((await ai(s.boss)).missing, "Add your Claude API key in Profile → Connections"); // the owner too (E16)
+  const gen = await s.post("/api/generate", { prompt: "x" }, s.amy);
+  assert.deepEqual([gen.status, (await gen.json()).error], [400, "Add your Claude API key in Profile → Connections"]);
+  assert.equal((await s.post("/api/cmd?c=plan", {}, s.amy)).status, 400);
+
+  assert.equal((await s.post("/api/settings", { provider: "openai", openaiModel: "gpt-5.4" }, s.amy)).status, 200);
+  assert.deepEqual([(await ai()).provider, (await ai()).openaiModel, (await ai()).missing], ["openai", "gpt-5.4", "Add your OpenAI API key in Profile → Connections"]);
+  assert.equal((await ai(s.boss)).provider, "claude"); // the choice is Amy's only
+  assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-ant-wrong-kind-of-key-abcdef" } }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-proj-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);
+  assert.equal((await ai()).missing, null);
+  const st = await (await s.get("/api/state", s.amy)).json();
+  assert.deepEqual(st.secrets.keys.map((k: { name: string }) => k.name), ["OPENAI_API_KEY"]);
+  assert.ok(!JSON.stringify(st).includes("amy-abcdefghijklmnop")); // masked
+  assert.equal((await s.post("/api/generate", { prompt: "tokens" }, s.amy)).status, 202);
+  const job = s.spawned.at(-1)!.env;
+  assert.deepEqual([job.OPENAI_API_KEY, job.ANTHROPIC_API_KEY, job.SHORTS_OWN_KEYS], ["sk-proj-amy-abcdefghijklmnopqrstuv", undefined, "1"]);
+});
+
+test("users: the owner's .env keys are copied into their saved keys once; a removed one never comes back (E16)", async (t) => {
+  const r = root(t);
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const env = { SECRETS_KEY: KEY, YT_API_KEY: OWN.apiKey, ANTHROPIC_API_KEY: "sk-ant-api03-owner-abcdefghijklmnopqrstu", TELEGRAM_BOT_TOKEN: "not-a-token", PATH: "/bin" };
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env });
+  const said = await users.importOwnerKeys();
+  assert.match(said, /copied your YT_API_KEY, ANTHROPIC_API_KEY from .env into MongoDB/);
+  assert.match(said, /not copied, they don't look right: TELEGRAM_BOT_TOKEN/);
+  assert.deepEqual((await users.ownKeys("owner")).sort(), ["ANTHROPIC_API_KEY", "YT_API_KEY"]); // the marker isn't a key
+  assert.ok(!JSON.stringify(await dir.secrets("owner")).includes(OWN.apiKey)); // sealed
+  const boss = await users.forEmail("boss@example.com");
+  const e = await users.envFor(boss);
+  assert.deepEqual([e.YT_API_KEY, e.ANTHROPIC_API_KEY, e.TELEGRAM_BOT_TOKEN, e.SHORTS_OWN_KEYS], [OWN.apiKey, env.ANTHROPIC_API_KEY, undefined, "1"]);
+  assert.ok(!("_ENV_IMPORTED" in e));
+
+  // Removed in Connections: a restart doesn't copy it again from .env.
+  await users.saveSecret("owner", "YT_API_KEY", null);
+  assert.equal(await users.importOwnerKeys(), "");
+  assert.deepEqual(await users.ownKeys("owner"), ["ANTHROPIC_API_KEY"]);
+
+  // A key name added after the first copy (the Google voice, before it was a user key) is copied once, then never again.
+  const voice = "AIzaSyVOICE-owner-key-abcdefghijklmnop1";
+  await dir.setEnvImported("owner", new Date(), ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]);
+  const later = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { ...env, GOOGLE_TTS_API_KEY: voice } });
+  assert.match(await later.importOwnerKeys(), /copied your GOOGLE_TTS_API_KEY from .env/);
+  assert.equal((await later.envFor(boss)).GOOGLE_TTS_API_KEY, voice);
+  assert.equal((await later.envFor(boss)).YT_API_KEY, undefined); // the removed one stays removed
+  await later.saveSecret("owner", "GOOGLE_TTS_API_KEY", null);
+  assert.equal(await later.importOwnerKeys(), "");
+
+  // Other users never get the owner's keys from the import.
+  const amy = await users.forEmail("amy@example.com");
+  assert.deepEqual([(await users.envFor(amy)).ANTHROPIC_API_KEY, await users.ownKeys(amy.userId)], [undefined, []]);
+
+  // Without SECRETS_KEY nothing is copied, and it says why.
+  const plain = createUsers({ root: r, dir: memoryDirectory("owner", "boss@example.com"), ownerId: "owner", ownerStore: createStore(r), env: { YT_API_KEY: OWN.apiKey } });
+  assert.match(await plain.importOwnerKeys(), /SECRETS_KEY isn't set/);
+});
+
+test("API, the line for the server (E17): a second user's video waits, one per user, can be cancelled, and starts by itself", async (t) => {
+  const s = await twoUsers(t);
+  const claude = (who: string) => ({ values: { ANTHROPIC_API_KEY: `sk-ant-api03-${who}-abcdefghijklmnopqrstuv` } });
+  assert.equal((await s.post("/api/connections/keys", claude("boss"), s.boss)).status, 200);
+  assert.equal((await s.post("/api/connections/keys", claude("amy"), s.amy)).status, 200);
+  await (await s.users.forEmail("amy@example.com")).store.updateConfig((raw) => void (raw.channel = "Amy's channel"));
+  const waiting = async (cookie: string) => (await (await s.get("/api/state", cookie)).json()).waiting;
+
+  // The owner's video is being made; Amy's waits, 1st in line.
+  assert.equal((await s.post("/api/generate", { prompt: "tokens" }, s.boss)).status, 202);
+  const bossJob = s.spawned.at(-1)!;
+  const queued = await s.post("/api/generate", { prompt: "rag" }, s.amy);
+  assert.equal(queued.status, 202);
+  assert.deepEqual(await queued.json(), { message: "Waiting in line (1st): it starts by itself when the server is free", queued: 1 });
+  assert.equal(s.spawned.length, 1); // nothing started for Amy yet
+  assert.deepEqual({ ...(await waiting(s.amy)), since: "-" }, { cmd: "run", place: 1, since: "-", topic: "rag" });
+  assert.equal(await waiting(s.boss), null);
+
+  // One waiting video per user; cancel takes it out; cancelling nothing says so.
+  const twice = await s.post("/api/cmd?c=plan", {}, s.amy);
+  assert.deepEqual([twice.status, (await twice.json()).error], [409, "You already have a video waiting in line: cancel it or wait for it"]);
+  assert.equal((await s.post("/api/queue/cancel", {}, s.amy)).status, 200);
+  assert.equal(await waiting(s.amy), null);
+  assert.equal((await s.post("/api/queue/cancel", {}, s.amy)).status, 400);
+
+  // Waiting again, then the owner's video ends: Amy's starts by itself, with her own folder and keys.
+  const again = await s.post("/api/cmd?c=plan", {}, s.amy);
+  assert.deepEqual(await again.json(), { started: "plan", queued: 1 });
+  bossJob.child.emit("exit", 0);
+  await new Promise((d) => setTimeout(d, 20));
+  const amyJob = s.spawned.at(-1)!;
+  assert.deepEqual([amyJob.args, amyJob.env.ANTHROPIC_API_KEY], [["plan"], "sk-ant-api03-amy-abcdefghijklmnopqrstuv"]);
+  assert.notEqual(amyJob.env.SHORTS_USER_ID, "owner");
+  assert.equal(await waiting(s.amy), null);
+  assert.equal((await (await s.get("/api/state", s.amy)).json()).job.cmd, "plan");
+
+  // While Amy's video is made, the owner's next one waits behind it (the owner gets no skip).
+  const owner = await s.post("/api/generate", {}, s.boss);
+  assert.equal((await owner.json()).queued, 1);
+});
+
+test("API, daily video limit (E17): a user's 4th new video today is refused; the owner has none; jobs carry the limit", async (t) => {
+  const s = await twoUsers(t);
+  assert.equal((await s.post("/api/connections/keys", { values: { ANTHROPIC_API_KEY: "sk-ant-api03-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);
+  const amy = await s.users.forEmail("amy@example.com");
+  await amy.store.updateConfig((raw) => void (raw.channel = "Amy's channel"));
+  const today = amy.store.today();
+  for (const id of [today, `${today}-2`]) amy.store.runState(id).save();
+  const daily = async (cookie: string) => (await (await s.get("/api/state", cookie)).json()).dailyVideos;
+  assert.deepEqual(await daily(s.amy), { made: 2, limit: 3 });
+  assert.deepEqual((await daily(s.boss)).limit, null);
+
+  assert.equal((await s.post("/api/generate", {}, s.amy)).status, 202);
+  assert.equal(s.spawned.at(-1)!.env.SHORTS_DAILY_VIDEOS, "3");
+  amy.store.runState(`${today}-3`).save(); // the job made its run
+  s.spawned.at(-1)!.child.emit("exit", 0);
+  await new Promise((d) => setTimeout(d, 20));
+  const refused = await s.post("/api/generate", {}, s.amy);
+  assert.deepEqual([refused.status, (await refused.json()).error], [429, "You've made 3 videos today (the limit is 3): it resets at midnight"]);
+  assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com"))).SHORTS_DAILY_VIDEOS, "0");
 });

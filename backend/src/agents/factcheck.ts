@@ -66,7 +66,7 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
       factcheckSchema,
       { model: cfg.models.text, tools: ["WebSearch", "WebFetch"], label: `fact-checking ${lines.length} lines on the web` },
     );
-    state.addCost(check.usage.usd, check.usage.ms, "factcheck");
+    state.addCost(check.usage.usd, check.usage.ms, "factcheck", check.usage.provider);
     sources = mergeSources(sources, check.data.sources);
     const majors = majorFlags(check.data.flags, lines.length);
     const minors = check.data.flags.filter((f) => f.severity === "minor");
@@ -99,7 +99,7 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
       revisionSchema,
       { model: cfg.models.text, label: `rewriting ${majors.length} flagged line${majors.length === 1 ? "" : "s"}` },
     );
-    state.addCost(revision.usage.usd, revision.usage.ms, "factcheck");
+    state.addCost(revision.usage.usd, revision.usage.ms, "factcheck", revision.usage.provider);
 
     let next = applyRevision(lines, majors, revision.data.lines);
     if (checkScript({ ...parsedScript.data, lines: next }, limits).length > 0) {

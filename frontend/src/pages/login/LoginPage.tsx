@@ -114,6 +114,9 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (email: string) => void 
           </>
         )}
         <p className={["small", note?.cls ?? ""].join(" ")} id="login-msg" role="status">{note?.text ?? ""}</p>
+        <nav className="small legal-links" aria-label="Legal">
+          <a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a>
+        </nav>
       </form>
     </main>
   );

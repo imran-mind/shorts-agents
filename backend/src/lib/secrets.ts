@@ -3,9 +3,15 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /** The names a user may save (their values go into that user's job environment). */
-export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY"] as const;
-/** Never shared: another user's job never gets the owner's, only their own. The YouTube keys are shared until a user saves their own (S14.9). */
+export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY"] as const;
+/** The names before the Google voice became a user key: what an older "copied from .env" record covered. */
+export const IMPORTED_BEFORE_VOICE = USER_SECRET_NAMES.filter((n) => n !== "GOOGLE_TTS_API_KEY");
+/** E16: a user other than the owner uses only their own keys: the owner's .env values of these never reach their jobs. */
+export const OWN_ONLY_NAMES = USER_SECRET_NAMES;
+/** Telegram, removed together. */
 export const PRIVATE_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] as const;
+/** E16: the AI keys. */
+export const AI_SECRET_NAMES = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const;
 /** A user's own Google app (S14.9): with them, Connect YouTube, uploads and research use the user's project and quota. */
 export const GOOGLE_SECRET_NAMES = ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY"] as const;
 export type UserSecretName = (typeof USER_SECRET_NAMES)[number];
@@ -49,5 +55,8 @@ export function checkSecret(name: UserSecretName, value: string): string | null 
   if (name === "YT_CLIENT_ID" && !/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(value)) return "The client ID ends with .apps.googleusercontent.com (Google Cloud → Credentials → your OAuth client)";
   if (name === "YT_CLIENT_SECRET" && !/^[A-Za-z0-9_-]{20,64}$/.test(value)) return "The client secret is about 35 letters and digits, usually starting GOCSPX- (Google Cloud → Credentials → your OAuth client)";
   if (name === "YT_API_KEY" && !/^AIza[0-9A-Za-z_-]{35}$/.test(value)) return "The API key starts with AIza and has 39 characters (Google Cloud → Credentials → API key)";
+  if (name === "GOOGLE_TTS_API_KEY" && !/^AIza[0-9A-Za-z_-]{35}$/.test(value)) return "The Text-to-Speech API key starts with AIza and has 39 characters (Google Cloud → Credentials → API key, with the Cloud Text-to-Speech API enabled)";
+  if (name === "ANTHROPIC_API_KEY" && !/^sk-ant-[A-Za-z0-9_-]{20,200}$/.test(value)) return "A Claude API key starts with sk-ant- (console.anthropic.com → API keys)";
+  if (name === "OPENAI_API_KEY" && (!/^sk-[A-Za-z0-9_-]{20,200}$/.test(value) || value.startsWith("sk-ant-"))) return "An OpenAI API key starts with sk- (platform.openai.com → API keys)";
   return null;
 }

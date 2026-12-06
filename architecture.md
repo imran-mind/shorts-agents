@@ -145,6 +145,16 @@ the server, the frontend client and the API tests together.
   S14.9): these replace the shared keys in that user's env only, and changing their client drops their YouTube token.
   Only the owner sees app keys and runs the CLI's `login`; a user sees only the keys they saved. With MongoDB,
   `cli tick` runs one child tick per user (`SHORTS_TICK_ONE=1`).
+- **Own keys and AI per user (E16).** With login on, every user, the owner included, runs only on keys they saved in
+  Profile → Connections (`POST /api/connections/keys`; `user_secrets` holds one document per user, `{ userId, keys: { NAME: sealed }, importedFromEnv?, updatedAt }`, each key changed with its own `$set`/`$unset`): their YouTube app (`YT_*`), their
+  `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY`, their Telegram bot. The owner's `.env` values are copied in once at
+  start-up (`importOwnerKeys`, recorded as `importedFromEnv`; never from a job). `envFor` removes the `.env` values of these (and Claude's
+  login tokens) and sets `SHORTS_OWN_KEYS=1`, so `lib/llm.ts` never falls back to the machine's Claude login; a job
+  with `SHORTS_OWN_KEYS=1` drops what `process.loadEnvFile` would fill in. Login off: `.env` as before.
+  Each profile has `llm.provider` (`claude` | `openai`) and a model: `ask()` (the text steps) goes to Claude Code or
+  to the OpenAI Responses API (`lib/openai.ts`, `fetch`, JSON schema plus `web_search`); `work()` (video edits, frame
+  check) is always Claude. Run cost entries carry `provider`; `/api/state.ai` shows this month's spend by AI and which
+  key is missing, and Generate/plan/run answer 400 naming it.
 - Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
 
 ## Deployment (E15)

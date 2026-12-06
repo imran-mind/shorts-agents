@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { ROOT } from "../src/lib/store.ts";
 
 const cli = (...args: string[]) => {
-  const r = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000, env: { ...process.env, TELEGRAM_BOT_TOKEN: "" } });
+  const r = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000, env: { ...process.env, TELEGRAM_BOT_TOKEN: "", MONGODB_URI: "" } }); // never the real database in .env
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 

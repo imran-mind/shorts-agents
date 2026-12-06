@@ -1,6 +1,6 @@
 // The owner's profile settings (video language and length) and the values each run was made with.
 import { z } from "zod";
-import type { Config } from "./schemas.ts";
+import { DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
 import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
 
 export type Language = Config["language"];
@@ -36,6 +36,10 @@ export const settingsInputSchema = z
     hinglishVoice: oneOf(VOICES.hinglish).optional(),
     engine: z.enum(["google", "kokoro"]).optional(),
     renderer: z.enum(["remotion"]).optional(),
+    // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
+    provider: z.enum(PROVIDERS).optional(),
+    claudeModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
+    openaiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gpt-5.4-mini").optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
@@ -79,6 +83,10 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
   if (input.engine) raw.video = { ...(raw.video as object), engine: input.engine };
   if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
+  const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
+  if (input.provider) raw.llm = { ...llm, provider: input.provider };
+  if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };
+  if (input.claudeModel) raw.models = { ...(raw.models as object), text: input.claudeModel, research: input.claudeModel };
 }
 
 // ---------- run mode (the Create videos page) ----------

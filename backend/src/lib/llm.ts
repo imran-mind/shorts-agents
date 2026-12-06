@@ -7,17 +7,21 @@ import { basename } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import { live } from "./live.ts";
+import { callOpenAI } from "./openai.ts";
+import type { Config, Provider } from "./schemas.ts";
 import { cfg } from "./store.ts";
 
 export type SpawnClaude = (
   command: string,
   args: string[],
-  options: { cwd: string; windowsHide: boolean },
+  options: { cwd: string; windowsHide: boolean; env?: NodeJS.ProcessEnv },
 ) => ChildProcessWithoutNullStreams;
 
 export interface Usage {
   usd: number;
   ms: number;
+  /** Who was paid (E16); left out for Claude. */
+  provider?: Provider;
 }
 
 /** A failed call can still cost money, so the error carries its usage. */
@@ -40,17 +44,33 @@ export interface AskOptions {
   /** What the call is for, shown in Live logs: "writing the script". Default "thinking". */
   label?: string;
   spawn?: SpawnClaude;
+  /** E16: the keys this call runs with (default process.env: a job's env is its user's). */
+  env?: NodeJS.ProcessEnv;
+  /** E16: which AI (default the profile's llm setting). */
+  llm?: Config["llm"];
+  fetch?: typeof fetch;
 }
 
 export interface WorkOptions {
   cwd: string;
   allowedTools: string[];
+  /** E17: rules that win over allowedTools (e.g. other episodes' files: episodefiles.jobTools). */
+  disallowedTools?: string[];
   /** Defaults to config.models.video. */
   model?: string;
   addDirs?: string[];
   /** What the call is for, shown in Live logs. */
   label?: string;
   spawn?: SpawnClaude;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** E16: a user other than the owner (SHORTS_OWN_KEYS=1) runs only on their own key, never this machine's Claude login. */
+export function needKey(env: NodeJS.ProcessEnv, provider: Provider): string | null {
+  const name = provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
+  if (env[name]?.trim()) return null;
+  if (provider === "claude" && env.SHORTS_OWN_KEYS !== "1") return null; // the owner: their login or .env key
+  return `Add your ${provider === "openai" ? "OpenAI" : "Claude"} API key in Profile → Connections`;
 }
 
 const DEFAULT_SYSTEM = "You are a sharp short-form video strategist. Be concrete.";
@@ -61,6 +81,11 @@ export async function ask<T>(
   opts: AskOptions = {},
 ): Promise<{ data: T; usage: Usage }> {
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
+  const env = opts.env ?? process.env;
+  const llm = opts.llm ?? cfg().llm;
+  if (llm.provider === "openai") return askOpenAI(prompt, schema, jsonSchema, llm.openaiModel, env, opts);
+  const missing = needKey(env, "claude");
+  if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0 });
   const tools = (opts.tools ?? []).join(",");
   const args = [
     "-p",
@@ -75,7 +100,7 @@ export async function ask<T>(
   if (tools) args.push("--allowedTools", tools);
 
   // Runs outside the repo so this project's CLAUDE.md isn't loaded into every small call.
-  const { reply, usage } = await runClaude(args, prompt, tmpdir(), opts.spawn, opts.label);
+  const { reply, usage } = await runClaude(args, prompt, tmpdir(), opts.spawn, opts.label, opts.env);
   const parsed = schema.safeParse(reply.structured_output);
   if (!parsed.success) {
     const got = JSON.stringify(reply.structured_output) ?? reply.result ?? "nothing";
@@ -90,17 +115,56 @@ export async function ask<T>(
 
 export async function work(prompt: string, opts: WorkOptions): Promise<{ text: string; usage: Usage }> {
   if (opts.allowedTools.length === 0) throw new Error("work() needs an explicit allowedTools list");
+  const missing = needKey(opts.env ?? process.env, "claude");
+  if (missing) throw new ClaudeError(`${missing}: video edits and the frame check always use Claude`, { usd: 0, ms: 0 });
   const args = [
     "-p",
     ...STREAM,
     "--model", opts.model ?? cfg().models.video,
     "--strict-mcp-config",
-    "--permission-mode", "acceptEdits",
+    // E17: no acceptEdits: only the edits allowedTools names (path-scoped) can be made; everything else is refused.
     "--allowedTools", opts.allowedTools.join(","),
+    ...(opts.disallowedTools?.length ? ["--disallowedTools", opts.disallowedTools.join(",")] : []),
   ];
   for (const dir of opts.addDirs ?? []) args.push("--add-dir", dir);
-  const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label);
+  const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label, opts.env);
   return { text: reply.result ?? "", usage };
+}
+
+/** The text step on OpenAI: JSON in the step's schema, web search when the step lists WebSearch; one retry on a bad answer. */
+async function askOpenAI<T>(
+  prompt: string,
+  schema: z.ZodType<T>,
+  jsonSchema: Record<string, unknown>,
+  model: string,
+  env: NodeJS.ProcessEnv,
+  opts: AskOptions,
+): Promise<{ data: T; usage: Usage }> {
+  const missing = needKey(env, "openai");
+  if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0, provider: "openai" });
+  const usage: Usage = { usd: 0, ms: 0, provider: "openai" };
+  const web = (opts.tools ?? []).some((t) => t === "WebSearch" || t === "WebFetch");
+  let problem = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const again = problem ? `
+
+Your last answer didn't match the JSON schema (${problem}). Answer again, exactly in the schema.` : "";
+    let r: Awaited<ReturnType<typeof callOpenAI>>;
+    try {
+      r = await callOpenAI({ prompt: prompt + again, system: opts.system ?? DEFAULT_SYSTEM, jsonSchema, model, web, key: env.OPENAI_API_KEY!.trim(), label: opts.label ?? "thinking", fetch: opts.fetch });
+    } catch (e) {
+      const cost = e as { usd?: number; ms?: number };
+      throw new ClaudeError(e instanceof Error ? e.message : String(e), { usd: usage.usd + (cost.usd ?? 0), ms: usage.ms + (cost.ms ?? 0), provider: "openai" });
+    }
+    usage.usd += r.usd;
+    usage.ms += r.ms;
+    const parsed = schema.safeParse(r.value);
+    if (parsed.success) return { data: parsed.data, usage };
+    problem = r.value === undefined ? "not JSON" : z.prettifyError(parsed.error).slice(0, 400);
+    if (attempt === 1) throw new ClaudeError(`OpenAI's answer doesn't match the schema: ${problem}
+Got: ${r.text.slice(0, 500)}`, usage);
+  }
+  throw new ClaudeError("unreachable", usage);
 }
 
 // ---------- Process handling ----------
@@ -213,12 +277,21 @@ function debugCost(args: string[], usage: Usage): void {
   if (process.env.AGENT_DEBUG === "1") console.error(debugLine(args, usage));
 }
 
+/** What `claude` may see of the environment (E17): the system basics, proxies, and the Claude key or login only. */
+const CLAUDE_ENV = /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|SYSTEMDRIVE|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|COMMONPROGRAMFILES|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|USER|USERNAME|LOGNAME|SHELL|LANG|LC_[A-Z]+|TERM|TZ|XDG_[A-Z_]+|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CLAUDE_CODE_GIT_BASH_PATH)$/i;
+
+/** Only the allowed names: SECRETS_KEY, MONGODB_URI, SMTP_*, other keys and the app's settings never reach Claude. */
+export function claudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && CLAUDE_ENV.test(k)));
+}
+
 function runClaude(
   args: string[],
   prompt: string,
   cwd: string,
   spawnClaude: SpawnClaude = spawn,
   label = "thinking",
+  env?: NodeJS.ProcessEnv,
 ): Promise<{ reply: Reply; usage: Usage }> {
   return new Promise((resolve, reject) => {
     const started = Date.now();
@@ -232,7 +305,7 @@ function runClaude(
     }, 1000);
     beat.unref();
     // No shell: arguments reach claude exactly as written, with nothing to quote or inject.
-    const child = spawnClaude("claude", args, { cwd, windowsHide: true });
+    const child = spawnClaude("claude", args, { cwd, windowsHide: true, env: claudeEnv(env ?? process.env) });
     let out = "";
     let err = "";
     let partial = "";

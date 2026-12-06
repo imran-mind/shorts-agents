@@ -105,6 +105,8 @@ export interface AutorunDeps {
   make: (topic: string | undefined) => Promise<Made>;
   log: (line: string) => void;
   now: () => Date;
+  /** E17: how many more new videos this user may make today (undefined: no limit). */
+  room?: number;
 }
 
 /** Makes the videos for `date`, one after another. A failed idea is marked failed and the next one goes on. */
@@ -113,10 +115,15 @@ export async function autorun(date: string, deps: AutorunDeps): Promise<{ made: 
   const ops = store.cfg().ops;
   writeJSON(markerPath(store.dataDir), { date, started: deps.now().toISOString() });
 
-  const { today, moveOn } = pickForDay(store.ideas.get(), date, ops.maxPerDay);
+  const cap = Math.min(ops.maxPerDay, deps.room ?? Infinity);
+  const { today, moveOn } = pickForDay(store.ideas.get(), date, Math.max(0, cap));
   if (moveOn.length) {
     store.ideas.set(moveToNextDay(store.ideas.get(), moveOn.map((i) => i.id)));
-    log(`autorun: ${moveOn.length} idea${moveOn.length === 1 ? "" : "s"} over the limit of ${ops.maxPerDay} moved to the next day`);
+    log(`autorun: ${moveOn.length} idea${moveOn.length === 1 ? "" : "s"} over the limit of ${Math.max(0, cap)} moved to the next day`);
+  }
+  if (cap <= 0) {
+    log("autorun: today's video limit is reached, so no video today");
+    return { made: 0, failed: 0 };
   }
   if (!today.length) {
     log(`autorun: no ideas for ${date}, so the AI picks a topic`);

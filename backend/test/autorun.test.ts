@@ -82,6 +82,21 @@ test("autorun: no ideas for the day, so one video on a topic the AI picks", asyn
   assert.ok(lines.some((l) => /no ideas for 2026-12-05, so the AI picks a topic/.test(l)));
 });
 
+test("autorun (E17): the user's daily video limit caps the day; at the limit nothing is made and the ideas move on", async (t) => {
+  const { store, deps, lines, topics } = setup(t, 3);
+  store.ideas.set(addIdeas([], "2026-12-05", "REST APIs\nDNS\nVector DBs", new Date()).list);
+  assert.deepEqual(await autorun("2026-12-05", { ...deps, room: 1 }), { made: 1, failed: 0 });
+  assert.deepEqual(topics, ["REST APIs"]);
+  assert.ok(lines.some((l) => /2 ideas over the limit of 1 moved to the next day/.test(l)));
+
+  const none = setup(t, 3);
+  none.store.ideas.set(addIdeas([], "2026-12-05", "REST APIs", new Date()).list);
+  assert.deepEqual(await autorun("2026-12-05", { ...none.deps, room: 0 }), { made: 0, failed: 0 });
+  assert.deepEqual(none.topics, []);
+  assert.equal(none.store.ideas.get()[0]?.date, "2026-12-06");
+  assert.ok(none.lines.some((l) => /today's video limit is reached/.test(l)));
+});
+
 test("liveLock: a lock whose process is gone is ignored", (t) => {
   const { store } = setup(t);
   assert.equal(liveLock(store.dataDir), null);

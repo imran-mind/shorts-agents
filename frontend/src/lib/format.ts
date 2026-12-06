@@ -24,6 +24,12 @@ export const asDate = (s: string) => {
 export const dayLabel = (s: string) => asDate(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 /** "$1.06"; tiny non-zero amounts read "$<0.01". */
+/** 1 → "1st", 2 → "2nd", 11 → "11th" (a place in the line for the server, E17). */
+export function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
+}
+
 export const money = (n: number) => (n > 0 && n < 0.01 ? "$<0.01" : `$${n.toFixed(2)}`);
 
 /** "13 min", "< 1 min", "1 h 5 min", "—" when unknown; "≈ " when estimated. */

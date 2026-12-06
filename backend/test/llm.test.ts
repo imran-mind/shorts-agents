@@ -125,17 +125,18 @@ test("a missing CLI says how to fix it (real spawn, no such program)", async () 
   await failure(ask("x", schema, { spawn: missing }), /install Claude Code/);
 });
 
-test("work passes cwd, tools, edit mode and extra folders, and returns the text", async () => {
+test("work passes cwd, tools, denied rules and extra folders (no acceptEdits: only the named edits), and returns the text", async () => {
   const fake = fakeClaude(reply({ result: "CLEAN" }));
   const r = await work("check it", {
-    cwd: "video", allowedTools: ["Read", "Bash(npx tsc:*)"], addDirs: ["a b", "c"], spawn: fake.spawn,
+    cwd: "video", allowedTools: ["Read", "Bash(npx tsc:*)"], disallowedTools: ["Read(./**/e03.*)", "Read(./**/e03-*)"], addDirs: ["a b", "c"], spawn: fake.spawn,
   });
   assert.deepEqual(r, { text: "CLEAN", usage: { usd: 0.012, ms: 3400 } });
   const { args, cwd, stdin } = fake.call;
   assert.equal(cwd, "video");
   assert.equal(stdin, "check it");
   assert.equal(flag(args, "--allowedTools"), "Read,Bash(npx tsc:*)");
-  assert.equal(flag(args, "--permission-mode"), "acceptEdits");
+  assert.ok(!args.includes("--permission-mode") && !args.includes("acceptEdits"));
+  assert.equal(flag(args, "--disallowedTools"), "Read(./**/e03.*),Read(./**/e03-*)");
   assert.equal(flag(args, "--model"), "opus");
   assert.deepEqual(args.slice(-4), ["--add-dir", "a b", "--add-dir", "c"]);
 });
