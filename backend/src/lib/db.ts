@@ -2,6 +2,7 @@
 // (auth_users, auth_codes, auth_sessions: hashes only, E13).
 // The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
 import { MongoClient, type Collection } from "mongodb";
+import { IMPORTED_BEFORE_VOICE } from "./secrets.ts";
 import type { AuthStore, AuthUserDoc, CodeDoc, SessionDoc } from "./auth.ts";
 import { newUserId, type UserDirectory } from "./users.ts";
 import { configSchema, type Config } from "./schemas.ts";
@@ -130,6 +131,44 @@ export interface Database {
  * Connects when MONGODB_URI is set (null otherwise) and makes sure the indexes exist.
  * A database that can't be reached fails fast with a message that says what to do.
  */
+/**
+ * A user's saved keys (E14/E16): one document per user, each value sealed (lib/secrets.ts).
+ * { userId, keys: { YT_API_KEY: "v1.…", OPENAI_API_KEY: "v1.…" }, importedFromEnv?, updatedAt }
+ */
+export interface SecretsDoc {
+  userId: string;
+  keys: Record<string, string>;
+  /** When the owner's .env keys were copied in, and which names (each copied once; older records: IMPORTED_BEFORE_VOICE). */
+  importedFromEnv?: Date;
+  importedNames?: string[];
+  updatedAt: Date;
+}
+/** Key names are upper-case env names: safe as field names (no dots, no $). */
+const KEY_NAME = /^[A-Z][A-Z0-9_]*$/;
+type OldSecretRow = { _id?: unknown; userId: string; name?: string; sealed?: string; updatedAt?: Date };
+
+/**
+ * Before: one document per key ({ userId, name, sealed }). Now: one per user. Moves old rows into their user's document
+ * (the "_ENV_IMPORTED" row becomes importedFromEnv), deletes them, and drops the old (userId, name) index. Safe to run again.
+ */
+export async function migrateUserSecrets(col: Collection<OldSecretRow & Partial<SecretsDoc>>): Promise<number> {
+  const old = await col.find({ name: { $exists: true } }).toArray();
+  const byUser = new Map<string, OldSecretRow[]>();
+  for (const r of old) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+  if (old.length) await col.dropIndex("userId_1_name_1").catch(() => {}); // it would refuse a second document with no name
+  for (const [userId, rows] of byUser) {
+    const set: Record<string, unknown> = {};
+    for (const r of rows) {
+      if (r.name === "_ENV_IMPORTED") set.importedFromEnv = r.updatedAt ?? new Date();
+      else if (r.name && KEY_NAME.test(r.name) && typeof r.sealed === "string") set[`keys.${r.name}`] = r.sealed;
+    }
+    const latest = rows.reduce((t, r) => (r.updatedAt && r.updatedAt > t ? r.updatedAt : t), new Date(0));
+    await col.updateOne({ userId, name: { $exists: false } }, { $set: { ...set, updatedAt: latest }, $setOnInsert: { userId } }, { upsert: true });
+    await col.deleteMany({ userId, name: { $exists: true } });
+  }
+  return old.length;
+}
+
 export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): Promise<Database | null> {
   const s = dbSettings(env);
   if (!s) return null;
@@ -156,15 +195,18 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   const authUsers: Collection<AuthUserDoc> = db.collection("auth_users");
   const codes: Collection<CodeDoc> = db.collection("auth_codes");
   const sessions: Collection<SessionDoc> = db.collection("auth_sessions");
-  const userSecrets: Collection<{ userId: string; name: string; sealed: string; updatedAt: Date }> = db.collection("user_secrets");
+  const counts: Collection<{ _id: string; n: number; expiresAt: Date }> = db.collection("auth_counts");
+  const userSecrets: Collection<SecretsDoc> = db.collection("user_secrets");
+  await migrateUserSecrets(db.collection("user_secrets"));
   await Promise.all([
     users.createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } }),
-    userSecrets.createIndex({ userId: 1, name: 1 }, { unique: true }),
+    userSecrets.createIndex({ userId: 1 }, { unique: true }),
     authUsers.createIndex({ email: 1 }, { unique: true }),
     codes.createIndex({ email: 1 }, { unique: true }),
     codes.createIndex({ sentAt: 1 }, { expireAfterSeconds: 3600 }), // kept an hour for the hourly cap, then gone
     sessions.createIndex({ tokenHash: 1 }, { unique: true }),
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    counts.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }), // a day's counters go two days later
   ]);
   const noId = { projection: { _id: 0 } } as const;
   const auth: AuthStore = {
@@ -177,6 +219,20 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     putSession: async (doc) => void (await sessions.insertOne({ ...doc })),
     getSession: (tokenHash) => sessions.findOne({ tokenHash }, noId),
     deleteSession: async (tokenHash) => void (await sessions.deleteOne({ tokenHash })),
+    isUser: async (email) => (await authUsers.countDocuments({ email }, { limit: 1 })) > 0,
+    count: async (key) => (await counts.findOne({ _id: key }))?.n ?? 0,
+    async bump(key, cap) {
+      try {
+        // Only a counter under its cap matches; at the cap the upsert collides with the existing _id: nothing is added.
+        const r = await counts.updateOne({ _id: key, n: { $lt: cap } }, { $inc: { n: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * 86_400_000) } }, { upsert: true });
+        return r.modifiedCount + r.upsertedCount > 0;
+      } catch (e) {
+        if ((e as { code?: number }).code !== 11000) throw e;
+        // The counter exists: either it's at the cap, or another first request of the day created it a moment ago.
+        const again = await counts.updateOne({ _id: key, n: { $lt: cap } }, { $inc: { n: 1 } });
+        return again.modifiedCount > 0;
+      }
+    },
   };
 
   return {
@@ -237,12 +293,21 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
         loadConfig: (id) => self.loadConfig(id),
         saveConfig: (id, c) => self.saveConfig(id, c),
         async secrets(userId) {
-          const rows = await userSecrets.find({ userId }).toArray();
-          return Object.fromEntries(rows.map((r) => [r.name, r.sealed]));
+          return { ...((await userSecrets.findOne({ userId }))?.keys ?? {}) };
         },
+        // One field changes in one operation ($set / $unset), so two saves at once never lose each other's key.
         async setSecret(userId, name, sealed) {
-          if (sealed === null) await userSecrets.deleteOne({ userId, name });
-          else await userSecrets.updateOne({ userId, name }, { $set: { sealed, updatedAt: new Date() } }, { upsert: true });
+          if (!KEY_NAME.test(name)) throw new Error(`"${name}" isn't a key name`);
+          const at = new Date();
+          if (sealed === null) await userSecrets.updateOne({ userId }, { $unset: { [`keys.${name}`]: "" }, $set: { updatedAt: at } });
+          else await userSecrets.updateOne({ userId }, { $set: { [`keys.${name}`]: sealed, updatedAt: at }, $setOnInsert: { userId } }, { upsert: true });
+        },
+        async envImported(userId) {
+          const d = await userSecrets.findOne({ userId });
+          return d?.importedFromEnv ? (d.importedNames ?? [...IMPORTED_BEFORE_VOICE]) : null;
+        },
+        async setEnvImported(userId, at, names) {
+          await userSecrets.updateOne({ userId }, { $set: { importedFromEnv: at, importedNames: names, updatedAt: at }, $setOnInsert: { userId } }, { upsert: true });
         },
         upsertVideo: (doc) => self.upsertVideo(doc),
         deleteVideo: (userId, episode) => self.deleteVideo(userId, episode),

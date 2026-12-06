@@ -1,17 +1,18 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and the connections (read-only keys, Show / Hide on this computer only).
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
+import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys, VoiceKeys } from "../setup/UserKeys.tsx";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useAuth } from "../../app/Auth.tsx";
-import { isOwner, youtubeNote } from "../../lib/auth.ts";
+import { keysInDb, youtubeNote } from "../../lib/auth.ts";
 import type { PageProps } from "../index.ts";
 
 export function ProfilePage({ params }: PageProps) {
   const { state } = useAppState();
-  const owner = isOwner(useAuth().me);
+  const own = keysInDb(useAuth().me);
   return (
     <section className="page band" data-page="profile">
       <div className="phead">
@@ -26,7 +27,7 @@ export function ProfilePage({ params }: PageProps) {
           <ChannelCard p={state.profile} />
           <div className="cards">
             <VideoSettings p={state.profile} />
-            {owner ? <Connections c={state.connections} secrets={state.secrets} /> : <UserConnections c={state.connections} ownGoogle={!!(state.google?.own.oauth || state.google?.own.apiKey)} />}
+            {own ? <UserConnections state={state} /> : <Connections c={state.connections} secrets={state.secrets} state={state} />}
           </div>
         </>
       )}
@@ -334,38 +335,39 @@ const CONN: [keyof Conn, string, string, string[]][] = [
   ["youtubeLogin", "YouTube login", "Uploads, comments and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
   ["telegram", "Telegram", "Sends each video to your phone to Approve, Edit, Retry or Reject.", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]],
 ];
+/** E16: the AI keys in .env (the owner's): shown like the others, under the AI choice. */
+const AI_ENV = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 
-/** A signed-in user's own connections (E14): their YouTube and their Telegram bot. The app keys are the owner's. */
-function UserConnections({ c, ownGoogle }: { c: Conn; ownGoogle: boolean }) {
+/** One group of a user's connections (module level, so the state poll never remounts its form). */
+function Group({ k, title, on, onText, offText, children }: { k: string; title: string; on: boolean; onText: string; offText: string; children: ReactNode }) {
+  return (
+    <li className={on ? "on" : "off"} data-conn={k}>
+      <b>{title}</b>
+      <span className="state">{on ? onText : offText}</span>
+      {children}
+    </li>
+  );
+}
+
+/** A signed-in user's own connections (E16): every key editable here, saved encrypted, shown only masked. */
+function UserConnections({ state }: { state: AppState }) {
+  const c = state.connections;
   return (
     <section className="panel" id="conns" aria-label="Connections">
       <h3>Connections</h3>
+      <p className="small">Your own keys. Saved encrypted; only you can change them.</p>
       <ul className="conn">
-        <li className={c.youtubeLogin ? "on" : "off"} data-conn="youtubeLogin">
-          <b>YouTube</b>
-          <span className="state">{c.youtubeLogin ? "Connected" : "Not connected"}</span>
-          <p>Uploads, comments and your channel's analytics. {c.youtubeLogin ? "" : "Press Connect YouTube above."}</p>
-        </li>
-        <li className="on" data-conn="google">
-          <b>Google app</b>
-          <span className="state">{ownGoogle ? "Your own" : "Shared"}</span>
-          <p>
-            {ownGoogle ? "Your own Google Cloud keys: your own YouTube quota." : "The app's Google keys. You can use your own for your own quota."} <a href="#/setup">{ownGoogle ? "Change" : "Use your own"}</a>
-          </p>
-        </li>
-        <li className={c.telegram ? "on" : "off"} data-conn="telegram">
-          <b>Telegram</b>
-          <span className="state">{c.telegram ? "Connected" : "Not set up"}</span>
-          <p>
-            Each video comes to your phone to approve. <a href="#/setup">{c.telegram ? "Change" : "Set it up"}</a>
-          </p>
-        </li>
+        <Group k="youtubeLogin" title="YouTube" on={c.youtubeLogin} onText="Connected" offText="Not connected"><YouTubeKeys state={state} /></Group>
+        <Group k="ai" title="AI" on={!state.ai.missing} onText={state.ai.provider === "openai" ? "OpenAI" : "Claude"} offText="Key missing"><AiKeys state={state} /></Group>
+        <Group k="voice" title="Voice" on={c.googleVoice} onText="Google voice" offText="Free Kokoro voice"><VoiceKeys state={state} /></Group>
+        <Group k="telegram" title="Telegram" on={c.telegram} onText="Connected" offText="Not set up"><TelegramKeys state={state} /></Group>
       </ul>
+      <CheckKeys state={state} />
     </section>
   );
 }
 
-function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null } }) {
+function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null }; state: AppState }) {
   // Full values only while shown, only in this component: leaving the page forgets them.
   const [shown, setShown] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
@@ -380,6 +382,27 @@ function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string;
       setErr((x as Error).message);
     }
   };
+  const keyRow = (n: string) => {
+    const key = keys[n] ?? { set: false, masked: "" };
+    const open = n in shown;
+    return (
+      <div key={n} className="key" data-key={n}>
+        <code className="kname">{n}</code>
+        {key.set ? (
+          <>
+            <code className="kval" id={`kv-${n}`}>{open ? shown[n] : key.masked}</code>
+            {open ? (
+              <button type="button" className="kbtn" aria-pressed="true" aria-label={`Hide ${n}`} onClick={() => void toggle(n)}>Hide</button>
+            ) : (
+              <Button className="kbtn" aria-pressed="false" aria-label={`Show ${n}`} action={() => toggle(n)}>Show</Button>
+            )}
+          </>
+        ) : (
+          <span className="kval unset">not set</span>
+        )}
+      </div>
+    );
+  };
   return (
     <section className="panel" id="conns" aria-label="Connections">
       <h3>Connections</h3>
@@ -392,27 +415,7 @@ function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string;
             <b>{title}</b>
             <span className="state">{c[k] ? "Connected" : "Not set up"}</span>
             <p>{what}</p>
-            {names.map((n) => {
-              const key = keys[n] ?? { set: false, masked: "" };
-              const open = n in shown;
-              return (
-                <div key={n} className="key" data-key={n}>
-                  <code className="kname">{n}</code>
-                  {key.set ? (
-                    <>
-                      <code className="kval" id={`kv-${n}`}>{open ? shown[n] : key.masked}</code>
-                      {open ? (
-                        <button type="button" className="kbtn" aria-pressed="true" aria-label={`Hide ${n}`} onClick={() => void toggle(n)}>Hide</button>
-                      ) : (
-                        <Button className="kbtn" aria-pressed="false" aria-label={`Show ${n}`} action={() => toggle(n)}>Show</Button>
-                      )}
-                    </>
-                  ) : (
-                    <span className="kval unset">not set</span>
-                  )}
-                </div>
-              );
-            })}
+            {names.map(keyRow)}
             {k === "youtubeLogin" &&
               (secrets.loginAt ? (
                 <p className="small">Signed in · token saved {new Date(secrets.loginAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
@@ -423,6 +426,11 @@ function Connections({ c, secrets }: { c: Conn; secrets: { keys: { name: string;
         ))}
       </ul>
       <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
+      <div className="conn-ai" data-conn="ai">
+        <h4>AI</h4>
+        <AiKeys state={state} keys={false} />
+        {AI_ENV.map(keyRow)}
+      </div>
     </section>
   );
 }

@@ -82,7 +82,7 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
     }
     run.failed = step;
     // Agents log the cost of calls that succeed; a failed call's cost arrives on the error.
-    if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step);
+    if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step, e.usage.provider);
     run.note(`${step} FAILED: ${message(e)}`);
     process.exitCode = 1;
     try {

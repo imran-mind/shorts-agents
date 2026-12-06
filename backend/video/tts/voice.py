@@ -2,7 +2,7 @@
 
 Usage: python tts/voice.py <eNN> [--engine kokoro|google] [--voice af_heart] [--gap 0.25] [--speed 1.15] [--rate 1.0]
 
-Reads the lines of <eNN> from src/scripts.json, speaks the left side of [spoken|SHOWN] markup,
+Reads the lines of <eNN> from src/scripts/<eNN>.json, speaks the left side of [spoken|SHOWN] markup,
 and writes public/voice/<eNN>.wav plus src/timing/<eNN>.json:
   { words: [{ text, shown, start, end, line }], lines: [{ s, e }], duration }   (seconds)
 Captions show `shown`. If Kokoro's timestamps are missing or don't line up for a line, that line
@@ -235,11 +235,11 @@ def main() -> int:
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
     args = ap.parse_args()
 
-    scripts = json.loads((VIDEO / "src" / "scripts.json").read_text(encoding="utf-8"))
-    entry = scripts.get(args.episode)
-    if not entry:
-        print(f"{args.episode} is not in src/scripts.json", file=sys.stderr)
+    script_file = VIDEO / "src" / "scripts" / f"{args.episode}.json"
+    if not re.fullmatch(r"e\d{2,}", args.episode) or not script_file.exists():
+        print(f"{args.episode} has no script: src/scripts/{args.episode}.json is missing", file=sys.stderr)
         return 1
+    entry = json.loads(script_file.read_text(encoding="utf-8"))
 
     import warnings
 

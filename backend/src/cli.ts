@@ -23,6 +23,8 @@ import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
 import { ask } from "./lib/llm.ts";
 import { createAuth, login } from "./lib/oauth.ts";
+import { checkKeys, keyReport } from "./lib/keycheck.ts";
+import { jobVideoLimit, limitReached, videosToday } from "./lib/limits.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
@@ -33,6 +35,10 @@ import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
+import { OWN_ONLY_NAMES } from "./lib/secrets.ts";
+
+/** The personal keys (and Claude's login tokens) a job on its user's own keys must never pick up from .env. */
+const PERSONAL = [...OWN_ONLY_NAMES, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
 import { spawnSync } from "node:child_process";
 import type { Database } from "./lib/db.ts";
 import { blobFromEnv } from "./lib/blob.ts";
@@ -88,11 +94,18 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
-  replies | analytics | seed | login | telegram-id | dashboard
+  replies | analytics | seed | login | telegram-id | check-keys | dashboard
   mail-test <email>          send a test email (SMTP_USER + SMTP_PASS in .env: the dashboard's login codes)`;
+
+/** E17: a user's new video past their daily limit stops here (the dashboard says so first). */
+function checkDailyLimit(): void {
+  const over = limitReached(videosToday(store.allRuns(), store.today()), jobVideoLimit(process.env));
+  if (over) throw new Error(over);
+}
 
 function runId(args: string[]): string {
   const { fresh, topic } = parseRunArgs(args);
+  if (fresh) checkDailyLimit();
   const id = fresh ? newRunId() : currentRunId();
   if (topic) {
     const run = store.runState(id);
@@ -198,6 +211,24 @@ async function expireVideos(): Promise<void> {
   }
 }
 
+/**
+ * E16, one rule for everyone: with login on (MongoDB + email), the owner's keys come from their saved keys too, like every
+ * user's. Their .env keys are copied in once; then a command run here uses the saved keys, never .env's or this machine's
+ * Claude login. A job started for a user already has its env (SHORTS_OWN_KEYS).
+ */
+async function ownerKeys(): Promise<void> {
+  // A job started for a user (the dashboard, the tick) already has exactly its user's keys: nothing to copy or load.
+  // Its SHORTS_USER_ID is that user, so it must never run the owner's copy either.
+  if (process.env.SHORTS_OWN_KEYS === "1") return;
+  if (!opened?.db || !loginFromEnv(process.env, opened.db.auth).auth) return;
+  const users = usersOf(opened.db);
+  const said = await users.importOwnerKeys();
+  if (said) console.log(said);
+  const env = await users.envFor(await users.forId(users.ownerId));
+  for (const n of PERSONAL) delete process.env[n];
+  Object.assign(process.env, env);
+}
+
 /** `tick` with MongoDB: one tick per user, one after another, each with that user's folder and keys. */
 async function tickAll(db: Database): Promise<void> {
   const users = usersOf(db);
@@ -216,11 +247,15 @@ async function tickAll(db: Database): Promise<void> {
 
 async function main([command, ...args]: string[]): Promise<void> {
   const envFile = join(ROOT, ".env");
+  // A job started for a user (SHORTS_OWN_KEYS=1) carries exactly that user's keys: .env must not fill in the ones it lacks.
+  const given = new Set(PERSONAL.filter((n) => process.env[n] !== undefined));
   if (existsSync(envFile)) process.loadEnvFile(envFile);
+  if (process.env.SHORTS_OWN_KEYS === "1") for (const n of PERSONAL) if (!given.has(n)) delete process.env[n];
 
   // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
   // status and db connect on their own; the dashboard keeps the store open while it serves.
   if (!["status", "db", "help", "--help", undefined].includes(command)) opened = await openStore(store, process.env);
+  await ownerKeys();
   try {
     await command_(command, args);
   } finally {
@@ -346,7 +381,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (other && other.pid !== process.pid) throw new Error(`autorun is already making ${other.date}'s videos (process ${other.pid})`);
       if (!other) writeJSON(lockFile(store.dataDir), { pid: process.pid, date, log: "", started: new Date().toISOString() });
       try {
-        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date() });
+        const limit = jobVideoLimit(process.env);
+        const room = limit === null ? undefined : limit - videosToday(store.allRuns(), store.today());
+        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date(), ...(room === undefined ? {} : { room }) });
         if (r.failed) process.exitCode = 1;
       } finally {
         releaseLock(store.dataDir);
@@ -402,7 +439,11 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
             ? `Users: each login has its own channel; ${process.env.OWNER_EMAIL.trim()} is the owner (your data)`
             : "Users: each login has its own channel. Set OWNER_EMAIL in backend/.env to link your existing data to your login",
         );
-      console.log(process.env.ANTHROPIC_API_KEY?.trim() ? "Claude: billed to ANTHROPIC_API_KEY" : "Claude: this computer's Claude login (set ANTHROPIC_API_KEY to bill an API key)");
+      console.log(
+        users
+          ? "Keys: each user's own, from Profile → Connections (MongoDB, encrypted); the owner's too"
+          : process.env.ANTHROPIC_API_KEY?.trim() ? "Claude: billed to ANTHROPIC_API_KEY" : "Claude: this computer's Claude login (set ANTHROPIC_API_KEY to bill an API key)",
+      );
       return;
     }
     case "mail-test": {
@@ -413,6 +454,13 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (!to) throw new Error("Usage: mail-test <email>");
       await sendMail({ to, subject: "Shorts Agent: test email", text: "This is a test from Shorts Agent. Email works: login codes will arrive like this.\n" }, s);
       console.log(`Sent a test email to ${to} from ${s.user}`);
+      return;
+    }
+    case "check-keys": {
+      // E17: one cheap call per saved key (this user's job env), one line each; never a key's value.
+      const yt = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
+      const checks = await checkKeys({ env: process.env, provider: store.cfg().llm.provider, youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() } });
+      console.log(keyReport(checks));
       return;
     }
     case "telegram-id": {

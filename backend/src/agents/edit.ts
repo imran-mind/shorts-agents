@@ -13,9 +13,14 @@ import { languageRule, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import * as factcheck from "./factcheck.ts";
 import { changedFiles, restore, snapshot, validateEpisode } from "./framecheck.ts";
-import { exec, lastJson, type ScriptsFile } from "./video.ts";
+import { exec, lastJson } from "./video.ts";
+import { jobTools, readScript, sceneEditsAllowed, scriptPath, writeScript } from "../lib/episodefiles.ts";
 
-export const EDIT_TOOLS = ["Read", "Edit", "Glob", "Grep", "Bash(npx tsc:*)"];
+/** An edit's tools (E17): this episode's plan and script, the scene library only for the owner; others' files denied. */
+function toolsFor(videoDir: string, id: string, env: NodeJS.ProcessEnv): { allowedTools: string[]; disallowedTools: string[] } {
+  const t = jobTools(videoDir, id, { scriptEdits: true, sceneEdits: sceneEditsAllowed(env) });
+  return { allowedTools: t.allowed, disallowedTools: t.denied };
+}
 
 /** The CHANGED: line of the answer, or the answer's last line. */
 export function parseChanged(text: string): string {
@@ -35,6 +40,8 @@ export interface EditDeps {
   /** Re-runs the fact check on the run (default: the factcheck agent). */
   factcheck: (state: Run) => Promise<void>;
   videoDir?: string;
+  /** The job's environment (default process.env): SHORTS_OWNER decides whether scene files may change (E17). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export const defaultEditDeps = (): EditDeps => ({ store: defaultStore, work, ask, exec, factcheck: (s) => factcheck.run(s) });
@@ -47,7 +54,8 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
   if (!request.trim()) throw new Error("The edit request is empty");
   const before = scriptSchema.parse(state.script);
   const planFile = join(videoDir, "src", "plans", `${id}.json`);
-  const scriptsFile = join(videoDir, "src", "scripts.json");
+  readScript(videoDir, id); // the old shared scripts.json becomes one file per episode first
+  const scriptsFile = scriptPath(videoDir, id);
   const scenesDir = join(videoDir, "src", "scenes");
   const snap = snapshot([planFile, scriptsFile, ...readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f))]);
   const posix = (p: string) => relative(videoDir, p).replaceAll("\\", "/");
@@ -63,9 +71,9 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       max_words: shape.maxWords,
       language_rule: languageRule(language),
     }),
-    { cwd: videoDir, allowedTools: EDIT_TOOLS, model: cfg.models.video, label: `editing ${id}: ${request.trim().slice(0, 60)}` },
+    { cwd: videoDir, ...toolsFor(videoDir, id, deps.env ?? process.env), model: cfg.models.video, label: `editing ${id}: ${request.trim().slice(0, 60)}` },
   );
-  state.addCost(usage.usd, usage.ms, "edit");
+  state.addCost(usage.usd, usage.ms, "edit", usage.provider);
   const what = parseChanged(text);
   const changed = changedFiles(snap);
   if (!changed.length) {
@@ -75,8 +83,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
 
   const saved = { script: state.script, factcheck: state.factcheck };
   try {
-    const scripts = JSON.parse(readFileSync(scriptsFile, "utf8")) as ScriptsFile;
-    const lines = scripts[id]?.lines ?? [];
+    const lines = readScript(videoDir, id)?.lines ?? [];
     const wordsChanged = lines.join("\n") !== before.lines.join("\n");
 
     if (wordsChanged) {
@@ -88,10 +95,9 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       state.save();
       await deps.factcheck(state);
       const checked = scriptSchema.parse(state.script).lines;
-      const latest = JSON.parse(readFileSync(scriptsFile, "utf8")) as ScriptsFile;
-      if (!latest[id]) throw new Error(`${id} vanished from scripts.json`);
-      latest[id].lines = checked;
-      writeJSON(scriptsFile, latest);
+      const latest = readScript(videoDir, id);
+      if (!latest) throw new Error(`${id}'s script file vanished from src/scripts`);
+      writeScript(videoDir, id, { ...latest, lines: checked });
       const say = voiceArgs(id, cfg.video, process.env, language);
       if (say.note) state.note(`edit: ${say.note}`);
       lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
@@ -100,7 +106,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
         const topic = savedTopicSchema.safeParse(state.topic);
         const fresh = await planScenes(
           { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
-          { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "edit") },
+          { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, provider) => state.addCost(usd, ms, "edit", provider) },
         );
         writeJSON(planFile, fresh);
       }

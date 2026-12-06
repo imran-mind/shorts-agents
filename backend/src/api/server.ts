@@ -4,7 +4,7 @@ import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSy
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
-import { ask as realAsk } from "../lib/llm.ts";
+import { ask as realAsk, needKey } from "../lib/llm.ts";
 import { approveLocally, rejectLocally } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
 import { autorunLog, liveLock } from "../autorun.ts";
@@ -33,14 +33,15 @@ import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 import { busyJobs, type Users } from "../lib/users.ts";
-import { checkSecret, GOOGLE_SECRET_NAMES, PRIVATE_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
+import { dailyVideoLimit, limitReached, videosToday } from "../lib/limits.ts";
+import { checkSecret, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { tokenPath } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 
 export const PORT = 4788;
-export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id"] as const;
+export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id", "check-keys"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const TYPES: Record<string, string> = {
@@ -170,7 +171,10 @@ interface Job {
   log: string;
   topic?: string;
 }
-type Started = { ok: true; log: string } | { ok: false; running: string; error: string };
+/** A started job (log), or with `queued` its place in the line for the server (E17); or why it can't start. */
+type Started = { ok: true; log: string; queued?: number } | { ok: false; running: string; error: string };
+/** A video waiting for the server (E17): started in order when one finishes. */
+type Waiting = { c: Ctx; cmd: string; args: string[]; topic?: string; since: string };
 
 /** Commands that make a video: one at a time across all users (JOBS_PARALLEL raises it). */
 const HEAVY = new Set(["plan", "run"]);
@@ -189,6 +193,12 @@ export function applyChannel(raw: Record<string, unknown>, ch: MyChannel): void 
 
 /** The episode id a media file belongs to ("e09-ai-tokens.mp4", "e09.jpg" → "e09"), or null. */
 export const episodeOfFile = (file: string) => /^(e\d+)(?!\d)/.exec(basename(file))?.[1] ?? null;
+
+/** 1 → "1st", 2 → "2nd", 11 → "11th". */
+export function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
+}
 
 /** The client's address for the per-IP code limit: Cloudflare's header through the tunnel, else the socket. */
 function clientIp(req: IncomingMessage): string {
@@ -254,6 +264,16 @@ export function createDashboard(deps: ServerDeps): Server {
     return { ...u, email, ...keys };
   }
 
+  /** E17: this user's new videos today and their daily limit (null: none). With login off, the one user is the owner. */
+  function dailyOf(c: Ctx): { made: number; limit: number | null } {
+    return { made: videosToday(c.store.allRuns(), localDate(now())), limit: deps.users ? dailyVideoLimit(deps.env, c.owner) : null };
+  }
+
+  /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
+  function aiMissing(c: Ctx): string | null {
+    return needKey(c.env, c.store.cfg().llm.provider);
+  }
+
   /** Saves (or with null removes) a user's own keys after checking each; the user's env is rebuilt on the next request. */
   async function saveKeys(c: Ctx, values: [UserSecretName, string | null][]): Promise<string | null> {
     if (!deps.users) return "Keys are set in backend/.env on this dashboard";
@@ -281,6 +301,10 @@ export function createDashboard(deps: ServerDeps): Server {
       return spawn(process.execPath, ["--import", "tsx", join(deps.root, "src", "cli.ts"), ...args], { cwd: deps.root, env, stdio: ["ignore", out, out], windowsHide: true });
     });
 
+  // E17: videos waiting for the server, first come first served; one per user.
+  const line: Waiting[] = [];
+  const videosMaking = () => Math.max([...jobs.values()].filter((j) => HEAVY.has(j.cmd)).length, busyJobs(deps.root));
+
   function start(c: Ctx, cmd: string, args: string[] = [cmd], topic?: string): Started {
     const mine = jobs.get(c.userId);
     if (mine) return { ok: false, running: mine.cmd, error: `"${mine.cmd}" is still running` };
@@ -289,10 +313,28 @@ export function createDashboard(deps: ServerDeps): Server {
       const running = `autorun (${auto.date}'s scheduled videos)`;
       return { ok: false, running, error: `"${running}" is still running` };
     }
-    if (HEAVY.has(cmd)) {
-      const making = Math.max([...jobs.values()].filter((j) => HEAVY.has(j.cmd)).length, busyJobs(deps.root));
-      if (making >= parallel) return { ok: false, running: "another video", error: "Another video is being made right now (one at a time): try again in a few minutes" };
+    if (HEAVY.has(cmd) && (line.length || videosMaking() >= parallel)) {
+      if (line.some((w) => w.c.userId === c.userId)) return { ok: false, running: "your waiting video", error: "You already have a video waiting in line: cancel it or wait for it" };
+      line.push({ c, cmd, args, ...(topic ? { topic } : {}), since: now().toISOString() });
+      return { ok: true, log: "", queued: line.length };
     }
+    return launch(c, cmd, args, topic);
+  }
+
+  /** Starts the waiting videos the server has room for, in order (a user busy with another job keeps their place). */
+  function drain(): void {
+    while (line.length && videosMaking() < parallel) {
+      const i = line.findIndex((w) => !jobs.has(w.c.userId) && !liveLock(w.c.store.dataDir));
+      if (i < 0) return;
+      const [w] = line.splice(i, 1);
+      launch(w!.c, w!.cmd, w!.args, w!.topic);
+    }
+  }
+  // The scheduler's videos run in other processes: look again now and then, not only when one of ours ends.
+  const drainTimer = setInterval(drain, 10_000);
+  drainTimer.unref();
+
+  function launch(c: Ctx, cmd: string, args: string[], topic?: string): Started {
     const logDir = join(c.store.dataDir, "logs");
     mkdirSync(logDir, { recursive: true });
     const log = join(logDir, `dashboard-${cmd}.log`);
@@ -302,6 +344,7 @@ export function createDashboard(deps: ServerDeps): Server {
     const end = (code: number | null) => {
       lasts.set(c.userId, { cmd, code, ended: now().toISOString(), log });
       jobs.delete(c.userId);
+      setImmediate(drain);
     };
     child.on("exit", (code) => end(code));
     child.on("error", () => end(-1));
@@ -369,7 +412,7 @@ export function createDashboard(deps: ServerDeps): Server {
     createReadStream(file).pipe(res);
   }
 
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     try {
       const port = (req.socket.localPort ?? PORT) as number;
       const cors = corsHeaders(req.headers.origin, frontends);
@@ -395,6 +438,8 @@ export function createDashboard(deps: ServerDeps): Server {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
   });
+  server.on("close", () => clearInterval(drainTimer));
+  return server;
 
   /** /api/auth/*: who is signed in, ask for a code, check it (sets the session cookie), log out. Open without a session. */
   async function authRoutes(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -469,9 +514,21 @@ export function createDashboard(deps: ServerDeps): Server {
         const state = dashboardState(c.store, c.env, now(), url.searchParams.get("date") ?? undefined);
         // App keys are the owner's: other users see only their own (E14).
         // A user sees only the keys they saved, never the app's shared ones (S14.9).
-        const secrets = c.owner ? state.secrets : { ...state.secrets, keys: state.secrets.keys.filter((k) => c.own.includes(k.name)) };
+        // With users (login on), everyone sees only the keys they saved, the owner too (E16); without, the .env keys.
+        const secrets = deps.users ? { ...state.secrets, keys: state.secrets.keys.filter((k) => c.own.includes(k.name)) } : state.secrets;
         const google = { own: { oauth: c.own.includes("YT_CLIENT_ID") && c.own.includes("YT_CLIENT_SECRET"), apiKey: c.own.includes("YT_API_KEY") }, redirectUri: connect.redirect() };
-        return json(res, 200, { ...state, secrets, google, job, last });
+        const ai = { ...state.ai, missing: aiMissing(c) };
+        const place = line.findIndex((w) => w.c.userId === c.userId);
+        const w = line[place];
+        const waiting = w ? { cmd: w.cmd, place: place + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
+        return json(res, 200, { ...state, secrets, google, ai, job, last, waiting, dailyVideos: dailyOf(c) });
+      }
+      if (req.method === "POST" && url.pathname === "/api/queue/cancel") {
+        // E17: take this user's waiting video out of the line (a video already being made isn't stopped here).
+        const i = line.findIndex((w) => w.c.userId === c.userId);
+        if (i < 0) return json(res, 400, { error: "You have no video waiting" });
+        line.splice(i, 1);
+        return json(res, 200, { message: "Removed from the line" });
       }
       if (get && url.pathname === "/api/drafts") {
         // Video drafts page: one month of finished videos. No month: this month, or the latest month with videos.
@@ -518,42 +575,32 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(() => json(res, 200, { message: "YouTube disconnected: your channel info stays until you connect again" }))
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
-      if (req.method === "POST" && url.pathname === "/api/connections/telegram") {
-        // Your own Telegram bot (E14): saved encrypted; your jobs and approvals use it. remove: true deletes both.
-        if (!deps.users) return json(res, 400, { error: "Telegram is set in backend/.env on this dashboard (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)" });
+      if (req.method === "POST" && url.pathname === "/api/connections/keys") {
+        // E16: a user's own keys (YouTube app, Claude, OpenAI, Telegram, Google voice), saved encrypted; null removes one. A YouTube token
+        // only refreshes with the client that issued it, so a new or removed OAuth client disconnects YouTube.
+        if (!deps.users) return json(res, 400, { error: "Login is off: this dashboard's keys are in backend/.env" });
         return void readBody(req)
           .then(async (body) => {
-            const values: [UserSecretName, string | null][] = body.remove === true
-              ? PRIVATE_SECRET_NAMES.map((n) => [n, null])
-              : ([["TELEGRAM_BOT_TOKEN", body.token], ["TELEGRAM_CHAT_ID", body.chatId]] as const).flatMap(([n, v]) => (typeof v === "string" && v.trim() ? [[n, v.trim()] as [UserSecretName, string]] : []));
-            if (!values.length) return json(res, 400, { error: "Paste the bot token, the chat id, or both" });
-            const bad = await saveKeys(c, values);
-            if (bad) return json(res, 400, { error: bad });
-            return json(res, 200, { message: body.remove === true ? "Telegram removed" : "Saved: your approvals go to your bot" });
-          })
-          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
-      }
-      if (req.method === "POST" && url.pathname === "/api/connections/google") {
-        // Your own Google app (S14.9): your OAuth client (Connect YouTube, uploads) and API key (research quota), saved
-        // encrypted; without them the app's shared keys are used. A token only refreshes with the client that issued
-        // it, so a new or removed client disconnects YouTube.
-        if (!deps.users || c.owner) return json(res, 400, { error: "Your Google keys are the app's keys in backend/.env (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_API_KEY)" });
-        return void readBody(req)
-          .then(async (body) => {
-            const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-            const [id, secret, apiKey] = [str(body.clientId), str(body.clientSecret), str(body.apiKey)];
-            const values: [UserSecretName, string | null][] = body.remove === true
-              ? GOOGLE_SECRET_NAMES.map((n) => [n, null])
-              : [...(id || secret ? ([["YT_CLIENT_ID", id], ["YT_CLIENT_SECRET", secret]] as [UserSecretName, string | null][]) : []), ...(apiKey ? ([["YT_API_KEY", apiKey]] as [UserSecretName, string][]) : [])];
-            if (!values.length) return json(res, 400, { error: "Paste your client ID and client secret, your API key, or all three" });
-            if (body.remove !== true && (id || secret) && !(id && secret)) return json(res, 400, { error: "The client ID and client secret go together: paste both" });
-            const clientChanges = values.some(([n]) => n === "YT_CLIENT_ID");
+            const raw = body.values;
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) return json(res, 400, { error: "Send { values: { NAME: value or null } }" });
+            const values: [UserSecretName, string | null][] = [];
+            for (const [n, v] of Object.entries(raw as Record<string, unknown>)) {
+              if (!(USER_SECRET_NAMES as readonly string[]).includes(n)) return json(res, 400, { error: `"${n}" isn't a key you can save here` });
+              if (v !== null && typeof v !== "string") return json(res, 400, { error: `${n}: a text value, or null to remove it` });
+              values.push([n as UserSecretName, v === null ? null : v.trim() || null]);
+            }
+            if (!values.length) return json(res, 400, { error: "Nothing to save" });
+            const has = (n: UserSecretName) => values.find(([k]) => k === n);
+            const [id, secret] = [has("YT_CLIENT_ID"), has("YT_CLIENT_SECRET")];
+            if ((id || secret) && (!id || !secret || (id[1] === null) !== (secret[1] === null))) return json(res, 400, { error: "The client ID and client secret go together: paste both (or remove both)" });
+            const clientChanges = !!id;
             const hadToken = existsSync(tokenPath(c.store.dataDir));
             const bad = await saveKeys(c, values);
             if (bad) return json(res, 400, { error: bad });
             if (clientChanges && hadToken) await connect.disconnect(c.store.dataDir);
-            const again = clientChanges && hadToken ? ": connect YouTube again, with your own app" : "";
-            return json(res, 200, { message: body.remove === true ? `Removed: the app's shared Google keys are used again${hadToken ? ". Connect YouTube again" : ""}` : `Saved: your own Google app is used${again}` });
+            const removed = values.every(([, v]) => v === null);
+            const again = clientChanges && hadToken ? ": connect YouTube again with your app" : "";
+            return json(res, 200, { message: `${removed ? "Removed" : "Saved"}${again}` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
@@ -563,8 +610,9 @@ export function createDashboard(deps: ServerDeps): Server {
         // The CLI's YouTube login opens a browser on the server: the owner's. Everyone else uses Connect YouTube.
         if (cmd === "login" && !c.owner) return json(res, 403, { error: "Use Connect YouTube on your Profile page" });
         if (HEAVY.has(cmd) && !c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
+        if ((HEAVY.has(cmd) || cmd === "replies") && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
         const r = start(c, cmd);
-        return r.ok ? json(res, 202, { started: cmd }) : json(res, 409, { error: r.error });
+        return r.ok ? json(res, 202, { started: cmd, ...(r.queued ? { queued: r.queued } : {}) }) : json(res, 409, { error: r.error });
       }
       if (req.method === "POST" && url.pathname === "/api/generate") {
         // Make a video now: the owner's prompt as the topic, or the AI's pick. The prompt is one argv item (no shell).
@@ -573,7 +621,11 @@ export function createDashboard(deps: ServerDeps): Server {
             const prompt = typeof body.prompt === "string" ? body.prompt.trim().replace(/\s+/g, " ") : "";
             if (prompt.length > 300) return json(res, 400, { error: "Keep the prompt under 300 characters" });
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
+            if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            const over = limitReached(dailyOf(c).made, dailyOf(c).limit);
+            if (over) return json(res, 429, { error: over });
             const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
+            if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
               : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
@@ -608,7 +660,9 @@ export function createDashboard(deps: ServerDeps): Server {
               return json(res, 200, { message: "Skipped" });
             }
             if (action === "rewrite") {
-              const draft = await redraftReply({ store: c.store, ask: deps.ask ?? realAsk, now }, id);
+              // In this process: the user's own keys and AI, not the server's.
+              const ask: typeof realAsk = deps.ask ?? ((p, s, o) => realAsk(p, s, { ...o, env: c.env, llm: c.store.cfg().llm }));
+              const draft = await redraftReply({ store: c.store, ask, now }, id);
               return json(res, 200, { message: "New draft ready", draft });
             }
             if (action === "post") {
@@ -655,7 +709,7 @@ export function createDashboard(deps: ServerDeps): Server {
         if (!(SECRET_NAMES as readonly string[]).includes(name)) return json(res, 400, { error: `"${name}" isn't one of the keys shown here` });
         if (!isLocal(req, port, frontends)) return json(res, 403, { error: "Open the dashboard on this computer to see keys" });
         // App keys only for the owner; another user may see only their own (E14).
-        if (!c.owner && !c.own.includes(name)) return json(res, 403, { error: "Only the owner of this dashboard sees its app keys" });
+        if (deps.users && !c.own.includes(name)) return json(res, 403, { error: "You can only show keys you saved yourself" });
         const value = c.env[name]?.trim() ?? "";
         if (!value) return json(res, 404, { error: `${name} isn't set in .env` });
         return json(res, 200, { name, value });

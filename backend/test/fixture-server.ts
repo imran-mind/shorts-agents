@@ -152,7 +152,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   ];
   const spawnCli = (args: string[], log: string) => {
     const child = Object.assign(new EventEmitter(), { pid: 4242 });
-    if (args[0] === "run") {
+    if (args[0] === "check-keys") {
+      appendFileSync(log, ["OK  YouTube API key: Works", "FIX YouTube login: Keys saved: press Connect YouTube", "OK  Claude API key: Works", "--  Google voice: Not added: videos use the free Kokoro voice", "1 to fix", ""].join("\n"));
+      setTimeout(() => child.emit("exit", 0), 300);
+    } else if (args[0] === "run") {
       RUN_OUTPUT.forEach((l, i) => setTimeout(() => appendFileSync(log, `${l}\n`), 150 * (i + 1)));
       setTimeout(() => child.emit("exit", 0), 150 * (RUN_OUTPUT.length + 2));
     } else setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
@@ -162,9 +165,13 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },
   })) as never;
-  const env = { YT_API_KEY: "AIzaSyFAKE-fixture-key-9Zz1", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
-  const server = createDashboard({ store, root, env, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(process.env.E2E_AUTH === "1" ? { auth: fixtureAuth(), users: createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) } : {}) });
-  server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`));
+  const env = { YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
+  const users = process.env.E2E_AUTH === "1" ? createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) : undefined;
+  const server = createDashboard({ store, root, env, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  // As the dashboard command does (E16): the owner's .env keys are copied into their saved keys once, before serving.
+  void (users ? users.importOwnerKeys() : Promise.resolve("")).then(() =>
+    server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`)),
+  );
   const stop = () => {
     server.close();
     rmSync(root, { recursive: true, force: true });

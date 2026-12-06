@@ -6,8 +6,10 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { liveLock } from "../autorun.ts";
 import type { Config } from "./schemas.ts";
-import { PRIVATE_SECRET_NAMES, secretBox, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
+import { checkSecret, OWN_ONLY_NAMES, secretBox, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
+
 import { createStore, type StorageInfo, type Store } from "./store.ts";
+import { dailyVideoLimit } from "./limits.ts";
 import { runLockAlive } from "./lock.ts";
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
@@ -46,6 +48,9 @@ export interface UserDirectory {
   /** The user's saved keys, still sealed. */
   secrets(userId: string): Promise<Record<string, string>>;
   setSecret(userId: string, name: string, sealed: string | null): Promise<void>;
+  /** E16: the key names already copied in from the owner's .env (each name once), or null if never. */
+  envImported(userId: string): Promise<string[] | null>;
+  setEnvImported(userId: string, at: Date, names: string[]): Promise<void>;
   upsertVideo?(doc: VideoDoc): Promise<void>;
   deleteVideo?(userId: string, episode: string): Promise<void>;
 }
@@ -55,7 +60,10 @@ export function memoryDirectory(ownerId: string, ownerEmail: string, configs: Re
   const emails = new Map<string, string>();
   const cfgs = new Map(Object.entries(configs));
   const secrets = new Map<string, Record<string, string>>();
+  const imported = new Map<string, string[]>();
   return {
+    envImported: async (id) => imported.get(id) ?? null,
+    setEnvImported: async (id, _at, names) => void imported.set(id, [...names]),
     emails,
     info: { kind: "file", db: null, host: null, user: ownerId },
     async userIdFor(email) {
@@ -135,12 +143,18 @@ export function createUsers(deps: UsersDeps) {
       return { userId, email: null, owner: userId === deps.ownerId, store: await storeOf(userId) };
     },
     /**
-     * The environment a user's job runs with: app keys from .env, replaced by the user's own where they saved them
-     * (their Google app, S14.9); Telegram is only ever the user's own (never the owner's).
+     * The environment a user's job runs with, the same rule for everyone, the owner included (E16): only the keys they
+     * saved in Profile → Connections (YouTube app, Claude, OpenAI, Telegram). The .env values of those, and Claude's
+     * other sign-ins (this machine's login), are taken out; .env keeps the app's own settings (MongoDB, SMTP, voice…).
      */
     async envFor(u: Pick<UserContext, "userId" | "owner" | "store">): Promise<NodeJS.ProcessEnv> {
       const env: NodeJS.ProcessEnv = { ...deps.env, SHORTS_USER_ID: u.userId, SHORTS_DATA_DIR: u.store.dataDir };
-      if (!u.owner) for (const n of PRIVATE_SECRET_NAMES) delete env[n];
+      for (const n of [...OWN_ONLY_NAMES, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"]) delete env[n];
+      env.SHORTS_OWN_KEYS = "1";
+      env.SHORTS_OWNER = u.owner ? "1" : "0"; // E17: only the owner's edits may change the shared scene library
+      // E17: the user's daily video limit travels with their jobs (the scheduled day and `run --new` check it).
+      const limit = dailyVideoLimit(deps.env, u.owner);
+      env.SHORTS_DAILY_VIDEOS = limit === null ? "0" : String(limit);
       const saved = await deps.dir.secrets(u.userId);
       const b = Object.keys(saved).length ? sealer() : null;
       for (const n of USER_SECRET_NAMES) if (saved[n] && b) env[n] = b.open(saved[n]);
@@ -157,6 +171,31 @@ export function createUsers(deps: UsersDeps) {
       await deps.dir.setSecret(userId, name, b.seal(value));
     },
     userIds: () => deps.dir.userIds(),
+    /**
+     * Once (E16): the owner's personal keys from .env are copied, sealed, into their saved keys, so switching to one rule
+     * for everyone stops nothing. importedFromEnv keeps it once: a key the owner later removes is never brought back. Returns
+     * what happened, for one start-up line.
+     */
+    async importOwnerKeys(): Promise<string> {
+      const done = (await deps.dir.envImported(deps.ownerId)) ?? [];
+      const todo = USER_SECRET_NAMES.filter((n) => !done.includes(n)); // a key name added later is copied once too
+      if (!todo.length) return "";
+      const saved = await deps.dir.secrets(deps.ownerId);
+      if (!sealer()) return "Keys: SECRETS_KEY isn't set in backend/.env, so your .env keys can't be copied into MongoDB";
+      const copied: string[] = [];
+      const skipped: string[] = [];
+      for (const n of todo) {
+        const v = deps.env[n]?.trim();
+        if (!v || saved[n]) continue;
+        if (checkSecret(n, v)) skipped.push(n);
+        else (await deps.dir.setSecret(deps.ownerId, n, sealer()!.seal(v)), copied.push(n));
+      }
+      await deps.dir.setEnvImported(deps.ownerId, new Date(), [...done, ...todo]);
+      return [
+        copied.length ? `Keys: copied your ${copied.join(", ")} from .env into MongoDB (edit them in Profile → Connections)` : "",
+        skipped.length ? `Keys: not copied, they don't look right: ${skipped.join(", ")} (add them in Profile → Connections)` : "",
+      ].filter(Boolean).join("\n");
+    },
   };
 }
 export type Users = ReturnType<typeof createUsers>;

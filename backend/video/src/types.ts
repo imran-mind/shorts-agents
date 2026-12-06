@@ -1,4 +1,4 @@
-// The data an episode is rendered from: script (scripts.json), word timing (timing/) and scene plan (plans/).
+// The data an episode is rendered from: script (scripts/<id>.json), word timing (timing/) and scene plan (plans/).
 import type { ScenePlan } from "../../src/lib/scenes.ts";
 
 export type { SceneEntry, ScenePlan, SceneName } from "../../src/lib/scenes.ts";

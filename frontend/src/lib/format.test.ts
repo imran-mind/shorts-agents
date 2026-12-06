@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, dayLabel, fmt, money, relDay, safeUrl, took, workLabel } from "./format.ts";
+import { addDays, dayLabel, fmt, money, relDay, safeUrl, took, workLabel, ordinal } from "./format.ts";
 
 test("workLabel: the verb of the button's text, a generic label otherwise, none for icons", () => {
   assert.equal(workLabel("Save"), "Saving…");
@@ -40,4 +40,8 @@ test("addDays and relDay: across months and years; Today / Tomorrow / a date", (
   assert.equal(relDay("2026-12-05", "2026-12-05"), "Today");
   assert.equal(relDay("2026-12-06", "2026-12-05"), "Tomorrow");
   assert.equal(relDay("2026-12-07", "2026-12-05"), "Mon 7 Dec");
+});
+
+test("ordinal: places in the line", () => {
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st", "111th"]);
 });

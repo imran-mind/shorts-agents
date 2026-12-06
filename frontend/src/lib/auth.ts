@@ -24,5 +24,8 @@ export function youtubeNote(param: string | null): { text: string; cls: "ok" | "
   return param === "connected" ? { text: "YouTube connected: your channel is filled in, and your Shorts are being measured", cls: "ok" } : { text: param.slice(0, 300), cls: "err" };
 }
 
-/** Owner view (app keys): login off (one user), or the API said this user owns the dashboard. Unknown = not the owner. */
-export const isOwner = (me: { enabled: boolean; owner?: boolean }): boolean => !me.enabled || me.owner === true;
+/**
+ * E16: with login on, every user (the owner too) keeps their own keys, saved encrypted and edited in Profile →
+ * Connections. Login off (one person on one computer): the keys are read-only from backend/.env.
+ */
+export const keysInDb = (me: { enabled: boolean }): boolean => me.enabled === true;

@@ -201,10 +201,11 @@ test("profile: voices and engines save; connections say what's missing and how t
   await save.click();
   await expect(page.locator("#set-msg")).toHaveText(/Saved/);
 
-  // The fixture has only the YouTube key.
-  await expect(page.locator('#conns li[data-conn="youtubeKey"]')).toContainText("Connected");
-  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("Not set up");
-  await expect(page.locator('#conns li[data-conn="telegram"]')).toContainText("TELEGRAM_BOT_TOKEN");
+  // The fixture owner's .env had a YouTube API key and a Claude key: copied in, so the AI is ready; YouTube and Telegram aren't.
+  await expect(page.locator('#conns li[data-conn="youtubeLogin"] .state')).toHaveText("Not connected");
+  await expect(page.locator('#conns li[data-conn="ai"] .state')).toHaveText("Claude");
+  await expect(page.locator('#conns li[data-conn="telegram"] .state')).toHaveText("Not set up");
+  await expect(page.locator("#tg-token-saved")).toHaveText("not set");
   // Google voice and Storage are the same for every user: not listed under Connections.
   await expect(page.locator('#conns li[data-conn="googleVoice"]')).toHaveCount(0);
   await expect(page.locator("#storage")).toHaveCount(0);
@@ -248,9 +249,9 @@ test("create videos: add ideas with + for tomorrow, edit one, delete one", async
   await expect(page.locator("#idea-list li")).toHaveCount(2);
 
   // Clean up for the other tests.
-  for (let i = 0; i < 2; i++) {
-    await page.getByRole("button", { name: "Delete idea 1" }).click();
-  }
+  await page.getByRole("button", { name: "Delete idea 1" }).click();
+  await expect(page.locator("#idea-list li:not(.empty)")).toHaveCount(1); // wait for the list before the next delete
+  await page.getByRole("button", { name: "Delete idea 1" }).click();
   await expect(page.locator("#idea-list li.empty")).toBeVisible();
 });
 
@@ -427,17 +428,20 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
   await expect(page.locator('.psec[data-sec="channel"]')).toContainText(before);
 });
 
-test("connections: keys are masked, Show reveals the full key, Hide masks it again", async ({ page }) => {
+test("connections: the owner's keys are their own saved keys like everyone's: copied once from .env, only masked (E16)", async ({ page }) => {
   await page.goto("/#/profile");
-  const row = page.locator('[data-key="YT_API_KEY"]');
-  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
-  await row.getByRole("button", { name: "Show YT_API_KEY" }).click();
-  await expect(row.locator(".kval")).toHaveText("AIzaSyFAKE-fixture-key-9Zz1");
-  await row.getByRole("button", { name: "Hide YT_API_KEY" }).click();
-  await expect(row.locator(".kval")).toHaveText("AIza••••••••9Zz1");
-  await expect(page.locator('[data-key="TELEGRAM_BOT_TOKEN"] .kval')).toHaveText("not set");
-  await expect(page.locator('#conns input, #conns textarea')).toHaveCount(0); // read-only
-  await expect(page.locator('#conns li[data-conn="youtubeLogin"]')).toContainText("Not signed in");
+  await expect(page.locator("#g-key-saved")).toHaveText("Saved: AIza••••••••9Zz1");
+  await expect(page.locator("#ai-provider")).toHaveValue("claude");
+  await expect(page.locator("#ai-key")).toHaveValue("sk-a••••••••6789");
+  await expect(page.locator("#g-id-saved")).toHaveText("not set");
+  await expect(page.locator("#conns")).not.toContainText("AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1"); // never in full
+  await expect(page.locator("#ai-missing")).toHaveCount(0);
+  // The owner edits theirs the same way: a Telegram chat id saved, then removed.
+  await page.locator("#tg-chat").fill("555000111");
+  await page.getByRole("button", { name: "Save Telegram" }).click();
+  await expect(page.locator("#tg-chat-saved")).toContainText("Saved:");
+  await page.getByRole("button", { name: "Remove Telegram" }).click();
+  await expect(page.locator("#tg-chat-saved")).toHaveText("not set");
 });
 
 test("first visit with missing connections opens setup; Skip stays skipped", async ({ page }) => {
@@ -448,12 +452,22 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
   await page.goto("/");
   await expect(page).toHaveURL(/#\/setup$/);
   await expect(page.locator(".page:not([hidden]) h1")).toHaveText("Connect your accounts");
-  await expect(page.locator("#setup-count")).toHaveText("1 of 4 connected.");
-  await expect(page.locator('[data-step="youtubeKey"]')).toContainText("Connected");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
+  await expect(page.locator('[data-step="ai"]')).toContainText("Connected");
+  await expect(page.locator('[data-step="youtubeLogin"]')).toContainText("Not connected");
   await expect(page.locator('[data-step="telegram"]')).toContainText("@BotFather");
   // Find my chat ID runs telegram-id as a job and shows its output.
   await page.getByRole("button", { name: "Find my chat ID" }).click();
   await expect(page.locator("#out-telegram-id")).toBeVisible();
+  // E17: the Google guide says to publish the app ("In production"), and Check my keys prints a line per key.
+  await expect(page.locator("#google-guide")).toContainText("In production");
+  await expect(page.locator("#google-guide")).toContainText("every 7 days");
+  await expect(async () => {
+    // One job at a time: until Find my chat ID's job ends, this answers "still running"; press again.
+    await page.getByRole("button", { name: "Check my keys" }).click();
+    await expect(page.locator("#out-check-keys")).toContainText("FIX YouTube login: Keys saved: press Connect YouTube", { timeout: 4000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.locator("#out-check-keys")).toContainText("1 to fix");
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/#\/profile$/);
   await page.goto("/");
@@ -656,15 +670,16 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await expect(page.locator("body")).not.toContainText("e05");
 
   await page.goto("/#/setup");
-  await expect(page.locator("#setup-count")).toHaveText("0 of 2 connected.");
+  await expect(page.locator("#setup-count")).toHaveText("0 of 3 connected.");
   await page.locator("#tg-token").fill("not-a-token");
   await page.locator("#tg-save").click();
   await expect(page.locator("#tg-msg")).toContainText("BotFather");
   await page.locator("#tg-token").fill("123456789:AAH-abcdefghijklmnopqrstuvwxyz012345");
   await page.locator("#tg-chat").fill("555000111");
   await page.locator("#tg-save").click();
-  await expect(page.locator("#tg-msg")).toHaveText("Saved: your approvals go to your bot");
-  await expect(page.locator("#setup-count")).toHaveText("1 of 2 connected.");
+  await expect(page.locator("#tg-msg")).toHaveText("Saved");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
+  await expect(page.locator("#tg-token-saved")).toContainText("Saved: 1234");
 
   await page.goto("/#/create");
   await page.locator("#gen-prompt").fill("what is a token");
@@ -672,7 +687,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await expect(page.locator("#gen-msg")).toContainText("Connect YouTube first");
 });
 
-test("a second user brings their own Google app: saved, shown as their own, removed back to the shared keys", async ({ page, context }) => {
+test("a user's own keys in Profile → Connections: YouTube app, AI choice and key, removed again (E16)", async ({ page, context }) => {
   await context.clearCookies();
   await page.goto("/");
   await page.locator("#login-email").fill("third@example.com");
@@ -681,8 +696,9 @@ test("a second user brings their own Google app: saved, shown as their own, remo
   await page.locator("#b-verify").click();
   await expect(page.locator("#who")).toContainText("third@example.com");
 
-  await page.goto("/#/setup");
-  await expect(page.locator("#google-state")).toHaveText("Using the app's shared keys");
+  await page.goto("/#/profile");
+  // YouTube: their own app; the client ID and secret go together; saved keys show only masked.
+  await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
   await expect(page.locator("#google-redirect")).toHaveText("http://127.0.0.1:4789/api/youtube/callback");
   await page.locator("#g-id").fill("987654321-ownclient.apps.googleusercontent.com");
   await page.locator("#g-save").click();
@@ -693,14 +709,137 @@ test("a second user brings their own Google app: saved, shown as their own, remo
   await expect(page.locator("#g-msg")).toContainText("AIza");
   await page.locator("#g-key").fill("AIzaSyOWN-key-abcdefghijklmnopqrstuvwxy");
   await page.locator("#g-save").click();
-  await expect(page.locator("#g-msg")).toContainText("Saved: your own Google app is used");
-  await expect(page.locator("#google-state")).toHaveText("Using your own keys");
+  await expect(page.locator("#g-msg")).toHaveText("Saved");
+  await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved");
+  await expect(page.locator("#g-secret-saved")).toContainText("GOCS••••••••mnop");
+  await expect(page.locator("#conns")).not.toContainText("GOCSPX-own-secret-abcdefghijklmnop");
+  await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
+  // Layout: the how-to steps are plain list items (not connection boxes), and nothing scrolls sideways.
+  await expect(page.locator("#conns .how li").first()).toHaveCSS("border-top-style", "none");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
-  await page.goto("/#/profile");
-  await expect(page.locator('#conns [data-conn="google"]')).toContainText("Your own");
+  // AI: Claude by default with an empty key box (none saved), and it says the key is missing.
+  await expect(page.locator("#ai-provider")).toHaveValue("claude");
+  await expect(page.locator('label[for="ai-key"]')).toHaveText("Claude API key");
+  await expect(page.locator("#ai-key")).toHaveValue("");
+  await expect(page.locator("#ai-key")).toBeEditable();
+  await expect(page.locator("#ai-missing")).toHaveText("Add your Claude API key in Profile → Connections");
+  await expect(page.locator('#conns [data-conn="ai"] .state')).toHaveText("Key missing");
+  // Pick OpenAI in the dropdown: its own key box, empty; a Claude key is refused; one Save stores key + model.
+  await page.locator("#ai-provider").selectOption("openai");
+  await expect(page.locator('label[for="ai-key"]')).toHaveText("OpenAI API key");
+  await expect(page.locator("#ai-key")).toHaveValue("");
+  await page.locator("#ai-model").fill("gpt-5.4");
+  await page.locator("#ai-key").fill("sk-ant-api03-this-is-a-claude-key-xyz");
+  await page.locator("#ai-save").click();
+  await expect(page.locator("#ai-msg")).toContainText("OpenAI API key starts with sk-");
+  await page.locator("#ai-key").fill("sk-proj-third-abcdefghijklmnopqrstuvwx");
+  await page.locator("#ai-save").click();
+  await expect(page.locator("#ai-msg")).toHaveText("Saved: OpenAI (gpt-5.4) writes your next videos");
+  await expect(page.locator("#ai-missing")).toHaveCount(0);
+  await expect(page.locator('#conns [data-conn="ai"] .state')).toHaveText("OpenAI");
+  // The saved key now shows masked and read-only; Show reveals it on this computer, Hide masks it again.
+  await expect(page.locator("#ai-key")).toHaveValue("sk-p••••••••uvwx");
+  await expect(page.locator("#ai-key")).not.toBeEditable();
+  await expect(page.locator("#ai-key-state")).toHaveText("Saved in your account (encrypted)");
+  await page.locator("#ai-key-show").click();
+  await expect(page.locator("#ai-key")).toHaveValue("sk-proj-third-abcdefghijklmnopqrstuvwx");
+  await page.locator("#ai-key-hide").click();
+  await expect(page.locator("#ai-key")).toHaveValue("sk-p••••••••uvwx");
+  // Change opens an empty box; Cancel goes back to the saved one.
+  await page.locator("#ai-key-change").click();
+  await expect(page.locator("#ai-key")).toHaveValue("");
+  await expect(page.locator("#ai-key")).toBeEditable();
+  await page.locator("#ai-key-cancel").click();
+  await expect(page.locator("#ai-key")).toHaveValue("sk-p••••••••uvwx");
+  // Back to Claude in the dropdown: Claude's box, still empty (nothing saved), until Save.
+  await page.locator("#ai-provider").selectOption("claude");
+  await expect(page.locator('label[for="ai-key"]')).toHaveText("Claude API key");
+  await expect(page.locator("#ai-key")).toHaveValue("");
+  await page.locator("#ai-provider").selectOption("openai");
+  await expect(page.locator("#ai-spend")).toHaveText("This month: $0.00 Claude · $0.00 OpenAI");
 
+  // Setup shows the same: YouTube not connected yet, AI ready.
   await page.goto("/#/setup");
+  await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
+  await expect(page.locator("#ai-provider")).toHaveValue("openai");
+
+  // Remove takes the keys away again.
+  await page.goto("/#/profile");
+  await page.locator("#ai-remove").click();
+  await expect(page.locator("#ai-missing")).toHaveText("Add your OpenAI API key in Profile → Connections");
+  await expect(page.locator("#ai-key")).toHaveValue("");
   await page.locator("#g-remove").click();
-  await expect(page.locator("#g-msg")).toContainText("shared Google keys");
-  await expect(page.locator("#google-state")).toHaveText("Using the app's shared keys");
+  await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
+
+  // Voice: the free Kokoro voice until the user adds their own Google Text-to-Speech key; Remove goes back to Kokoro.
+  const voice = page.locator('#conns [data-conn="voice"]');
+  await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
+  await page.locator("#v-key").fill("not-a-key");
+  await page.locator("#v-save").click();
+  await expect(page.locator("#v-msg")).toContainText("starts with AIza");
+  await page.locator("#v-key").fill("AIzaSyVOICE-amy-key-abcdefghijklmnopq12");
+  await page.locator("#v-save").click();
+  await expect(voice.locator(".state")).toHaveText("Google voice");
+  await expect(page.locator("#v-key-saved")).toContainText("AIza••••••••pq12");
+  await page.locator("#v-remove").click();
+  await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
+});
+
+test("the line for the server (E17): a user's video waits behind another's, shows its place, can be cancelled, and starts by itself", async ({ page, context, browser, baseURL }) => {
+  const H = { "x-shorts-dashboard": "1" };
+  // A new user, ready to make videos: a channel name and their own Claude key.
+  await context.clearCookies();
+  await page.goto("/");
+  await page.locator("#login-email").fill("queue@example.com");
+  await page.locator("#b-send-code").click();
+  await page.locator("#login-code").fill("123456");
+  await page.locator("#b-verify").click();
+  await expect(page.locator("#who")).toContainText("queue@example.com");
+  const channel = { section: "channel", values: { channel: "Queue Tests", handle: "", niche: "Tech", audience: "Developers", description: "Short explainers for queue tests." } };
+  expect((await page.request.post("/api/profile", { headers: H, data: channel })).status()).toBe(200);
+  expect((await page.request.post("/api/connections/keys", { headers: H, data: { values: { ANTHROPIC_API_KEY: "sk-ant-api03-queue-user-abcdefghijklmnop" } } })).status()).toBe(200);
+
+  // The owner's video is being made (another browser, the owner's session).
+  const owner = await browser.newContext({ baseURL });
+  await owner.addCookies([{ name: "shorts_session", value: SESSION, url: baseURL!, httpOnly: true, sameSite: "Strict" }]);
+  const ownerRun = async () => expect((await owner.request.post("/api/cmd?c=plan", { headers: H })).status()).toBe(202);
+  await expect(ownerRun).toPass({ timeout: 15_000 }); // an earlier test's job may still be ending
+
+  // This user's video waits, 1st in line, with a Cancel on every page.
+  await page.goto("/#/create");
+  await expect(page.locator("#gen-daily")).toHaveText("0 of 3 videos today"); // E17: the daily limit (default 3)
+  await page.locator("#gen-prompt").fill("Why queues matter");
+  await page.locator("#gen-go").click();
+  await expect(page.locator("#gen-msg")).toContainText("Waiting in line (1st)");
+  await expect(page.locator("#waiting")).toContainText("Why queues matter");
+  await expect(page.locator("#waiting")).toContainText("1st in line");
+  await expect(page.locator("#gen-go")).toBeDisabled();
+  await page.locator("#waiting-cancel").click();
+  await expect(page.locator("#waiting")).toHaveCount(0);
+
+  // Waiting again: when the owner's video is done, this one starts by itself.
+  await page.locator("#gen-ai").click();
+  await expect(page.locator("#waiting")).toContainText("1st in line");
+  await expect(page.locator("#waiting")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('.nav a[data-page="runs"] .live')).toBeVisible();
+  await owner.close();
+});
+
+test("privacy and terms (E17): public pages, linked from the login page, readable signed out", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await expect(page.locator("#login")).toBeVisible();
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await expect(page.locator('[data-page="privacy"] h1')).toHaveText("Privacy policy");
+  await expect(page.locator('[data-page="privacy"]')).toContainText("stored encrypted");
+  await expect(page.locator("#legal-draft")).toBeVisible();
+  await page.getByRole("link", { name: "Terms" }).click();
+  await expect(page.locator('[data-page="terms"] h1')).toHaveText("Terms of use");
+  await expect(page.locator('[data-page="terms"]')).toContainText("You bring your own keys");
+  await page.getByRole("link", { name: "Back to Shorts Agent" }).click();
+  await expect(page.locator("#login")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/#/privacy");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

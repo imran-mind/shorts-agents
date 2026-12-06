@@ -20,6 +20,8 @@ backend/video/public/music/**/*.mp3
 backend/video/public/music/**/*.wav
 backend/video/public/music/**/*.m4a
 backend/video/src/scripts.json
+backend/video/src/scripts/*.json
+backend/video/src/scripts/*.json
 backend/video/src/plans/*.json
 backend/video/src/timing/*.json
 

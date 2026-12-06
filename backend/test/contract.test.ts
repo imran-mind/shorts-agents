@@ -10,7 +10,7 @@ import { SECRET_NAMES } from "../src/api/state.ts";
 import type * as Api from "../src/api/types.ts";
 import { DASHBOARD_HEADER } from "../src/api/types.ts";
 
-type State = Omit<ReturnType<typeof dashboardState>, "run"> & { run: Api.RunView | null; job: Api.Job | null; last: Api.AppState["last"] };
+type State = Omit<ReturnType<typeof dashboardState>, "run"> & { run: Api.RunView | null; job: Api.Job | null; last: Api.AppState["last"]; waiting: Api.Waiting | null; dailyVideos: Api.AppState["dailyVideos"] };
 /** Compiles only when A can be used where B is expected. */
 const fits = <A extends B, B>() => true;
 
@@ -30,6 +30,6 @@ test("contract: what the frontend sends is what the server validates", () => {
 
 test("contract: secret names and the dashboard header", () => {
   const names: readonly Api.SecretName[] = SECRET_NAMES;
-  assert.equal(names.length, 6);
+  assert.equal(names.length, 8);
   assert.equal(DASHBOARD_HEADER, "x-shorts-dashboard");
 });

@@ -17,6 +17,7 @@ import {
   runDataSchema,
   telegramOffsetSchema,
   type Config,
+  type Provider,
   type RunData,
 } from "./schemas.ts";
 
@@ -90,7 +91,8 @@ export interface RunMethods {
   /** Adds a timestamped log line, prints it and saves. */
   note(msg: string): void;
   /** Adds one Claude call's cost and duration and saves. */
-  addCost(usd: number, ms: number, step: string): void;
+  /** provider: who was paid (E16); left out for Claude. */
+  addCost(usd: number, ms: number, step: string, provider?: Provider): void;
 }
 export type Run = RunData & RunMethods;
 
@@ -260,8 +262,8 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
         console.log(`  ${msg}`);
         run.save();
       },
-      addCost(usd, ms, step) {
-        run.costs.push({ step, usd, ms });
+      addCost(usd, ms, step, provider) {
+        run.costs.push(provider === "openai" ? { step, usd, ms, provider } : { step, usd, ms });
         run.costUsd += usd;
         run.save();
       },

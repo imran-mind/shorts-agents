@@ -86,7 +86,7 @@ export function createConnect(deps: ConnectDeps) {
     start(userId: string, dataDir: string, env: ConnectDeps["env"] = deps.env): string {
       const clientId = env.YT_CLIENT_ID?.trim() ?? "";
       const clientSecret = env.YT_CLIENT_SECRET?.trim() ?? "";
-      if (!clientId || !clientSecret) throw new Error("Connecting YouTube needs a Google app: add your own on the Connect page (Your own Google app), or ask the owner to add YT_CLIENT_ID and YT_CLIENT_SECRET to backend/.env");
+      if (!clientId || !clientSecret) throw new Error("Add your YouTube app keys (client ID and client secret) in Profile → Connections first");
       for (const [k, p] of pending) if (now() - p.at > 10 * 60_000) pending.delete(k); // links last 10 minutes
       const state = randomBytes(24).toString("base64url");
       const { verifier, challenge } = pkce();

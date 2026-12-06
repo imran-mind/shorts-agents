@@ -11,6 +11,9 @@ export const CODES_PER_HOUR = 5;
 export const SESSION_DAYS = 30;
 export const IP_REQUESTS = 10;
 export const IP_WINDOW_MINUTES = 10;
+/** E17: daily caps for an open sign-up (AUTH_CODES_PER_DAY, AUTH_NEW_USERS_PER_DAY). Codes stay under Gmail's ~500 a day. */
+export const CODES_PER_DAY = 400;
+export const NEW_USERS_PER_DAY = 50;
 
 export interface AuthUserDoc {
   email: string;
@@ -47,6 +50,11 @@ export interface AuthStore {
   putSession(doc: SessionDoc): Promise<void>;
   getSession(tokenHash: string): Promise<SessionDoc | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** E17: whether this email already has an account. */
+  isUser(email: string): Promise<boolean>;
+  /** E17: a day's counter ("codes:2026-12-06"). count() reads it; bump() adds one only while under cap (atomic), true if added. */
+  count(key: string): Promise<number>;
+  bump(key: string, cap: number): Promise<boolean>;
 }
 
 /** An answer the API turns into its HTTP status. */
@@ -81,6 +89,9 @@ export interface AuthDeps {
   newCode?: () => string;
   /** Emails that may sign in; empty = anyone. */
   allowed?: string[];
+  /** E17: login codes sent per day (all emails), and new accounts per day. */
+  codesPerDay?: number;
+  newUsersPerDay?: number;
 }
 
 export interface Auth {
@@ -98,6 +109,9 @@ export function createAuth(deps: AuthDeps): Auth {
   const newCode = deps.newCode ?? (() => String(randomInt(0, 1_000_000)).padStart(6, "0"));
   const allowed = deps.allowed ?? [];
   const perIp = new Map<string, number[]>();
+  const codesPerDay = deps.codesPerDay ?? CODES_PER_DAY;
+  const newUsersPerDay = deps.newUsersPerDay ?? NEW_USERS_PER_DAY;
+  const day = (d: Date) => d.toISOString().slice(0, 10); // UTC
 
   function checkIp(ip: string, t: number) {
     const from = t - IP_WINDOW_MINUTES * 60_000;
@@ -123,6 +137,10 @@ export function createAuth(deps: AuthDeps): Auth {
       const sameHour = old && at.getTime() - old.hourStart.getTime() < 3_600_000;
       const hourCount = sameHour ? old.hourCount : 0;
       if (hourCount >= CODES_PER_HOUR) throw new AuthError(429, "Too many codes for this email: try again in an hour");
+      // E17: an open sign-up has daily caps: new accounts (checked here, counted when the account is made) and codes.
+      if (!(await deps.store.isUser(email)) && (await deps.store.count(`newUsers:${day(at)}`)) >= newUsersPerDay)
+        throw new AuthError(429, "Sign-ups are full for today: try again tomorrow");
+      if (!(await deps.store.bump(`codes:${day(at)}`, codesPerDay))) throw new AuthError(429, "Login codes are paused for today: try again tomorrow");
       const code = newCode();
       const salt = randomBytes(16).toString("hex");
       await deps.store.putCode({
@@ -158,7 +176,7 @@ export function createAuth(deps: AuthDeps): Auth {
         throw burned ? new AuthError(401, "Too many wrong tries: ask for a new code") : new AuthError(401, `That code is wrong: ${MAX_ATTEMPTS - attempts} tries left`);
       }
       await deps.store.putCode({ ...doc, codeHash: "" }); // works once
-      await deps.store.login(email, at);
+      if (await deps.store.login(email, at)) await deps.store.bump(`newUsers:${day(at)}`, Number.MAX_SAFE_INTEGER);
       const token = randomBytes(32).toString("base64url");
       const maxAgeSeconds = SESSION_DAYS * 86_400;
       await deps.store.putSession({ tokenHash: sha256(token), email, createdAt: at, expiresAt: new Date(at.getTime() + maxAgeSeconds * 1000), userAgent: userAgent.slice(0, 200) });
@@ -182,7 +200,16 @@ export function memoryAuthStore(): AuthStore & { users: Map<string, AuthUserDoc>
   const users = new Map<string, AuthUserDoc>();
   const codes = new Map<string, CodeDoc>();
   const sessions = new Map<string, SessionDoc>();
+  const counts = new Map<string, number>();
   return {
+    isUser: async (email) => users.has(email),
+    count: async (key) => counts.get(key) ?? 0,
+    async bump(key, cap) {
+      const n = counts.get(key) ?? 0;
+      if (n >= cap) return false;
+      counts.set(key, n + 1);
+      return true;
+    },
     users,
     codes,
     sessions,
@@ -218,8 +245,14 @@ export function setCookie(token: string, maxAgeSeconds: number, secure: boolean)
 }
 
 /** Login for the dashboard from the environment: on only with MongoDB (the store) and SMTP; the line says which and why. */
+/** A positive whole number from the environment, else the default. */
+function dailyCap(raw: string | undefined, fallback: number): number {
+  const n = Number.parseInt(raw ?? "", 10);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
 export function loginFromEnv(
-  env: { AUTH_ALLOWED_EMAILS?: string } & MailEnv,
+  env: { AUTH_ALLOWED_EMAILS?: string; AUTH_CODES_PER_DAY?: string; AUTH_NEW_USERS_PER_DAY?: string } & MailEnv,
   store: AuthStore | null,
   send?: (s: MailSettings) => Mailer,
 ): { auth: Auth | null; line: string } {
@@ -227,8 +260,11 @@ export function loginFromEnv(
   const s = mailSettings(env);
   if (!s) return { auth: null, line: "Login: off (needs email: set SMTP_USER and SMTP_PASS in backend/.env)" };
   const allowed = allowedEmails(env);
+  const codesPerDay = dailyCap(env.AUTH_CODES_PER_DAY, CODES_PER_DAY);
+  const newUsersPerDay = dailyCap(env.AUTH_NEW_USERS_PER_DAY, NEW_USERS_PER_DAY);
+  const who = allowed.length ? `${allowed.length} allowed email${allowed.length === 1 ? "" : "s"}` : `open to anyone: ${newUsersPerDay} new users a day`;
   return {
-    auth: createAuth({ store, send: (send ?? smtpMailer)(s), allowed }),
-    line: `Login: on (codes from ${s.user} · ${allowed.length ? `${allowed.length} allowed email${allowed.length === 1 ? "" : "s"}` : "anyone can sign up"})`,
+    auth: createAuth({ store, send: (send ?? smtpMailer)(s), allowed, codesPerDay, newUsersPerDay }),
+    line: `Login: on (codes from ${s.user} · ${who} · ${codesPerDay} codes a day)`,
   };
 }

@@ -4,8 +4,9 @@ The request: "{{request}}"
 
 Working folder: the video project (Remotion). Files:
 - Scene plan: {{plan}} (one scene per line: scene type, props, cue word). Most requests are changes here.
-- Script: src/scripts.json, key "{{episode}}", field `lines` (one line per scene; [spoken|SHOWN] markup: the voice reads the left side, captions show the right side).
-- Scene components: src/scenes/*.tsx (only for a layout change props can't do; then run `npx tsc --noEmit`).
+- Script: src/scripts/{{episode}}.json, field `lines` (one line per scene; [spoken|SHOWN] markup: the voice reads the left side, captions show the right side).
+- Scene components: src/scenes/*.tsx (only for a layout change props can't do; then run `npx tsc --noEmit`). They are shared by every video: if editing one is refused, change the plan's props instead.
+- Only this episode's files are yours: other episodes' files are off limits.
 - Rules: PRODUCTION-GUIDE.md. Props limits and icons: src/lib/scenes.ts in the parent folder.
 - The current contact sheet: {{sheet}}.
 

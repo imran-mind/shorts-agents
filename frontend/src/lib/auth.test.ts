@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanCode, cleanEmail, isOwner, resendLabel, secondsLeft } from "./auth.ts";
+import { cleanCode, cleanEmail, keysInDb, resendLabel, secondsLeft } from "./auth.ts";
 
 test("cleanEmail: trims and lower-cases; anything that isn't an address is empty", () => {
   assert.equal(cleanEmail("  Me@Example.COM "), "me@example.com");
@@ -21,9 +21,7 @@ test("resend countdown", () => {
   assert.equal(resendLabel(0), "Resend code");
 });
 
-test("isOwner: login off is the owner; with login only the API's owner: true is", () => {
-  assert.equal(isOwner({ enabled: false }), true);
-  assert.equal(isOwner({ enabled: true, owner: true }), true);
-  assert.equal(isOwner({ enabled: true, owner: false }), false);
-  assert.equal(isOwner({ enabled: true }), false); // unknown: never show the app keys
+test("keysInDb: with login on everyone's keys are their own (the owner's too); login off reads .env", () => {
+  assert.equal(keysInDb({ enabled: false }), false);
+  assert.equal(keysInDb({ enabled: true }), true);
 });

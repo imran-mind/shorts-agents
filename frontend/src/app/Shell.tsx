@@ -1,7 +1,8 @@
 // The app shell: sidebar (collapsible to an icon rail), breadcrumb, top progress bar, and the current page.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
-import { writes } from "../api/client.ts";
+import { post, writes } from "../api/client.ts";
+import { ordinal } from "../lib/format.ts";
 import { Button } from "../ui/Button.tsx";
 import { useAuth } from "./Auth.tsx";
 import { TITLE, type PageId, type Route } from "./router.ts";
@@ -94,6 +95,14 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {offline && (
             <p className="band err" role="alert" style={{ paddingBottom: 0 }}>
               The backend isn't answering: is <code>npm run dashboard</code> (or <code>cli dashboard</code>) still running?
+            </p>
+          )}
+          {state?.waiting && (
+            <p className="band waiting" id="waiting" role="status">
+              <span>
+                Your {state.waiting.topic ? <>video about <b>{state.waiting.topic}</b></> : "video"} is waiting for the server: <b>{ordinal(state.waiting.place)} in line</b>. It starts by itself.
+              </span>
+              <Button id="waiting-cancel" action={() => post("/api/queue/cancel")}>Cancel</Button>
             </p>
           )}
           {children}

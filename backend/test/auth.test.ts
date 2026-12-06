@@ -21,12 +21,12 @@ import { connectDb } from "../src/lib/db.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 
 /** createAuth with a fake clock, a fake mailer and codes 111111, 222222, … */
-function make(allowed: string[] = []) {
+function make(allowed: string[] = [], caps: { codesPerDay?: number; newUsersPerDay?: number } = {}) {
   let t = new Date("2026-12-05T10:00:00Z").getTime();
   const sent: Mail[] = [];
   let n = 0;
   const store = memoryAuthStore();
-  const auth = createAuth({ store, send: async (m) => void sent.push(m), now: () => new Date(t), newCode: () => String(++n).repeat(6), allowed });
+  const auth = createAuth({ store, send: async (m) => void sent.push(m), now: () => new Date(t), newCode: () => String(++n).repeat(6), allowed, ...caps });
   return { auth, store, sent, tick: (seconds: number) => (t += seconds * 1000) };
 }
 
@@ -107,7 +107,30 @@ test("cookies and loginFromEnv", () => {
   assert.match(loginFromEnv({}, memoryAuthStore()).line, /off \(needs email/);
   const on = loginFromEnv({ SMTP_USER: "me@gmail.com", SMTP_PASS: "x" }, memoryAuthStore());
   assert.ok(on.auth);
-  assert.match(on.line, /Login: on \(codes from me@gmail\.com · anyone can sign up\)/);
+  assert.match(on.line, /Login: on \(codes from me@gmail\.com · open to anyone: 50 new users a day · 400 codes a day\)/);
+  const capped = loginFromEnv({ SMTP_USER: "me@gmail.com", SMTP_PASS: "x", AUTH_NEW_USERS_PER_DAY: "5", AUTH_CODES_PER_DAY: "nope" }, memoryAuthStore());
+  assert.match(capped.line, /open to anyone: 5 new users a day · 400 codes a day/); // a bad value keeps the default
+  assert.match(loginFromEnv({ SMTP_USER: "me@gmail.com", SMTP_PASS: "x", AUTH_ALLOWED_EMAILS: "a@b.co" }, memoryAuthStore()).line, /1 allowed email · 400 codes a day/);
+});
+
+test("open sign-up (E17): new accounts and codes are capped per day; existing users still sign in; caps reset the next day", async () => {
+  const a = make([], { newUsersPerDay: 2, codesPerDay: 100 });
+  const join = async (email: string, code: string) => {
+    await a.auth.request(email, `ip-${email}`);
+    await a.auth.verify(email, code, "ua");
+  };
+  await join("one@example.com", "111111");
+  await join("two@example.com", "222222");
+  await assert.rejects(a.auth.request("three@example.com", "ip3"), (e: Error & { status?: number }) => e.status === 429 && /Sign-ups are full for today/.test(e.message));
+  a.tick(61);
+  await a.auth.request("one@example.com", "ip1"); // an existing user is never held back by the sign-up cap
+  a.tick(86_400);
+  await a.auth.request("three@example.com", "ip3"); // a new day
+
+  const b = make([], { codesPerDay: 3 });
+  for (const e of ["a@x.co", "b@x.co", "c@x.co"]) await b.auth.request(e, `ip-${e}`);
+  await assert.rejects(b.auth.request("d@x.co", "ip-d"), /Login codes are paused for today/);
+  assert.equal(b.sent.length, 3); // nothing sent past the cap
 });
 
 // ---------- The routes ----------
@@ -193,6 +216,16 @@ test("MongoDB auth store: codes, users and sessions round trip (hashes only)", {
     const s = await auth.verify("me@example.com", "111111", "ua");
     assert.equal(await auth.session(s.token), "me@example.com");
     assert.equal(await db.auth.login("me@example.com", new Date()), false); // the user exists now
+    assert.equal(await db.auth.isUser("me@example.com"), true);
+    assert.equal(await db.auth.isUser("nobody@example.com"), false);
+    // E17: a day's counter stops at its cap, also when bumped at the same moment.
+    const results = await Promise.all(Array.from({ length: 6 }, () => db.auth.bump("codes:test", 4)));
+    assert.equal(results.filter(Boolean).length, 4);
+    assert.equal(await db.auth.count("codes:test"), 4);
+    assert.equal(await db.auth.count("codes:other"), 0);
+    // The first requests of a day arriving together all count (none is lost to the counter being created).
+    assert.deepEqual(await Promise.all(Array.from({ length: 5 }, () => db.auth.bump("codes:fresh", 100))), [true, true, true, true, true]);
+    assert.equal(await db.auth.count("codes:fresh"), 5);
     await auth.logout(s.token);
     assert.equal(await auth.session(s.token), null);
   } finally {

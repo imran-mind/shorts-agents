@@ -3,6 +3,11 @@ import { z } from "zod";
 // ---------- config.json ----------
 // Strict on purpose: a misspelled setting should fail loudly, not be ignored.
 
+/** E16: the AI that does the text steps. */
+export const PROVIDERS = ["claude", "openai"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
+
 export const configSchema = z.strictObject({
   channel: z.string(),
   handle: z.string(),
@@ -74,6 +79,8 @@ export const configSchema = z.strictObject({
     flopMultiple: z.number().positive(),
   }),
   models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
+  // E16: which AI writes (the text steps). Video edits and the frame check always use Claude.
+  llm: z.strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string() }).default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL }),
   limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
   ops: z.strictObject({
     runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -356,7 +363,7 @@ export const runDataSchema = z.looseObject({
   failed: z.string().nullable().default(null),
   log: z.array(z.string()).default([]),
   costUsd: z.number().default(0),
-  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number() })).default([]),
+  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number(), provider: z.enum(PROVIDERS).optional() })).default([]),
 });
 export type RunData = z.infer<typeof runDataSchema>;
 

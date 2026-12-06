@@ -2,7 +2,7 @@
 // reverts a broken one, re-renders the sheet, then renders the final MP4.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { work } from "../lib/llm.ts";
+import { needKey, work } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { checkPlan } from "../lib/scenePlan.ts";
 import { scenePlanSchema } from "../lib/scenes.ts";
@@ -10,8 +10,13 @@ import { scriptSchema } from "../lib/schemas.ts";
 import { languageRule, settingsOf } from "../lib/settings.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
+import { jobTools, readScript, sceneEditsAllowed, scriptPath } from "../lib/episodefiles.ts";
 
-export const FRAMECHECK_TOOLS = ["Read", "Edit", "Glob", "Grep", "Bash(npx tsc:*)"];
+/** The frame check's tools (E17): this episode's plan, the scene library only for the owner, others' files denied. */
+export function framecheckTools(videoDir: string, id: string, env: NodeJS.ProcessEnv): { allowedTools: string[]; disallowedTools: string[] } {
+  const t = jobTools(videoDir, id, { scriptEdits: false, sceneEdits: sceneEditsAllowed(env) });
+  return { allowedTools: t.allowed, disallowedTools: t.denied };
+}
 
 export type Verdict = { kind: "clean" } | { kind: "fixed"; what: string } | { kind: "unclear"; text: string };
 
@@ -41,8 +46,7 @@ export const changedFiles = (snap: Map<string, string>) =>
 /** What's wrong with the episode after a fix (empty when it's fine). Never parses free text. */
 export function validateEpisode(videoDir: string, id: string, lines: string[]): string[] {
   const problems: string[] = [];
-  const scripts = JSON.parse(readFileSync(join(videoDir, "src", "scripts.json"), "utf8")) as Record<string, { lines?: string[] }>;
-  if ((scripts[id]?.lines ?? []).join("\n") !== lines.join("\n")) problems.push("the script's words changed");
+  if ((readScript(videoDir, id)?.lines ?? []).join("\n") !== lines.join("\n")) problems.push("the script's words changed");
   try {
     const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(join(videoDir, "src", "plans", `${id}.json`), "utf8")));
     if (!plan.success) problems.push(`the plan no longer matches the scene schemas: ${plan.error.issues[0]?.message ?? ""}`);
@@ -58,6 +62,8 @@ export interface FramecheckDeps {
   work: typeof work;
   exec: typeof exec;
   videoDir?: string;
+  /** The keys this job runs with (default process.env). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export async function run(state: Run, deps: FramecheckDeps = { store: defaultStore, work, exec }): Promise<void> {
@@ -65,7 +71,13 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
   const id = state.episode;
   if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
+  // E16: the frame check is a Claude agent; a user on OpenAI without a Claude key gets the video unchecked.
+  if (needKey(deps.env ?? process.env, "claude")) {
+    state.note("framecheck: skipped: the frame check needs a Claude API key (Profile → Connections)");
+    return;
+  }
   const lines = scriptSchema.parse(state.script).lines;
+  readScript(videoDir, id); // the old shared scripts.json becomes one file per episode first
   const planFile = join(videoDir, "src", "plans", `${id}.json`);
   const scenesDir = join(videoDir, "src", "scenes");
   const sceneFiles = readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f));
@@ -75,7 +87,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   if (!existsSync(sheetFile)) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
 
   for (let round = 1; round <= cfg.video.maxFixRounds; round++) {
-    const snap = snapshot([planFile, join(videoDir, "src", "scripts.json"), ...sceneFiles]);
+    const snap = snapshot([planFile, scriptPath(videoDir, id), ...sceneFiles]);
     const { text, usage } = await deps.work(
       prompt("framecheck", {
         episode: id,
@@ -85,9 +97,9 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
         plan: relative(videoDir, planFile).replaceAll("\\", "/"),
         language_rule: languageRule(settingsOf(state, cfg).language),
       }),
-      { cwd: videoDir, allowedTools: FRAMECHECK_TOOLS, model: cfg.models.text, label: `checking ${id}'s frames (round ${round})` },
+      { cwd: videoDir, ...framecheckTools(videoDir, id, deps.env ?? process.env), model: cfg.models.text, label: `checking ${id}'s frames (round ${round})` },
     );
-    state.addCost(usage.usd, usage.ms, "framecheck");
+    state.addCost(usage.usd, usage.ms, "framecheck", usage.provider);
     const verdict = parseVerdict(text);
     const label = verdict.kind === "clean" ? "CLEAN" : verdict.kind === "fixed" ? `FIXED: ${verdict.what}` : `no verdict (${verdict.text})`;
     const changed = changedFiles(snap);

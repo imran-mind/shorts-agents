@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { FRAMECHECK_TOOLS, parseVerdict, run, type FramecheckDeps } from "../src/agents/framecheck.ts";
+import { parseVerdict, run, type FramecheckDeps } from "../src/agents/framecheck.ts";
 import type { ScenePlan } from "../src/lib/scenes.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 
@@ -31,16 +31,22 @@ function setup(t: TestContext, edits: ((videoDir: string) => string)[]) {
   const videoDir = join(root, "video");
   for (const d of ["src/plans", "src/scenes", "out/review"]) mkdirSync(join(videoDir, d), { recursive: true });
   writeFileSync(join(videoDir, "src", "plans", "e07.json"), JSON.stringify(PLAN));
-  writeFileSync(join(videoDir, "src", "scripts.json"), JSON.stringify({ e07: { slug: "s-s", title: "T", lines: LINES, style: "neon", music: null } }));
+  mkdirSync(join(videoDir, "src", "scripts"), { recursive: true });
+  writeFileSync(join(videoDir, "src", "scripts", "e07.json"), JSON.stringify({ slug: "s-s", title: "T", lines: LINES, style: "neon", music: null }));
+  writeFileSync(join(videoDir, "src", "plans", "e03.json"), "{}"); // another user's episode
   writeFileSync(join(videoDir, "src", "scenes", "IconPop.tsx"), "export const x = 1;\n");
   writeFileSync(join(videoDir, "out", "review", "e07.jpg"), "");
   const store = createStore(join(root, "data-root"));
   const calls: string[] = [];
   const prompts: string[] = [];
   let round = 0;
-  const fakeWork = (async (text: string, opts: { allowedTools: string[]; cwd: string }) => {
+  const fakeWork = (async (text: string, opts: { allowedTools: string[]; disallowedTools?: string[]; cwd: string }) => {
     prompts.push(text);
-    assert.deepEqual(opts.allowedTools, FRAMECHECK_TOOLS);
+    // E17: its own plan only; the scene library for the owner (no SHORTS_OWNER here: login off); others' files denied.
+    assert.ok(opts.allowedTools.includes("Edit(./src/plans/e07.json)"));
+    assert.ok(opts.allowedTools.includes("Edit(./src/scenes/**)"));
+    assert.ok(!opts.allowedTools.some((x) => x === "Read" || x === "Edit" || x.startsWith("Edit(./src/scripts")));
+    assert.deepEqual(opts.disallowedTools, ["Read(./**/e03.*)", "Read(./**/e03-*)"]);
     assert.equal(opts.cwd, videoDir);
     const edit = edits[round++] ?? (() => "CLEAN");
     return { text: edit(videoDir), usage: { usd: 0.1, ms: 9 } };
@@ -97,13 +103,13 @@ test("a fix that breaks the plan is reverted and the loop stops", async (t) => {
 test("changed script words are reverted", async (t) => {
   const s = setup(t, [
     (videoDir) => {
-      writeFileSync(join(videoDir, "src", "scripts.json"), JSON.stringify({ e07: { lines: ["new words"] } }));
+      writeFileSync(join(videoDir, "src", "scripts", "e07.json"), JSON.stringify({ lines: ["new words"] }));
       return "FIXED: shortened line 0";
     },
   ]);
   await run(s.state, s.deps);
   assert.match(s.state.log.join("\n"), /reverted: the script's words changed/);
-  assert.deepEqual(JSON.parse(readFileSync(join(s.deps.videoDir as string, "src", "scripts.json"), "utf8")).e07.lines, LINES);
+  assert.deepEqual(JSON.parse(readFileSync(join(s.deps.videoDir as string, "src", "scripts", "e07.json"), "utf8")).lines, LINES);
 });
 
 test("a changed scene component must type-check", async (t) => {

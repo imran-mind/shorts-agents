@@ -1,4 +1,4 @@
-// Video agent: episode ID → scripts.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
+// Video agent: episode ID → src/scripts/<id>.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
 // It never changes the script's words.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -10,8 +10,9 @@ import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
+import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 
-export type ScriptsFile = Record<string, { slug: string; title: string; lines: string[]; style: string; music: string | null }>;
+export type ScriptsFile = Record<string, ScriptEntry>;
 
 /** The next unused episode ID after every ID seen anywhere: e01, e02, … (never reused). */
 export function nextEpisodeId(used: Iterable<string>): string {
@@ -70,11 +71,9 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   const topic = savedTopicSchema.safeParse(state.topic);
 
   // 1. Episode ID: keep this run's ID on a re-run; otherwise the next one never used anywhere.
-  const scriptsPath = join(videoDir, "src", "scripts.json");
-  const scripts = (readJSON(scriptsPath, {}) as ScriptsFile);
   const others = store.allRuns().filter((id) => id !== state.date);
   const used = [
-    ...Object.keys(scripts),
+    ...episodeIdsIn(videoDir),
     ...store.posted.get().map((p) => p.episode),
     ...others.map((id) => store.runState(id).episode).filter((e): e is string => typeof e === "string"),
   ];
@@ -82,8 +81,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   state.episode = id;
 
   // 2. The script, words exactly as fact-checked.
-  scripts[id] = { slug: script.slug, title: script.title, lines: [...script.lines], style, music: scripts[id]?.music ?? null };
-  writeJSON(scriptsPath, scripts);
+  writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null });
   state.save();
 
   // 3. Voice + word timing.
@@ -102,18 +100,17 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // 4. Scene plan.
   const plan = await planScenes(
     { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
-    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms) => state.addCost(usd, ms, "video") },
+    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, provider) => state.addCost(usd, ms, "video", provider) },
   );
   writeJSON(join(videoDir, "src", "plans", `${id}.json`), plan);
 
   // 5. Music: a track for the mood, not one of the last 3 used.
   const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);
   const music = pickTrack(tracksFor(videoDir, plan.mood), recent);
-  const current = (readJSON(scriptsPath, {}) as ScriptsFile);
-  if (!current[id]) throw new Error(`${id} vanished from ${scriptsPath}`);
-  current[id].music = music;
-  writeJSON(scriptsPath, current);
-  if (current[id].lines.join("\n") !== script.lines.join("\n")) throw new Error("scripts.json no longer matches the fact-checked script");
+  const current = readScript(videoDir, id);
+  if (!current) throw new Error(`${id}'s script file vanished from src/scripts`);
+  writeScript(videoDir, id, { ...current, music });
+  if (current.lines.join("\n") !== script.lines.join("\n")) throw new Error(`src/scripts/${id}.json no longer matches the fact-checked script`);
 
   // 6. Contact sheet.
   const sheet = lastJson<{ sheet: string; seconds: number }>(await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));

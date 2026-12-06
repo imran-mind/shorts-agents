@@ -17,6 +17,7 @@ npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private YouTube video (no publish time)
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
+npx tsx src/cli.ts check-keys        # E17: one cheap call per saved key, a line each with what to fix (Check my keys)
 npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--port to change); the UI is ../frontend
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
 npx tsx src/cli.ts autorun           # a scheduled day's videos now (--date YYYY-MM-DD)
@@ -55,7 +56,8 @@ src/
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts
     replies.ts analytics.ts feedback.ts edit.ts
   lib/
-    llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs
+    llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)
+    openai.ts            # E16: the text steps on the OpenAI Responses API (fetch): JSON schema, web search, cost from tokens
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
@@ -70,7 +72,8 @@ src/
     mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
     auth.ts              # login with an email code: code/session rules, AuthStore (MongoDB in db.ts, memory in tests)
     users.ts             # several users (E14): email → user, a store and data folder per user, job env, the job limit
-    secrets.ts           # each user's own keys (Telegram), AES-256-GCM with SECRETS_KEY
+    secrets.ts           # each user's own keys (YouTube app, Claude, OpenAI, Telegram, Google voice), AES-256-GCM with SECRETS_KEY
+    keycheck.ts          # E17: Check my keys: one cheap read per key, plain advice, never a key's value
     ytconnect.ts         # Connect YouTube in the browser: web OAuth, the user's own channel (mine=true)
   api/                   # the HTTP API for the dashboard (JSON only; no HTML)
     server.ts            # node:http routes, security checks, jobs
@@ -94,7 +97,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
 3. **Save after every step.** Set `current` before, push to `done` after, record `failed` + a log line on error, then stop and notify (Telegram) instead of continuing.
 4. **All Claude calls go through `lib/llm.ts`.**
    - `ask<T>(prompt, schema, opts)`: no tools, returns `structured_output` validated against the schema. Flags: `-p --output-format stream-json --verbose --json-schema <schema> --model <model> --no-session-persistence --strict-mcp-config`.
-   - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass an explicit `--allowedTools` list; use `--permission-mode acceptEdits`; never `bypassPermissions`.
+   - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass the episode's rules from `lib/episodefiles.ts` `jobTools()` (E17): path-scoped `--allowedTools` (reads inside `video/src`, edits only to that episode's plan and script, the scene library only for the owner) and `--disallowedTools` for every other episode. Never `acceptEdits` (it would allow any edit in the folder), never a bare `Read`/`Edit` (a bare `Read` reaches `backend/.env`), never `bypassPermissions`. `claude` gets only `claudeEnv()`: the system basics and the Claude key, never `SECRETS_KEY`, `MONGODB_URI` or `SMTP_*`. Each episode's script is `video/src/scripts/<id>.json` (read and write it with `readScript`/`writeScript`).
    - Log `total_cost_usd` and duration for every call into the run file.
    - Both stream (`stream-json`): every tool call Claude makes shows in Live logs as it happens (`describeTool`), with a start line, a heartbeat while it thinks and a done line with cost. Give each call a short `label` ("writing the script"). Steps narrate their own non-Claude work (YouTube lookups) with `live()` from `lib/live.ts`: terminal only, never the run file's log, which `state.note()` keeps short.
    - Models come from `config.models` (`text: "sonnet"`, `video: "opus"`). Don't hard-code model names elsewhere.
@@ -139,7 +142,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Telegram**: accept updates only from `TELEGRAM_CHAT_ID`; persist the update offset to `data/telegram-offset.json`.
 - **YouTube quota**: cache research results for the day; avoid repeated `search.list` calls (expensive). Respect the default 10,000 units/day.
 - **Browser research** (if used): reject cookie dialogs, never sign in, read only public pages.
-- **Several users (E14)**: inside `routes()` use the request's `c.store`/`c.env`, never `deps.store`; jobs go through `start(c, …)` (the user's folder, keys and the one-video limit); `/media` stays limited to the user's files; app keys and the CLI's `login` are the owner's only; a user's job never gets the owner's Telegram keys. A user may save their own Google app (S14.9: `/api/connections/google`), which replaces the shared `YT_*` keys in their env only; a user is shown only the keys in `c.own`, never the shared ones.
+- **Several users (E14)**: inside `routes()` use the request's `c.store`/`c.env`, never `deps.store`; jobs go through `start(c, …)` (the user's folder, keys and the one-video limit; E17: a video that can't start yet waits in the line, `drain()` starts it); `/media` stays limited to the user's files; app keys and the CLI's `login` are the owner's only; a user's job never gets the owner's Telegram keys. **E16:** with login on, every user, the owner too, runs only on their own saved keys (`/api/connections/keys`: YouTube app, Claude, OpenAI, Telegram, Google voice (else Kokoro); the owner's `.env` ones are copied in once by `importOwnerKeys`); `envFor` removes `.env`'s and sets `SHORTS_OWN_KEYS=1` (`cli.ts` then never re-adds them from `.env`), and `ask()`/`work()` stop with "Add your … API key in Profile → Connections" (`needKey`) instead of using the machine's Claude login. A call made inside the API process passes `env: c.env, llm: c.store.cfg().llm`. A user is shown only the keys in `c.own`.
 - **Login (E13)**: with `deps.auth` set (MongoDB + SMTP), every route except `/api/auth/*` needs a session: a new route goes in `routes()` in `server.ts`, behind the check, never in `authRoutes()` unless it is part of signing in. Never store, log or return a code or session token in plain text (hashes only); never put the SMTP password in an error.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 

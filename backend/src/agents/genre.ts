@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { live } from "../lib/live.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
-import { genreSchema, type Config, type Genre, type GenreFile } from "../lib/schemas.ts";
+import { genreSchema, type Config, type Genre, type GenreFile, type Provider } from "../lib/schemas.ts";
 import type { Collection } from "../lib/store.ts";
 
 export const GENRE_MAX_AGE_DAYS = 7;
@@ -67,7 +67,7 @@ export interface GenreDeps {
 export async function ensureGenre(
   deps: GenreDeps,
   myTitles: string[],
-  onCost: (usd: number, ms: number) => void,
+  onCost: (usd: number, ms: number, provider?: Provider) => void,
 ): Promise<{ genre: BuiltGenre; built: boolean }> {
   const cfg = deps.store.cfg();
   const user = deps.store.storage().user;
@@ -89,7 +89,7 @@ export async function ensureGenre(
       model: cfg.models.research,
       label: attempt ? "fixing the genre" : "working out your genre",
     });
-    onCost(usage.usd, usage.ms);
+    onCost(usage.usd, usage.ms, usage.provider);
     const g = tidyGenre(data);
     failures = checkGenre(g);
     if (failures.length === 0) {

@@ -19,8 +19,22 @@ export const DASHBOARD_HEADER = "x-shorts-dashboard";
 export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
-export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY";
-export type Command = "plan" | "run" | "tick" | "login" | "telegram-id";
+export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY";
+/** E16: the keys a user saves for themselves (Profile → Connections). */
+export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY";
+export type Provider = "claude" | "openai";
+/** E16: which AI writes (the text steps), its models, and this month's spend by AI. */
+export interface AiView {
+  provider: Provider;
+  claudeModel: string;
+  openaiModel: string;
+  claudeModels: string[];
+  openaiModels: string[];
+  spend: { month: string; claude: number; openai: number };
+  /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Profile → Connections"; null = ready. */
+  missing: string | null;
+}
+export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys";
 
 // ---------- GET /api/state ----------
 
@@ -220,6 +234,7 @@ export interface AppState {
   secrets: { keys: { name: SecretName; set: boolean; masked: string }[]; loginAt: string | null };
   /** S14.9: whether this user uses their own Google app, and the redirect URI their OAuth client needs (added by the server). */
   google?: GoogleApp;
+  ai: AiView;
   /** Where profile, settings and videos live: MongoDB (host without credentials) or config.json. */
   storage: Storage;
   schedule: ScheduleView;
@@ -235,6 +250,18 @@ export interface AppState {
   replies: ReplyDraft[];
   job: Job | null;
   last: { cmd: string; code: number | null; ended: string; log: string } | null;
+  /** E17: this user's video waiting for the server (place 1 = next), or null. */
+  waiting: Waiting | null;
+  /** E17: new videos made today, and this user's daily limit (null: no limit). */
+  dailyVideos: { made: number; limit: number | null };
+}
+
+/** E17: a video in the line for the shared server. */
+export interface Waiting {
+  cmd: string;
+  place: number;
+  since: string;
+  topic?: string;
 }
 
 // ---------- GET /api/log?source=&since= ----------
@@ -281,11 +308,13 @@ export interface DraftsMonth {
 
 // ---------- Writes (POST) ----------
 
-/** POST /api/cmd?c=<Command> → 202 { started } · 409 while another job runs. */
+/** POST /api/cmd?c=<Command> → 202 { started, queued? } (queued: the place in the line, E17) · 409 while this user's job runs. */
 export interface CommandStarted {
   started: string;
+  queued?: number;
 }
-/** POST /api/generate → 202 ApiMessage · 409 while another job runs. */
+/** POST /api/queue/cancel → 200 ApiMessage · 400 when nothing is waiting (E17). */
+/** POST /api/generate → 202 ApiMessage (+ queued: the place in the line, E17) · 409 while this user's job runs. */
 export interface GenerateBody {
   prompt?: string;
 }
@@ -320,6 +349,10 @@ export interface SettingsBody {
   hinglishVoice?: string;
   engine?: string;
   renderer?: string;
+  /** E16: which AI does the text steps, and its model. */
+  provider?: Provider;
+  claudeModel?: string;
+  openaiModel?: string;
 }
 /** POST /api/profile: one section at a time. */
 export type ProfileBody =
@@ -351,22 +384,16 @@ export interface AuthMe {
 // ---------- Connections (E14) ----------
 // GET /api/youtube/connect → 302 to Google; Google → GET /api/youtube/callback → 302 to #/profile?youtube=connected|<error>.
 // POST /api/youtube/disconnect → ApiMessage.
-/** POST /api/connections/google → ApiMessage. Your own Google app (S14.9); the client id and secret go together. */
-export interface GoogleKeysBody {
-  clientId?: string;
-  clientSecret?: string;
-  apiKey?: string;
-  remove?: boolean;
+/**
+ * POST /api/connections/keys → ApiMessage (E16). A user's own keys, saved encrypted; null removes one. The client ID
+ * and secret go together; a new or removed OAuth client disconnects YouTube. Not for the owner (their keys are .env).
+ */
+export interface KeysBody {
+  values: Partial<Record<UserKeyName, string | null>>;
 }
 export interface GoogleApp {
   own: { oauth: boolean; apiKey: boolean };
   redirectUri: string;
-}
-/** POST /api/connections/telegram → ApiMessage. Your own bot; saved encrypted. */
-export interface TelegramBody {
-  token?: string;
-  chatId?: string;
-  remove?: boolean;
 }
 /** POST /api/auth/request → 200 ApiMessage · 400 bad email · 429 too soon or too many · 502 the email failed. */
 export interface AuthRequestBody {

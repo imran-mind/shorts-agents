@@ -20,9 +20,9 @@ umask 022
 
 # State on the VM's disk, owned by the app's user (node, uid 1000).
 S=/opt/shorts/state
-mkdir -p $S/data $S/video-out $S/voice $S/music $S/plans $S/timing $S/archive $S/claude $S/caddy-data $S/caddy-config
+mkdir -p $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/caddy-data $S/caddy-config
 [ -s $S/scripts.json ] || echo '{}' > $S/scripts.json
-chown -R 1000:1000 $S/data $S/video-out $S/voice $S/music $S/plans $S/timing $S/archive $S/claude $S/scripts.json
+chown -R 1000:1000 $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/scripts.json
 
 gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1
 docker compose -f /opt/shorts/compose.yml pull --quiet

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -63,7 +63,7 @@ test("video: assigns an ID, writes the exact script, voices, plans, picks music,
   await run(s.state, s.deps);
 
   assert.equal(s.state.episode, "e05");
-  const scripts = JSON.parse(readFileSync(join(s.videoDir, "src", "scripts.json"), "utf8")) as ScriptsFile;
+  const scripts = { e05: JSON.parse(readFileSync(join(s.videoDir, "src", "scripts", "e05.json"), "utf8")) } as ScriptsFile;
   assert.deepEqual(scripts.e05, { slug: "decode-vs-verify", title: "T", lines: LINES, style: "neon", music: "tense/drive.mp3" });
   assert.deepEqual(JSON.parse(readFileSync(join(s.videoDir, "src", "plans", "e05.json"), "utf8")), PLAN);
   assert.deepEqual(s.calls, [`python ${voiceArgs("e05", cfg().video, { GOOGLE_TTS_API_KEY: "k" }).args.join(" ")}`, "node scripts/sheet.mjs e05"]);
@@ -74,7 +74,7 @@ test("video: assigns an ID, writes the exact script, voices, plans, picks music,
   // A re-run keeps the same episode ID.
   await run(s.state, s.deps);
   assert.equal(s.state.episode, "e05");
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(s.videoDir, "src", "scripts.json"), "utf8"))), ["e05"]);
+  assert.deepEqual(readdirSync(join(s.videoDir, "src", "scripts")), ["e05.json"]);
 });
 
 test("video refuses a script that hasn't passed the fact check", async (t) => {
@@ -94,7 +94,7 @@ test("voice: Google with GOOGLE_TTS_API_KEY, Kokoro (with a note) without it", (
   assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }), { args: ["tts/voice.py", "e05", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir"] });
   const none = voiceArgs("e05", v, {});
   assert.deepEqual(none.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
-  assert.match(none.note ?? "", /GOOGLE_TTS_API_KEY missing.*Kokoro af_heart/);
+  assert.match(none.note ?? "", /no Google voice key \(Profile → Connections\), so the free Kokoro voice af_heart/);
   assert.deepEqual(voiceArgs("e05", { ...v, engine: "kokoro", voice: "hm_omega" }, {}), { args: ["tts/voice.py", "e05", "--voice", "hm_omega"] });
   // Hinglish videos use the Hinglish voice.
   assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }, "hinglish").args.slice(-1), ["hi-IN-Chirp3-HD-Fenrir"]);
@@ -104,5 +104,5 @@ test("video: without the Google key the run notes the Kokoro fallback", async (t
   const s = setup(t);
   await run(s.state, { ...s.deps, env: {} });
   assert.equal(s.calls[0], `python tts/voice.py e01 --voice ${cfg().video.kokoroVoice}`);
-  assert.ok(s.state.log.some((l) => /GOOGLE_TTS_API_KEY missing/.test(l)));
+  assert.ok(s.state.log.some((l) => /no Google voice key/.test(l)));
 });
