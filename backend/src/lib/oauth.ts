@@ -1,4 +1,6 @@
-// YouTube OAuth for a desktop app: loopback redirect on 127.0.0.1 with PKCE, refresh token in data/youtube-token.json.
+// YouTube OAuth: the browser flow (ytconnect.ts) and the desktop `login` (loopback on 127.0.0.1 with PKCE).
+// S19.5: with users (MongoDB + SECRETS_KEY) the refresh token lives sealed in the user's `user_secrets` document and
+// reaches a job as SHORTS_YT_TOKEN (still sealed); without them it is data/youtube-token.json, as before.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -21,6 +23,16 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export type SavedToken = { refresh_token: string; scope: string; created: string; clientId?: string };
 
 export const tokenPath = (dataDir: string) => join(dataDir, "youtube-token.json");
+/** S19.5: the sealed token in a job's environment (set by envFor), and its name in the user's saved secrets. */
+export const TOKEN_ENV = "SHORTS_YT_TOKEN";
+export const TOKEN_SECRET = "YT_TOKEN";
+type TokenEnv = { SECRETS_KEY?: string; SHORTS_YT_TOKEN?: string };
+
+/** Where a new or removed token goes when it isn't the data folder's file (S19.5: the user's MongoDB document). */
+export interface TokenVault {
+  save(token: SavedToken): Promise<void>;
+  remove(): Promise<void>;
+}
 
 const RECONNECT = "Your YouTube connection was made with another Google app: press Connect YouTube again (Profile)";
 
@@ -33,22 +45,37 @@ export function writeToken(dataDir: string, token: SavedToken, env: { SECRETS_KE
   writeJSON(tokenPath(dataDir), box ? { sealed: box.seal(JSON.stringify(token)) } : token);
 }
 
-/** The saved token (sealed or plain), or null. A plain one is sealed on the way when SECRETS_KEY is set. */
-export function loadToken(dataDir: string, env: { SECRETS_KEY?: string } = process.env): SavedToken | null {
+/** Opens a sealed token. */
+function openToken(sealed: string, env: TokenEnv): SavedToken {
+  const box = secretBox(env);
+  if (!box) throw new Error("The YouTube connection is encrypted, but SECRETS_KEY isn't set in backend/.env");
+  return JSON.parse(box.open(sealed)) as SavedToken;
+}
+
+/**
+ * The saved token, or null: the job's SHORTS_YT_TOKEN first (S19.5, from MongoDB), else the data folder's file (sealed
+ * or plain; a plain one is sealed on the way when SECRETS_KEY is set).
+ */
+export function loadToken(dataDir: string, env: TokenEnv = process.env): SavedToken | null {
+  if (env.SHORTS_YT_TOKEN?.trim()) return openToken(env.SHORTS_YT_TOKEN.trim(), env);
+  return fileToken(dataDir, env);
+}
+
+/** Only the data folder's file (the local store, and the old place moved into MongoDB by envFor). */
+export function fileToken(dataDir: string, env: TokenEnv = process.env): SavedToken | null {
   const raw = readJSON(tokenPath(dataDir), null) as (SavedToken & { sealed?: string }) | null;
   if (!raw) return null;
-  if (typeof raw.sealed === "string") {
-    const box = secretBox(env);
-    if (!box) throw new Error("The YouTube connection is encrypted, but SECRETS_KEY isn't set in backend/.env");
-    return JSON.parse(box.open(raw.sealed)) as SavedToken;
-  }
+  if (typeof raw.sealed === "string") return openToken(raw.sealed, env);
   if (raw.refresh_token && secretBox(env)) writeToken(dataDir, raw, env);
   return raw;
 }
 
+/** Whether there is a token at all (without opening it). */
+export const hasToken = (dataDir: string, env: TokenEnv = process.env): boolean => !!env.SHORTS_YT_TOKEN?.trim() || existsSync(tokenPath(dataDir));
+
 /** E19: whether the saved token can be refreshed with this client: it exists, and was made by it (or doesn't say). */
-export function tokenFits(dataDir: string, clientId: string | undefined): boolean {
-  const saved = loadToken(dataDir);
+export function tokenFits(dataDir: string, clientId: string | undefined, env: TokenEnv = process.env): boolean {
+  const saved = loadToken(dataDir, env);
   return !!saved?.refresh_token && (!saved.clientId || saved.clientId === clientId);
 }
 
@@ -81,6 +108,12 @@ export interface OAuthClient {
   clientId?: string;
   clientSecret?: string;
   dataDir: string;
+  /** Where the token is read from (SHORTS_YT_TOKEN, SECRETS_KEY); default process.env, as in a job. */
+  env?: TokenEnv;
+  /** S19.5: a token known already (just exchanged), used instead of reading it. */
+  saved?: SavedToken;
+  /** S19.5: where a new token is saved instead of the data folder's file. */
+  vault?: TokenVault | null;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -113,7 +146,8 @@ export async function exchangeCode(c: OAuthClient, code: string, redirectUri: st
   const missing = missingScopes(scope);
   if (missing.length) throw new Error(`Not all permissions were granted (missing: ${missing.map((s) => s.split("/").at(-1)).join(", ")}): press Connect YouTube again and tick every box`);
   const token: SavedToken = { refresh_token: json.refresh_token, scope, created: new Date((c.now ?? Date.now)()).toISOString(), clientId: id };
-  writeToken(c.dataDir, token);
+  if (c.vault) await c.vault.save(token);
+  else writeToken(c.dataDir, token, c.env ?? process.env);
   return token;
 }
 
@@ -122,10 +156,10 @@ export function createAuth(c: OAuthClient) {
   let cached: { token: string; until: number } | null = null;
   const now = c.now ?? Date.now;
   return {
-    loggedIn: () => existsSync(tokenPath(c.dataDir)),
+    loggedIn: () => hasToken(c.dataDir, c.env ?? process.env),
     async accessToken(): Promise<string> {
       if (cached && cached.until > now()) return cached.token;
-      const saved = loadToken(c.dataDir);
+      const saved = c.saved ?? loadToken(c.dataDir, c.env ?? process.env);
       if (!saved?.refresh_token) throw new Error("YouTube isn't connected: press Connect YouTube (Profile)");
       const { id, secret } = requireClient(c);
       if (saved.clientId && saved.clientId !== id) throw new Error(RECONNECT);
@@ -149,7 +183,7 @@ export type YouTubeStatus = "connected" | "reconnect" | "none";
 export async function checkYouTube(c: OAuthClient): Promise<YouTubeStatus> {
   let saved: SavedToken | null;
   try {
-    saved = loadToken(c.dataDir);
+    saved = c.saved ?? loadToken(c.dataDir, c.env ?? process.env);
   } catch {
     return "reconnect";
   }
@@ -223,7 +257,7 @@ export function login(c: OAuthClient, opts: { open?: (url: string) => void; log?
 }
 
 /** The saved refresh token of a data folder, or null. */
-export function readToken(dataDir: string): SavedToken | null {
-  const saved = loadToken(dataDir);
+export function readToken(dataDir: string, env: TokenEnv = process.env): SavedToken | null {
+  const saved = loadToken(dataDir, env);
   return saved?.refresh_token ? saved : null;
 }

@@ -27,7 +27,7 @@ function Privacy(): ReactNode {
         </li>
         <li><b>Your channel profile and settings</b>: name, niche, audience, schedule, and the ideas you add.</li>
         <li><b>Your videos' records</b>: scripts, costs and results. The video files themselves are deleted a day after they're done.</li>
-        <li>When you connect YouTube, a <b>YouTube login token</b> for your channel, kept in your own folder on the server.</li>
+        <li>When you connect YouTube, a <b>YouTube login token</b> for your channel, stored encrypted in our database.</li>
         <li>
           If you clone your voice, only <b>the id of your cloned voice</b> at the provider you picked (Fish Audio or Sarvam), and when you agreed to it.
           The recording itself is never saved here.

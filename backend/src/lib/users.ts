@@ -2,7 +2,7 @@
 // folder (runs, collections, YouTube token, logs) and their own keys. The owner (OWNER_EMAIL) is the existing user:
 // `SHORTS_USER_ID` (default "owner") with backend/data/ as before; everyone else gets data/users/<userId>/.
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { liveLock } from "../autorun.ts";
 import type { Config } from "./schemas.ts";
@@ -14,6 +14,7 @@ import { claudeLoginHere } from "./llm.ts";
 import { CLONE, SARVAM_DEFAULT } from "./voices.ts";
 import { defaultChoices, features, providerKeyNames, savedKeyUsable } from "./features.ts";
 import { runLockAlive } from "./lock.ts";
+import { fileToken, TOKEN_ENV, TOKEN_SECRET, tokenPath, type SavedToken, type TokenVault } from "./oauth.ts";
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
 import { syncVideo } from "./videofiles.ts";
@@ -150,6 +151,28 @@ export function createUsers(deps: UsersDeps) {
     return s;
   }
 
+  /**
+   * S19.5: the user's sealed YouTube token from MongoDB. A token still in the data folder (before S19.5, or the CLI's
+   * `login`) is moved in once: sealed into the user's document, then the file is deleted. Null when there is none.
+   */
+  async function sealedToken(userId: string, dataDir: string, saved: Record<string, string>): Promise<string | null> {
+    const b = sealer();
+    if (!b) return null;
+    if (saved[TOKEN_SECRET]) return saved[TOKEN_SECRET];
+    let old: SavedToken | null = null;
+    try {
+      old = fileToken(dataDir, deps.env);
+    } catch {
+      return null; // sealed with another SECRETS_KEY: left alone, Connect YouTube makes a new one
+    }
+    if (!old?.refresh_token) return null;
+    const sealed = b.seal(JSON.stringify(old));
+    await deps.dir.setSecret(userId, TOKEN_SECRET, sealed);
+    rmSync(tokenPath(dataDir), { force: true });
+    console.log(`youtube (${userId}): the connection moved from the data folder into MongoDB (encrypted)`);
+    return sealed;
+  }
+
   return {
     ownerId: deps.ownerId,
     async forEmail(email: string): Promise<UserContext> {
@@ -168,6 +191,7 @@ export function createUsers(deps: UsersDeps) {
      */
     async envFor(u: Pick<UserContext, "userId" | "owner" | "store">): Promise<NodeJS.ProcessEnv> {
       const env: NodeJS.ProcessEnv = { ...deps.env, SHORTS_USER_ID: u.userId, SHORTS_DATA_DIR: u.store.dataDir };
+      delete env[TOKEN_ENV]; // S19.5: never another user's (the CLI's own env may carry the owner's)
       // Locally (claudeLoginHere) this computer's Claude login stays: Claude runs on it, not on a key.
       const login = claudeLoginHere(deps.env) ? [] : ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
       for (const n of [...OWN_ONLY_NAMES, ...login]) delete env[n];
@@ -195,7 +219,25 @@ export function createUsers(deps: UsersDeps) {
         env.SHORTS_YT_KEY = "shared";
       }
       for (const n of Object.values(SHARED_YT_NAMES)) delete env[n];
+      // S19.5: the YouTube token travels sealed; the job opens it with SECRETS_KEY only when it calls YouTube.
+      const token = await sealedToken(u.userId, u.store.dataDir, saved);
+      if (token) env[TOKEN_ENV] = token;
       return env;
+    },
+    /** S19.5: where this user's YouTube token is saved (sealed in MongoDB); null without SECRETS_KEY (the file, as before). */
+    tokens(userId: string, dataDir: string): TokenVault | null {
+      const b = sealer();
+      if (!b) return null;
+      return {
+        async save(token: SavedToken) {
+          await deps.dir.setSecret(userId, TOKEN_SECRET, b.seal(JSON.stringify(token)));
+          rmSync(tokenPath(dataDir), { force: true });
+        },
+        async remove() {
+          await deps.dir.setSecret(userId, TOKEN_SECRET, null);
+          rmSync(tokenPath(dataDir), { force: true });
+        },
+      };
     },
     /** The key names this user saved themselves (not the shared ones). */
     async ownKeys(userId: string): Promise<string[]> {

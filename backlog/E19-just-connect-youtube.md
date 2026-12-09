@@ -34,3 +34,11 @@ Status: done (2026-12-09) · Depends on: S19.1
 ### S19.4 Google verification and quota, written down
 Status: done (2026-12-09) · Depends on: S19.1
 - [x] `deploy/GOOGLE-APP.md` (linked from the README): the shared app in `prod.env`; test users while in Testing (7-day connections); verification (Search Console TXT at Hostinger, branding with the privacy and terms pages, scopes and why, demo video); the YouTube quota audit and extension, then raising the share and `publish.auditPassed`.
+
+### S19.5 The YouTube connection kept in MongoDB
+Status: done (2026-12-10) · Depends on: S19.1
+Owner decision: a lost or rebuilt VM must not disconnect every user, and a user's data should sit in one place.
+- [x] With users (MongoDB + `SECRETS_KEY`), Connect YouTube saves the refresh token sealed (AES-256-GCM) in the user's `user_secrets` document (`YT_TOKEN`), never as a file; it is never one of the user's keys, never in `/api/state`.
+- [x] A job gets it still sealed in `SHORTS_YT_TOKEN` (`envFor`) and opens it only when it calls YouTube; no agent changes; a user's env never carries anyone else's (the parent's is removed).
+- [x] A `youtube-token.json` from before (or from the CLI's `login`) moves into MongoDB the first time the user's env is built, then the file is deleted: nobody reconnects. One sealed with another key is left alone.
+- [x] Disconnect (and a new Google app) revokes it at Google and removes it from MongoDB and the folder. Without `SECRETS_KEY` (login off, local) the file stays the place, as before.

@@ -1,10 +1,11 @@
 // Connect YouTube from the browser (E14): each user signs in to their own Google account with an OAuth client: their
 // own (Profile → Connections) or, E19, the site's shared one (SHARED_YT_* in .env, given as YT_* by envFor). Google redirects back to YT_REDIRECT_URL (default the local dashboard's
-// /api/youtube/callback); the refresh token goes in that user's data folder, and their channel fills the profile.
+// /api/youtube/callback); the refresh token is saved sealed in the user's MongoDB document (S19.5; without it, their data
+// folder), and their channel fills the profile.
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { z } from "zod";
-import { authUrl, createAuth, exchangeCode, pkce, readToken, tokenPath, type OAuthClient } from "./oauth.ts";
+import { authUrl, createAuth, exchangeCode, pkce, readToken, tokenPath, type OAuthClient, type TokenVault } from "./oauth.ts";
 
 export const DEFAULT_REDIRECT = "http://127.0.0.1:4789/api/youtube/callback";
 
@@ -73,6 +74,18 @@ export interface ConnectDeps {
   now?: () => number;
 }
 
+/** Who a token belongs to, for Disconnect: `env` is the user's job env (it carries their sealed token, S19.5). */
+export interface TokenOwner {
+  userId: string;
+  dataDir: string;
+  env?: { SECRETS_KEY?: string; SHORTS_YT_TOKEN?: string };
+  /** Where it is kept (sealed in MongoDB); null: the data folder's file only. */
+  vault?: TokenVault | null;
+}
+
+/** S19.5: a user's token vault (Users.tokens), or null for the data folder's file. */
+export type Vaults = (userId: string, dataDir: string) => TokenVault | null;
+
 /** The connect flow: start() gives Google's URL for one user; finish() checks `state` and saves the token. */
 export function createConnect(deps: ConnectDeps) {
   const pending = new Map<string, Pending>();
@@ -93,23 +106,29 @@ export function createConnect(deps: ConnectDeps) {
       pending.set(state, { userId, dataDir, clientId, clientSecret, verifier, at: now() });
       return authUrl(clientId, redirect(), state, challenge);
     },
-    /** Google's redirect: the token is saved in the user's data folder; returns their user id and channel. */
-    async finish(params: URLSearchParams): Promise<{ userId: string; channel: MyChannel | null }> {
+    /** Google's redirect: the token is saved (vaults: sealed in MongoDB, else the user's data folder); returns their user id and channel. */
+    async finish(params: URLSearchParams, vaults?: Vaults): Promise<{ userId: string; channel: MyChannel | null }> {
       const state = params.get("state") ?? "";
       const p = pending.get(state);
       pending.delete(state);
       if (!p || now() - p.at > 10 * 60_000) throw new Error("This YouTube sign-in link has expired: press Connect YouTube again");
       const error = params.get("error");
       if (error) throw new Error(error === "access_denied" ? "YouTube wasn't connected: the permissions weren't allowed" : `Google said: ${error}`);
-      await exchangeCode(client(p), params.get("code") ?? "", redirect(), p.verifier);
-      const token = await createAuth(client(p)).accessToken();
+      const saved = await exchangeCode({ ...client(p), vault: vaults?.(p.userId, p.dataDir) ?? null }, params.get("code") ?? "", redirect(), p.verifier);
+      const token = await createAuth({ ...client(p), saved }).accessToken();
       return { userId: p.userId, channel: await myChannel(token, deps.fetch ?? fetch) };
     },
     /** Disconnect: asks Google to revoke the token (best effort) and deletes it. */
-    async disconnect(dataDir: string): Promise<void> {
-      const saved = readToken(dataDir);
+    async disconnect(who: TokenOwner): Promise<void> {
+      let saved = null;
+      try {
+        saved = readToken(who.dataDir, who.env ?? process.env);
+      } catch {
+        // can't be opened: nothing to revoke, it is removed below all the same
+      }
       if (saved) await (deps.fetch ?? fetch)(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(saved.refresh_token)}`, { method: "POST" }).catch(() => undefined);
-      rmSync(tokenPath(dataDir), { force: true });
+      if (who.vault) await who.vault.remove();
+      rmSync(tokenPath(who.dataDir), { force: true });
     },
   };
 }
