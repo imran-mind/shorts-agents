@@ -74,7 +74,7 @@ test("access tokens are refreshed on demand, cached, and a revoked login says to
   let clock = 0;
   const google = googleFake([{ access_token: "AT1", expires_in: 3600 }, { access_token: "AT2", expires_in: 3600 }, { error: "invalid_grant" }]);
   const auth = createAuth({ clientId: "c", clientSecret: "s", dataDir, fetch: google.fake, now: () => clock });
-  await assert.rejects(auth.accessToken(), /YouTube login missing: run `npx tsx src\/cli.ts login`/);
+  await assert.rejects(auth.accessToken(), /YouTube isn't connected: press Connect YouTube/);
   const { writeJSON } = await import("../src/lib/store.ts");
   writeJSON(tokenPath(dataDir), { refresh_token: "r1", scope: GRANTED, created: "x" });
   assert.equal(await auth.accessToken(), "AT1");
@@ -83,9 +83,9 @@ test("access tokens are refreshed on demand, cached, and a revoked login says to
   assert.equal(await auth.accessToken(), "AT2"); // expired: refreshed
   assert.equal(google.bodies[0]?.grant_type, "refresh_token");
   clock += 3600_000;
-  await assert.rejects(auth.accessToken(), /expired or was revoked: run `npx tsx src\/cli.ts login` again/);
+  await assert.rejects(auth.accessToken(), /expired or was removed: press Connect YouTube again/);
 });
 
 test("without the OAuth client in .env, a clear error", async (t) => {
-  assert.throws(() => login({ dataDir: dir(t) }), /add YT_CLIENT_ID and YT_CLIENT_SECRET to \.env/);
+  assert.throws(() => login({ dataDir: dir(t) }), /No YouTube app to sign in with: add your own in Profile → Connections/);
 });

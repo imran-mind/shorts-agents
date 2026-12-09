@@ -92,9 +92,13 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
   const provider = deps.provider ?? "claude";
   const out: KeyCheck[] = [];
 
-  // YouTube API key: videoCategories costs 1 quota unit.
+  // YouTube API key: videoCategories costs 1 quota unit. E19: the site's shared key is the site's to check.
+  const sharedKey = env.SHORTS_YT_KEY === "shared";
+  const sharedApp = env.SHORTS_YT_APP === "shared";
   out.push(
-    !set("YT_API_KEY")
+    sharedKey
+      ? { what: "YouTube API key", ok: true, text: "The site's key: nothing to add" }
+      : !set("YT_API_KEY")
       ? { what: "YouTube API key", ok: false, text: "Not added: research and view counts need it (Profile → Connections → YouTube)" }
       : await attempt("YouTube API key", async () => {
           const r = await getJson(f, `https://www.googleapis.com/youtube/v3/videoCategories?part=id&regionCode=US&key=${encodeURIComponent(env.YT_API_KEY!.trim())}`);
@@ -105,17 +109,17 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
   // YouTube login: the client ID/secret are proven by refreshing the saved token.
   const what = "YouTube login";
   if (!set("YT_CLIENT_ID") || !set("YT_CLIENT_SECRET")) out.push({ what, ok: false, text: "Add your client ID and client secret, then press Connect YouTube" });
-  else if (!deps.youtube?.connected) out.push({ what, ok: false, text: "Keys saved: press Connect YouTube" });
+  else if (!deps.youtube?.connected) out.push({ what, ok: false, text: sharedApp ? "Press Connect YouTube (the site's app: no keys needed)" : "Keys saved: press Connect YouTube" });
   else
     out.push(
       await attempt(what, async () => {
         try {
           await deps.youtube!.accessToken();
-          return { what, ok: true, text: "Connected" };
+          return { what, ok: true, text: sharedApp ? "Connected (the site's app)" : "Connected" };
         } catch (e) {
           const m = e instanceof Error ? e.message : "";
           return /invalid_grant|expired|revoked/i.test(m)
-            ? { what, ok: false, text: "Google ended the login (an app in \"Testing\" does after 7 days): switch your app to \"In production\", then Connect YouTube again" }
+            ? { what, ok: false, text: sharedApp ? "Google ended the connection (it does after 7 days while the site's app is being tested): press Connect YouTube again" : "Google ended the login (an app in \"Testing\" does after 7 days): switch your app to \"In production\", then Connect YouTube again" }
             : /invalid_client|unauthorized_client/i.test(m)
               ? { what, ok: false, text: "Google refused the client ID or secret: paste both again, then Connect YouTube" }
               : { what, ok: false, text: "The login didn't refresh: press Connect YouTube again" };

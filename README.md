@@ -118,7 +118,8 @@ With login on, every email is its own user with their own channel, profile, vide
 3. While the OAuth consent screen is in *Testing*, add each user's Google account under **Test users** (up to 100). Opening it to everyone needs Google's verification.
 4. A new user signs in, presses **Connect YouTube** on Profile, signs in to Google, and their channel fills in. Their Telegram bot (optional) goes on the Connect page.
    - Uploads go to the user's own channel even with your shared keys: the Google account they sign in with decides the channel.
-   - Optionally, a user can enter **their own Google app** on the Connect page: a Web application OAuth client with the redirect URI shown there, plus an API key. Their own keys replace yours for them only: they get their own quota, and they are a test user of their own project, so they don't need you to add them.
+   - **The site's YouTube app (E19)**: with `SHARED_YT_CLIENT_ID`, `SHARED_YT_CLIENT_SECRET` and `SHARED_YT_API_KEY` set, a user needs no keys at all: they only press Connect YouTube. Each gets a share of the site's daily quota (`YT_SHARED_UNITS_PER_USER`, default 3,000). Set up, verification and more quota: [deploy/GOOGLE-APP.md](deploy/GOOGLE-APP.md).
+   - Optionally, a user can enter **their own Google app** (Profile → Connections → YouTube → Advanced): a Web application OAuth client with the redirect URI shown there, plus an API key. Their own keys replace yours for them only: they get their own quota, and they are a test user of their own project, so they don't need you to add them.
 5. `cli tick` now goes through every user.
 
 ### Deploy to Google Cloud (E15)

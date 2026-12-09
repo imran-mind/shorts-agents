@@ -9,7 +9,7 @@ import { scriptSchema, type Posted } from "../lib/schemas.ts";
 import { shown } from "../lib/scriptCheck.ts";
 import { localDate, ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { telegramFromEnv, type Telegram } from "../lib/telegram.ts";
-import { createUploader, type Uploader } from "../lib/youtube.ts";
+import { createUploader, quotaLimit, type Uploader } from "../lib/youtube.ts";
 import { approvalOf } from "./approval.ts";
 import { uploadPrivate } from "./draft.ts";
 import { markMade } from "./strategy.ts";
@@ -108,11 +108,11 @@ export interface PublishDeps {
   blob?: () => BlobStore | null;
 }
 
-/** An uploader when the OAuth client is in .env and `login` has been run. */
+/** An uploader when there's a YouTube app (the user's own or the site's, E19) and YouTube is connected. */
 export function uploaderFromEnv(dataDir: string): Uploader | null {
   const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir });
   if (!process.env.YT_CLIENT_ID || !process.env.YT_CLIENT_SECRET || !auth.loggedIn()) return null;
-  return createUploader({ accessToken: () => auth.accessToken() });
+  return createUploader({ accessToken: () => auth.accessToken(), units: { dataDir, today: defaultStore.today, limit: () => quotaLimit(process.env, "write") } });
 }
 
 const defaultDeps = (): PublishDeps => ({

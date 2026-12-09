@@ -127,6 +127,8 @@ export interface YouTubeDeps {
   apiKey: () => string | undefined;
   today: () => string;
   fetch?: typeof fetch;
+  /** E19: today's units for this user (default the project's 10,000). */
+  limit?: () => number;
 }
 
 export const cachePath = (dataDir: string, date: string) => join(dataDir, "cache", `youtube-${date}.json`);
@@ -135,6 +137,39 @@ export const cachePath = (dataDir: string, date: string) => join(dataDir, "cache
 export function unitsUsed(dataDir: string, date: string): number {
   const path = cachePath(dataDir, date);
   return cacheFile.parse(readJSON(path, {})).units;
+}
+
+/** E19: what an upload and a custom thumbnail cost (Google's quota table). */
+export const UPLOAD_UNITS = 1600;
+export const THUMBNAIL_UNITS = 50;
+/** E19: a user's daily share of the site's shared YouTube app, unless YT_SHARED_UNITS_PER_USER says otherwise. */
+export const SHARED_UNITS_DEFAULT = 3000;
+
+/**
+ * E19: the units this user may spend today. On the site's shared app (its API key for reads, its OAuth client for
+ * uploads) a user other than the owner gets a share of the one project quota; otherwise the project's full quota.
+ */
+export function quotaLimit(env: NodeJS.ProcessEnv, what: "read" | "write"): number {
+  const shared = what === "read" ? env.SHORTS_YT_KEY === "shared" : env.SHORTS_YT_APP === "shared";
+  if (!shared || env.SHORTS_OWNER === "1") return DAILY_QUOTA;
+  const n = Math.floor(Number(env.YT_SHARED_UNITS_PER_USER));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, DAILY_QUOTA) : SHARED_UNITS_DEFAULT;
+}
+
+/** The message when a call would go over today's units (a share, or the whole project's guard). */
+export function overQuota(used: number, limit: number, what: string, cost: number): string {
+  return limit < DAILY_QUOTA
+    ? `Today's share of YouTube is used up (${used} of ${limit} units; ${what} costs ${cost}): it resets at midnight Pacific time, or use your own Google app (Profile → Connections → YouTube → Advanced)`
+    : `YouTube quota guard: ${used} of ${limit} units used today, and ${what} costs ${cost}. Try again tomorrow.`;
+}
+
+/** E19: counts `cost` units into the user's day before a call (Google counts a call even if it fails), or throws. */
+export function spendUnits(dataDir: string, date: string, cost: number, limit: number, what: string): void {
+  const path = cachePath(dataDir, date);
+  const cache = cacheFile.parse(readJSON(path, {}));
+  if (cache.units + cost > limit) throw new Error(overQuota(cache.units, limit, what, cost));
+  cache.units += cost;
+  writeJSON(path, cache);
 }
 
 function apiError(endpoint: Endpoint, status: number, body: unknown): Error {
@@ -166,10 +201,8 @@ export function createYouTube(deps: YouTubeDeps) {
     const key = deps.apiKey();
     if (!key) throw new YouTubeKeyMissing();
     const cost = COST[endpoint];
-    if (cache.units + cost > DAILY_QUOTA)
-      throw new Error(
-        `YouTube quota guard: ${cache.units} of ${DAILY_QUOTA} units used today, and ${endpoint} costs ${cost}. Try again tomorrow.`,
-      );
+    const limit = deps.limit?.() ?? DAILY_QUOTA;
+    if (cache.units + cost > limit) throw new Error(overQuota(cache.units, limit, endpoint, cost));
 
     // Google counts a request even if it fails, so count it before sending.
     cache.units += cost;
@@ -312,6 +345,7 @@ export const youtube = createYouTube({
   dataDir: store.dataDir,
   apiKey: () => process.env.YT_API_KEY,
   today: store.today,
+  limit: () => quotaLimit(process.env, "read"),
 });
 
 // ---------- Upload (OAuth; only after the API audit passes) ----------
@@ -346,19 +380,28 @@ async function uploadError(what: string, res: Response): Promise<Error> {
   const reasons = body.error?.errors?.map((e) => e.reason) ?? [];
   if (reasons.includes("quotaExceeded")) return new Error(`YouTube ${what}: today's quota is used up (an upload costs 1,600 units); it resets at midnight Pacific time`);
   if (reasons.includes("uploadLimitExceeded")) return new Error(`YouTube ${what}: the channel's daily upload limit is reached`);
-  if (res.status === 401) return new Error(`YouTube ${what}: login rejected: run \`npx tsx src/cli.ts login\``);
+  if (res.status === 401) return new Error(`YouTube ${what}: the connection was refused: press Connect YouTube again (Profile)`);
   if (res.status === 403 && /verif|phone/i.test(body.error?.message ?? "")) return new Error(`YouTube ${what}: ${body.error?.message} (custom thumbnails need a verified channel)`);
   return new Error(`YouTube ${what} failed (HTTP ${res.status}): ${body.error?.message ?? "no details"}`);
 }
 
 /** Resumable videos.insert and thumbnails.set, with an OAuth access token. */
-export function createUploader(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch; readFile?: (path: string) => Promise<Uint8Array<ArrayBuffer>> }) {
+/** E19: where an uploader counts its units (the user's day, and their limit). */
+export interface UploadUnits {
+  dataDir: string;
+  today: () => string;
+  limit: () => number;
+}
+
+export function createUploader(deps: { accessToken: () => Promise<string>; fetch?: typeof fetch; readFile?: (path: string) => Promise<Uint8Array<ArrayBuffer>>; units?: UploadUnits }) {
+  const spend = (cost: number, what: string) => deps.units && spendUnits(deps.units.dataDir, deps.units.today(), cost, deps.units.limit(), what);
   const doFetch = deps.fetch ?? retrying(fetch); // writes only retried on 429
   const read = deps.readFile ?? (async (p: string) => new Uint8Array(await (await import("node:fs/promises")).readFile(p)));
   const auth = async () => ({ authorization: `Bearer ${await deps.accessToken()}` });
   return {
     /** Uploads the video scheduled at publishAt. Returns the video ID. */
     async upload(v: UploadInput): Promise<string> {
+      spend(UPLOAD_UNITS, "an upload");
       const bytes = await read(v.file);
       const start = await doFetch(`${UPLOAD_API}videos?uploadType=resumable&part=snippet,status`, {
         method: "POST",
@@ -375,6 +418,7 @@ export function createUploader(deps: { accessToken: () => Promise<string>; fetch
       return video.id;
     },
     async setThumbnail(videoId: string, jpg: string): Promise<void> {
+      spend(THUMBNAIL_UNITS, "a thumbnail");
       const res = await doFetch(`${UPLOAD_API}thumbnails/set?videoId=${encodeURIComponent(videoId)}`, {
         method: "POST",
         headers: { ...(await auth()), "content-type": "image/jpeg" },

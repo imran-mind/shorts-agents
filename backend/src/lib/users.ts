@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { liveLock } from "../autorun.ts";
 import type { Config } from "./schemas.ts";
-import { checkSecret, OWN_ONLY_NAMES, secretBox, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
+import { checkSecret, hasSharedYouTube, OWN_ONLY_NAMES, secretBox, SHARED_YT_NAMES, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
 
 import { createStore, type StorageInfo, type Store } from "./store.ts";
 import { dailyVideoLimit } from "./limits.ts";
@@ -159,6 +159,7 @@ export function createUsers(deps: UsersDeps) {
      * The environment a user's job runs with, the same rule for everyone, the owner included (E16): only the keys they
      * saved in Profile → Connections (YouTube app, Claude, OpenAI, Telegram). The .env values of those, and Claude's
      * other sign-ins (this machine's login), are taken out; .env keeps the app's own settings (MongoDB, SMTP, voice…).
+     * E19: a user with no YouTube app of their own gets the site's shared one (SHARED_YT_* → YT_*, SHORTS_YT_APP).
      */
     async envFor(u: Pick<UserContext, "userId" | "owner" | "store">): Promise<NodeJS.ProcessEnv> {
       const env: NodeJS.ProcessEnv = { ...deps.env, SHORTS_USER_ID: u.userId, SHORTS_DATA_DIR: u.store.dataDir };
@@ -173,6 +174,17 @@ export function createUsers(deps: UsersDeps) {
       const saved = await deps.dir.secrets(u.userId);
       const b = Object.keys(saved).length ? sealer() : null;
       for (const n of USER_SECRET_NAMES) if (saved[n] && b) env[n] = b.open(saved[n]);
+      // E19: no YouTube app of their own → the site's shared one (the OAuth pair together; the API key on its own).
+      if (!env.YT_CLIENT_ID && !env.YT_CLIENT_SECRET && hasSharedYouTube(deps.env)) {
+        env.YT_CLIENT_ID = deps.env.SHARED_YT_CLIENT_ID!.trim();
+        env.YT_CLIENT_SECRET = deps.env.SHARED_YT_CLIENT_SECRET!.trim();
+        env.SHORTS_YT_APP = "shared";
+      } else if (env.YT_CLIENT_ID && env.YT_CLIENT_SECRET) env.SHORTS_YT_APP = "own";
+      if (!env.YT_API_KEY && deps.env.SHARED_YT_API_KEY?.trim()) {
+        env.YT_API_KEY = deps.env.SHARED_YT_API_KEY.trim();
+        env.SHORTS_YT_KEY = "shared";
+      }
+      for (const n of Object.values(SHARED_YT_NAMES)) delete env[n];
       return env;
     },
     /** The key names this user saved themselves (not the shared ones). */

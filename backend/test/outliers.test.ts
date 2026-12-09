@@ -205,7 +205,7 @@ test("without a YouTube key: no outliers today, and no calls", async (t) => {
   const state = s.store.runState("2026-11-28");
   await run(state, s.deps);
   assert.deepEqual(state.outliers, []);
-  assert.match(state.log.at(-1) ?? "", /no YT_API_KEY in \.env, so no outliers today/);
+  assert.match(state.log.at(-1) ?? "", /no YouTube API key \(Profile → Connections → YouTube\), so no outliers today/);
   assert.deepEqual([s.scanned, s.searched], [[], []]);
 });
 
