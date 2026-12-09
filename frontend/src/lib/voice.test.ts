@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Connections } from "@contract";
-import { canClone, ENGINE_NEEDS, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
+import type { CloneLanguage, Connections } from "@contract";
+import { canClone, ENGINE_NEEDS, recordingLanguage, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
 import { clock, encodeWav, level, resample } from "./wav.ts";
 
 const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false };
@@ -65,4 +65,13 @@ test("Sarvam voices (S18.6): labels, groups by language, and a built-in voice ne
   assert.equal(voiceNow("sarvam", key, {}, "clone").text, "Free Kokoro voice: record your voice for Sarvam");
   assert.equal(voiceNow("sarvam", key, { sarvam: { at: "x" } }, "clone").short, "Your own voice");
   assert.equal(sarvamChoice({ language: "hinglish", sarvamVoice: "a", sarvamHinglishVoice: "b" }), "b");
+});
+
+test("recording language (S18.7): Hindi for a Hinglish channel, English otherwise, the first one when it isn't offered", () => {
+  const lang = (code: CloneLanguage["code"]): CloneLanguage => ({ code, label: code, script: code === "hi-IN" ? "Devanagari" : "Latin", htmlLang: code.slice(0, 2), paragraph: code });
+  const both = [lang("en-IN"), lang("hi-IN")];
+  assert.equal(recordingLanguage(both, "english")?.code, "en-IN");
+  assert.equal(recordingLanguage(both, "hinglish")?.code, "hi-IN");
+  assert.equal(recordingLanguage([lang("en-IN")], "hinglish")?.code, "en-IN");
+  assert.equal(recordingLanguage([], "english"), undefined);
 });

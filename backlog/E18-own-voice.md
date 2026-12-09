@@ -61,13 +61,14 @@ Owner (2026-12-09): Sarvam lists its built-in voices too (`bulbul:v4-flash`, by 
 Owner (2026-12-09): the user picks the language they record in (English, Hindi; more later), separate from the video language. Hindi is read in Devanagari, not Roman Hinglish, so the clone hears real Hindi sounds. The language goes to the provider and is saved with the clone. The Hindi paragraph below was approved by the owner on 2026-12-09.
 
 ### S18.7 Recording language: the scripts and the API
-Status: todo · Depends on: S18.6
-- [ ] `backend/src/lib/clonescripts.ts` (no imports): `CLONE_LANGUAGES` array `{ code: "en-IN" | "hi-IN", label, script: "Latin" | "Devanagari", htmlLang: "en" | "hi", paragraph }`; adding a language is one entry. `CLONE_PARAGRAPHS` leaves `voices.ts` (the Roman Hinglish paragraph goes; Hinglish users read Hindi).
-- [ ] The Hindi paragraph is in Devanagari, 30–60 s, gender-neutral, with the aspirated (ख घ छ झ ठ ढ थ ध फ भ), retroflex (ट ड ण ड़) and nasal (ं ँ) sounds, every vowel sign, a question and an exclamation:
+Status: done (2026-12-09) · Depends on: S18.6
+- [x] `backend/src/lib/clonescripts.ts` (no imports): `CLONE_LANGUAGES` array `{ code: "en-IN" | "hi-IN", label, script: "Latin" | "Devanagari", htmlLang: "en" | "hi", paragraph }`; adding a language is one entry. `CLONE_PARAGRAPHS` leaves `voices.ts` (the Roman Hinglish paragraph goes; Hinglish users read Hindi).
+- [x] The Hindi paragraph is in Devanagari, 30–60 s, gender-neutral, with the aspirated (ख घ छ झ ठ ढ थ ध फ भ), retroflex (ट ड ण ड़) and nasal (ं ँ) sounds, every vowel sign, a question and an exclamation:
   > नमस्ते! यह मेरी अपनी आवाज़ है, ताकि मेरे वीडियो बिल्कुल मेरे जैसे सुनाई दें। हर सुबह की शुरुआत अदरक वाली चाय से होती है: खिड़की खुलती है, ठंडी हवा आती है, और थोड़ी देर सब शांत रहता है। फिर लैपटॉप खुलता है और पता चलता है कि रात में क्या टूट गया। कभी झटपट ठीक हो जाता है, तो कभी पूरी दोपहर गड़बड़ ढूँढने में निकल जाती है। क्या आपने कभी सोचा है कि एक छोटा-सा बटन दबाने पर जवाब आने में तीन सेकंड क्यों लगते हैं? अक्सर इसका कारण सामने ही छिपा होता है: धीमा डेटाबेस, भूला हुआ कैश, या बहुत दूर बैठा सर्वर। आज इसे धीरे-धीरे, सच्चे आँकड़ों और आसान उदाहरणों के साथ समझते हैं। घबराइए मत, यह जितना कठिन लगता है, उतना है नहीं! तो चलिए, शुरू करते हैं। सुनने के लिए धन्यवाद!
-- [ ] `POST /api/voice/clone?…&lang=en-IN|hi-IN`: any other value → 400 "Pick a recording language"; Sarvam gets it as `language`; Fish gets that language's paragraph as `texts`.
-- [ ] `video.clones[provider]` gains `language` (default `"en-IN"`, so saved clones still load); `/api/state` shows `{ at, language }` per clone and `cloneLanguages` (code, label, script, htmlLang, paragraph) instead of `cloneParagraphs`.
-- [ ] Tests: a Hindi clone sends `hi-IN` to Sarvam and the Devanagari text to Fish and saves `language`; a bad `lang` is refused; an old clone record without `language` parses as `en-IN`.
+- [x] `POST /api/voice/clone?…&lang=en-IN|hi-IN`: any other value → 400 "Pick a recording language"; Sarvam gets it as `language`; Fish gets that language's paragraph as `texts`.
+- [x] `video.clones[provider]` gains `language` (default `"en-IN"`, so saved clones still load); `/api/state` shows `{ at, language }` per clone and `cloneLanguages` (code, label, script, htmlLang, paragraph) instead of `cloneParagraphs`.
+- [x] Tests: a Hindi clone sends `hi-IN` to Sarvam and the Devanagari text to Fish and saves `language`; a bad `lang` is refused; an old clone record without `language` parses as `en-IN`.
+- [x] Extra: until S18.8 adds the dropdown, the recording screen reads in Hindi for a Hinglish channel and English otherwise (`recordingLanguage` in `frontend/src/lib/voice.ts`), so the dashboard works on the new API.
 
 ### S18.8 Recording language: the dropdown and the Hindi script on screen
 Status: todo · Depends on: S18.7

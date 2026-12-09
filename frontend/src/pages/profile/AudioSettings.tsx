@@ -10,7 +10,7 @@ import type { ApiMessage, AppState, CloneProvider, KeysBody, Language, Profile, 
 import { useAppState } from "../../api/AppState.tsx";
 import { post, postAudio, postForAudio, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
-import { canClone, CLONE, ENGINE_NEEDS, isEngine, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
+import { canClone, CLONE, ENGINE_NEEDS, isEngine, recordingLanguage, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
 import { clock, encodeWav, level, resample } from "../../lib/wav.ts";
 import { dayLabel } from "../../lib/format.ts";
 
@@ -220,6 +220,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
   const wav = useRef<Uint8Array | null>(null);
   const rec = useRef<{ stop(): void } | null>(null);
   const limits = p.cloneSeconds;
+  const readIn = recordingLanguage(p.cloneLanguages, p.language); // S18.7; the user picks it in S18.8
 
   // Leaving the page stops the microphone and frees the recording.
   useEffect(() => () => rec.current?.stop(), []);
@@ -280,7 +281,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
     if (!wav.current) return;
     setPhase("sending");
     try {
-      const r = await postAudio<VoiceCloned>(`/api/voice/clone${q({ provider, consent: "1", lang: p.language })}`, wav.current);
+      const r = await postAudio<VoiceCloned>(`/api/voice/clone${q({ provider, consent: "1", lang: readIn?.code ?? "en-IN" })}`, wav.current);
       setNote({ text: r.message, cls: "ok" });
       wav.current = null;
       setUrl(null);
@@ -327,7 +328,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
       {recorder && keySaved && (
         <div className="rec">
           <p className="small">Find a quiet room, hold the microphone about a hand's width away, and read this aloud at your normal pace (about {Math.round(limits.min * 2)} seconds):</p>
-          <blockquote id="a-para" lang={p.language === "hinglish" ? "hi-Latn" : "en"}>{p.cloneParagraphs[p.language]}</blockquote>
+          <blockquote id="a-para" lang={readIn?.htmlLang}>{readIn?.paragraph}</blockquote>
           <label className="check">
             <input type="checkbox" id="a-consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={phase === "sending"} />
             <span>This is my own voice. I agree to send this recording to {name} to make a private copy of my voice, used only for my videos. I can delete it here at any time.</span>

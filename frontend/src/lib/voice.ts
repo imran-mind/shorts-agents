@@ -1,5 +1,5 @@
 // Audio settings (E18): what each voice engine needs, and the one line that says which voice the videos use now.
-import type { CloneProvider, Connections, UserKeyName } from "@contract";
+import type { CloneLanguage, CloneLanguageCode, CloneProvider, Connections, UserKeyName } from "@contract";
 
 export type EngineId = "kokoro" | "google" | "fish" | "sarvam";
 
@@ -64,6 +64,15 @@ export function sarvamGroups(language: "english" | "hinglish", ids: readonly str
 /** The Sarvam voice chosen for the profile's video language. */
 export const sarvamChoice = (p: { language: string; sarvamVoice: string; sarvamHinglishVoice: string }): string =>
   p.language === "hinglish" ? p.sarvamHinglishVoice : p.sarvamVoice;
+
+/**
+ * S18.7: the recording language and its paragraph for a video language: Hindi (Devanagari) for Hinglish channels,
+ * English otherwise; the first language when that one isn't offered. S18.8 lets the user pick it.
+ */
+export function recordingLanguage(langs: readonly CloneLanguage[], videoLanguage: string): CloneLanguage | undefined {
+  const want: CloneLanguageCode = videoLanguage === "hinglish" ? "hi-IN" : "en-IN";
+  return langs.find((l) => l.code === want) ?? langs[0];
+}
 
 /** Whether a recording can be sent: long enough, not too long, and consent given. */
 export function canClone(seconds: number, consent: boolean, limits: { min: number; max: number }): string | null {
