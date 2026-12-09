@@ -57,3 +57,24 @@ Owner (2026-12-09): Sarvam lists its built-in voices too (`bulbul:v4-flash`, by 
 - [x] Removing a Sarvam clone puts a `clone` choice back to the default voice; a new user never starts on a clone.
 - [x] Unit tests, a Playwright test (pick, play sample, save) and docs.
 - [x] Extra: `voice.py` sends the cloned-voice call to Sarvam as JSON (it was a form, which Sarvam's API doesn't take); Kokoro has no sample (it runs on the server) and says so.
+
+Owner (2026-12-09): the user picks the language they record in (English, Hindi; more later), separate from the video language. Hindi is read in Devanagari, not Roman Hinglish, so the clone hears real Hindi sounds. The language goes to the provider and is saved with the clone. The Hindi paragraph below was approved by the owner on 2026-12-09.
+
+### S18.7 Recording language: the scripts and the API
+Status: todo · Depends on: S18.6
+- [ ] `backend/src/lib/clonescripts.ts` (no imports): `CLONE_LANGUAGES` array `{ code: "en-IN" | "hi-IN", label, script: "Latin" | "Devanagari", htmlLang: "en" | "hi", paragraph }`; adding a language is one entry. `CLONE_PARAGRAPHS` leaves `voices.ts` (the Roman Hinglish paragraph goes; Hinglish users read Hindi).
+- [ ] The Hindi paragraph is in Devanagari, 30–60 s, gender-neutral, with the aspirated (ख घ छ झ ठ ढ थ ध फ भ), retroflex (ट ड ण ड़) and nasal (ं ँ) sounds, every vowel sign, a question and an exclamation:
+  > नमस्ते! यह मेरी अपनी आवाज़ है, ताकि मेरे वीडियो बिल्कुल मेरे जैसे सुनाई दें। हर सुबह की शुरुआत अदरक वाली चाय से होती है: खिड़की खुलती है, ठंडी हवा आती है, और थोड़ी देर सब शांत रहता है। फिर लैपटॉप खुलता है और पता चलता है कि रात में क्या टूट गया। कभी झटपट ठीक हो जाता है, तो कभी पूरी दोपहर गड़बड़ ढूँढने में निकल जाती है। क्या आपने कभी सोचा है कि एक छोटा-सा बटन दबाने पर जवाब आने में तीन सेकंड क्यों लगते हैं? अक्सर इसका कारण सामने ही छिपा होता है: धीमा डेटाबेस, भूला हुआ कैश, या बहुत दूर बैठा सर्वर। आज इसे धीरे-धीरे, सच्चे आँकड़ों और आसान उदाहरणों के साथ समझते हैं। घबराइए मत, यह जितना कठिन लगता है, उतना है नहीं! तो चलिए, शुरू करते हैं। सुनने के लिए धन्यवाद!
+- [ ] `POST /api/voice/clone?…&lang=en-IN|hi-IN`: any other value → 400 "Pick a recording language"; Sarvam gets it as `language`; Fish gets that language's paragraph as `texts`.
+- [ ] `video.clones[provider]` gains `language` (default `"en-IN"`, so saved clones still load); `/api/state` shows `{ at, language }` per clone and `cloneLanguages` (code, label, script, htmlLang, paragraph) instead of `cloneParagraphs`.
+- [ ] Tests: a Hindi clone sends `hi-IN` to Sarvam and the Devanagari text to Fish and saves `language`; a bad `lang` is refused; an old clone record without `language` parses as `en-IN`.
+
+### S18.8 Recording language: the dropdown and the Hindi script on screen
+Status: todo · Depends on: S18.7
+- [ ] A "Recording language" select (`#a-clone-lang`) above Record, filled from `cloneLanguages`; the script (`#a-para`) changes with it and carries `lang="hi"` / `lang="en"`.
+- [ ] Devanagari shows in Noto Sans Devanagari (added to the existing Google Fonts link in `index.html`; the CSP already allows it), a little larger and with more line height.
+- [ ] Default: the language of this provider's clone, else the last pick (`localStorage`), else Hindi for a Hinglish channel and English otherwise.
+- [ ] Changing the language after a recording shows a warning (`#a-lang-warn`) with Record again; Use this recording stays off until the recording and the script match (or the user switches back). The select is off while recording or sending.
+- [ ] "Cloned on … · Hindi" shows the clone's language; the upload sends the chosen code.
+- [ ] Unit tests for the helpers (`defaultCloneLanguage`, `canClone` with a mismatch); Playwright: pick Hindi → Devanagari script → record (fake microphone) → change language warns → switch back → the upload sends `lang=hi-IN`. The English flow's test still passes.
+- [ ] Docs: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, the config shape in `tech-stack.md` (`video.clones[].language`).
