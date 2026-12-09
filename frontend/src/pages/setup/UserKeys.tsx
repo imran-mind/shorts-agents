@@ -151,6 +151,9 @@ export function AiKeys({ state, keys = true }: { state: AppState; keys?: boolean
     <>
       <AiForm ai={ai} saved={keys ? savedKeys(state) : null} />
       <p className="small" id="ai-spend">This month: {money(ai.spend.claude)} Claude · {money(ai.spend.openai)} OpenAI</p>
+      {ai.claudeLogin && ai.provider === "claude" && (
+        <p className="small" id="ai-local">Running locally: Claude uses this computer's Claude login, not your key. The hosted site uses your key.</p>
+      )}
       {ai.missing && <p className="small err" id="ai-missing" role="status">{ai.missing}</p>}
       <p className="small">Video edits and the frame check always use Claude: without a Claude key the frame check is skipped.</p>
     </>

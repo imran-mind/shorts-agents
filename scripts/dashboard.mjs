@@ -10,7 +10,8 @@ const dev = process.argv.includes("--dev");
 const API_PORT = process.env.API_PORT ?? "4788";
 const FRONTEND_PORT = process.env.FRONTEND_PORT ?? "4789";
 const vite = join(ROOT, "node_modules", "vite", "bin", "vite.js");
-const env = { ...process.env, FRONTEND_PORT, API_URL: `http://127.0.0.1:${API_PORT}` };
+// SHORTS_LOCAL: this runs on your own computer, so Claude uses its Claude login, not an API key (never in the Docker image).
+const env = { ...process.env, FRONTEND_PORT, API_URL: `http://127.0.0.1:${API_PORT}`, SHORTS_LOCAL: "1" };
 
 if (!dev) {
   const b = spawnSync(process.execPath, [vite, "build"], { cwd: join(ROOT, "frontend"), stdio: "inherit", env });

@@ -46,3 +46,14 @@ Status: done (2026-12-09) · Depends on: S18.4
 - [x] `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `architecture.md`, `tech-stack.md` and the root `CLAUDE.md` describe it.
 - [x] Typecheck, unit and end-to-end tests pass.
 - [x] Extra: an older saved-keys record now copies the Fish Audio and Sarvam keys from .env once (`IMPORTED_BEFORE_VOICE` is a fixed list), with a test.
+
+### S18.6 Sarvam's own voices, and a sample of any voice
+Status: done (2026-12-09) · Depends on: S18.5
+Owner (2026-12-09): Sarvam lists its built-in voices too (`bulbul:v4-flash`, by the video's language), and every voice can be heard before picking it.
+- [x] Config `video.sarvamVoice` / `video.sarvamHinglishVoice`: a Sarvam voice for that language or `clone`; a built-in voice needs only the key.
+- [x] `voice.py` voices built-in Sarvam voices with `/text-to-speech` (v4-flash, 24 kHz WAV); the cloned voice call sends JSON, as Sarvam's API expects.
+- [x] `POST /api/voice/preview` plays one short sentence in the chosen voice (Google, Sarvam built-in or clone, Fish clone) on the user's own key; one at a time; kept in memory for an hour; never written to disk.
+- [x] Audio settings: two Sarvam selects (English, Hinglish) with "Your voice" and the built-in voices grouped, and a Play sample button next to every voice choice and cloned voice.
+- [x] Removing a Sarvam clone puts a `clone` choice back to the default voice; a new user never starts on a clone.
+- [x] Unit tests, a Playwright test (pick, play sample, save) and docs.
+- [x] Extra: `voice.py` sends the cloned-voice call to Sarvam as JSON (it was a form, which Sarvam's API doesn't take); Kokoro has no sample (it runs on the server) and says so.

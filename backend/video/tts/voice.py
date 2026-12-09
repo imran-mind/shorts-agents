@@ -263,27 +263,29 @@ def fish_line(text: str, voice: str, key: str, model: str, rate: float):
     return to_mono_24k(data, sr)
 
 
-def multipart(fields: dict[str, str]) -> tuple[bytes, str]:
-    """A multipart/form-data body of plain text fields, and its content type."""
-    import uuid
-
-    boundary = uuid.uuid4().hex
-    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items()]
-    return ("".join(parts) + f"--{boundary}--\r\n").encode("utf-8"), f"multipart/form-data; boundary={boundary}"
+SARVAM_MODEL = "bulbul:v4-flash"  # its built-in voices only work on this model (lib/voices.ts SARVAM_MODEL)
 
 
-def sarvam_line(text: str, voice: str, key: str, lang: str):
-    """One line in the user's cloned voice from Sarvam (POST /voices/clone with the voice id), as 24 kHz mono."""
+def sarvam_line(text: str, voice: str, key: str, lang: str, clone: bool, rate: float):
+    """One line from Sarvam as 24 kHz mono: the user's cloned voice (POST /voices/clone with the voice id), or one of its
+    built-in voices (POST /text-to-speech, bulbul:v4-flash). Both take JSON and answer with base64 audio."""
     import base64
     import io
     import urllib.request
 
     import soundfile as sf
 
-    data, ctype = multipart({"voice_id": voice, "text": text[:1000], "language_code": lang})
+    if clone:
+        url, body = "https://api.sarvam.ai/voices/clone", {"voice_id": voice, "text": text[:1000], "language_code": lang}
+    else:
+        url = "https://api.sarvam.ai/text-to-speech"
+        body = {
+            "text": text[:2500], "language_code": lang, "model": SARVAM_MODEL, "speaker": voice, "pace": rate,
+            "speech_sample_rate": SAMPLE_RATE, "output_audio_codec": "wav",
+        }
 
     def request():
-        return urllib.request.Request("https://api.sarvam.ai/voices/clone", data=data, headers={"Content-Type": ctype, "api-subscription-key": key})
+        return urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "api-subscription-key": key})
 
     def read(b: bytes, t: str) -> bytes:
         if "json" not in t:
@@ -346,6 +348,7 @@ def main() -> int:
     ap.add_argument("--voice", default="af_heart", help="Kokoro voice, a Google voice name like en-IN-Chirp3-HD-Fenrir, or a cloned voice's id (fish, sarvam)")
     ap.add_argument("--model", default="s3-pro-free", help="Fish Audio model")
     ap.add_argument("--lang", default="en-IN", help="language code for Sarvam (en-IN, hi-IN)")
+    ap.add_argument("--clone", action="store_true", help="Sarvam: --voice is the user's cloned voice id, not a built-in voice")
     ap.add_argument("--gap", type=float, default=0.25, help="seconds of silence between lines")
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
@@ -388,7 +391,7 @@ def main() -> int:
             if args.engine == "fish":
                 clip = fish_line(spoken(line), args.voice, cloud_key, args.model, args.rate)
             elif args.engine == "sarvam":
-                clip = sarvam_line(spoken(line), args.voice, cloud_key, args.lang)
+                clip = sarvam_line(spoken(line), args.voice, cloud_key, args.lang, args.clone, args.rate)
             else:
                 clip = google_line(spoken(line), args.voice, cloud_key, args.rate)
             voiced = voiced_spans(clip)

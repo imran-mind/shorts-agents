@@ -18,7 +18,7 @@ const TIMEOUT_MS = 120_000;
 const LABEL: Record<CloneProvider, string> = { fish: "Fish Audio", sarvam: "Sarvam" };
 
 /** The provider's own words from an error body, trimmed (never the request, so never the key). */
-async function reason(res: Response): Promise<string> {
+export async function reason(res: Response): Promise<string> {
   const text = await res.text().catch(() => "");
   try {
     const j = JSON.parse(text) as { message?: unknown; detail?: unknown; error?: { message?: unknown } | string };

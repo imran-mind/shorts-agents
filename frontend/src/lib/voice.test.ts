@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Connections } from "@contract";
-import { canClone, ENGINE_NEEDS, voiceNow } from "./voice.ts";
+import { canClone, ENGINE_NEEDS, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
 import { clock, encodeWav, level, resample } from "./wav.ts";
 
 const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false };
@@ -46,4 +46,23 @@ test("level and clock", () => {
   assert.equal(level(new Float32Array(10).fill(0.5)), 1); // loud speech fills the meter
   assert.ok(Math.abs(level(new Float32Array(10).fill(0.1)) - 0.4) < 1e-6);
   assert.deepEqual([clock(0), clock(9.9), clock(83.4)], ["0:00", "0:09", "1:23"]);
+});
+
+test("Sarvam voices (S18.6): labels, groups by language, and a built-in voice needs only the key", () => {
+  assert.equal(sarvamLabel("shubh_en_narration"), "Shubh · narration");
+  assert.equal(sarvamLabel("simran_enhi_banking_expressive"), "Simran · banking expressive");
+  assert.equal(sarvamLabel("clone"), "Your cloned voice");
+  const hi = sarvamGroups("hinglish", ["ritu_hi_reels", "shubh_enhi_ads", "aayan_hi_conversational", "ishita_enhi_companion"]);
+  assert.deepEqual(hi, [
+    { label: "Sarvam voices · Hindi–English mix", ids: ["ishita_enhi_companion", "shubh_enhi_ads"] },
+    { label: "Sarvam voices · Hindi", ids: ["aayan_hi_conversational", "ritu_hi_reels"] },
+  ]);
+  assert.deepEqual(sarvamGroups("english", ["varun_en_ads", "aditi_en_stories"]), [{ label: "Sarvam voices · English (India)", ids: ["aditi_en_stories", "varun_en_ads"] }]);
+
+  const key = { ...none, sarvamVoice: true };
+  assert.deepEqual(voiceNow("sarvam", key, {}, "ritu_en_reels"), { on: true, short: "Sarvam voice", text: "Sarvam voice Ritu · reels" });
+  assert.equal(voiceNow("sarvam", none, {}, "ritu_en_reels").text, "Free Kokoro voice: add your Sarvam key");
+  assert.equal(voiceNow("sarvam", key, {}, "clone").text, "Free Kokoro voice: record your voice for Sarvam");
+  assert.equal(voiceNow("sarvam", key, { sarvam: { at: "x" } }, "clone").short, "Your own voice");
+  assert.equal(sarvamChoice({ language: "hinglish", sarvamVoice: "a", sarvamHinglishVoice: "b" }), "b");
 });

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
 import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
 import { AudioSettings } from "./AudioSettings.tsx";
-import { voiceNow } from "../../lib/voice.ts";
+import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -350,7 +350,7 @@ function Group({ k, title, on, onText, offText, children }: { k: string; title: 
 
 /** E18: the voice's keys and the user's own cloned voice live in Audio settings; here, only which voice speaks now. */
 function VoiceGroup({ state }: { state: AppState }) {
-  const now = voiceNow(state.profile.engine, state.connections, state.profile.clones);
+  const now = voiceNow(state.profile.engine, state.connections, state.profile.clones, sarvamChoice(state.profile));
   return (
     <li className={now.on ? "on" : "off"} data-conn="voice">
       <b>Voice</b>

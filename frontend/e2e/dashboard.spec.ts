@@ -180,7 +180,7 @@ test("profile: voices and engines save; connections say what's missing and how t
   // E18: the voice lives in Audio settings, under Video settings.
   await expect(page.locator("#vset #set-voice")).toHaveCount(0);
   const engine = page.locator("#a-engine");
-  await expect(engine.locator("option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)", "Fish Audio · your own cloned voice", "Sarvam · your own cloned voice (Indian languages)"]);
+  await expect(engine.locator("option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)", "Fish Audio · your own cloned voice", "Sarvam · Indian voices, or your own cloned voice"]);
   await expect(engine).toHaveValue("google");
   const voice = page.locator("#a-voice");
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
@@ -896,6 +896,9 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
   await expect(page.locator("#a-clone-msg")).toHaveText("Your voice is cloned at Fish Audio: the next new video speaks with it");
   await expect(page.locator("#a-clone-state")).toContainText("Cloned on");
   await expect(page.locator("#a-now")).toHaveText("Your own voice (Fish Audio)");
+  // S18.6: the cloned voice can be heard right here.
+  await page.locator("#a-play-clone").click();
+  await expect(page.locator("#a-play-clone-audio")).toHaveAttribute("src", /^blob:/);
 
   // Remove deletes it; videos go back to the free voice until it's recorded again.
   await page.locator("#a-clone-remove").click();
@@ -911,6 +914,48 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
   await page.locator("#a-key-remove").click();
   await expect(page.locator("#a-key")).toHaveValue("");
   await engine.selectOption("google");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText(/Saved: Google/);
+});
+
+test("Sarvam's own voices (S18.6): pick one by language, play a sample, save; the cloned voice waits until it's recorded", async ({ page }) => {
+  await page.goto("/#/profile");
+  await page.locator("#a-engine").selectOption("sarvam");
+  const en = page.locator("#a-sarvam-voice");
+  const hi = page.locator("#a-sarvam-hvoice");
+  await expect(en).toHaveValue("shubh_en_narration");
+  await expect(hi).toHaveValue("shubh_enhi_ads");
+  await expect(en.locator("option")).toHaveCount(63); // 62 voices + "your cloned voice"
+  await expect(hi.locator('optgroup[label="Sarvam voices · Hindi–English mix"] option')).toHaveCount(13);
+  await expect(en.locator('option[value="clone"]')).toBeDisabled(); // not recorded yet
+  await expect(page.locator("#a-sarvam-voice-play")).toBeDisabled(); // samples need the saved key
+  await page.locator("#a-key").fill("sarvam-e2e-key-0123456789abcdef");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText("Saved: Sarvam voices your next new video.");
+  await expect(page.locator("#a-now")).toHaveText("Sarvam voice Shubh · narration"); // no clone needed
+  await expect(page.locator("#a-clone-state")).toContainText("Optional: Sarvam’s own voices above work without it");
+
+  // Try voices before picking: each sample plays from a blob: URL (the CSP allows it).
+  await en.selectOption("ritu_en_reels");
+  await page.locator("#a-sarvam-voice-play").click();
+  await expect(page.locator("#a-sarvam-voice-play-audio")).toHaveAttribute("src", /^blob:/);
+  await page.locator("#a-sarvam-hvoice-play").click();
+  await expect(page.locator("#a-sarvam-hvoice-play-audio")).toHaveAttribute("src", /^blob:/);
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText(/^Saved/);
+  await page.reload();
+  await expect(page.locator("#a-sarvam-voice")).toHaveValue("ritu_en_reels");
+  await expect(page.locator("#a-now")).toHaveText("Sarvam voice Ritu · reels");
+
+  // Phone width: the long voice names don't make the page scroll sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // Back to the start: Google, and the Sarvam key removed.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("#a-key-remove").click();
+  await expect(page.locator("#a-key")).toHaveValue("");
+  await page.locator("#a-engine").selectOption("google");
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText(/Saved: Google/);
 });

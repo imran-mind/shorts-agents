@@ -407,3 +407,10 @@ img.av{object-fit:cover;background:var(--card)}
 .playback{margin-top:10px}
 .playback audio{width:100%;max-width:420px}
 #aset select{width:100%;max-width:100%}
+
+/* S18.6: a voice choice with its Play sample button; wraps on a phone instead of widening the page. */
+#aset .vpick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+#aset .vpick select { flex: 1 1 180px; min-width: 0; width: auto; }
+#aset .sample { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+#aset .sample .small { overflow-wrap: anywhere; }
+#aset .clone .sample { margin: 2px 0 8px; }

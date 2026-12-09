@@ -10,6 +10,8 @@ import { checkSecret, OWN_ONLY_NAMES, secretBox, USER_SECRET_NAMES, type SecretB
 
 import { createStore, type StorageInfo, type Store } from "./store.ts";
 import { dailyVideoLimit } from "./limits.ts";
+import { claudeLoginHere } from "./llm.ts";
+import { CLONE, SARVAM_DEFAULT } from "./voices.ts";
 import { runLockAlive } from "./lock.ts";
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
@@ -34,7 +36,14 @@ export function newUserConfig(base: Config, userId: string): Config {
   // E18: a cloned voice is the owner's own voice: never copied. A new user starts on the free Kokoro voice
   // when the owner speaks with a clone, until they record their own.
   const cloned = c.video.engine === "fish" || c.video.engine === "sarvam";
-  c.video = { ...c.video, clones: {}, engine: cloned ? "kokoro" : c.video.engine };
+  c.video = {
+    ...c.video,
+    clones: {},
+    engine: cloned ? "kokoro" : c.video.engine,
+    // S18.6: never the owner's Sarvam voice choice if it is their clone.
+    sarvamVoice: c.video.sarvamVoice === CLONE ? SARVAM_DEFAULT.english : c.video.sarvamVoice,
+    sarvamHinglishVoice: c.video.sarvamHinglishVoice === CLONE ? SARVAM_DEFAULT.hinglish : c.video.sarvamHinglishVoice,
+  };
   // Archived masters go to the user's own folder inside the archive.
   c.archive = { ...c.archive, root: `${c.archive.root.replace(/[/\\]+$/, "")}/users/${userId}` };
   return c;
@@ -153,7 +162,9 @@ export function createUsers(deps: UsersDeps) {
      */
     async envFor(u: Pick<UserContext, "userId" | "owner" | "store">): Promise<NodeJS.ProcessEnv> {
       const env: NodeJS.ProcessEnv = { ...deps.env, SHORTS_USER_ID: u.userId, SHORTS_DATA_DIR: u.store.dataDir };
-      for (const n of [...OWN_ONLY_NAMES, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"]) delete env[n];
+      // Locally (claudeLoginHere) this computer's Claude login stays: Claude runs on it, not on a key.
+      const login = claudeLoginHere(deps.env) ? [] : ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
+      for (const n of [...OWN_ONLY_NAMES, ...login]) delete env[n];
       env.SHORTS_OWN_KEYS = "1";
       env.SHORTS_OWNER = u.owner ? "1" : "0"; // E17: only the owner's edits may change the shared scene library
       // E17: the user's daily video limit travels with their jobs (the scheduled day and `run --new` check it).

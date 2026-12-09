@@ -9,6 +9,7 @@ import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
 import { SCOPES, tokenPath } from "../src/lib/oauth.ts";
 import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
+import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
 import { allDataDirs, busyJobs, createUsers, memoryDirectory, newUserConfig, userDataDir } from "../src/lib/users.ts";
 import { createConnect, myChannel } from "../src/lib/ytconnect.ts";
 
@@ -486,4 +487,28 @@ test("API, daily video limit (E17): a user's 4th new video today is refused; the
   const refused = await s.post("/api/generate", {}, s.amy);
   assert.deepEqual([refused.status, (await refused.json()).error], [429, "You've made 3 videos today (the limit is 3): it resets at midnight"]);
   assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com"))).SHORTS_DAILY_VIDEOS, "0");
+});
+
+test("users: run locally (npm run dashboard), Claude uses this computer's login, not a key; the hosted image never does", async (t) => {
+  const r = root(t);
+  const base = { ANTHROPIC_API_KEY: "sk-ant-owner", CLAUDE_CODE_OAUTH_TOKEN: "owner-login", PATH: "/bin", SECRETS_KEY: KEY, SHORTS_LOCAL: "1" };
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: base });
+  const boss = await users.forEmail("boss@example.com");
+  await users.saveSecret("owner", "ANTHROPIC_API_KEY", "sk-ant-api03-saved-owner-key-abcdefghij");
+  const env = await users.envFor(boss);
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "owner-login"); // the login stays
+  assert.equal(needKey({ ...env, ANTHROPIC_API_KEY: undefined }, "claude"), null); // no key needed
+  assert.equal(needKey({ ...env, OPENAI_API_KEY: undefined }, "openai"), "Add your OpenAI API key in Profile → Connections"); // OpenAI still needs its key
+  const c = claudeEnv(env);
+  assert.deepEqual([c.ANTHROPIC_API_KEY, c.CLAUDE_CODE_OAUTH_TOKEN, c.SHORTS_LOCAL], [undefined, "owner-login", undefined]); // claude never sees the key
+
+  // The deployed image (NODE_ENV=production): SHORTS_LOCAL changes nothing, every user runs on their own key.
+  const hosted = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { ...base, NODE_ENV: "production" } });
+  const henv = await hosted.envFor(boss);
+  assert.equal(henv.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  assert.equal(claudeEnv(henv).ANTHROPIC_API_KEY, "sk-ant-api03-saved-owner-key-abcdefghij");
+  assert.equal(needKey({ ...henv, ANTHROPIC_API_KEY: undefined }, "claude"), "Add your Claude API key in Profile → Connections");
+  assert.equal(claudeLoginHere({ SHORTS_LOCAL: "1", NODE_ENV: "production" }), false);
+  assert.equal(claudeLoginHere({}), false);
 });

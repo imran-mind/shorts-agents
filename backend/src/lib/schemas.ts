@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLONE_PROVIDERS, FISH_MODEL_IDS, VOICE_ENGINE_IDS } from "./voices.ts";
+import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_ENGINE_IDS } from "./voices.ts";
 
 // ---------- config.json ----------
 // Strict on purpose: a misspelled setting should fail loudly, not be ignored.
@@ -43,7 +43,7 @@ export const configSchema = z.strictObject({
   styles: z.array(z.strictObject({ name: z.string() })).min(1),
   video: z.strictObject({
     project: z.string(),
-    /** "google" needs GOOGLE_TTS_API_KEY; "fish"/"sarvam" (E18) need their key and a cloned voice in `clones`; without them Kokoro `kokoroVoice` is used. */
+    /** "google" needs GOOGLE_TTS_API_KEY; "fish" (E18) needs its key and a cloned voice in `clones`; "sarvam" its key, and a clone when its voice is "clone"; without them Kokoro `kokoroVoice` is used. */
     engine: z.enum(VOICE_ENGINE_IDS),
     /** E18: the Fish Audio model (sent as its `model` header). */
     fishModel: z.enum(FISH_MODEL_IDS).default("s3-pro-free"),
@@ -55,6 +55,9 @@ export const configSchema = z.strictObject({
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */
     hinglishVoice: z.string(),
+    /** S18.6: the Sarvam voice for English / Hinglish videos: a built-in bulbul:v4-flash voice, or "clone" (the user's cloned voice). */
+    sarvamVoice: z.string().refine((v) => isSarvamVoice("english", v), "a Sarvam English voice or clone").default(SARVAM_DEFAULT.english),
+    sarvamHinglishVoice: z.string().refine((v) => isSarvamVoice("hinglish", v), "a Sarvam Hindi voice or clone").default(SARVAM_DEFAULT.hinglish),
     maxFixRounds: z.int().nonnegative(),
   }),
   /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */

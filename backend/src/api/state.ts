@@ -9,9 +9,10 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
-import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, FISH_MODELS } from "../lib/voices.ts";
+import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
 import { OPENAI_MODELS } from "../lib/openai.ts";
+import { claudeLoginHere } from "../lib/llm.ts";
 import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
 
 /** The run mode for the Create videos page, with when the next scheduled day starts. */
@@ -246,6 +247,9 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       engines: VOICE_ENGINES,
       fishModel: cfg.video.fishModel,
       fishModels: FISH_MODELS,
+      sarvamVoice: cfg.video.sarvamVoice,
+      sarvamHinglishVoice: cfg.video.sarvamHinglishVoice,
+      sarvamVoices: SARVAM_VOICES,
       cloneParagraphs: CLONE_PARAGRAPHS,
       cloneSeconds: { min: CLONE_MIN_SECONDS, max: CLONE_MAX_SECONDS },
       clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at }])),
@@ -267,6 +271,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       openaiModels: [...OPENAI_MODELS],
       spend: spendThisMonth(store, now),
       missing: null as string | null,
+      claudeLogin: claudeLoginHere(env),
     },
     rules: { hit: cfg.analytics.hitMultiple, flop: cfg.analytics.flopMultiple, verdictDay: cfg.analytics.verdictDay },
     kpis: k,

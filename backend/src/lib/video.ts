@@ -1,6 +1,6 @@
 // Paths and commands for the video engine in video/ (Remotion + the Kokoro venv).
 import { join } from "node:path";
-import { CLONE_KEYS, isCloneProvider, type CloneProvider, type FishModelId, type VoiceEngineId } from "./voices.ts";
+import { CLONE, CLONE_KEYS, isCloneProvider, SARVAM_DEFAULT, type CloneProvider, type FishModelId, type VoiceEngineId } from "./voices.ts";
 
 /** The venv's Python: Scripts\python.exe on Windows, bin/python elsewhere. */
 export const venvPython = (videoDir: string, platform: NodeJS.Platform = process.platform) =>
@@ -14,12 +14,16 @@ export interface VoiceConfig {
   /** E18: the Fish Audio model, and the user's cloned voices (provider → id). */
   fishModel?: FishModelId;
   clones?: Partial<Record<CloneProvider, { id: string }>>;
+  /** S18.6: the Sarvam voice per language: a built-in voice, or "clone". */
+  sarvamVoice?: string;
+  sarvamHinglishVoice?: string;
 }
 
 /**
  * voice.py's arguments for the configured voice.
  * - google: needs GOOGLE_TTS_API_KEY.
- * - fish / sarvam (E18): the user's cloned voice; need the provider's key and a clone in `clones`.
+ * - fish (E18): the user's cloned voice; needs its key and a clone in `clones`.
+ * - sarvam: needs its key; a built-in voice (S18.6) needs nothing more, "clone" needs a clone in `clones`.
  * Without what an engine needs, the episode is voiced with Kokoro (`kokoroVoice`) and `note` says what to do.
  */
 export function voiceArgs(
@@ -40,10 +44,12 @@ export function voiceArgs(
     const { key, label } = CLONE_KEYS[v.engine];
     const clone = v.clones?.[v.engine];
     if (!env[key]) return kokoro(`no ${label} key (Profile → Audio settings)`);
-    if (!clone) return kokoro(`no cloned voice at ${label} yet (Profile → Audio settings → record your voice)`);
     const lang = ["--lang", language === "hinglish" ? "hi-IN" : "en-IN"];
+    const sarvam = v.engine === "sarvam" ? ((language === "hinglish" ? v.sarvamHinglishVoice : v.sarvamVoice) ?? SARVAM_DEFAULT[language]) : CLONE;
+    if (sarvam !== CLONE) return { args: [...base, "--engine", "sarvam", "--voice", sarvam, ...lang] };
+    if (!clone) return kokoro(`no cloned voice at ${label} yet (Profile → Audio settings → record your voice)`);
     if (v.engine === "fish") return { args: [...base, "--engine", "fish", "--voice", clone.id, "--model", v.fishModel ?? "s3-pro-free", ...lang] };
-    return { args: [...base, "--engine", "sarvam", "--voice", clone.id, ...lang] };
+    return { args: [...base, "--engine", "sarvam", "--voice", clone.id, "--clone", ...lang] };
   }
   return { args: [...base, "--voice", v.kokoroVoice] };
 }

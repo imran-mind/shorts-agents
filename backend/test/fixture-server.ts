@@ -9,6 +9,7 @@ import { createDashboard } from "../src/api/server.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { createAuth, memoryAuthStore, sha256, type Auth } from "../src/lib/auth.ts";
 import { createUsers, memoryDirectory } from "../src/lib/users.ts";
+import { wav } from "./wav-fixture.ts";
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
 
@@ -169,9 +170,15 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   const users = process.env.E2E_AUTH === "1" ? createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) : undefined;
   // E18: Fish Audio and Sarvam, faked: cloning returns a new id, deleting succeeds; nothing leaves this machine.
   let voices = 0;
+  const sample = Buffer.from(wav(1)).toString("base64"); // S18.6: every voice sample is one second of a quiet tone
   const providers = (async (url: string, init?: { method?: string }) => {
-    if (!/^https:\/\/api\.(fish\.audio|sarvam\.ai)\//.test(String(url))) return new Response("{}", { status: 404 });
+    const u = String(url);
+    if (u.startsWith("https://texttospeech.googleapis.com/")) return Response.json({ audioContent: sample });
+    if (!/^https:\/\/api\.(fish\.audio|sarvam\.ai)\//.test(u)) return new Response("{}", { status: 404 });
     if (init?.method === "DELETE") return new Response("{}", { status: 200 });
+    if (u === "https://api.fish.audio/v1/tts") return new Response(new Uint8Array(wav(1)), { headers: { "content-type": "audio/wav" } });
+    if (u === "https://api.sarvam.ai/text-to-speech") return Response.json({ request_id: "e2e", audios: [sample] });
+    if (u === "https://api.sarvam.ai/voices/clone") return Response.json({ audio_b64: sample });
     voices++;
     return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
   }) as unknown as typeof fetch;

@@ -67,14 +67,22 @@ export async function postAudio<T>(path: string, wav: Uint8Array): Promise<T> {
   return send<T>(path, "audio/wav", new Blob([new Uint8Array(wav)], { type: "audio/wav" }));
 }
 
-async function send<T>(path: string, type: string, body: BodyInit): Promise<T> {
+/** S18.6: a JSON write whose answer is audio (a voice sample): the audio as a Blob, or the error message thrown. */
+export async function postForAudio(path: string, body: unknown): Promise<Blob> {
+  return send<Blob>(path, "application/json", JSON.stringify(body ?? {}), async (r) => {
+    if (r.ok && (r.headers.get("content-type") ?? "").startsWith("audio/")) return r.blob();
+    return parse<never>(r.ok ? new Response("{\"error\":\"no audio came back\"}", { status: 502 }) : r);
+  });
+}
+
+async function send<T>(path: string, type: string, body: BodyInit, read: (r: Response) => Promise<T> = parse<T>): Promise<T> {
   inflight++;
   emit();
   const t0 = Date.now();
   try {
     const r = await fetch(API + path, { method: "POST", headers: { [DASHBOARD_HEADER]: "1", "content-type": type }, body });
     checkSession(path, r);
-    return await parse<T>(r);
+    return await read(r);
   } finally {
     const wait = MIN_MS - (Date.now() - t0);
     if (wait > 0) await new Promise((res) => setTimeout(res, wait));

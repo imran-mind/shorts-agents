@@ -3,26 +3,34 @@
 // - Google: its English and Hinglish voices and the user's Google key.
 // - Fish Audio / Sarvam: the user's key, the Fish model, and their own cloned voice. They read a paragraph aloud here;
 //   the recording goes once to the provider and only the provider's id is kept.
+// - Sarvam (S18.6) also has its own voices, one per video language; every voice has a Play sample button.
 // Module level (frontend rule 8): the 2 s state poll never remounts these forms or the recorder.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, AppState, CloneProvider, KeysBody, Profile, SecretValue, SettingsBody, VoiceCloned } from "@contract";
+import type { ApiMessage, AppState, CloneProvider, KeysBody, Language, Profile, SecretValue, SettingsBody, VoiceCloned, VoicePreviewBody } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
-import { post, postAudio, q } from "../../api/client.ts";
+import { post, postAudio, postForAudio, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
-import { canClone, ENGINE_NEEDS, isEngine, voiceNow, type EngineId } from "../../lib/voice.ts";
+import { canClone, CLONE, ENGINE_NEEDS, isEngine, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
 import { clock, encodeWav, level, resample } from "../../lib/wav.ts";
 import { dayLabel } from "../../lib/format.ts";
 
 type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
-type Choice = { engine: EngineId; fishModel: string; voice: string; hinglishVoice: string };
-const choiceOf = (p: Profile): Choice => ({ engine: isEngine(p.engine) ? p.engine : "kokoro", fishModel: p.fishModel, voice: p.voice, hinglishVoice: p.hinglishVoice });
+type Choice = { engine: EngineId; fishModel: string; voice: string; hinglishVoice: string; sarvamVoice: string; sarvamHinglishVoice: string };
+const choiceOf = (p: Profile): Choice => ({
+  engine: isEngine(p.engine) ? p.engine : "kokoro",
+  fishModel: p.fishModel,
+  voice: p.voice,
+  hinglishVoice: p.hinglishVoice,
+  sarvamVoice: p.sarvamVoice,
+  sarvamHinglishVoice: p.sarvamHinglishVoice,
+});
 const changed = (a: Choice, b: Choice) => (Object.keys(a) as (keyof Choice)[]).filter((k) => a[k] !== b[k]);
 const voiceName = (v: string) => v.split("-").pop() ?? v; // en-IN-Chirp3-HD-Fenrir → Fenrir
 
 const SIGNUP: Record<"google" | "fish" | "sarvam", string[]> = {
   google: ["In Google Cloud console (your project), enable the Cloud Text-to-Speech API.", "Credentials → Create credentials → API key, restrict it to the Text-to-Speech API, and paste it below. Google bills your project."],
   fish: ["Sign up at fish.audio, then open API keys (fish.audio/app/api-keys) and create a key.", "Paste it below. The S3 Pro Free model costs nothing (fair use); the Pro models bill your Fish account."],
-  sarvam: ["Sign up at dashboard.sarvam.ai (new accounts get free credits) and create an API key.", "Paste it below. Sarvam bills your account per character; voice cloning there is in beta."],
+  sarvam: ["Sign up at dashboard.sarvam.ai (new accounts get free credits) and create an API key.", "Paste it below. Sarvam bills your account per character; its own voices work right away, and cloning your voice (beta) is optional."],
 };
 
 export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; own: boolean }) {
@@ -49,7 +57,8 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
   const masked = key ? state.secrets.keys.find((k) => k.name === key.name && k.set)?.masked : undefined;
   const editing = !!key && own && (!masked || typed !== null);
   const newKey = typed?.trim() ?? "";
-  const now = voiceNow(p.engine, state.connections, p.clones);
+  const now = voiceNow(p.engine, state.connections, p.clones, sarvamChoice(p));
+  const keySaved = !!key && !!state.connections[key.conn];
   const status: Note = dirty.length ? { text: `Unsaved changes (${dirty.length})`, cls: "warn" } : note;
 
   const pick = <K extends keyof Choice>(k: K, v: Choice[K]) => {
@@ -118,11 +127,23 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
           {cur.engine === "google" && (
             <>
               <div><dt><label htmlFor="a-voice">English voice</label></dt><dd>
-                <select id="a-voice" value={cur.voice} onChange={(e) => pick("voice", e.target.value)}>{p.voices.english.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Indian English male`}</option>)}</select>
+                <div className="vpick">
+                  <select id="a-voice" value={cur.voice} onChange={(e) => pick("voice", e.target.value)}>{p.voices.english.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Indian English male`}</option>)}</select>
+                  <SamplePlay id="a-play-voice" engine="google" voice={cur.voice} language="english" keySaved={keySaved} />
+                </div>
               </dd></div>
               <div><dt><label htmlFor="a-hvoice">Hinglish voice</label></dt><dd>
-                <select id="a-hvoice" value={cur.hinglishVoice} onChange={(e) => pick("hinglishVoice", e.target.value)}>{p.voices.hinglish.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Hindi male`}</option>)}</select>
+                <div className="vpick">
+                  <select id="a-hvoice" value={cur.hinglishVoice} onChange={(e) => pick("hinglishVoice", e.target.value)}>{p.voices.hinglish.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Hindi male`}</option>)}</select>
+                  <SamplePlay id="a-play-hvoice" engine="google" voice={cur.hinglishVoice} language="hinglish" keySaved={keySaved} />
+                </div>
               </dd></div>
+            </>
+          )}
+          {cur.engine === "sarvam" && (
+            <>
+              <SarvamPick id="a-sarvam-voice" label="Voice for English videos" language="english" value={cur.sarvamVoice} p={p} keySaved={keySaved} onPick={(v) => pick("sarvamVoice", v)} />
+              <SarvamPick id="a-sarvam-hvoice" label="Voice for Hinglish videos" language="hinglish" value={cur.sarvamHinglishVoice} p={p} keySaved={keySaved} onPick={(v) => pick("sarvamHinglishVoice", v)} />
             </>
           )}
           {cur.engine === "fish" && (
@@ -131,9 +152,9 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
             </dd></div>
           )}
         </dl>
-        {cur.engine === "kokoro" && <p className="small" id="a-kokoro">Kokoro is free and runs on the server: a clear voice, but it sounds like a voice assistant. Pick Fish Audio or Sarvam to speak with your own voice.</p>}
+        {cur.engine === "kokoro" && <p className="small" id="a-kokoro">Kokoro is free and runs on the server (no sample to play here): a clear voice, but it sounds like a voice assistant. Pick Sarvam for natural Indian voices, or Fish Audio or Sarvam to speak with your own voice.</p>}
         {cur.engine === "sarvam" && p.language === "hinglish" && (
-          <p className="small warn" id="a-sarvam-roman">Sarvam reads Hindi best in Devanagari; your Hinglish scripts are in Roman letters, so Fish Audio may sound more natural.</p>
+          <p className="small warn" id="a-sarvam-roman">Your Hinglish scripts are in Roman letters: Sarvam's Hindi–English mix voices read them best (play a sample first). Its Hindi voices prefer Devanagari.</p>
         )}
 
         {key && cur.engine !== "kokoro" && (
@@ -176,7 +197,7 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
       </form>
 
       {needs.clone && !dirty.includes("engine") && (
-        <CloneVoice provider={needs.clone} name={needs.name} p={p} keySaved={!!state.connections[key!.conn]} />
+        <CloneVoice provider={needs.clone} name={needs.name} p={p} keySaved={keySaved} inUse={needs.clone === "fish" || sarvamChoice({ ...p, ...cur }) === CLONE} />
       )}
       {needs.clone && dirty.includes("engine") && <p className="small" id="a-clone-later">Save first, then record your voice for {needs.name} here.</p>}
     </section>
@@ -186,7 +207,7 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
 type Phase = "idle" | "recording" | "recorded" | "sending";
 
 /** The user's cloned voice at one provider: its status, and the recorder that makes it. */
-function CloneVoice({ provider, name, p, keySaved }: { provider: CloneProvider; name: string; p: Profile; keySaved: boolean }) {
+function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: CloneProvider; name: string; p: Profile; keySaved: boolean; inUse: boolean }) {
   const { refresh } = useAppState();
   const clone = p.clones[provider];
   const [open, setOpen] = useState(false);
@@ -285,10 +306,17 @@ function CloneVoice({ provider, name, p, keySaved }: { provider: CloneProvider; 
   const recorder = open || !clone;
   return (
     <div className="clone" id="a-clone" data-provider={provider}>
-      <h4>Your voice at {name}</h4>
+      <h4>{provider === "sarvam" ? "Or clone your own voice at Sarvam" : `Your voice at ${name}`}</h4>
       <p className="small" id="a-clone-state">
-        {clone ? <>Cloned on <b>{dayLabel(clone.at)}</b>: new videos speak with it.</> : "Not cloned yet: until you record it, videos use the free Kokoro voice."}
+        {clone ? (
+          <>Cloned on <b>{dayLabel(clone.at)}</b>: {inUse ? "new videos speak with it." : "pick \u201cYour cloned voice\u201d above to use it."}</>
+        ) : provider === "sarvam" ? (
+          "Not cloned yet. Optional: Sarvam\u2019s own voices above work without it."
+        ) : (
+          "Not cloned yet: until you record it, videos use the free Kokoro voice."
+        )}
       </p>
+      {clone && <SamplePlay id="a-play-clone" engine={provider} voice={CLONE} language={p.language === "hinglish" ? "hinglish" : "english"} keySaved={keySaved} />}
       {clone && !open && (
         <div className="bar">
           <button type="button" id="a-rerecord" onClick={() => setOpen(true)} disabled={!keySaved}>Record again</button>
@@ -331,5 +359,59 @@ function CloneVoice({ provider, name, p, keySaved }: { provider: CloneProvider; 
       )}
       {note && <p className={`small ${note.cls}`} id="a-clone-msg" role="status">{note.text}</p>}
     </div>
+  );
+}
+
+/** S18.6: a Sarvam voice dropdown for one video language: the user's clone (when there is one) and Sarvam's own voices. */
+function SarvamPick({ id, label, language, value, p, keySaved, onPick }: { id: string; label: string; language: Language; value: string; p: Profile; keySaved: boolean; onPick: (v: string) => void }) {
+  const cloned = !!p.clones.sarvam;
+  return (
+    <div>
+      <dt><label htmlFor={id}>{label}</label></dt>
+      <dd>
+        <div className="vpick">
+          <select id={id} value={value} onChange={(e) => onPick(e.target.value)}>
+            <optgroup label="Your voice">
+              <option value={CLONE} disabled={!cloned}>{cloned ? sarvamLabel(CLONE) : "Your cloned voice (record it below)"}</option>
+            </optgroup>
+            {sarvamGroups(language, p.sarvamVoices[language]).map((g) => (
+              <optgroup key={g.label} label={g.label}>{g.ids.map((v) => <option key={v} value={v}>{sarvamLabel(v)}</option>)}</optgroup>
+            ))}
+          </select>
+          <SamplePlay id={`${id}-play`} engine="sarvam" voice={value} language={language} keySaved={keySaved} disabled={value === CLONE && !cloned} />
+        </div>
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * S18.6: plays one short sentence in a voice before the user picks it, on their saved key. The sample comes from the
+ * API as audio and plays from a blob: URL; the last one is freed when the next arrives or the button goes away.
+ */
+function SamplePlay({ id, engine, voice, language, keySaved, disabled }: VoicePreviewBody & { id: string; keySaved: boolean; disabled?: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  const play = async () => {
+    setErr(null);
+    try {
+      const blob = await postForAudio("/api/voice/preview", { engine, voice, language } satisfies VoicePreviewBody);
+      setUrl(URL.createObjectURL(blob));
+      setTimeout(() => void audio.current?.play().catch(() => undefined), 0);
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  };
+  return (
+    <span className="sample">
+      <Button id={id} disabled={!keySaved || disabled} title={keySaved ? "Play a short sample of this voice" : "Save your key to hear samples"} action={play}>
+        Play sample
+      </Button>
+      {url && <audio ref={audio} id={`${id}-audio`} src={url} preload="auto" />}
+      {!keySaved && <span className="small">Save your key to hear samples</span>}
+      {err && <span className="small err" role="status" id={`${id}-err`}>{err}</span>}
+    </span>
   );
 }
