@@ -16,9 +16,18 @@ export const SCOPES = [
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
-export type SavedToken = { refresh_token: string; scope: string; created: string };
+/** E19: `clientId` is the OAuth client that made the token (a client id isn't secret); older files have none. */
+export type SavedToken = { refresh_token: string; scope: string; created: string; clientId?: string };
 
 export const tokenPath = (dataDir: string) => join(dataDir, "youtube-token.json");
+
+const RECONNECT = "Your YouTube connection was made with another Google app: press Connect YouTube again (Profile)";
+
+/** E19: whether the saved token can be refreshed with this client: it exists, and was made by it (or doesn't say). */
+export function tokenFits(dataDir: string, clientId: string | undefined): boolean {
+  const saved = readJSON(tokenPath(dataDir), null) as SavedToken | null;
+  return !!saved?.refresh_token && (!saved.clientId || saved.clientId === clientId);
+}
 
 const base64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -55,7 +64,7 @@ export interface OAuthClient {
 
 function requireClient(c: OAuthClient): { id: string; secret: string } {
   if (!c.clientId || !c.clientSecret)
-    throw new Error("YouTube OAuth client missing: add YT_CLIENT_ID and YT_CLIENT_SECRET to .env (Google Cloud → Credentials → OAuth client, Desktop app)");
+    throw new Error("No YouTube app to sign in with: add your own in Profile → Connections → YouTube (or, on a server you run, SHARED_YT_CLIENT_ID/SECRET in .env)");
   return { id: c.clientId, secret: c.clientSecret };
 }
 
@@ -64,7 +73,7 @@ async function postForm(doFetch: typeof fetch, body: Record<string, string>): Pr
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const err = String(json.error ?? res.status);
-    if (err === "invalid_grant") throw new Error("YouTube login expired or was revoked: run `npx tsx src/cli.ts login` again");
+    if (err === "invalid_grant") throw new Error("Your YouTube connection expired or was removed: press Connect YouTube again (Profile)");
     throw new Error(`Google token request failed: ${err}${json.error_description ? ` (${json.error_description})` : ""}`);
   }
   return json;
@@ -76,11 +85,11 @@ export async function exchangeCode(c: OAuthClient, code: string, redirectUri: st
   const json = await postForm(c.fetch ?? retrying(fetch, { retryWrites: true }), {
     code, client_id: id, client_secret: secret, redirect_uri: redirectUri, grant_type: "authorization_code", code_verifier: verifier,
   });
-  if (typeof json.refresh_token !== "string") throw new Error("Google sent no refresh token: remove the app's access at myaccount.google.com/permissions and run `login` again");
+  if (typeof json.refresh_token !== "string") throw new Error("Google sent no refresh token: remove the app's access at myaccount.google.com/permissions and press Connect YouTube again");
   const scope = String(json.scope ?? "");
   const missing = missingScopes(scope);
-  if (missing.length) throw new Error(`Not all permissions were granted (missing: ${missing.map((s) => s.split("/").at(-1)).join(", ")}): run \`login\` again and tick every box`);
-  const token: SavedToken = { refresh_token: json.refresh_token, scope, created: new Date((c.now ?? Date.now)()).toISOString() };
+  if (missing.length) throw new Error(`Not all permissions were granted (missing: ${missing.map((s) => s.split("/").at(-1)).join(", ")}): press Connect YouTube again and tick every box`);
+  const token: SavedToken = { refresh_token: json.refresh_token, scope, created: new Date((c.now ?? Date.now)()).toISOString(), clientId: id };
   writeJSON(tokenPath(c.dataDir), token);
   return token;
 }
@@ -94,8 +103,9 @@ export function createAuth(c: OAuthClient) {
     async accessToken(): Promise<string> {
       if (cached && cached.until > now()) return cached.token;
       const saved = readJSON(tokenPath(c.dataDir), null) as SavedToken | null;
-      if (!saved?.refresh_token) throw new Error("YouTube login missing: run `npx tsx src/cli.ts login`");
+      if (!saved?.refresh_token) throw new Error("YouTube isn't connected: press Connect YouTube (Profile)");
       const { id, secret } = requireClient(c);
+      if (saved.clientId && saved.clientId !== id) throw new Error(RECONNECT);
       const json = await postForm(c.fetch ?? retrying(fetch, { retryWrites: true }), { client_id: id, client_secret: secret, refresh_token: saved.refresh_token, grant_type: "refresh_token" });
       const token = String(json.access_token ?? "");
       if (!token) throw new Error("Google returned no access token");

@@ -79,10 +79,11 @@ Status: todo · Depends on: S15.6
   - reject it; a day later, its file and MongoDB entry are gone.
 
 ### S15.8 Our own domain: lets-gosocial.com
-Status: todo · Depends on: S15.6
+Status: done (2026-12-09) · Depends on: S15.6
 Owner (2026-12-09): the site moves to lets-gosocial.com (bought at Hostinger); www and the old sslip.io address redirect to it.
-- [ ] Hostinger DNS: `A @ → 34.93.218.162` (the VM's static IP, TTL 300), `CNAME www → lets-gosocial.com`; no `AAAA` or CAA in the way.
-- [ ] `SITE_ALIASES` (repository variable → `deploy.conf` → the web container): each name gets a certificate and a permanent redirect to the same path on `SITE`; `vm-deploy.sh` defaults it to `www.SITE`.
-- [ ] Repository variables `SITE=lets-gosocial.com`, `SITE_ALIASES="www.lets-gosocial.com, 34-93-218-162.sslip.io"`.
-- [ ] The OAuth client has `https://lets-gosocial.com/api/youtube/callback`; Profile → Connections shows it to users with their own YouTube app.
-- [ ] Deploy green; `https://lets-gosocial.com` serves the dashboard with a valid certificate; www and the old address redirect; the owner signs in there.
+- [x] Hostinger DNS: `A @ → 34.93.218.162` (the VM's static IP, TTL 300), `CNAME www → lets-gosocial.com`; no `AAAA` or CAA in the way.
+- [x] `SITE_ALIASES` (repository variable → `deploy.conf` → the web container): each name gets a certificate and a permanent redirect to the same path on `SITE`; `vm-deploy.sh` defaults it to `www.SITE`.
+- [x] Repository variables `SITE=lets-gosocial.com`, `SITE_ALIASES="www.lets-gosocial.com, 34-93-218-162.sslip.io"`.
+- [x] The OAuth client has `https://lets-gosocial.com/api/youtube/callback`; Profile → Connections shows it to users with their own YouTube app.
+- [x] Deploy green; `https://lets-gosocial.com` serves the dashboard with a valid certificate; www and the old address redirect; the owner signs in there.
+- [x] Found on the way: Connect YouTube needs a **Web application** OAuth client (a Desktop client only accepts 127.0.0.1); the owner made one with both redirect URIs (the site and `http://127.0.0.1:4789/api/youtube/callback`) and saved it in Connections. While the consent screen is in Testing, Google warns "hasn't verified this app" and the connection lasts 7 days.

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { applyChannel, createDashboard, episodeOfFile } from "../src/api/server.ts";
 import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
-import { SCOPES, tokenPath } from "../src/lib/oauth.ts";
+import { createAuth as createYtAuth, SCOPES, tokenFits, tokenPath } from "../src/lib/oauth.ts";
 import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
 import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
@@ -196,7 +196,7 @@ test("API, two users: each sees their own profile, runs and ideas; media, keys a
   assert.deepEqual([amyState.profile.name, amyState.profile.handle, amyState.runs], ["", "", []]);
   assert.ok(amyState.needs.some((n: string) => /Connect YouTube/.test(n)));
   assert.deepEqual(amyState.secrets.keys, []); // none of the app's keys, not even masked
-  assert.deepEqual(amyState.google, { own: { oauth: false, apiKey: false }, redirectUri: "http://127.0.0.1:4789/api/youtube/callback" });
+  assert.deepEqual(amyState.google, { own: { oauth: false, apiKey: false }, redirectUri: "http://127.0.0.1:4789/api/youtube/callback", shared: false, using: null });
   assert.equal(amyState.connections.telegram, false); // never the owner's bot
 
   assert.equal((await s.post("/api/ideas", { date: "2026-12-10", text: "Amy's idea" }, s.amy)).status, 200);
@@ -511,4 +511,46 @@ test("users: run locally (npm run dashboard), Claude uses this computer's login,
   assert.equal(needKey({ ...henv, ANTHROPIC_API_KEY: undefined }, "claude"), "Add your Claude API key in Profile → Connections");
   assert.equal(claudeLoginHere({ SHORTS_LOCAL: "1", NODE_ENV: "production" }), false);
   assert.equal(claudeLoginHere({}), false);
+});
+
+test("the site's shared YouTube app (E19): used when a user has none, their own wins, the SHARED_ names never reach a job", async (t) => {
+  const r = root(t);
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const env = { SECRETS_KEY: KEY, SHARED_YT_CLIENT_ID: "site-id.apps.googleusercontent.com", SHARED_YT_CLIENT_SECRET: "site-secret", SHARED_YT_API_KEY: "AIza-site-key", PATH: "/bin" };
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env });
+  const amy = await users.forEmail("amy@example.com");
+  const e = await users.envFor(amy);
+  assert.deepEqual([e.YT_CLIENT_ID, e.YT_CLIENT_SECRET, e.YT_API_KEY, e.SHORTS_YT_APP, e.SHORTS_YT_KEY], ["site-id.apps.googleusercontent.com", "site-secret", "AIza-site-key", "shared", "shared"]);
+  assert.ok(!Object.keys(e).some((k) => k.startsWith("SHARED_")), "no SHARED_ name in a job");
+  assert.ok(!JSON.stringify(claudeEnv(e)).includes("site-secret")); // Claude never sees it
+
+  // Their own app wins; their own API key alone keeps the site's OAuth app.
+  await users.saveSecret(amy.userId, "YT_API_KEY", "AIza-amy-own-key");
+  const k = await users.envFor(amy);
+  assert.deepEqual([k.YT_API_KEY, k.SHORTS_YT_KEY, k.YT_CLIENT_ID, k.SHORTS_YT_APP], ["AIza-amy-own-key", undefined, "site-id.apps.googleusercontent.com", "shared"]);
+  await users.saveSecret(amy.userId, "YT_CLIENT_ID", OWN.clientId);
+  await users.saveSecret(amy.userId, "YT_CLIENT_SECRET", OWN.clientSecret);
+  const o = await users.envFor(amy);
+  assert.deepEqual([o.YT_CLIENT_ID, o.YT_CLIENT_SECRET, o.SHORTS_YT_APP], [OWN.clientId, OWN.clientSecret, "own"]);
+
+  // No shared app on this server: nothing filled in, as before.
+  const plain = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { SECRETS_KEY: KEY } });
+  const p = await plain.envFor(await plain.forEmail("bob@example.com"));
+  assert.deepEqual([p.YT_CLIENT_ID, p.YT_API_KEY, p.SHORTS_YT_APP], [undefined, undefined, undefined]);
+});
+
+test("Connect YouTube on the site's app: works with no keys; the token remembers its app; another app asks to reconnect (E19)", async (t) => {
+  const r = root(t);
+  const dataDir = join(r, "data", "users", "u-a");
+  const c = createConnect({ env: {}, fetch: google });
+  const shared = { YT_CLIENT_ID: "site-id", YT_CLIENT_SECRET: "site-secret" };
+  const url = new URL(c.start("u-a", dataDir, shared));
+  assert.equal(url.searchParams.get("client_id"), "site-id");
+  await c.finish(new URLSearchParams({ state: url.searchParams.get("state")!, code: "c" }));
+  assert.equal(JSON.parse(readFileSync(tokenPath(dataDir), "utf8")).clientId, "site-id");
+  assert.equal(tokenFits(dataDir, "site-id"), true);
+  assert.equal(tokenFits(dataDir, "own-id"), false); // connections() then says not connected
+  await assert.rejects(createYtAuth({ clientId: "own-id", clientSecret: "x", dataDir, fetch: google }).accessToken(), /made with another Google app: press Connect YouTube again/);
+  writeFileSync(tokenPath(dataDir), JSON.stringify({ refresh_token: "old", scope: "s", created: "x" })); // an older token: no clientId
+  assert.equal(tokenFits(dataDir, "anything"), true);
 });

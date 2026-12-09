@@ -452,6 +452,10 @@ export interface KeysBody {
 export interface GoogleApp {
   own: { oauth: boolean; apiKey: boolean };
   redirectUri: string;
+  /** E19: the site has its own YouTube app, so Connect YouTube works without any keys. */
+  shared: boolean;
+  /** E19: the app this user's YouTube runs on: the site's, their own, or none yet. */
+  using: "shared" | "own" | null;
 }
 /** POST /api/auth/request → 200 ApiMessage · 400 bad email · 429 too soon or too many · 502 the email failed. */
 export interface AuthRequestBody {

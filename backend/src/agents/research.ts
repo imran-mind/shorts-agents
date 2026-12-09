@@ -219,7 +219,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   state.outliers = [];
 
   if (!yt.hasKey()) {
-    state.note("research: no YT_API_KEY in .env, so no outliers today");
+    state.note("research: no YouTube API key (Profile → Connections → YouTube), so no outliers today");
     return;
   }
 

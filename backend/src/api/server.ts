@@ -34,7 +34,8 @@ import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 import { busyJobs, type Users } from "../lib/users.ts";
 import { dailyVideoLimit, limitReached, videosToday } from "../lib/limits.ts";
-import { checkSecret, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
+import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
+import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { tokenPath } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
@@ -185,6 +186,16 @@ type Waiting = { c: Ctx; cmd: string; args: string[]; topic?: string; since: str
 const HEAVY = new Set(["plan", "run"]);
 
 /** The profile from the user's YouTube channel (Connect YouTube). Their own words (niche, audience) stay. */
+/**
+ * E19: on the site's shared YouTube app, a new video needs room for its upload in the user's share today
+ * (else it would be made only to fail at upload). Null when there's room, or the user isn't on the shared app.
+ */
+export function uploadRoom(c: { env: NodeJS.ProcessEnv; store: { dataDir: string; today: () => string } }): string | null {
+  const limit = quotaLimit(c.env, "write");
+  const used = unitsUsed(c.store.dataDir, c.store.today());
+  return used + UPLOAD_UNITS > limit ? overQuota(used, limit, "an upload", UPLOAD_UNITS) : null;
+}
+
 export function applyChannel(raw: Record<string, unknown>, ch: MyChannel): void {
   raw.channel = ch.title;
   if (ch.handle) raw.handle = ch.handle;
@@ -548,7 +559,9 @@ export function createDashboard(deps: ServerDeps): Server {
         // A user sees only the keys they saved, never the app's shared ones (S14.9).
         // With users (login on), everyone sees only the keys they saved, the owner too (E16); without, the .env keys.
         const secrets = deps.users ? { ...state.secrets, keys: state.secrets.keys.filter((k) => c.own.includes(k.name)) } : state.secrets;
-        const google = { own: { oauth: c.own.includes("YT_CLIENT_ID") && c.own.includes("YT_CLIENT_SECRET"), apiKey: c.own.includes("YT_API_KEY") }, redirectUri: connect.redirect() };
+        const ownOauth = c.own.includes("YT_CLIENT_ID") && c.own.includes("YT_CLIENT_SECRET");
+        const shared = hasSharedYouTube(deps.env);
+        const google = { own: { oauth: ownOauth, apiKey: c.own.includes("YT_API_KEY") }, redirectUri: connect.redirect(), shared, using: ownOauth ? ("own" as const) : shared ? ("shared" as const) : null };
         const ai = { ...state.ai, missing: aiMissing(c) };
         const place = line.findIndex((w) => w.c.userId === c.userId);
         const w = line[place];
@@ -656,6 +669,8 @@ export function createDashboard(deps: ServerDeps): Server {
             if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = limitReached(dailyOf(c).made, dailyOf(c).limit);
             if (over) return json(res, 429, { error: over });
+            const noRoom = uploadRoom(c);
+            if (noRoom) return json(res, 429, { error: noRoom });
             const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
