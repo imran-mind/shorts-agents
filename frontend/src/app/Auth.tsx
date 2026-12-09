@@ -1,9 +1,10 @@
-// Login gate (E13): asks the API whether login is on and who is signed in. While login is on and nobody is, the
-// login page shows instead of the app (so state polling starts only after sign-in). A 401 later returns here.
+// Login gate (E13): asks the API whether login is on and who is signed in. E20: while login is on and nobody is, the
+// dashboard sends the visitor to /login?next=<here> (so state polling starts only after sign-in). A 401 later does too.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { ApiMessage, AuthMe } from "@contract";
 import { get, onUnauthorized, post } from "../api/client.ts";
-import { LoginPage } from "../pages/login/LoginPage.tsx";
+import { loginFor } from "../lib/paths.ts";
+import { navigate } from "./router.ts";
 
 interface AuthView {
   me: AuthMe;
@@ -15,17 +16,19 @@ export const useAuth = () => useContext(AuthContext);
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<AuthMe | null>(null);
+  const signedOut = !!me && me.enabled && !me.email;
   useEffect(() => {
-    onUnauthorized(() => setMe((m) => (m && !m.email && m.enabled ? m : { enabled: true })));
-    // An API that doesn't answer: show the app, whose offline note says so; a later 401 brings the login page.
+    onUnauthorized(() => setMe({ enabled: true }));
+    // An API that doesn't answer: show the app, whose offline note says so; a later 401 goes to sign-in.
     get<AuthMe>("/api/auth/me").then(setMe, () => setMe({ enabled: false }));
   }, []);
-  if (!me) return null;
-  // Signed in: ask again, for the user id and whether this user owns the dashboard (E14).
-  if (me.enabled && !me.email) return <LoginPage onSignedIn={(email) => void get<AuthMe>("/api/auth/me").then(setMe, () => setMe({ enabled: true, email }))} />;
+  useEffect(() => {
+    if (signedOut) navigate(loginFor(location.pathname, location.search), true);
+  }, [signedOut]);
+  if (!me || signedOut) return null;
   const logout = async () => {
     await post<ApiMessage>("/api/auth/logout").catch(() => undefined);
-    setMe({ enabled: true });
+    navigate("/login", true);
   };
   return <AuthContext.Provider value={{ me, logout }}>{children}</AuthContext.Provider>;
 }

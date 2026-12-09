@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /media
+
+Sitemap: https://lets-gosocial.com/sitemap.xml

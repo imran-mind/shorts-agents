@@ -1,6 +1,7 @@
 # frontend/CLAUDE.md
 
-The dashboard: a React + Vite + TypeScript app that shows and drives Shorts Agent through the backend's JSON API.
+The site: the public Let's Go Social landing page at `/` (E20) and the dashboard at `/dashboard/*`, a React + Vite +
+TypeScript app that shows and drives Shorts Agent through the backend's JSON API.
 Read the root `CLAUDE.md` first (shared rules, how to work), then `../architecture.md`. The API contract is
 `../backend/src/api/types.ts` (imported here as `@contract`).
 
@@ -29,20 +30,23 @@ vite.config.ts           # React plugin, @contract alias, proxy to the API, CSP 
 src/
   main.tsx               # entry: mounts <App/>, imports the stylesheet
   app/
-    App.tsx              # login gate, state provider, routes the hash to a page, first-visit setup redirect
+    Root.tsx             # E20: the site switch by path: landing (in the entry), login/signup, legal, dashboard (lazy chunks)
+    App.tsx              # the dashboard chunk: login gate, state provider, routes the path to a page, first-visit setup
     Auth.tsx             # AuthGate + useAuth(): login page until /api/auth/me has an email; any 401 returns to it
     Shell.tsx            # sidebar (collapsible icon rail), breadcrumb (useCrumb), top progress bar
-    router.ts            # PAGES, TITLE, parseHash, useRoute, go()  — #/<page>?<params>
+    router.ts            # PAGES, TITLE, parsePath, useRoute, go(), navigate(), interceptLinks(): /dashboard/<page>?<params>
   api/
     client.ts            # get/post (dashboard header, 300 ms minimum, in-flight count), media(), q()
     AppState.tsx         # useAppState(): /api/state every 2 s, paused during writes; usePolled() for page data
-  pages/                 # one folder per page: profile, setup, create, runs, drafts, analytics, comments, login (off the menu), legal (E17: #/privacy, #/terms, public)
+  pages/                 # one folder per page: profile, setup, create, runs, drafts, analytics, comments, login (/login, /signup; LoginRoute sends a signed-in visitor on), legal (E17: /privacy, /terms, public),
+                         # landing (E20: the public site; tokens.css is the one rebrand file, content.ts all the copy, hero/Storyline.tsx the animation, sections/ lazy)
     index.ts             # PAGE_COMPONENTS: route id → page component
   ui/
     Button.tsx           # every action button: spinner + "Saving…" while its promise runs
     app.css              # the design (same classes as the prototype)
   lib/                   # pure helpers (format, calendar math) + their node:test files; voice.ts (what voice a video gets), wav.ts (resample + WAV encode for the recorder)
-e2e/                     # Playwright tests (dashboard.spec.ts); the fixture API is ../backend/test/fixture-server.ts
+e2e/                     # Playwright tests (dashboard.spec.ts, landing.spec.ts); the fixture API is ../backend/test/fixture-server.ts
+public/                  # served as is: fonts/, favicon.svg, icon-192.png, og.png (share image), robots.txt, sitemap.xml
 playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + the fixture API
 ```
 
@@ -54,10 +58,11 @@ playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + 
 4. **Text is text.** Render data as React text; no `dangerouslySetInnerHTML`. Links from data go through `safeUrl()` (https only). Media through `media()`.
 5. **Accessible by default.** Real buttons and links, labels on inputs, `aria-label` on icon buttons, `role="status"` on messages, keyboard paths for custom widgets (calendar, graph). Phone width must not scroll sideways.
 6. **Keep names stable.** Ids, labels and button names are what the Playwright tests use; change them only with the tests.
-7. **No new libraries** beyond React, React DOM and Vite (`../tech-stack.md`): no router, state, UI, chart or CSS-in-JS packages without asking the owner.
-8. **Several users (E14).** `useAuth().me.owner` is false for anyone but the dashboard's owner: with login on (`keysInDb(me)`) everyone, the owner too, sees their own keys only (Profile shows `UserConnections`; Setup shows `UserSetup`; the read-only `.env` views are for login off; both use `pages/setup/UserKeys.tsx` (E16): their YouTube app + Connect YouTube, their AI (Claude or OpenAI, model, keys, spend) and their Telegram, editable in place). Components that hold a form are defined at module level, never inside another component's render (the 2 s state poll would remount them and drop what was typed). **E18:** the voice (engine, voices, Fish model, the Google/Fish/Sarvam key and Clone my voice) lives in Profile → Audio settings (`pages/profile/AudioSettings.tsx`, `#aset`, under Video settings); Connections' Voice group only shows the active voice and links there. The recorder uses `getUserMedia` + `AudioContext` and uploads with `postAudio()`; S18.6: Sarvam's voices come in two dropdowns (English, Hinglish; `sarvamGroups`/`sarvamLabel` in `lib/voice.ts`) and every voice has a `SamplePlay` button (`postForAudio()` → a `blob:` URL); playback is a `blob:` URL (`media-src 'self' blob:` in the CSP). Connect YouTube is a plain link to `/api/youtube/connect` (a navigation, not `post()`); the result comes back as `#/profile?youtube=…`. **E19:** when `state.google.shared`, `YouTubeKeys` shows only Connect YouTube and `youtubeLine()` (`lib/youtube.ts`); the user's own Google app is under `#google-advanced` (closed unless `using === "own"`).
-9. **Login (E13).** Never read or store the session yourself: it is an `HttpOnly` cookie the browser sends. Calls go through `get()`/`post()` so a 401 returns the app to the login page. e2e tests start signed in (the fixture's session cookie in `beforeEach`); use `page.request`, not the bare `request` fixture, for API calls in tests.
-10. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
+7. **No new libraries** beyond React, React DOM and Vite (`../tech-stack.md`): no router, state, UI, chart or CSS-in-JS packages without asking the owner. The one exception: Framer Motion (`motion/react`, `m` + `LazyMotion`) on the landing page only (E20); never import it from dashboard code.
+8. **Several users (E14).** `useAuth().me.owner` is false for anyone but the dashboard's owner: with login on (`keysInDb(me)`) everyone, the owner too, sees their own keys only (Profile shows `UserConnections`; Setup shows `UserSetup`; the read-only `.env` views are for login off; both use `pages/setup/UserKeys.tsx` (E16): their YouTube app + Connect YouTube, their AI (Claude or OpenAI, model, keys, spend) and their Telegram, editable in place). Components that hold a form are defined at module level, never inside another component's render (the 2 s state poll would remount them and drop what was typed). **E18:** the voice (engine, voices, Fish model, the Google/Fish/Sarvam key and Clone my voice) lives in Profile → Audio settings (`pages/profile/AudioSettings.tsx`, `#aset`, under Video settings); Connections' Voice group only shows the active voice and links there. The recorder uses `getUserMedia` + `AudioContext` and uploads with `postAudio()`; S18.6: Sarvam's voices come in two dropdowns (English, Hinglish; `sarvamGroups`/`sarvamLabel` in `lib/voice.ts`) and every voice has a `SamplePlay` button (`postForAudio()` → a `blob:` URL); playback is a `blob:` URL (`media-src 'self' blob:` in the CSP). Connect YouTube is a plain link to `/api/youtube/connect` (a navigation, not `post()`); the result comes back as `/dashboard/profile?youtube=…`. **E19:** when `state.google.shared`, `YouTubeKeys` shows only Connect YouTube and `youtubeLine()` (`lib/youtube.ts`); the user's own Google app is under `#google-advanced` (closed unless `using === "own"`).
+9. **Paths (E20).** In-app links are plain `<a href="/dashboard/<page>">`: `interceptLinks()` turns same-site clicks into `navigate()` without a reload; code uses `go(page, params)`. The landing page, sign-in and legal pages share `pages/landing/SiteParts.tsx` (logo, footer, `SiteFrame`) and read only `tokens.css`; the dashboard's `ui/app.css` loads with the dashboard chunk.
+10. **Login (E13).** Never read or store the session yourself: it is an `HttpOnly` cookie the browser sends. Calls go through `get()`/`post()` so a 401 returns the app to the login page. e2e tests start signed in (the fixture's session cookie in `beforeEach`); use `page.request`, not the bare `request` fixture, for API calls in tests.
+11. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
 
 ## New page
 

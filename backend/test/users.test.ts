@@ -249,12 +249,12 @@ test("API: Connect YouTube redirects to Google and back; the profile fills in fr
   assert.equal(google.host, "accounts.google.com");
   const back = await fetch(`${s.base}/api/youtube/callback?state=${google.searchParams.get("state")}&code=c1`, { redirect: "manual" }); // no cookie: Google's redirect
   assert.equal(back.status, 302);
-  assert.equal(back.headers.get("location"), "/#/profile?youtube=connected");
+  assert.equal(back.headers.get("location"), "/dashboard/profile?youtube=connected");
   const st = await (await s.get("/api/state", s.amy)).json();
   assert.deepEqual([st.profile.name, st.profile.handle, st.profile.avatar, st.connections.youtubeLogin], ["Second Channel", "@second", "https://yt3.ggpht.com/x.jpg", true]);
   assert.equal((await (await s.get("/api/state", s.boss)).json()).profile.handle, "@imranshaikh0404");
   const bad = await fetch(`${s.base}/api/youtube/callback?state=nope&code=c1`, { redirect: "manual" });
-  assert.match(decodeURIComponent(bad.headers.get("location") ?? ""), /#\/profile\?youtube=This YouTube sign-in link has expired/);
+  assert.match(decodeURIComponent(bad.headers.get("location") ?? ""), /\/dashboard\/profile\?youtube=This YouTube sign-in link has expired/);
   assert.equal((await s.post("/api/youtube/disconnect", {}, s.amy)).status, 200);
   assert.equal((await (await s.get("/api/state", s.amy)).json()).connections.youtubeLogin, false);
 });

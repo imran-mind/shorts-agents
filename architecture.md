@@ -29,6 +29,11 @@ Product context: `prod-vision.md`. Tools: `tech-stack.md`. Build order: `backlog
 - **Frontend** is the dashboard UI only. It holds no secrets, reads nothing from disk, and never calls YouTube,
   Telegram or Claude. Everything it shows comes from the API; everything it changes goes through the API.
 - They share one thing: the **API contract** (`backend/src/api/types.ts`), imported by the frontend as types only.
+- **Site routes (E20)**, one single-page app with real paths (Caddy and `vite preview` fall back to `index.html`):
+  `/` the public landing page (`pages/landing/`, with the entry chunk) · `/login` and `/signup` the email-code sign-in
+  (a signed-in visitor, or login off, goes on to the dashboard) · `/dashboard/<page>` the app, behind `AuthGate`
+  (signed out → `/login?next=<path>`, then back) · `/privacy`, `/terms` public · old `/#/<page>` links are moved to
+  their paths on load · anything else → `/`. The YouTube callback returns to `/dashboard/profile?youtube=…`.
 
 ## Folders
 

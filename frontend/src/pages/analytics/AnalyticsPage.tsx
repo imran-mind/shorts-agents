@@ -62,7 +62,7 @@ export function AnalyticsPage(_: PageProps) {
               {S.needs.length ? (
                 S.needs.map((t, i) => {
                   const m = /^(e\d+) v\d+ is waiting/.exec(t);
-                  return <li key={i}>{t}{m && <> · <a href={`#/drafts?ep=${m[1]}`}>Review in Video drafts</a></>}</li>;
+                  return <li key={i}>{t}{m && <> · <a href={`/dashboard/drafts?ep=${m[1]}`}>Review in Video drafts</a></>}</li>;
                 })
               ) : (
                 <li>Nothing: all caught up.</li>

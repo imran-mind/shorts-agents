@@ -55,7 +55,7 @@ export function RunsPage({ params }: PageProps) {
   const reset = () => {
     setSel(null);
     setNote(null);
-    if (location.hash !== "#/runs") history.replaceState(null, "", "#/runs");
+    if (location.pathname + location.search !== "/dashboard/runs") history.replaceState(null, "", "/dashboard/runs");
     graph.current?.fit();
     const t = document.getElementById("term-out");
     if (t) t.scrollTop = t.scrollHeight;

@@ -133,7 +133,7 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
                 </Button>
               </div>
               <p className="small">
-                Approving here also runs a tick: it goes to YouTube as a private video and gets an upload pack. <a href={`#/drafts?ep=${encodeURIComponent(r.episode)}`}>Review {r.episode} in Video drafts</a>
+                Approving here also runs a tick: it goes to YouTube as a private video and gets an upload pack. <a href={`/dashboard/drafts?ep=${encodeURIComponent(r.episode)}`}>Review {r.episode} in Video drafts</a>
               </p>
             </>
           )}
@@ -183,7 +183,7 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
           <List items={S.replies.filter((x) => x.episode === r.episode)} empty="No comments drafted for this video.">
             {(x) => <><span className="tag">{x.status}</span> <b>{x.author}</b>: {x.comment}{x.draft && <><br />→ {x.draft}</>}</>}
           </List>
-          <p className="small">Post or skip them on <a href="#/comments">Comments</a>.</p>
+          <p className="small">Post or skip them on <a href="/dashboard/comments">Comments</a>.</p>
         </>
       );
     default:

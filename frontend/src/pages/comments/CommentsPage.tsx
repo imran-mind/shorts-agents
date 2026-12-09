@@ -105,7 +105,7 @@ function Rules({ S }: { S: AppState }) {
         <div><dt>Posting</dt><dd>{S.reply.autoPost ? "Automatic (reply.autoPost is on)" : "Only when you press Post"}</dd></div>
       </dl>
       {!S.connections.youtubeLogin && (
-        <p className="small" style={{ marginTop: 12 }}>Posting needs the YouTube login: press Sign in with Google on <a href="#/setup">Set up connections</a>. Until then, approved replies wait.</p>
+        <p className="small" style={{ marginTop: 12 }}>Posting needs the YouTube login: press Sign in with Google on <a href="/dashboard/setup">Set up connections</a>. Until then, approved replies wait.</p>
       )}
       <p className="small" style={{ marginTop: 12 }}>Change these in config.json → reply.</p>
     </>

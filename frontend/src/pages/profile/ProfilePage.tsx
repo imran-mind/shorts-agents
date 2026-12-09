@@ -418,7 +418,7 @@ function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: 
     <section className="panel" id="conns" aria-label="Connections">
       <h3>Connections</h3>
       <p className="small">
-        Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="#/setup">How to connect each one</a>
+        Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="/dashboard/setup">How to connect each one</a>
       </p>
       <ul className="conn">
         {CONN.map(([k, title, what, names]) => (
@@ -431,7 +431,7 @@ function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: 
               (secrets.loginAt ? (
                 <p className="small">Signed in · token saved {new Date(secrets.loginAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
               ) : (
-                <p className="small">Not signed in. <a href="#/setup">Sign in with Google</a></p>
+                <p className="small">Not signed in. <a href="/dashboard/setup">Sign in with Google</a></p>
               ))}
           </li>
         ))}

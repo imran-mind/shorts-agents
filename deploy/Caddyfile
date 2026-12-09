@@ -23,10 +23,15 @@
 		try_files {path} /index.html
 		file_server
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 			X-Content-Type-Options nosniff
 			Referrer-Policy no-referrer
 			Strict-Transport-Security "max-age=31536000"
 		}
+		# E20: hashed build files and fonts never change under the same name; the page itself is always re-checked.
+		@static path /assets/* /fonts/*
+		header @static Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/* /fonts/* /favicon.svg /og.png /icon-192.png /robots.txt /sitemap.xml
+		header @page Cache-Control "no-cache"
 	}
 }
