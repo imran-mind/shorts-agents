@@ -1,0 +1,141 @@
+/* E20 · the public site's shared look: base, buttons, navbar, footer, sign-in card, legal pages. Tokens: tokens.css. */
+html:has(.site) { background: #07060d; scroll-padding-top: 88px; }
+@media (prefers-reduced-motion: no-preference) { html:has(.site) { scroll-behavior: smooth; } }
+body:has(.site) { margin: 0; }
+.site {
+  color-scheme: dark;
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font: 400 var(--t-body)/1.6 var(--f-body);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+.site *, .site *::before, .site *::after { box-sizing: border-box; }
+.site h1, .site h2, .site h3, .site h4 { font-family: var(--f-display); line-height: 1.05; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+.site p { margin: 0; }
+.site a { color: inherit; }
+.site :focus-visible { outline: 2.5px solid var(--c-focus); outline-offset: 3px; border-radius: 6px; }
+.site ::selection { background: rgb(236 72 153 / 0.45); }
+.site .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.site .skip { position: absolute; left: var(--s-4); top: -100px; z-index: 100; padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); background: var(--c-ink); color: var(--c-bg) !important; font-weight: 600; text-decoration: none; }
+.site .skip:focus { top: var(--s-3); }
+.site .grad-text { background: var(--g-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.site .wrap { width: min(var(--maxw), 100% - 2 * var(--gutter)); margin-inline: auto; }
+
+/* Film grain over everything (a tiny SVG noise tile), and the soft color blobs behind the page. */
+.site .grain { pointer-events: none; position: fixed; inset: 0; z-index: 60; opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.site .blob { position: absolute; border-radius: 50%; pointer-events: none; filter: blur(80px); opacity: 0.5; z-index: 0; }
+.site .blob.v { background: radial-gradient(circle, var(--c-violet), transparent 70%); }
+.site .blob.p { background: radial-gradient(circle, var(--c-pink), transparent 70%); }
+.site .blob.o { background: radial-gradient(circle, var(--c-orange), transparent 70%); }
+@media (prefers-reduced-motion: no-preference) and (min-width: 901px) { .site .blob { animation: drift 18s var(--ease) infinite alternate; } .site .blob.p { animation-duration: 23s; } .site .blob.o { animation-duration: 27s; } }
+@keyframes drift { to { transform: translate3d(6%, -8%, 0) scale(1.12); } }
+
+/* Buttons: links styled as buttons (.btn) and real buttons inside the site. */
+.site .btn { --h: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h); padding: 0 var(--s-5);
+  border-radius: var(--r-pill); font: 600 0.98rem/1 var(--f-body); text-decoration: none; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--c-line-2); background: var(--c-surface); color: var(--c-ink);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 0.2s var(--ease); }
+.site .btn:hover { background: var(--c-surface-2); border-color: rgb(255 255 255 / 0.32); }
+.site .btn.sm { --h: 40px; padding: 0 var(--s-4); font-size: 0.92rem; }
+.site .btn.lg { --h: 56px; padding: 0 var(--s-6); font-size: 1.05rem; }
+.site .btn.primary { border: 0; color: #fff; background: var(--g-brand-solid); box-shadow: var(--sh-glow); position: relative; isolation: isolate; }
+.site .btn.primary::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--g-brand); opacity: 0; z-index: -1; transition: opacity var(--dur) var(--ease); }
+.site .btn.primary:hover { box-shadow: 0 14px 50px -10px rgb(236 72 153 / 0.75), 0 8px 30px -8px rgb(139 92 246 / 0.75); }
+.site .btn.primary:hover::after { opacity: 0.35; }
+.site .btn .arrow { transition: transform 0.25s var(--ease); }
+.site .btn:hover .arrow { transform: translateX(3px); }
+.site .magnetic { display: inline-flex; }
+
+/* The logo: gradient mark + wordmark. */
+.site .logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 700 1.12rem/1 var(--f-display); letter-spacing: -0.02em; color: var(--c-ink); }
+.site .logo svg { width: 32px; height: 32px; flex: none; }
+
+/* Navbar: transparent over the hero, glass once the page scrolls. */
+.site .nav { position: fixed; inset: 0 0 auto; z-index: 50; transition: background 0.35s var(--ease), border-color 0.35s var(--ease), backdrop-filter 0.35s; border-bottom: 1px solid transparent; }
+.site .nav.glass { background: rgb(10 8 20 / 0.62); backdrop-filter: blur(var(--blur)) saturate(1.4); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.4); border-bottom-color: var(--c-line); }
+.site .nav-in { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); height: 72px; }
+.site .nav-links { display: flex; gap: var(--s-1); list-style: none; margin: 0; padding: 0; }
+.site .nav-links a { display: inline-block; padding: 10px 14px; border-radius: var(--r-pill); color: var(--c-soft); text-decoration: none; font-weight: 500; font-size: 0.95rem; transition: color 0.2s, background 0.2s; }
+.site .nav-links a:hover { color: var(--c-ink); background: var(--c-surface); }
+.site .nav-cta { display: flex; align-items: center; gap: var(--s-2); }
+.site .burger { display: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--c-line-2); background: var(--c-surface); color: var(--c-ink); cursor: pointer; place-items: center; }
+.site .burger svg { width: 22px; height: 22px; }
+.site .mnav { display: none; }
+@media (max-width: 900px) {
+  .site .nav-links, .site .nav-cta .hide-m { display: none; }
+  .site .burger { display: grid; }
+  .site .mnav { display: block; position: fixed; inset: 72px 0 auto; z-index: 49; padding: var(--s-4) var(--gutter) var(--s-6); background: rgb(10 8 20 / 0.96); backdrop-filter: blur(var(--blur)); -webkit-backdrop-filter: blur(var(--blur)); border-bottom: 1px solid var(--c-line); }
+  .site .mnav[hidden] { display: none; }
+  .site .mnav ul { list-style: none; margin: 0 0 var(--s-5); padding: 0; }
+  .site .mnav li a { display: block; padding: 14px 4px; font: 600 1.25rem/1.2 var(--f-display); text-decoration: none; border-bottom: 1px solid var(--c-line); }
+  .site .mnav .btns { display: grid; gap: var(--s-3); }
+  .site .mnav .btn { width: 100%; }
+}
+@media (max-width: 380px) { .site .nav-cta .btn.primary { display: none; } }
+
+/* Footer */
+.site .foot { position: relative; z-index: 1; border-top: 1px solid var(--c-line); padding: var(--s-8) 0 var(--s-6); color: var(--c-soft); font-size: var(--t-small); }
+.site .foot-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: var(--s-6); }
+.site .foot h2 { font: 600 0.8rem/1 var(--f-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-faint); margin-bottom: var(--s-4); }
+.site .foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.site .foot a { text-decoration: none; color: var(--c-soft); }
+.site .foot a:hover { color: var(--c-ink); }
+.site .foot .about p { margin-top: var(--s-4); max-width: 32ch; }
+.site .socials { display: flex; gap: var(--s-2); margin-top: var(--s-4); }
+.site .socials a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--c-line); }
+.site .socials svg { width: 18px; height: 18px; }
+.site .foot-base { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-7); padding-top: var(--s-5); border-top: 1px solid var(--c-line); color: var(--c-faint); }
+@media (max-width: 760px) { .site .foot-grid { grid-template-columns: 1fr 1fr; } .site .foot .about { grid-column: 1 / -1; } }
+
+/* A slim header for sign-in and the legal pages. */
+.site-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); height: 72px; }
+.site-top .back { color: var(--c-soft); text-decoration: none; font-weight: 500; font-size: 0.95rem; }
+.site-top .back:hover { color: var(--c-ink); }
+
+/* Sign-in (/login, /signup): a glass card on the brand background. The ids and the code flow are unchanged. */
+.site .auth { position: relative; z-index: 1; min-height: calc(100svh - 72px - 64px); display: grid; place-items: center; padding: var(--s-6) 0 var(--s-8); }
+.site .auth .card { width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--s-3); padding: clamp(24px, 4vw, 40px); border-radius: var(--r-lg);
+  background: var(--g-glass); border: 1px solid var(--c-line); box-shadow: var(--sh-card); backdrop-filter: blur(var(--blur)); -webkit-backdrop-filter: blur(var(--blur)); }
+.site .auth h1 { font-size: clamp(1.9rem, 4vw, 2.4rem); }
+.site .auth .lead { color: var(--c-soft); margin-bottom: var(--s-2); }
+.site .auth label { font-weight: 600; font-size: var(--t-small); margin-top: var(--s-2); }
+.site .auth input { font: 500 1rem/1.4 var(--f-body); min-height: 52px; padding: 10px 16px; border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: rgb(0 0 0 / 0.35); color: var(--c-ink); transition: border-color 0.2s, box-shadow 0.2s; }
+.site .auth input::placeholder { color: var(--c-faint); }
+.site .auth input:focus-visible { outline: none; border-color: var(--c-pink-2); box-shadow: 0 0 0 4px rgb(236 72 153 / 0.25); }
+.site .auth #login-code { font: 600 1.6rem/1.2 var(--f-mono); letter-spacing: 0.35em; text-align: center; }
+.site .auth button { font: 600 1rem/1 var(--f-body); min-height: 52px; padding: 0 var(--s-5); border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface); color: var(--c-ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+.site .auth button:hover:not(:disabled) { background: var(--c-surface-2); }
+.site .auth button.main { border: 0; color: #fff; background: var(--g-brand-solid); box-shadow: var(--sh-glow); margin-top: var(--s-2); }
+.site .auth button:disabled { opacity: 0.5; cursor: not-allowed; }
+.site .auth button[aria-busy="true"] { cursor: progress; opacity: 1; }
+.site .auth .bar { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.site .auth .bar button { flex: 1 1 160px; min-height: 44px; font-size: 0.92rem; }
+.site .auth .small { font-size: var(--t-small); color: var(--c-soft); }
+.site .auth .ok { color: var(--c-green); }
+.site .auth .err { color: var(--c-red); }
+.site .auth #login-msg:empty { display: none; }
+.site .auth .switch { text-align: center; }
+.site .auth .switch a, .site .auth .legal-links a { color: var(--c-ink); }
+.site .auth .legal-links { text-align: center; color: var(--c-faint); }
+.site .spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .site .spin { animation: none; border-style: dotted; } }
+
+/* Legal pages */
+.site .legal-page { position: relative; z-index: 1; padding: var(--s-6) 0 var(--s-8); }
+.site .legal-page article { max-width: 760px; margin: 0 auto; padding: clamp(24px, 4vw, 48px); border-radius: var(--r-lg); background: var(--g-glass); border: 1px solid var(--c-line); }
+.site .legal-page h1 { font-size: clamp(2rem, 4vw, 2.8rem); margin: 4px 0 var(--s-4); }
+.site .legal-page h2 { font-size: 1.25rem; margin: var(--s-6) 0 var(--s-2); }
+.site .legal-page p, .site .legal-page li { color: var(--c-soft); }
+.site .legal-page b { color: var(--c-ink); }
+.site .legal-page ul { padding-left: 20px; }
+.site .legal-page li { margin: 6px 0; }
+.site .legal-page .draft { color: var(--c-orange); font-size: var(--t-small); }
+.site .legal-page .small { font-size: var(--t-small); }
+.site .legal-page .legal-links { margin-top: var(--s-5); color: var(--c-faint); }
+.site .legal-page code { font-family: var(--f-mono); font-size: 0.9em; }

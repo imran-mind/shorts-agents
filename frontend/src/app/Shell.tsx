@@ -65,7 +65,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           </div>
           <nav className="nav" id="sidenav">
             {NAV.map((id) => (
-              <a key={id} href={`#/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} aria-label={collapsed ? TITLE[id] : undefined} title={collapsed ? TITLE[id] : undefined}>
+              <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} aria-label={collapsed ? TITLE[id] : undefined} title={collapsed ? TITLE[id] : undefined}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
                 <span>{TITLE[id]}</span>
                 {id === "runs" && <i className="live" hidden={!live} title="A video is being made" />}
@@ -82,7 +82,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <main className="main">
           <Progress />
           <nav className="crumbs" id="crumbs" aria-label="Breadcrumb">
-            <a href="#/runs">Shorts Agent</a>
+            <a href="/dashboard/runs">Shorts Agent</a>
             <span className="sep" aria-hidden="true">›</span>
             <b>{TITLE[route.page]}</b>
             {tail && (

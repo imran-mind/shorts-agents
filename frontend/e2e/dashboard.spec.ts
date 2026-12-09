@@ -14,14 +14,14 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("e2e-fresh")) localStorage.setItem("setupDone", "1");
   });
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.locator("#crumbs")).toBeVisible();
 });
 
 test("profile and KPIs come from local data; the sidebar has no connection pills", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
-  await page.goto("/#/analytics");
+  await page.goto("/dashboard/analytics");
   await expect(page.locator("#kpis")).toContainText("Your normal");
   await expect(page.locator("#kpis")).toContainText("1 hit");
   await expect(page.locator("#pills")).toHaveCount(0);
@@ -99,7 +99,7 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
 });
 
 test("video settings: changes wait for Save, then survive a reload", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   const lang = page.locator("#set-lang");
   const len = page.locator("#set-len");
   const save = page.getByRole("button", { name: "Save", exact: true });
@@ -143,14 +143,14 @@ test("video settings: changes wait for Save, then survive a reload", async ({ pa
 test("sidebar: every page has its own address, breadcrumb and title", async ({ page }) => {
   await expect(page.locator("#crumbs")).toHaveText(/Shorts Agent\s*›\s*Video generation/);
   for (const [name, hash, visible] of [
-    ["Profile & settings", "#/profile", "#pv"],
-    ["Create videos", "#/create", ".page[data-page=create] h1"],
-    ["Analytics", "#/analytics", "#kpis"],
-    ["Comments", "#/comments", "#r-tabs"],
-    ["Video generation", "#/runs", "#stage"],
+    ["Profile & settings", "/dashboard/profile", "#pv"],
+    ["Create videos", "/dashboard/create", ".page[data-page=create] h1"],
+    ["Analytics", "/dashboard/analytics", "#kpis"],
+    ["Comments", "/dashboard/comments", "#r-tabs"],
+    ["Video generation", "/dashboard/runs", "#stage"],
   ] as const) {
     await page.getByRole("link", { name }).click();
-    await expect(page).toHaveURL(new RegExp(hash.replace("/", "\/") + "$"));
+    await expect(page).toHaveURL(new RegExp(hash.replaceAll("/", "\\/") + "$"));
     await expect(page.locator(".nav a[aria-current=page]")).toHaveText(name);
     await expect(page.locator("#crumbs")).toContainText(name);
     await expect(page.locator(visible)).toBeVisible();
@@ -159,7 +159,7 @@ test("sidebar: every page has its own address, breadcrumb and title", async ({ p
   // Only the current page is shown.
   await expect(page.locator(".page:not([hidden])")).toHaveCount(1);
   // A deep link opens its page.
-  await page.goto("/#/analytics");
+  await page.goto("/dashboard/analytics");
   await expect(page.locator("#bars")).toBeVisible();
 });
 
@@ -176,7 +176,7 @@ test("the page runs no inline script (CSP script-src 'self')", async ({ page }) 
 });
 
 test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   // E18: the voice lives in Audio settings, under Video settings.
   await expect(page.locator("#vset #set-voice")).toHaveCount(0);
   const engine = page.locator("#a-engine");
@@ -220,7 +220,7 @@ test("profile: voices and engines save; connections say what's missing and how t
 });
 
 test("create videos: add ideas with + for tomorrow, edit one, delete one", async ({ page }) => {
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await expect(page.locator('#idea-days button[aria-selected=true]')).toContainText("Tomorrow");
   await expect(page.locator("#crumbs")).toContainText("Ideas · Tomorrow");
   await expect(page.locator("textarea#idea-text")).toHaveCount(0);
@@ -264,7 +264,7 @@ test("create videos: add ideas with + for tomorrow, edit one, delete one", async
 });
 
 test("create videos: run mode switches, days, time and the daily cap save and survive a reload", async ({ page }) => {
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   const mode = (m: string) => page.locator(`#mode [data-mode="${m}"]`);
   await expect(mode("scheduled")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#mode .chip[aria-pressed=true]")).toHaveCount(7);
@@ -300,23 +300,23 @@ test("create videos: run mode switches, days, time and the daily cap save and su
 });
 
 test("create videos: Generate with a prompt starts a run and opens Video generation", async ({ page }) => {
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await page.locator("#gen-prompt").fill("What is an AI model, in layman's terms");
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
   await page.getByRole("button", { name: "Generate video" }).click();
   expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms" });
-  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
   await expect(page.locator("#crumbs")).toContainText("Video generation");
   // The fake run ends after half a second; then Generate is free again.
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await expect(page.getByRole("button", { name: "Let AI pick" })).toBeEnabled();
 });
 
 test("video generation: the terminal streams a run live in green, steps bright, errors red", async ({ page }) => {
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await page.locator("#gen-prompt").fill("What is an AI model");
   await page.getByRole("button", { name: "Generate video" }).click();
-  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
   const term = page.locator("#term");
   await expect(term).toHaveClass(/live/);
   await expect(page.locator("#term-state")).toHaveText("LIVE");
@@ -346,7 +346,7 @@ test("video generation: the terminal streams a run live in green, steps bright, 
 test("phone width: no page scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const p of ["profile", "create", "runs", "analytics", "comments"]) {
-    await page.goto(`/#/${p}`);
+    await page.goto(`/dashboard/${p}`);
     await expect(page.locator(`.page[data-page="${p}"]`)).toBeVisible();
     await page.waitForTimeout(300);
     const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -365,7 +365,7 @@ test("video generation: no run picker; Reset view clears the selected step and f
   await page.getByRole("button", { name: "Reset view" }).click();
   await expect(page.locator("#info h3")).toHaveText("Click any node");
   await expect(page.locator(".node.sel, [id^=n-].sel")).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
   expect(await page.locator("#world").getAttribute("style")).not.toBe(zoomed);
   // Still showing a run after polls (the panel stays reset).
   await page.waitForTimeout(2500);
@@ -373,7 +373,7 @@ test("video generation: no run picker; Reset view clears the selected step and f
 });
 
 test("video generation: Restart asks, then starts a new run from the first step on the same topic; the graph is shorter", async ({ page }) => {
-  await page.goto("/#/runs");
+  await page.goto("/dashboard/runs");
   const box = await page.locator("#stage").boundingBox();
   expect(box?.height ?? 999).toBeLessThanOrEqual(521); // min(520px, 60vh)
 
@@ -396,7 +396,7 @@ test("video generation: Restart asks, then starts a new run from the first step 
 });
 
 test("profile: collapsible card; edit a section, save, cancel", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   const card = page.locator("details#pv");
   await expect(card).toHaveAttribute("open", "");
   await page.locator("#pv > summary").click();
@@ -437,7 +437,7 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
 });
 
 test("connections: the owner's keys are their own saved keys like everyone's: copied once from .env, only masked (E16)", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await expect(page.locator("#g-key-saved")).toHaveText("Saved: AIza••••••••9Zz1");
   await expect(page.locator("#ai-provider")).toHaveValue("claude");
   await expect(page.locator("#ai-key")).toHaveValue("sk-a••••••••6789");
@@ -457,8 +457,8 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
     sessionStorage.setItem("e2e-fresh", "1");
     localStorage.removeItem("setupDone");
   });
-  await page.goto("/");
-  await expect(page).toHaveURL(/#\/setup$/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard\/setup$/);
   await expect(page.locator(".page:not([hidden]) h1")).toHaveText("Connect your accounts");
   await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
   await expect(page.locator('[data-step="ai"]')).toContainText("Connected");
@@ -477,14 +477,14 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
   }).toPass({ timeout: 20_000 });
   await expect(page.locator("#out-check-keys")).toContainText("1 to fix");
   await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(page).toHaveURL(/#\/profile$/);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/(#\/runs)?$/);
+  await expect(page).toHaveURL(/\/dashboard\/profile$/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard(\/runs)?$/);
   await expect(page.locator("#n-research")).toBeVisible();
 });
 
 test("loaders: a save shows a spinner on its button and a progress bar, then both go away", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await page.route("**/api/settings", async (route) => {
     await new Promise((r) => setTimeout(r, 900));
     await route.continue();
@@ -506,7 +506,7 @@ test("loaders: a save shows a spinner on its button and a progress bar, then bot
     await new Promise((r) => setTimeout(r, 900));
     await route.continue();
   });
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await page.getByRole("button", { name: "Add an idea" }).click();
   await page.getByLabel("New idea").fill("Why GPUs love matrix maths");
   await page.getByLabel("New idea").press("Enter");
@@ -516,7 +516,7 @@ test("loaders: a save shows a spinner on its button and a progress bar, then bot
 });
 
 test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   const toggle = page.getByRole("button", { name: "Hide menu" });
   const label = page.locator('.nav a[data-page="create"] span');
   await expect(label).toBeVisible();
@@ -530,7 +530,7 @@ test("sidebar: hide to an icon rail, show again, remembered after a reload; no t
   await page.reload();
   await expect(label).toBeHidden();
   await page.getByRole("link", { name: "Create videos" }).click();
-  await expect(page).toHaveURL(/#\/create$/);
+  await expect(page).toHaveURL(/\/dashboard\/create$/);
   await page.getByRole("button", { name: "Show menu" }).click();
   await expect(label).toBeVisible();
   await page.reload();
@@ -540,7 +540,7 @@ test("sidebar: hide to an icon rail, show again, remembered after a reload; no t
 });
 
 test("video drafts: the week strip marks days with videos; a day shows its cards with cost and time; play; approve", async ({ page }) => {
-  await page.goto("/#/drafts?date=2026-12-04");
+  await page.goto("/dashboard/drafts?date=2026-12-04");
   await expect(page.locator("#cal-month")).toHaveText("December 2026");
   await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('#drafts [data-day="2026-12-04"]')).toHaveAccessibleName(/1 video/);
@@ -620,10 +620,11 @@ test("video drafts: the week strip marks days with videos; a day shows its cards
 
 test("login: signed out shows the login page; a wrong code is refused; the right one signs in; reload stays; Log out", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.locator("#login")).toBeVisible();
   await expect(page.locator("#crumbs")).toHaveCount(0);
-  await expect(page).toHaveTitle("Sign in · Shorts Agent");
+  await expect(page).toHaveTitle("Sign in · Let's Go Social");
+  await expect(page).toHaveURL(/\/login$/);
 
   await page.locator("#b-send-code").click();
   await expect(page.locator("#login-msg")).toHaveText("Type a valid email address");
@@ -660,24 +661,24 @@ test("login: a session that ends while the dashboard is open goes back to the lo
 
 test("a second user: their own empty profile with Connect YouTube and their own connections; the owner's data stays hidden", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.locator("#login-email").fill("second@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
   await page.locator("#b-verify").click();
   await expect(page.locator("#who")).toContainText("second@example.com");
 
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await expect(page.locator("#b-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   await expect(page.locator("#pv")).not.toContainText("imranshaikh0404");
   await expect(page.locator("#pv")).toContainText("Channel name");
   await expect(page.locator("#conns")).not.toContainText("YT_API_KEY");
   await expect(page.locator('#conns [data-conn="telegram"]')).toContainText("Not set up");
 
-  await page.goto("/#/drafts");
+  await page.goto("/dashboard/drafts");
   await expect(page.locator("body")).not.toContainText("e05");
 
-  await page.goto("/#/setup");
+  await page.goto("/dashboard/setup");
   await expect(page.locator("#setup-count")).toHaveText("0 of 3 connected.");
   await page.locator("#tg-token").fill("not-a-token");
   await page.locator("#tg-save").click();
@@ -689,7 +690,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
   await expect(page.locator("#tg-token-saved")).toContainText("Saved: 1234");
 
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await page.locator("#gen-prompt").fill("what is a token");
   await page.locator("#gen-go").click();
   await expect(page.locator("#gen-msg")).toContainText("Connect YouTube first");
@@ -697,14 +698,14 @@ test("a second user: their own empty profile with Connect YouTube and their own 
 
 test("a user's own keys in Profile → Connections: YouTube app, AI choice and key, removed again (E16)", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.locator("#login-email").fill("third@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
   await page.locator("#b-verify").click();
   await expect(page.locator("#who")).toContainText("third@example.com");
 
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   // YouTube: their own app; the client ID and secret go together; saved keys show only masked.
   await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
   await expect(page.locator("#google-redirect")).toHaveText("http://127.0.0.1:4789/api/youtube/callback");
@@ -768,12 +769,12 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await expect(page.locator("#ai-spend")).toHaveText("This month: $0.00 Claude · $0.00 OpenAI");
 
   // Setup shows the same: YouTube not connected yet, AI ready.
-  await page.goto("/#/setup");
+  await page.goto("/dashboard/setup");
   await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
   await expect(page.locator("#ai-provider")).toHaveValue("openai");
 
   // Remove takes the keys away again.
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await page.locator("#ai-remove").click();
   await expect(page.locator("#ai-missing")).toHaveText("Add your OpenAI API key in Profile → Connections");
   await expect(page.locator("#ai-key")).toHaveValue("");
@@ -802,7 +803,7 @@ test("the line for the server (E17): a user's video waits behind another's, show
   const H = { "x-shorts-dashboard": "1" };
   // A new user, ready to make videos: a channel name and their own Claude key.
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.locator("#login-email").fill("queue@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
@@ -819,7 +820,7 @@ test("the line for the server (E17): a user's video waits behind another's, show
   await expect(ownerRun).toPass({ timeout: 15_000 }); // an earlier test's job may still be ending
 
   // This user's video waits, 1st in line, with a Cancel on every page.
-  await page.goto("/#/create");
+  await page.goto("/dashboard/create");
   await expect(page.locator("#gen-daily")).toHaveText("0 of 3 videos today"); // E17: the daily limit (default 3)
   await page.locator("#gen-prompt").fill("Why queues matter");
   await page.locator("#gen-go").click();
@@ -840,25 +841,28 @@ test("the line for the server (E17): a user's video waits behind another's, show
 
 test("privacy and terms (E17): public pages, linked from the login page, readable signed out", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.locator("#login")).toBeVisible();
-  await page.getByRole("link", { name: "Privacy" }).click();
+  await page.locator("#login").getByRole("link", { name: "Privacy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.locator('[data-page="privacy"] h1')).toHaveText("Privacy policy");
   await expect(page.locator('[data-page="privacy"]')).toContainText("stored encrypted");
   await expect(page.locator("#legal-draft")).toBeVisible();
-  await page.getByRole("link", { name: "Terms" }).click();
+  await page.locator("article").getByRole("link", { name: "Terms" }).click();
+  await expect(page).toHaveURL(/\/terms$/);
   await expect(page.locator('[data-page="terms"] h1')).toHaveText("Terms of use");
   await expect(page.locator('[data-page="terms"]')).toContainText("You bring your own keys");
-  await page.getByRole("link", { name: "Back to Shorts Agent" }).click();
-  await expect(page.locator("#login")).toBeVisible();
+  await page.getByRole("link", { name: "Back to Let's Go Social" }).click();
+  await expect(page.locator("#hero-h")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/#/privacy");
+  await page.goto("/#/privacy"); // an old address still opens the page
+  await expect(page).toHaveURL(/\/privacy$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, clone, then remove it", async ({ page }) => {
   test.setTimeout(90_000); // the recording must be at least 20 s long
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   const engine = page.locator("#a-engine");
   await engine.selectOption("fish");
   // Only Fish's part shows: its model and key; the recorder waits for the choice to be saved.
@@ -919,7 +923,7 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
 });
 
 test("Sarvam's own voices (S18.6): pick one by language, play a sample, save; the cloned voice waits until it's recorded", async ({ page }) => {
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await page.locator("#a-engine").selectOption("sarvam");
   const en = page.locator("#a-sarvam-voice");
   const hi = page.locator("#a-sarvam-hvoice");
@@ -971,7 +975,7 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
     await route.fulfill({ response: res, json: s });
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/profile");
+  await page.goto("/dashboard/profile");
   await expect(page.locator("#google-state")).toContainText("No keys needed");
   await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   await expect(page.locator("#keys-yt-connect")).toHaveClass(/main/);
@@ -985,7 +989,7 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
 
   // On their own app: Advanced starts open and the line says so.
   using = "own";
-  await page.goto("/#/setup");
+  await page.goto("/dashboard/setup");
   await expect(page.locator("#google-advanced")).toHaveAttribute("open", "");
   await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
 });

@@ -53,7 +53,7 @@ function Terms(): ReactNode {
       <h1>Terms of use</h1>
       <h2>The service</h2>
       <p>
-        Shorts Agent researches, writes and renders short videos for your YouTube channel, then waits for your approval. It runs on a shared server: videos are
+        Let's Go Social researches, writes and renders short videos for your YouTube channel, then waits for your approval. It runs on a shared server: videos are
         made one at a time, and each account can make a limited number of new videos a day.
       </p>
       <h2>Your accounts and costs</h2>
@@ -77,15 +77,15 @@ function Terms(): ReactNode {
 
 export function LegalPage({ which }: { which: LegalPageId }): ReactNode {
   return (
-    <main className="legal band" data-page={which}>
-      <article className="panel">
+    <div className="wrap legal-page" data-page={which}>
+      <article>
         <p className="small draft" id="legal-draft">Draft: to be reviewed by the owner before the service opens to the public.</p>
         {which === "privacy" ? <Privacy /> : <Terms />}
         <p className="small">Last updated {UPDATED}.</p>
         <nav className="small legal-links" aria-label="Legal">
-          <a href="#/">Back to Shorts Agent</a> · <a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a>
+          <a href="/">Back to Let's Go Social</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
         </nav>
       </article>
-    </main>
+    </div>
   );
 }

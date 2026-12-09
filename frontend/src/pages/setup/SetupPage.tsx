@@ -1,4 +1,4 @@
-// Set up connections (#/setup): opened on the first visit while something isn't connected. Keys stay in backend/.env;
+// Set up connections (/dashboard/setup): opened on the first visit while something isn't connected. Keys stay in backend/.env;
 // "Sign in with Google" and "Find my chat ID" run the backend's login / telegram-id and show their output here.
 import { useState, type ReactNode } from "react";
 import type { Command, Connections } from "@contract";
@@ -89,7 +89,7 @@ function UserSetup() {
           <Step k="ai" n={2} on={ai} title="AI (Claude or OpenAI)"><AiKeys state={state} /></Step>
           <Step k="telegram" n={3} on={c.telegram} title="Telegram (optional)"><TelegramKeys state={state} /></Step>
           <Step k="voice" n={4} on={voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile)).on} title="Voice (optional: your own cloned voice, or Google; without it, the free Kokoro voice)">
-            <p className="small" id="voice-now">{voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile)).text}. Pick the voice, add its key and record your own voice in <a href="#/profile" id="voice-goto">Profile → Audio settings</a>.</p>
+            <p className="small" id="voice-now">{voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile)).text}. Pick the voice, add its key and record your own voice in <a href="/dashboard/profile" id="voice-goto">Profile → Audio settings</a>.</p>
           </Step>
         </ol>
         <CheckKeys state={state} />

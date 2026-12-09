@@ -440,7 +440,7 @@ export interface VoiceCloned {
 }
 
 // ---------- Connections (E14) ----------
-// GET /api/youtube/connect → 302 to Google; Google → GET /api/youtube/callback → 302 to #/profile?youtube=connected|<error>.
+// GET /api/youtube/connect → 302 to Google; Google → GET /api/youtube/callback → 302 to /dashboard/profile?youtube=connected|<error>.
 // POST /api/youtube/disconnect → ApiMessage.
 /**
  * POST /api/connections/keys → ApiMessage (E16). A user's own keys, saved encrypted; null removes one. The client ID

@@ -1,4 +1,4 @@
-// Every page, by route id. A page gets the route's query params (e.g. #/drafts?ep=e04).
+// Every page, by route id. A page gets the route's query params (e.g. /dashboard/drafts?ep=e04).
 import type { FC } from "react";
 import type { PageId } from "../app/router.ts";
 import { AnalyticsPage } from "./analytics/AnalyticsPage.tsx";

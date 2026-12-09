@@ -528,7 +528,7 @@ export function createDashboard(deps: ServerDeps): Server {
   /** Back from Google: save the token in the user's folder, fill their profile from their channel, measure it. */
   async function youtubeCallback(res: ServerResponse, url: URL): Promise<void> {
     const back = (q: string) => {
-      res.writeHead(302, { location: `/#/profile?youtube=${encodeURIComponent(q)}`, "cache-control": "no-store" });
+      res.writeHead(302, { location: `/dashboard/profile?youtube=${encodeURIComponent(q)}`, "cache-control": "no-store" });
       res.end();
     };
     let done: Awaited<ReturnType<Connect["finish"]>>;
@@ -609,7 +609,7 @@ export function createDashboard(deps: ServerDeps): Server {
         try {
           to = connect.start(c.userId, c.store.dataDir, c.env);
         } catch (e) {
-          to = `/#/profile?youtube=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
+          to = `/dashboard/profile?youtube=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
         }
         res.writeHead(302, { location: to, "cache-control": "no-store" });
         return void res.end();

@@ -1,5 +1,7 @@
-// Hash routes: #/<page>?<params>. No router library (tech-stack.md).
+// E20: path routes. "/" landing, "/login" + "/signup", "/dashboard/<page>?<params>", "/privacy", "/terms".
+// Hand-written on the History API: no router library (tech-stack.md). Old "#/<page>" links are moved over on load.
 import { useEffect, useState } from "react";
+import { dashboardPageOf, dashboardPath, legacyHashTarget } from "../lib/paths.ts";
 
 export const PAGES = [
   ["profile", "Profile & settings"],
@@ -21,23 +23,68 @@ export interface Route {
   bare: boolean;
 }
 
-export function parseHash(hash: string): Route {
-  const m = /^#\/(\w+)(?:\?(.*))?$/.exec(hash);
-  const page = m && m[1]! in TITLE ? (m[1] as PageId) : DEFAULT_PAGE;
-  return { page, params: new URLSearchParams(m?.[2] ?? ""), bare: !hash || hash === "#/" || hash === "#/runs" };
+/** "/dashboard/drafts" + "?ep=e04" → the dashboard route; an unknown page is the default one. */
+export function parsePath(pathname: string, search: string): Route {
+  const id = dashboardPageOf(pathname);
+  const page = id in TITLE ? (id as PageId) : DEFAULT_PAGE;
+  return { page, params: new URLSearchParams(search), bare: (!id || id === "runs") && !search };
 }
 
-export const go = (page: PageId, params?: Record<string, string>) => {
-  const q = params ? new URLSearchParams(params).toString() : "";
-  location.hash = `#/${page}${q ? `?${q}` : ""}`;
-};
+const NAV_EVENT = "lgs:navigate";
+
+/** Go to a path inside the site without a reload (replace: no new history entry). */
+export function navigate(to: string, replace = false) {
+  if (to === location.pathname + location.search + location.hash) return;
+  history[replace ? "replaceState" : "pushState"](null, "", to);
+  dispatchEvent(new Event(NAV_EVENT));
+  if (!replace && !to.includes("#")) scrollTo(0, 0);
+}
+
+export const go = (page: PageId, params?: Record<string, string>) => navigate(dashboardPath(page, params));
+
+/** Moves an old "#/<page>" address to its path, once, before the first render. */
+export function moveLegacyHash() {
+  const to = legacyHashTarget(location.hash);
+  if (to) history.replaceState(null, "", to);
+}
+
+/** The current pathname and search, following pushState navigations and Back/Forward. */
+export function useLocation(): { pathname: string; search: string } {
+  const read = () => ({ pathname: location.pathname, search: location.search });
+  const [loc, setLoc] = useState(read);
+  useEffect(() => {
+    const on = () => setLoc((l) => (l.pathname === location.pathname && l.search === location.search ? l : read()));
+    addEventListener("popstate", on);
+    addEventListener(NAV_EVENT, on);
+    return () => {
+      removeEventListener("popstate", on);
+      removeEventListener(NAV_EVENT, on);
+    };
+  }, []);
+  return loc;
+}
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(location.hash));
-  useEffect(() => {
-    const on = () => setRoute(parseHash(location.hash));
-    addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
-  }, []);
-  return route;
+  const { pathname, search } = useLocation();
+  return parsePath(pathname, search);
+}
+
+/**
+ * Same-site links (<a href="/dashboard/drafts">) navigate without a reload. Left alone: modified clicks, other
+ * targets, downloads, /api and /media, other origins, and an anchor on the same page (the browser scrolls to it).
+ */
+export function interceptLinks(): () => void {
+  const on = (e: MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.("a");
+    if (!a || !a.href || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+    const url = new URL(a.href);
+    if (url.origin !== location.origin || /^\/(api|media)(\/|$)/.test(url.pathname)) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    e.preventDefault();
+    navigate(url.pathname + url.search + url.hash);
+    if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView();
+  };
+  document.addEventListener("click", on);
+  return () => document.removeEventListener("click", on);
 }
