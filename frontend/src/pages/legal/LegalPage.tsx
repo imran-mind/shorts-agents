@@ -2,7 +2,17 @@
 import type { ReactNode } from "react";
 import type { LegalPageId } from "../../lib/legal.ts";
 
-const UPDATED = "9 December 2026";
+const UPDATED = "10 December 2026";
+
+// Google's required links for an app that uses YouTube API Services (verification and the YouTube API audit).
+const YOUTUBE_TERMS = "https://www.youtube.com/t/terms";
+const GOOGLE_PRIVACY = "https://policies.google.com/privacy";
+const GOOGLE_PERMISSIONS = "https://myaccount.google.com/permissions";
+const GOOGLE_USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
+
+const Out = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer">{children}</a>
+);
 
 function Privacy(): ReactNode {
   return (
@@ -23,6 +33,34 @@ function Privacy(): ReactNode {
           The recording itself is never saved here.
         </li>
       </ul>
+      <h2>YouTube</h2>
+      <p>
+        Let's Go Social uses <b>YouTube API Services</b>. By connecting your channel you agree to the{" "}
+        <Out href={YOUTUBE_TERMS}>YouTube Terms of Service</Out>, and Google handles your data under the <Out href={GOOGLE_PRIVACY}>Google Privacy Policy</Out>.
+      </p>
+      <ul>
+        <li>
+          <b>What we read:</b> your channel's name, handle, picture and subscriber count; your Shorts' titles and view counts (to learn what works on your
+          channel); each new video's results after 3 days (YouTube Analytics); and the comments on your videos (to draft replies).
+        </li>
+        <li>
+          <b>What we do on your channel:</b> upload the videos you approve, with their thumbnail, and post the comment replies you approve. Nothing is published or
+          posted without your approval.
+        </li>
+        <li>
+          <b>What we keep:</b> the YouTube login token (so the service can work while you're away), your channel profile, and each video's results. We don't sell this
+          data or share it with anyone, and we don't use it for ads.
+        </li>
+        <li>
+          <b>Stop it any time:</b> press Disconnect on your Profile, or remove Let's Go Social's access in your <Out href={GOOGLE_PERMISSIONS}>Google account
+          permissions</Out>. Either one ends our access; the token is deleted, and the rest of your YouTube data is deleted with your account or on request
+          within 30 days.
+        </li>
+      </ul>
+      <p>
+        Let's Go Social's use of information received from Google APIs adheres to the{" "}
+        <Out href={GOOGLE_USER_DATA_POLICY}>Google API Services User Data Policy</Out>, including the Limited Use requirements.
+      </p>
       <h2>What we send elsewhere</h2>
       <p>
         To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude or OpenAI), the voice text to Google, Fish Audio or Sarvam (the
@@ -58,8 +96,8 @@ function Terms(): ReactNode {
       </p>
       <h2>Your accounts and costs</h2>
       <p>
-        You bring your own keys. The AI, voice, YouTube and Telegram accounts are yours, and so are their costs and terms: you agree to follow the terms of
-        each service you connect, including YouTube's.
+        The AI, voice, YouTube and Telegram accounts you connect are yours, and so are their terms: you agree to follow the terms of each service you
+        connect, including the <Out href={YOUTUBE_TERMS}>YouTube Terms of Service</Out>.
       </p>
       <h2>Your content</h2>
       <p>

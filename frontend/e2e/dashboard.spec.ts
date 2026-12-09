@@ -847,11 +847,17 @@ test("privacy and terms (E17): public pages, linked from the login page, readabl
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.locator('[data-page="privacy"] h1')).toHaveText("Privacy policy");
   await expect(page.locator('[data-page="privacy"]')).toContainText("stored encrypted");
+  // Google's YouTube verification: the YouTube API Services statement, the required links, and Limited Use.
+  await expect(page.locator('[data-page="privacy"]')).toContainText("uses YouTube API Services");
+  await expect(page.locator('[data-page="privacy"] a[href="https://www.youtube.com/t/terms"]')).toHaveCount(1);
+  await expect(page.locator('[data-page="privacy"] a[href="https://policies.google.com/privacy"]')).toHaveCount(1);
+  await expect(page.locator('[data-page="privacy"] a[href="https://myaccount.google.com/permissions"]')).toHaveCount(1);
+  await expect(page.locator('[data-page="privacy"]')).toContainText("including the Limited Use requirements");
   await expect(page.locator("#legal-draft")).toBeVisible();
-  await page.locator("article").getByRole("link", { name: "Terms" }).click();
+  await page.locator("article").getByRole("link", { name: "Terms", exact: true }).click();
   await expect(page).toHaveURL(/\/terms$/);
   await expect(page.locator('[data-page="terms"] h1')).toHaveText("Terms of use");
-  await expect(page.locator('[data-page="terms"]')).toContainText("You bring your own keys");
+  await expect(page.locator('[data-page="terms"]')).toContainText("including the YouTube Terms of Service");
   await page.getByRole("link", { name: "Back to Let's Go Social" }).click();
   await expect(page.locator("#hero-h")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });

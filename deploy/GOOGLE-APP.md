@@ -1,13 +1,13 @@
 # The site's YouTube app (E19): set up, verify, raise the quota
 
-With a shared YouTube app, a user only presses **Connect YouTube** on Profile and signs in to Google. Shorts Agent
+With a shared YouTube app, a user only presses **Connect YouTube** on Profile and signs in to Google. Let's Go Social
 then researches, uploads (only what they approve), reads stats and replies on their channel. Their own Google app
 stays possible under **Advanced**. These are the owner's steps; the code needs nothing more.
 
 ## 1. Put the app on the server
 
 1. Google Cloud console, the site's project → **Credentials**:
-   - the **Web application** OAuth client, with both redirect URIs: `https://lets-gosocial.com/api/youtube/callback` and `http://127.0.0.1:4789/api/youtube/callback`;
+   - the **Web application** OAuth client `lets-gosocial web`, with one redirect URI: `https://lets-gosocial.com/api/youtube/callback` (keep a separate client for local runs: a `127.0.0.1` address in the verified client slows the review);
    - an **API key** restricted to *YouTube Data API v3*.
 2. **APIs & Services → Library**: enable *YouTube Data API v3* and *YouTube Analytics API*.
 3. In `deploy/prod.env` (and `backend/.env` for local runs), fill in:
@@ -35,9 +35,9 @@ The YouTube scopes are *sensitive* (upload and manage), so Google reviews the ap
 
 1. **Prove the domain**: Search Console → add `lets-gosocial.com` as a *Domain* property. Google gives a TXT record: add it at Hostinger (DNS → TXT, name `@`), then press Verify.
 2. **Branding** (Google Auth Platform → Branding):
-   - app name *Shorts Agent* and a logo;
+   - app name *Let's Go Social*, the name the home page shows (Google checks they match), and a 120×120 logo;
    - home page `https://lets-gosocial.com`;
-   - privacy `https://lets-gosocial.com/#/privacy` and terms `https://lets-gosocial.com/#/terms`. Review those drafts first: they are still marked as drafts;
+   - privacy `https://lets-gosocial.com/privacy` and terms `https://lets-gosocial.com/terms`. The privacy page has the YouTube API Services section Google asks for (YouTube Terms, Google Privacy Policy, how to revoke, Limited Use). Review both and remove the "Draft" line before submitting;
    - authorised domain `lets-gosocial.com`.
 3. **Data access**: the three scopes, with a reason for each:
    - `youtube.upload`: uploads the Shorts the user approved to their own channel.
