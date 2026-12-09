@@ -39,7 +39,8 @@ import { tokenPath } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
-import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
+import { cloneLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
+import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
 import { previewVoice } from "../lib/voicepreview.ts";
 import { readWav } from "../lib/wav.ts";
@@ -772,9 +773,10 @@ export function createDashboard(deps: ServerDeps): Server {
         // E18: the user's recording → a private cloned voice at the provider. Only the provider's id is kept (in their
         // settings); the audio stays in memory and is dropped. The previous clone at that provider is deleted.
         const p = url.searchParams.get("provider");
-        const lang = url.searchParams.get("lang") === "hinglish" ? "hinglish" : "english";
+        const lang = url.searchParams.get("lang"); // S18.7: the language the user read in
         if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
         if (url.searchParams.get("consent") !== "1") return json(res, 400, { error: "Tick the box to confirm this is your own voice and you agree to clone it" });
+        if (!isCloneLanguage(lang)) return json(res, 400, { error: "Pick a recording language" });
         const { key: keyName, label } = CLONE_KEYS[p];
         const key = c.env[keyName]?.trim();
         if (!key) return json(res, 400, { error: `Add your ${label} key first (Audio settings)` });
@@ -793,14 +795,14 @@ export function createDashboard(deps: ServerDeps): Server {
             const old = c.store.cfg().video.clones[p];
             let id: string;
             try {
-              ({ id } = await cloneVoice(p, audio, { key, title: `Shorts Agent · ${c.userId}`, transcript: CLONE_PARAGRAPHS[lang], language: lang === "hinglish" ? "hi-IN" : "en-IN", fetch: deps.fetch }));
+              ({ id } = await cloneVoice(p, audio, { key, title: `Shorts Agent · ${c.userId}`, transcript: cloneLanguage(lang).paragraph, language: lang, fetch: deps.fetch }));
             } catch (e) {
               return json(res, 502, { error: e instanceof Error ? e.message : String(e) });
             }
             const at = now().toISOString();
             await c.store.updateConfig((raw) => {
               const video = raw.video as { clones?: Record<string, unknown> };
-              raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { id, at, consentAt: at } } };
+              raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { id, at, consentAt: at, language: lang } } };
             });
             if (old && old.id !== id) await deleteVoice(p, old.id, { key, fetch: deps.fetch }).catch(() => undefined); // best effort: the new voice is saved
             return json(res, 200, { message: `Your voice is cloned at ${label}: the next new video speaks with it`, at });

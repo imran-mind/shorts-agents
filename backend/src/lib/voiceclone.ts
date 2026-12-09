@@ -1,6 +1,7 @@
 // Voice cloning (E18): the only module that calls Fish Audio's and Sarvam's cloning endpoints.
 // The recording is sent once, from memory, to make a private voice at the provider; only the provider's id comes back.
 // Errors are plain advice and never contain the key.
+import type { CloneLanguageCode } from "./clonescripts.ts";
 import { SARVAM_CLONE_SECONDS, type CloneProvider } from "./voices.ts";
 import { sliceWav } from "./wav.ts";
 
@@ -10,7 +11,8 @@ export interface CloneOptions {
   title: string;
   /** What the user read aloud (Fish uses it instead of guessing the words). */
   transcript?: string;
-  language: "en-IN" | "hi-IN";
+  /** The language the user read in (S18.7): Sarvam's `language`. */
+  language: CloneLanguageCode;
   fetch?: typeof fetch;
 }
 

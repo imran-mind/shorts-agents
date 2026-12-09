@@ -41,7 +41,7 @@ test("a new user's config: empty profile, none of the owner's lists, their own a
   assert.equal(c.language, base.language); // app settings kept
   assert.equal(base.channel.length > 0, true); // the owner's config is untouched
   // E18: the owner's cloned voice is never copied; a new user starts on Kokoro instead of the owner's clone.
-  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c" } } } };
+  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c", language: "en-IN" as const } } } };
   const n = newUserConfig(cloned, "u-new");
   assert.deepEqual([n.video.engine, n.video.clones], ["kokoro", {}]);
   assert.equal(cloned.video.clones.fish?.id, "owner-voice");

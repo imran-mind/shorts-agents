@@ -31,29 +31,7 @@ export const CLONE_MAX_BYTES = 8 * 1024 * 1024;
 /** Sarvam recommends a 10–15 s reference: it gets the first 15 s. */
 export const SARVAM_CLONE_SECONDS = 15;
 
-/**
- * What the user reads aloud to clone their voice (about 40 s at a calm pace), by video language. Varied sounds,
- * numbers, a question and an exclamation, so the clone hears how the user really talks. Also sent to Fish Audio as
- * the transcript, so it never has to guess the words.
- */
-export const CLONE_PARAGRAPHS = {
-  english:
-    "Hi, this is my own voice, and I'm recording it so my videos can sound like me. " +
-    "Every morning I make a cup of coffee, open my laptop, and look at what broke overnight. " +
-    "Sometimes it's a quick fix; sometimes it takes the whole afternoon. " +
-    "Have you ever wondered why a simple request can take three seconds instead of thirty milliseconds? " +
-    "The answer is usually hiding in plain sight: a slow query, a missing cache, or a server far away. " +
-    "Today I'll explain it step by step, with real numbers and clear examples. " +
-    "Let's keep it simple, honest, and useful. Thanks for listening!",
-  hinglish:
-    "Hi, yeh meri apni awaaz hai, aur main ise record kar raha hoon taaki meri videos bilkul mere jaisi lagein. " +
-    "Har subah main chai banata hoon, laptop kholta hoon, aur dekhta hoon ki raat mein kya toot gaya. " +
-    "Kabhi kabhi fix paanch minute ka hota hai, aur kabhi poori dopahar nikal jaati hai. " +
-    "Kya aapne kabhi socha hai ki ek simple request teen second kyun leti hai, tees millisecond kyun nahi? " +
-    "Jawab aksar saamne hi hota hai: ek slow query, ek missing cache, ya bahut door ka server. " +
-    "Aaj main yeh step by step samjhaunga, real numbers aur clear examples ke saath. " +
-    "Simple rakhenge, sach bolenge, aur kaam ki baat karenge. Sunne ke liye shukriya!",
-} as const;
+// What the user reads aloud to clone their voice, by recording language: lib/clonescripts.ts (S18.7).
 
 /** S18.6: the voice value meaning "my cloned voice" (in `video.sarvamVoice` / `sarvamHinglishVoice` and the preview). */
 export const CLONE = "clone";

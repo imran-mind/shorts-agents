@@ -88,7 +88,7 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
 }
 ```
 
-`video.engine` is `kokoro` | `google` | `fish` | `sarvam`; `video.clones` holds `{ fish?, sarvam?: { id, at, consentAt } }`, the cloned voice ids only (E18). `video.sarvamVoice` / `sarvamHinglishVoice` are a Sarvam `bulbul:v4-flash` voice id for that language or `clone` (S18.6).
+`video.engine` is `kokoro` | `google` | `fish` | `sarvam`; `video.clones` holds `{ fish?, sarvam?: { id, at, consentAt, language } }`, the cloned voice ids only (E18), with the language the user read in (`en-IN` | `hi-IN`, default `en-IN`; S18.7). `video.sarvamVoice` / `sarvamHinglishVoice` are a Sarvam `bulbul:v4-flash` voice id for that language or `clone` (S18.6).
 
 `language` (english | hinglish) and `script.targetSeconds` (10, 15, 20, 30, 45, 55, 60, 75, 90, 120, 150 or 170) are set from the dashboard's profile card (`POST /api/settings`) and apply to the next new run; word and line limits come from `scriptShape(targetSeconds, wordsPerSecond[language])` (measured: en-IN Fenrir 2.6, hi-IN Fenrir 3.2 words/s). Hinglish videos are written in Roman script and voiced with `video.hinglishVoice`.
 
