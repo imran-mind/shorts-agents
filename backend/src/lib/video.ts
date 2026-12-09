@@ -1,6 +1,7 @@
 // Paths and commands for the video engine in video/ (Remotion + the Kokoro venv).
 import { join } from "node:path";
 import { CLONE, CLONE_KEYS, isCloneProvider, SARVAM_DEFAULT, type CloneProvider, type FishModelId, type VoiceEngineId } from "./voices.ts";
+import { features, pick, type Features } from "./features.ts";
 
 /** The venv's Python: Scripts\python.exe on Windows, bin/python elsewhere. */
 export const venvPython = (videoDir: string, platform: NodeJS.Platform = process.platform) =>
@@ -28,10 +29,21 @@ export interface VoiceConfig {
  */
 export function voiceArgs(
   episode: string,
-  v: VoiceConfig,
+  saved: VoiceConfig,
   env: Record<string, string | undefined>,
   language: "english" | "hinglish" = "english",
+  f: Features = features(),
 ): { args: string[]; note?: string } {
+  // E21: only an enabled voice provider and model speak; a turned-off one uses the config's default, with a note.
+  const r = pick("voice", saved.engine, saved.engine === "fish" ? saved.fishModel : undefined, f);
+  const v: VoiceConfig = { ...saved, engine: r.provider as VoiceEngineId, ...(r.provider === "fish" ? { fishModel: r.model as FishModelId } : {}) };
+  const out = speak(episode, v, env, language);
+  if (r.provider === saved.engine) return out;
+  const moved = `the ${saved.engine} voice is turned off on this site, so ${r.provider} was used`;
+  return { ...out, note: out.note ? `${moved}; ${out.note}` : moved };
+}
+
+function speak(episode: string, v: VoiceConfig, env: Record<string, string | undefined>, language: "english" | "hinglish"): { args: string[]; note?: string } {
   const base = ["tts/voice.py", episode];
   const kokoro = (note: string) => ({ args: [...base, "--voice", v.kokoroVoice], note: `${note}, so the free Kokoro voice ${v.kokoroVoice} voiced it` });
   if (v.engine === "google") {

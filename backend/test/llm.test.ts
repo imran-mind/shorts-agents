@@ -53,7 +53,7 @@ async function failure(p: Promise<unknown>, ...patterns: RegExp[]): Promise<Clau
 test("ask returns validated data and usage, with the prompt on stdin", async () => {
   const fake = fakeClaude(reply({ structured_output: { greeting: "héllo" } }));
   const prompt = 'Say "hi" & 100% → ok\nsecond line';
-  const r = await ask(prompt, schema, { model: "test-model", spawn: fake.spawn });
+  const r = await ask(prompt, schema, { model: "opus", spawn: fake.spawn });
   assert.deepEqual(r, { data: { greeting: "héllo" }, usage: { usd: 0.012, ms: 3400 } });
 
   const { command, args, stdin } = fake.call;
@@ -63,7 +63,7 @@ test("ask returns validated data and usage, with the prompt on stdin", async () 
   for (const f of ["-p", "--no-session-persistence", "--strict-mcp-config"]) assert.ok(args.includes(f), f);
   assert.equal(flag(args, "--output-format"), "stream-json");
   assert.ok(args.includes("--verbose"));
-  assert.equal(flag(args, "--model"), "test-model");
+  assert.equal(flag(args, "--model"), "opus");
   assert.equal(flag(args, "--tools"), "");
   assert.ok(!args.includes("--allowedTools"));
   assert.deepEqual(JSON.parse(flag(args, "--json-schema") ?? ""), {
@@ -79,7 +79,7 @@ test("ask enables and allows only the listed tools; model defaults to the config
   await ask("x", schema, { tools: ["WebSearch", "WebFetch"], spawn: fake.spawn });
   assert.equal(flag(fake.call.args, "--tools"), "WebSearch,WebFetch");
   assert.equal(flag(fake.call.args, "--allowedTools"), "WebSearch,WebFetch");
-  assert.equal(flag(fake.call.args, "--model"), "sonnet");
+  assert.equal(flag(fake.call.args, "--model"), "haiku"); // E21: config.json defaults to the cheapest
 });
 
 test("ask reads the result from verbose (array) output", async () => {
@@ -137,7 +137,7 @@ test("work passes cwd, tools, denied rules and extra folders (no acceptEdits: on
   assert.equal(flag(args, "--allowedTools"), "Read,Bash(npx tsc:*)");
   assert.ok(!args.includes("--permission-mode") && !args.includes("acceptEdits"));
   assert.equal(flag(args, "--disallowedTools"), "Read(./**/e03.*),Read(./**/e03-*)");
-  assert.equal(flag(args, "--model"), "opus");
+  assert.equal(flag(args, "--model"), "sonnet"); // E21: the video model default
   assert.deepEqual(args.slice(-4), ["--add-dir", "a b", "--add-dir", "c"]);
 });
 

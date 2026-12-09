@@ -59,6 +59,8 @@ src/
   lib/
     llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)
     openai.ts            # E16: the text steps on the OpenAI Responses API (fetch): JSON schema, web search, cost from tokens
+    gemini.ts            # E21: the text steps on Gemini generateContent (fetch): JSON schema, Google Search, cost from tokens
+    features.ts          # E21: config/features.yml: load + validate, pick/resolve (never a turned-off model), syncSaved, publicFeatures
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
@@ -106,13 +108,14 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
    - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass the episode's rules from `lib/episodefiles.ts` `jobTools()` (E17): path-scoped `--allowedTools` (reads inside `video/src`, edits only to that episode's plan and script, the scene library only for the owner) and `--disallowedTools` for every other episode. Never `acceptEdits` (it would allow any edit in the folder), never a bare `Read`/`Edit` (a bare `Read` reaches `backend/.env`), never `bypassPermissions`. `claude` gets only `claudeEnv()`: the system basics and the Claude key, never `SECRETS_KEY`, `MONGODB_URI` or `SMTP_*`. Each episode's script is `video/src/scripts/<id>.json` (read and write it with `readScript`/`writeScript`).
    - Log `total_cost_usd` and duration for every call into the run file.
    - Both stream (`stream-json`): every tool call Claude makes shows in Live logs as it happens (`describeTool`), with a start line, a heartbeat while it thinks and a done line with cost. Give each call a short `label` ("writing the script"). Steps narrate their own non-Claude work (YouTube lookups) with `live()` from `lib/live.ts`: terminal only, never the run file's log, which `state.note()` keeps short.
-   - Models come from `config.models` (`text: "sonnet"`, `video: "opus"`). Don't hard-code model names elsewhere.
+   - Models come from `config.models` (`text: "haiku"`, `video: "sonnet"`) and `config.llm`, always through `pick()` in `lib/features.ts` (E21): a model turned off in `config/features.yml` is never called. Models, prices and defaults live only in that file; don't hard-code model names or prices elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
 7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
 8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`), `SMTP_PASS` (the Gmail app password for login codes). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The API never calls YouTube.** The tick job saves stats snapshots; the API reads local data only.
 10. **The API contract is `src/api/types.ts`.** A new or changed route updates that file, `server.ts`, `test/contract.test.ts` / `test/dashboard.test.ts`, and the frontend client in the same change. `types.ts` has no imports.
+11. **The feature config decides what's offered (E21).** Read providers, models, prices, `keys.mode` and section flags only through `lib/features.ts`. A new section's routes go in `routeSection()` (404 when hidden); a new choice goes through `disabledChoice()` on writes and `resolve()` on use. The unit tests run with the config fully open (`test/setup.ts`); test the real file by passing `loadFeatures()` in or with `setFeatures()`.
 
 ## Agent contract
 

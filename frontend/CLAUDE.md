@@ -63,6 +63,7 @@ playwright.config.ts     # builds into dist-e2e, runs vite preview (real CSP) + 
 9. **Paths (E20).** In-app links are plain `<a href="/dashboard/<page>">`: `interceptLinks()` turns same-site clicks into `navigate()` without a reload; code uses `go(page, params)`. The landing page, sign-in and legal pages share `pages/landing/SiteParts.tsx` (logo, footer, `SiteFrame`) and read only `tokens.css`; the dashboard's `ui/app.css` loads with the dashboard chunk.
 10. **Login (E13).** Never read or store the session yourself: it is an `HttpOnly` cookie the browser sends. Calls go through `get()`/`post()` so a 401 returns the app to the login page. e2e tests start signed in (the fixture's session cookie in `beforeEach`); use `page.request`, not the bare `request` fixture, for API calls in tests.
 11. **Logic out of components.** Formatting, dates and maths go in `src/lib` with a `node:test` file; components stay thin.
+12. **The feature config (E21).** What a settings page offers comes from `useFeatures()` (`app/Features.tsx`, loaded once from `/api/config/public` before any page renders): wrap a section in `<Section id="…">` or check `visible(id)`, build choices with `lib/features.ts` (`modelsOf`, `current`, `fixed`, `optionText`), show one option as a `.fixed` field (with its `.tag`), never a one-item dropdown. Never hard-code providers, models or which sections exist. e2e: the fixture runs everything open; `e2e/features.spec.ts` switches it to the real file.
 
 ## New page
 

@@ -180,7 +180,7 @@ test("profile: voices and engines save; connections say what's missing and how t
   // E18: the voice lives in Audio settings, under Video settings.
   await expect(page.locator("#vset #set-voice")).toHaveCount(0);
   const engine = page.locator("#a-engine");
-  await expect(engine.locator("option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)", "Fish Audio · your own cloned voice", "Sarvam · Indian voices, or your own cloned voice"]);
+  await expect(engine.locator("option")).toHaveText(["Fish Audio · your own cloned voice", "Kokoro (local, free)", "Google Text-to-Speech (Chirp3-HD)", "Sarvam · Indian voices, or your own cloned voice"] /* E21: features.yml order */);
   await expect(engine).toHaveValue("google");
   const voice = page.locator("#a-voice");
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
@@ -738,7 +738,7 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#ai-provider").selectOption("openai");
   await expect(page.locator('label[for="ai-key"]')).toHaveText("OpenAI API key");
   await expect(page.locator("#ai-key")).toHaveValue("");
-  await page.locator("#ai-model").fill("gpt-5.4");
+  await page.locator("#ai-model").selectOption("gpt-5.4"); // E21: the enabled models (the fixture runs with all of them on)
   await page.locator("#ai-key").fill("sk-ant-api03-this-is-a-claude-key-xyz");
   await page.locator("#ai-save").click();
   await expect(page.locator("#ai-msg")).toContainText("OpenAI API key starts with sk-");
@@ -766,7 +766,7 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await expect(page.locator('label[for="ai-key"]')).toHaveText("Claude API key");
   await expect(page.locator("#ai-key")).toHaveValue("");
   await page.locator("#ai-provider").selectOption("openai");
-  await expect(page.locator("#ai-spend")).toHaveText("This month: $0.00 Claude · $0.00 OpenAI");
+  await expect(page.locator("#ai-spend")).toHaveText("This month: $0.00 Claude · $0.00 OpenAI · $0.00 Gemini");
 
   // Setup shows the same: YouTube not connected yet, AI ready.
   await page.goto("/dashboard/setup");
@@ -784,6 +784,10 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   // Voice (E18: in Audio settings): the free Kokoro voice until the user adds their own Google key; Remove goes back to Kokoro.
   const voice = page.locator('#conns [data-conn="voice"]');
   await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
+  // E21: a new user starts on the feature config's default voice (Fish); pick Google to add its key.
+  await expect(page.locator("#voice-now")).toContainText("add your Fish Audio key");
+  await page.locator("#a-engine").selectOption("google");
+  await page.locator("#a-save").click();
   await expect(page.locator("#voice-now")).toContainText("add your Google key");
   await page.locator("#a-key").fill("not-a-key");
   await page.locator("#a-save").click();

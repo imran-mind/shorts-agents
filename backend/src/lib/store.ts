@@ -263,7 +263,7 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
         run.save();
       },
       addCost(usd, ms, step, provider) {
-        run.costs.push(provider === "openai" ? { step, usd, ms, provider } : { step, usd, ms });
+        run.costs.push(provider && provider !== "claude" ? { step, usd, ms, provider } : { step, usd, ms });
         run.costUsd += usd;
         run.save();
       },

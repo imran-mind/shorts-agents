@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { readJSON, writeJSON } from "./store.ts";
+import { secretBox } from "./secrets.ts";
 import { retrying } from "./retry.ts";
 
 export const SCOPES = [
@@ -23,9 +24,31 @@ export const tokenPath = (dataDir: string) => join(dataDir, "youtube-token.json"
 
 const RECONNECT = "Your YouTube connection was made with another Google app: press Connect YouTube again (Profile)";
 
+/**
+ * E21: the refresh token is encrypted at rest ({ sealed }, AES-256-GCM with SECRETS_KEY) whenever SECRETS_KEY is set;
+ * a plain file from before is read once and rewritten sealed. Without SECRETS_KEY (login off, local) it stays plain.
+ */
+export function writeToken(dataDir: string, token: SavedToken, env: { SECRETS_KEY?: string } = process.env): void {
+  const box = secretBox(env);
+  writeJSON(tokenPath(dataDir), box ? { sealed: box.seal(JSON.stringify(token)) } : token);
+}
+
+/** The saved token (sealed or plain), or null. A plain one is sealed on the way when SECRETS_KEY is set. */
+export function loadToken(dataDir: string, env: { SECRETS_KEY?: string } = process.env): SavedToken | null {
+  const raw = readJSON(tokenPath(dataDir), null) as (SavedToken & { sealed?: string }) | null;
+  if (!raw) return null;
+  if (typeof raw.sealed === "string") {
+    const box = secretBox(env);
+    if (!box) throw new Error("The YouTube connection is encrypted, but SECRETS_KEY isn't set in backend/.env");
+    return JSON.parse(box.open(raw.sealed)) as SavedToken;
+  }
+  if (raw.refresh_token && secretBox(env)) writeToken(dataDir, raw, env);
+  return raw;
+}
+
 /** E19: whether the saved token can be refreshed with this client: it exists, and was made by it (or doesn't say). */
 export function tokenFits(dataDir: string, clientId: string | undefined): boolean {
-  const saved = readJSON(tokenPath(dataDir), null) as SavedToken | null;
+  const saved = loadToken(dataDir);
   return !!saved?.refresh_token && (!saved.clientId || saved.clientId === clientId);
 }
 
@@ -90,7 +113,7 @@ export async function exchangeCode(c: OAuthClient, code: string, redirectUri: st
   const missing = missingScopes(scope);
   if (missing.length) throw new Error(`Not all permissions were granted (missing: ${missing.map((s) => s.split("/").at(-1)).join(", ")}): press Connect YouTube again and tick every box`);
   const token: SavedToken = { refresh_token: json.refresh_token, scope, created: new Date((c.now ?? Date.now)()).toISOString(), clientId: id };
-  writeJSON(tokenPath(c.dataDir), token);
+  writeToken(c.dataDir, token);
   return token;
 }
 
@@ -102,7 +125,7 @@ export function createAuth(c: OAuthClient) {
     loggedIn: () => existsSync(tokenPath(c.dataDir)),
     async accessToken(): Promise<string> {
       if (cached && cached.until > now()) return cached.token;
-      const saved = readJSON(tokenPath(c.dataDir), null) as SavedToken | null;
+      const saved = loadToken(c.dataDir);
       if (!saved?.refresh_token) throw new Error("YouTube isn't connected: press Connect YouTube (Profile)");
       const { id, secret } = requireClient(c);
       if (saved.clientId && saved.clientId !== id) throw new Error(RECONNECT);
@@ -115,6 +138,30 @@ export function createAuth(c: OAuthClient) {
   };
 }
 export type Auth = ReturnType<typeof createAuth>;
+
+export type YouTubeStatus = "connected" | "reconnect" | "none";
+
+/**
+ * E21: the real state of a user's YouTube connection, for the Profile badge: "connected" only after a token refresh
+ * just worked with every permission; "reconnect" when Google refused it (or it was made with another app, or a
+ * permission is missing); "none" when there is no connection. One OAuth token call (not a YouTube API call).
+ */
+export async function checkYouTube(c: OAuthClient): Promise<YouTubeStatus> {
+  let saved: SavedToken | null;
+  try {
+    saved = loadToken(c.dataDir);
+  } catch {
+    return "reconnect";
+  }
+  if (!saved?.refresh_token) return "none";
+  if (!c.clientId || !c.clientSecret || (saved.clientId && saved.clientId !== c.clientId) || missingScopes(saved.scope).length) return "reconnect";
+  try {
+    await createAuth({ ...c, fetch: c.fetch ?? fetch }).accessToken();
+    return "connected";
+  } catch {
+    return "reconnect";
+  }
+}
 
 /** Opens a URL in the default browser (no shell). */
 export function openBrowser(url: string): void {
@@ -177,6 +224,6 @@ export function login(c: OAuthClient, opts: { open?: (url: string) => void; log?
 
 /** The saved refresh token of a data folder, or null. */
 export function readToken(dataDir: string): SavedToken | null {
-  const saved = readJSON(tokenPath(dataDir), null) as SavedToken | null;
+  const saved = loadToken(dataDir);
   return saved?.refresh_token ? saved : null;
 }

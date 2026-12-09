@@ -10,6 +10,18 @@ import { createStore, ROOT } from "../src/lib/store.ts";
 import { createAuth, memoryAuthStore, sha256, type Auth } from "../src/lib/auth.ts";
 import { createUsers, memoryDirectory } from "../src/lib/users.ts";
 import { wav } from "./wav-fixture.ts";
+import { loadFeatures, openFeatures, SECTION_IDS, setFeatures, type Features } from "../src/lib/features.ts";
+
+/**
+ * E21: the fixture runs with the feature config fully open, so each dashboard test sees every feature. The feature
+ * tests (frontend/e2e/features.spec.ts) switch to the site's real features.yml with POST /__e2e/features?mode=real
+ * (and &hide=<section>,… to hide more), and back with ?mode=open. Fixture only: never part of the real server.
+ */
+export function fixtureFeatures(mode: string | null, hide: string[]): Features {
+  const f = mode === "real" ? structuredClone(loadFeatures({ env: {} })) : openFeatures();
+  for (const id of hide) if ((SECTION_IDS as readonly string[]).includes(id)) f.sections[id as (typeof SECTION_IDS)[number]] = { visible: false };
+  return f;
+}
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 4799);
 
@@ -182,7 +194,16 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     voices++;
     return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
   }) as unknown as typeof fetch;
+  setFeatures(fixtureFeatures("open", []));
   const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
+  server.removeAllListeners("request");
+  server.on("request", (req, res) => {
+    const u = new URL(req.url ?? "/", "http://fixture");
+    if (req.method !== "POST" || u.pathname !== "/__e2e/features") return handle(req, res);
+    setFeatures(fixtureFeatures(u.searchParams.get("mode"), (u.searchParams.get("hide") ?? "").split(",").filter(Boolean)));
+    res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+  });
   // As the dashboard command does (E16): the owner's .env keys are copied into their saved keys once, before serving.
   void (users ? users.importOwnerKeys() : Promise.resolve("")).then(() =>
     server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`)),

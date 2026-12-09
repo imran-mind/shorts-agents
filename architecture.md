@@ -104,6 +104,22 @@ without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx stat
 Types for every request and response live in `backend/src/api/types.ts`. Changing a route means changing that file,
 the server, the frontend client and the API tests together.
 
+## Feature config (E21)
+
+- **`backend/config/features.yml`** (committed, no secret values) decides the voice providers, AI writers (Claude,
+  OpenAI, Gemini) and video models offered, with prices and one default each, whose keys pay (`keys.mode`) and which
+  settings sections show. `features.<FEATURES_ENV>.yml` is merged over it. `lib/features.ts` is the only reader: it
+  validates the file at start-up (a bad file stops the server and every job) and answers `pick()` / `resolve()`, so
+  `ask()`, `work()`, `voiceArgs`, samples and cloning never use a turned-off provider or model.
+- Saved choices that were turned off move to the default (`syncSaved`: first `/api/state` per user, every job).
+  `/api/settings` refuses turned-off choices (400); a hidden section's routes answer 404 (`routeSection`).
+- `GET /api/config/public` gives the frontend the shown sections and the enabled options, built field by field
+  (never key names, prices or the keys mode); `FeaturesProvider` loads it before any page renders.
+- `keys.mode: platform`: `envFor` gives every job the site's provider keys from `.env`; users save no keys.
+- `/api/state.youtube.status` (connected / reconnect / none) comes from one OAuth token refresh per user, at most
+  every 15 minutes: an OAuth call, not a YouTube API call (rule 9 still holds for the YouTube API). The refresh
+  token is sealed at rest with `SECRETS_KEY`. Details: `docs/config/README.md`.
+
 ## Data
 
 - **One run file per run**: `backend/data/runs/<YYYY-MM-DD>[-n].json` (steps done, outputs, log, cost, step timing).

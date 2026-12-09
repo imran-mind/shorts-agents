@@ -185,5 +185,5 @@ test("a new user never starts on the owner's Sarvam clone choice", () => {
   const owner = configSchema.parse(JSON.parse(readFileSync(join(ROOT, "config.json"), "utf8")));
   owner.video = { ...owner.video, engine: "sarvam", sarvamVoice: "clone", sarvamHinglishVoice: "ritu_hi_reels", clones: { sarvam: { id: "svc-1", at: "x", consentAt: "x", language: "en-IN" } } };
   const v = newUserConfig(owner, "u-new00001").video;
-  assert.deepEqual([v.engine, v.sarvamVoice, v.sarvamHinglishVoice, v.clones], ["kokoro", SARVAM_DEFAULT.english, "ritu_hi_reels", {}]);
+  assert.deepEqual([v.engine, v.sarvamVoice, v.sarvamHinglishVoice, v.clones], ["fish", SARVAM_DEFAULT.english, "ritu_hi_reels", {}]);
 });

@@ -234,7 +234,7 @@ test("research drops off-topic outliers, saves them with notes, and logs the cos
 
   assert.equal(s.asked.length, 1);
   const sent = s.asked[0]?.prompt ?? "";
-  assert.equal(s.asked[0]?.model, "sonnet"); // config.models.research
+  assert.equal(s.asked[0]?.model, "haiku"); // config.models.research (E21: the cheapest by default)
   assert.ok(sent.includes(`Channel: ${cfg().channel}`)); // the channel profile is in the prompt
   assert.ok(sent.includes("Its genre (worked out from its own Shorts): Phone tech explainers")); // and the genre
   assert.ok(sent.includes("It is NOT: phone unboxings, celebrity phones, prank calls, phone deals"));

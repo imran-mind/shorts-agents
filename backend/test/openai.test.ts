@@ -88,7 +88,7 @@ test("ask() on OpenAI: a bad answer is asked once more; twice bad is an error wi
 
 test("ask() on OpenAI: a refused key says where to fix it; no key never calls OpenAI", async () => {
   const denied = fakeOpenAI([{ error: { message: "Incorrect API key provided" } }], 401);
-  await assert.rejects(ask("p", answer, { env: ENV, llm: LLM, fetch: denied.fetch }), /Incorrect API key provided \(check your OpenAI API key in Profile → Connections\)/);
+  await assert.rejects(ask("p", answer, { env: ENV, llm: LLM, fetch: denied.fetch }), /Incorrect API key provided \(check the OpenAI API key\)/);
   const none = fakeOpenAI([reply("{}")]);
   await assert.rejects(ask("p", answer, { env: { SHORTS_OWN_KEYS: "1" }, llm: LLM, fetch: none.fetch }), /Add your OpenAI API key/);
   assert.equal(none.calls.length, 0);
@@ -103,9 +103,9 @@ test("Claude without the user's key: ask() and work() stop before starting claud
   assert.equal(spawned, 0);
 });
 
-test("openaiCost: tokens × the model's price; an unknown model is costed like gpt-5.4-mini", () => {
+test("openaiCost: tokens × the model's price from features.yml; an unknown model is costed like the default (gpt-6-luna)", () => {
   assert.equal(openaiCost("gpt-5.4", { input_tokens: 1_000_000, output_tokens: 1_000_000 }), 17.5);
-  assert.equal(openaiCost("gpt-9-unknown", { input_tokens: 1_000_000 }), 0.75);
+  assert.equal(openaiCost("gpt-9-unknown", { input_tokens: 1_000_000 }), 0.1);
   assert.equal(openaiCost("gpt-5.4-mini", undefined, 3), 0.03);
 });
 
@@ -131,6 +131,6 @@ test("spend this month by AI: OpenAI entries apart, older ones count as Claude, 
   a.addCost(0.25, 1, "hooks", "openai");
   const b = store.runState("2026-11-30");
   b.addCost(9, 1, "script");
-  assert.deepEqual(spendThisMonth(store, now), { month: "2026-12", claude: 0.5, openai: 0.25 });
+  assert.deepEqual(spendThisMonth(store, now), { month: "2026-12", claude: 0.5, openai: 0.25, gemini: 0 });
   assert.deepEqual(store.runState("2026-12-02").costs.map((c) => c.provider ?? "claude"), ["claude", "openai"]);
 });

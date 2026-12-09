@@ -5,10 +5,12 @@ import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_E
 // ---------- config.json ----------
 // Strict on purpose: a misspelled setting should fail loudly, not be ignored.
 
-/** E16: the AI that does the text steps. */
-export const PROVIDERS = ["claude", "openai"] as const;
+/** E16: the AI that does the text steps. E21: Gemini too; which ones are on comes from config/features.yml. */
+export const PROVIDERS = ["claude", "openai", "gemini"] as const;
 export type Provider = (typeof PROVIDERS)[number];
-export const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
+/** Used only when a stored config has no llm block; features.yml decides what actually runs (lib/features.ts resolve). */
+export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export const configSchema = z.strictObject({
   channel: z.string(),
@@ -94,7 +96,10 @@ export const configSchema = z.strictObject({
   }),
   models: z.strictObject({ text: z.string(), research: z.string(), video: z.string() }),
   // E16: which AI writes (the text steps). Video edits and the frame check always use Claude.
-  llm: z.strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string() }).default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL }),
+  // E21: geminiModel; the enums stay wide on purpose: a choice the feature config turns off is moved, never a load error.
+  llm: z
+    .strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string(), geminiModel: z.string().default(DEFAULT_GEMINI_MODEL) })
+    .default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, geminiModel: DEFAULT_GEMINI_MODEL }),
   limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
   ops: z.strictObject({
     runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),

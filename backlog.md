@@ -41,5 +41,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E18 · Your own voice](backlog/E18-own-voice.md) | 15 | Each user clones their own voice once (Fish Audio or Sarvam) and every later video speaks with it | A user reads the paragraph and the next video is in their voice | 7/8 |
 | [E19 · Just connect YouTube](backlog/E19-just-connect-youtube.md) | 16 | A user only presses Connect YouTube: the site's shared Google app does research, uploads, stats and replies on their channel, within a fair share of the site's quota | A new user with no keys connects their channel and a research run works | 4/4 |
 | [E20 · Let's Go Social landing page](backlog/E20-landing-page.md) | 17 | A public landing page at `/` that explains in 5 seconds what Let's Go Social is; the app behind `/login` and `/dashboard/*` | `/` shows the landing page, `/login` matches it, `/dashboard/*` is protected | 6/6 |
+| [E21 · Feature flags and settings config](backlog/E21-feature-config.md) | 18 | One committed file decides the providers, models and sections the site offers; the cheapest are the defaults and the site's keys pay, so a user only connects YouTube | A new user sees only Connect YouTube and the AI choice; a video runs on Haiku, Sonnet and Fish/Kokoro | 8/8 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

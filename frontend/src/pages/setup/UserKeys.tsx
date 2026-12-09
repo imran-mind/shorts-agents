@@ -8,6 +8,8 @@ import { get, post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { money } from "../../lib/format.ts";
 import { youtubeLine } from "../../lib/youtube.ts";
+import { useFeatures } from "../../app/Features.tsx";
+import { current, fixed, modelsOf, optionText } from "../../lib/features.ts";
 
 type Note = { text: string; cls: "ok" | "err" } | null;
 interface Field {
@@ -178,21 +180,26 @@ export function AiKeys({ state, keys = true }: { state: AppState; keys?: boolean
   return (
     <>
       <AiForm ai={ai} saved={keys ? savedKeys(state) : null} />
-      <p className="small" id="ai-spend">This month: {money(ai.spend.claude)} Claude · {money(ai.spend.openai)} OpenAI</p>
+      <p className="small" id="ai-spend">This month: {money(ai.spend.claude)} Claude · {money(ai.spend.openai)} OpenAI · {money(ai.spend.gemini)} Gemini</p>
       {ai.claudeLogin && ai.provider === "claude" && (
         <p className="small" id="ai-local">Running locally: Claude uses this computer's Claude login, not your key. The hosted site uses your key.</p>
       )}
       {ai.missing && <p className="small err" id="ai-missing" role="status">{ai.missing}</p>}
-      <p className="small">Video edits and the frame check always use Claude: without a Claude key the frame check is skipped.</p>
+      {keys && <p className="small">Video edits and the frame check always use Claude: without a Claude key the frame check is skipped.</p>}
     </>
   );
 }
 
-const AI_NAME: Record<Provider, string> = { claude: "Claude", openai: "OpenAI" };
+const AI_NAME: Record<Provider, string> = { claude: "Claude", openai: "OpenAI", gemini: "Gemini" };
 const AI_KEY: Record<Provider, { name: UserKeyName; label: string; ph: string }> = {
   claude: { name: "ANTHROPIC_API_KEY", label: "Claude API key", ph: "sk-ant-…" },
   openai: { name: "OPENAI_API_KEY", label: "OpenAI API key", ph: "sk-…" },
+  gemini: { name: "GEMINI_API_KEY", label: "Gemini API key", ph: "AIza…" },
 };
+
+/** E21: the settings body for a writer choice. */
+const writerBody = (provider: Provider, model: string): SettingsBody =>
+  provider === "openai" ? { provider, openaiModel: model } : provider === "gemini" ? { provider, geminiModel: model } : { provider, claudeModel: model };
 
 /**
  * Which AI writes (a dropdown), its model, and the key of the AI picked: a saved key shows masked (Show reveals it on
@@ -205,14 +212,21 @@ function AiForm({ ai, saved }: { ai: AiView; saved: Saved | null }) {
   const [typed, setTyped] = useState<Partial<Record<UserKeyName, string>>>({}); // a key being typed (Change, or none saved)
   const [shown, setShown] = useState<Partial<Record<UserKeyName, string>>>({});
   const [note, setNote] = useState<Note>(null);
-  const cur = edit ?? { provider: ai.provider, model: ai.provider === "openai" ? ai.openaiModel : ai.claudeModel };
-  const models = cur.provider === "openai" ? ai.openaiModels : ai.claudeModels;
+  // E21: only what the feature config offers; a saved choice that's no longer offered shows (and runs) as the default.
+  const { f } = useFeatures();
+  const offered = f.writer.providers.length ? f.writer.providers : (Object.keys(AI_NAME) as Provider[]).map((id) => ({ id, label: AI_NAME[id], default: id === "claude", models: [] }));
+  const startProvider = (offered.find((p) => p.id === ai.provider) ?? offered.find((p) => p.default) ?? offered[0])!.id as Provider;
+  const modelFor = (p: Provider) => current(f.writer, p, ai.models[p]) ?? ai.models[p];
+  const cur = edit ?? { provider: startProvider, model: modelFor(startProvider) };
+  const models = modelsOf(f.writer, cur.provider);
+  const oneProvider = fixed(offered);
+  const oneModel = fixed(models);
   const key = AI_KEY[cur.provider];
   const masked = saved?.[key.name];
   const editing = !masked || typed[key.name] !== undefined;
   const newKey = typed[key.name]?.trim() ?? "";
   const say = (text: string, cls: "ok" | "err" = "ok") => setNote({ text, cls });
-  const pick = (provider: Provider) => setEdit({ provider, model: provider === "openai" ? ai.openaiModel : ai.claudeModel });
+  const pick = (provider: Provider) => setEdit({ provider, model: modelFor(provider) });
   const forget = (name: UserKeyName) => {
     setTyped(({ [name]: _, ...rest }) => rest);
     setShown(({ [name]: _, ...rest }) => rest);
@@ -229,8 +243,7 @@ function AiForm({ ai, saved }: { ai: AiView; saved: Saved | null }) {
     try {
       if (saved && newKey) await post<ApiMessage>("/api/connections/keys", { values: { [key.name]: newKey } } satisfies KeysBody);
       if (edit) {
-        const body: SettingsBody = cur.provider === "openai" ? { provider: "openai", openaiModel: cur.model.trim() } : { provider: "claude", claudeModel: cur.model };
-        await post<ApiMessage>("/api/settings", body);
+        await post<ApiMessage>("/api/settings", writerBody(cur.provider, cur.model.trim()));
       }
       forget(key.name);
       setEdit(null);
@@ -253,19 +266,25 @@ function AiForm({ ai, saved }: { ai: AiView; saved: Saved | null }) {
   return (
     <form className="tgform" id="ai-choice" onSubmit={(e) => e.preventDefault()}>
       <label htmlFor="ai-provider">Which AI writes your videos</label>
-      <select id="ai-provider" value={cur.provider} onChange={(e) => pick(e.target.value as Provider)}>
-        {(["claude", "openai"] as const).map((p) => <option key={p} value={p}>{AI_NAME[p]}</option>)}
-      </select>
-      <label htmlFor="ai-model">Model</label>
-      {cur.provider === "openai" ? (
-        <>
-          <input id="ai-model" type="text" list="ai-models" autoComplete="off" spellCheck={false} value={cur.model} onChange={(e) => setEdit({ ...cur, model: e.target.value })} />
-          <datalist id="ai-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
-        </>
+      {oneProvider ? (
+        <span className="fixed" id="ai-provider">{oneProvider.label}</span>
       ) : (
-        <select id="ai-model" value={cur.model} onChange={(e) => setEdit({ ...cur, model: e.target.value })}>
-          {models.map((m) => <option key={m} value={m}>{m}</option>)}
+        <select id="ai-provider" value={cur.provider} onChange={(e) => pick(e.target.value as Provider)}>
+          {offered.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
+      )}
+      <label htmlFor="ai-model">Model</label>
+      {oneModel ? (
+        <span className="fixed" id="ai-model">
+          {oneModel.label}
+          {oneModel.tag && <i className="tag">{oneModel.tag}</i>}
+        </span>
+      ) : models.length ? (
+        <select id="ai-model" value={cur.model} onChange={(e) => setEdit({ ...cur, model: e.target.value })}>
+          {models.map((m) => <option key={m.id} value={m.id}>{optionText(m)}</option>)}
+        </select>
+      ) : (
+        <span className="fixed" id="ai-model">{cur.model}</span>
       )}
       {saved && (
         <>

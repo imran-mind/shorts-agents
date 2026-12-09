@@ -6,13 +6,15 @@
 // - Sarvam (S18.6) also has its own voices, one per video language; every voice has a Play sample button.
 // Module level (frontend rule 8): the 2 s state poll never remounts these forms or the recorder.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, AppState, CloneProvider, KeysBody, Language, Profile, SecretValue, SettingsBody, VoiceCloned, VoicePreviewBody } from "@contract";
+import type { ApiMessage, AppState, CloneProvider, KeysBody, Language, Profile, PublicModel, SecretValue, SettingsBody, VoiceCloned, VoicePreviewBody } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, postAudio, postForAudio, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { canClone, CLONE, ENGINE_NEEDS, isEngine, recordingLanguage, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
 import { clock, encodeWav, level, resample } from "../../lib/wav.ts";
 import { dayLabel } from "../../lib/format.ts";
+import { useFeatures } from "../../app/Features.tsx";
+import { current, defaultProvider, fixed, modelsOf, optionText } from "../../lib/features.ts";
 
 type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
 type Choice = { engine: EngineId; fishModel: string; voice: string; hinglishVoice: string; sarvamVoice: string; sarvamHinglishVoice: string };
@@ -35,7 +37,19 @@ const SIGNUP: Record<"google" | "fish" | "sarvam", string[]> = {
 
 export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; own: boolean }) {
   const { refresh } = useAppState();
-  const fromServer = choiceOf(p);
+  // E21: only the voices the feature config offers; a saved one that's turned off shows (and runs) as the default.
+  const { f, visible } = useFeatures();
+  const engines = f.voice.providers.length
+    ? f.voice.providers.filter((x) => isEngine(x.id)).map((x) => ({ id: x.id as EngineId, label: p.engines.find((e) => e.id === x.id)?.label ?? x.label }))
+    : p.engines.filter((e) => isEngine(e.id)).map((e) => ({ id: e.id as EngineId, label: e.label }));
+  const offered = (id: string) => engines.some((e) => e.id === id);
+  const fishModels = f.voice.providers.length ? modelsOf(f.voice, "fish") : p.fishModels.map((m): PublicModel => ({ ...m, default: false }));
+  const keysShown = visible("apiKeys");
+  const base = choiceOf(p);
+  const startEngine = offered(base.engine) ? base.engine : ((defaultProvider(f.voice)?.id ?? engines[0]?.id ?? "kokoro") as EngineId);
+  const fromServer: Choice = { ...base, engine: startEngine, fishModel: f.voice.providers.length ? (current(f.voice, "fish", base.fishModel) ?? base.fishModel) : base.fishModel };
+  const oneEngine = fixed(engines);
+  const oneFish = fixed(fishModels);
   const [saved, setSaved] = useState(fromServer);
   const [cur, setCur] = useState(fromServer);
   const [typed, setTyped] = useState<string | null>(null); // a key being typed (Change, or none saved yet)
@@ -55,7 +69,7 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
   const needs = ENGINE_NEEDS[cur.engine];
   const key = needs.key;
   const masked = key ? state.secrets.keys.find((k) => k.name === key.name && k.set)?.masked : undefined;
-  const editing = !!key && own && (!masked || typed !== null);
+  const editing = !!key && own && keysShown && (!masked || typed !== null);
   const newKey = typed?.trim() ?? "";
   const now = voiceNow(p.engine, state.connections, p.clones, sarvamChoice(p));
   const keySaved = !!key && !!state.connections[key.conn];
@@ -119,9 +133,13 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
           <div style={{ gridColumn: "1/-1" }}>
             <dt><label htmlFor="a-engine">Voice</label></dt>
             <dd>
-              <select id="a-engine" value={cur.engine} onChange={(e) => pick("engine", e.target.value as EngineId)}>
-                {p.engines.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
-              </select>
+              {oneEngine ? (
+                <span className="fixed" id="a-engine">{oneEngine.label}</span>
+              ) : (
+                <select id="a-engine" value={cur.engine} onChange={(e) => pick("engine", e.target.value as EngineId)}>
+                  {engines.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+                </select>
+              )}
             </dd>
           </div>
           {cur.engine === "google" && (
@@ -148,7 +166,14 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
           )}
           {cur.engine === "fish" && (
             <div style={{ gridColumn: "1/-1" }}><dt><label htmlFor="a-fish-model">Fish Audio model</label></dt><dd>
-              <select id="a-fish-model" value={cur.fishModel} onChange={(e) => pick("fishModel", e.target.value)}>{p.fishModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+              {oneFish ? (
+                <span className="fixed" id="a-fish-model">
+                  {oneFish.label}
+                  {oneFish.tag && <i className="tag">{oneFish.tag}</i>}
+                </span>
+              ) : (
+                <select id="a-fish-model" value={cur.fishModel} onChange={(e) => pick("fishModel", e.target.value)}>{fishModels.map((m) => <option key={m.id} value={m.id}>{optionText(m)}</option>)}</select>
+              )}
             </dd></div>
           )}
         </dl>
@@ -157,7 +182,7 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
           <p className="small warn" id="a-sarvam-roman">Your Hinglish scripts are in Roman letters: Sarvam's Hindi–English mix voices read them best (play a sample first). Its Hindi voices prefer Devanagari.</p>
         )}
 
-        {key && cur.engine !== "kokoro" && (
+        {key && cur.engine !== "kokoro" && keysShown && (
           <div className="akey">
             <ol className="how">{SIGNUP[cur.engine as "google" | "fish" | "sarvam"].map((s) => <li key={s}>{s}</li>)}</ol>
             <label htmlFor="a-key">{key.label}</label>
@@ -189,17 +214,17 @@ export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; 
         <div className="bar" style={{ marginTop: 12 }}>
           <Button main type="submit" id="a-save" aria-label="Save audio settings" disabled={!dirty.length && !newKey} busy={saving}>Save</Button>
           {dirty.length > 0 && <button type="button" id="a-undo" onClick={() => (setCur(saved), setNote(null))}>Discard changes</button>}
-          {own && masked && !dirty.length && (
+          {own && keysShown && masked && !dirty.length && (
             <Button id="a-key-remove" onClick={(e) => !confirm(`Remove your ${key?.label}?`) && e.preventDefault()} action={removeKey}>Remove key</Button>
           )}
           <span className={`small${status ? ` ${status.cls}` : ""}`} id="a-msg" role="status">{status?.text ?? ""}</span>
         </div>
       </form>
 
-      {needs.clone && !dirty.includes("engine") && (
+      {needs.clone && visible("cloneVoice") && f.cloneProviders.includes(needs.clone) && !dirty.includes("engine") && (
         <CloneVoice provider={needs.clone} name={needs.name} p={p} keySaved={keySaved} inUse={needs.clone === "fish" || sarvamChoice({ ...p, ...cur }) === CLONE} />
       )}
-      {needs.clone && dirty.includes("engine") && <p className="small" id="a-clone-later">Save first, then record your voice for {needs.name} here.</p>}
+      {needs.clone && visible("cloneVoice") && f.cloneProviders.includes(needs.clone) && dirty.includes("engine") && <p className="small" id="a-clone-later">Save first, then record your voice for {needs.name} here.</p>}
     </section>
   );
 }
@@ -390,7 +415,12 @@ function SarvamPick({ id, label, language, value, p, keySaved, onPick }: { id: s
  * S18.6: plays one short sentence in a voice before the user picks it, on their saved key. The sample comes from the
  * API as audio and plays from a blob: URL; the last one is freed when the next arrives or the button goes away.
  */
-function SamplePlay({ id, engine, voice, language, keySaved, disabled }: VoicePreviewBody & { id: string; keySaved: boolean; disabled?: boolean }) {
+/** E21: the ▶ sample buttons show only while the voiceSamples section is on. */
+function SamplePlay(props: VoicePreviewBody & { id: string; keySaved: boolean; disabled?: boolean }) {
+  return useFeatures().visible("voiceSamples") ? <SampleButton {...props} /> : null;
+}
+
+function SampleButton({ id, engine, voice, language, keySaved, disabled }: VoicePreviewBody & { id: string; keySaved: boolean; disabled?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);

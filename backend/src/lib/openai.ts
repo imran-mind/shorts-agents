@@ -3,32 +3,21 @@
 // cost worked out from the token counts. The OPENAI_API_KEY comes from the user's own keys (Profile → Connections).
 import { z } from "zod";
 import { live } from "./live.ts";
+import { features, tokenPrice, webSearchUsd, type Features } from "./features.ts";
 
 export const OPENAI_URL = "https://api.openai.com/v1/responses";
 
-/** USD per 1M tokens [input, output]; a model not listed is costed like gpt-5.4-mini. Edit when OpenAI's prices change. */
-export const OPENAI_PRICES: Record<string, [number, number]> = {
-  "gpt-5.4": [2.5, 15],
-  "gpt-5.4-mini": [0.75, 4.5],
-  "gpt-5.4-nano": [0.2, 1.25],
-  "gpt-5": [1.25, 10],
-  "gpt-5-mini": [0.25, 2],
-  "gpt-4.1": [2, 8],
-};
-/** One web search call, USD. */
-export const WEB_SEARCH_USD = 0.01;
-/** The models the dashboard offers; any other name can be typed. */
-export const OPENAI_MODELS = ["gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"] as const;
+// E21: the models and their prices are in config/features.yml (ai.writer.providers.openai), the one registry.
 
 export interface OpenAIUsage {
   input_tokens?: number;
   output_tokens?: number;
 }
 
-/** The cost of one reply: tokens × the model's price, plus web searches. */
-export function openaiCost(model: string, usage: OpenAIUsage | undefined, searches = 0): number {
-  const [inp, out] = OPENAI_PRICES[model] ?? OPENAI_PRICES["gpt-5.4-mini"]!;
-  return ((usage?.input_tokens ?? 0) * inp + (usage?.output_tokens ?? 0) * out) / 1_000_000 + searches * WEB_SEARCH_USD;
+/** The cost of one reply: tokens × the model's price (features.yml), plus web searches. */
+export function openaiCost(model: string, usage: OpenAIUsage | undefined, searches = 0, f: Features = features()): number {
+  const p = tokenPrice("openai", model, f);
+  return ((usage?.input_tokens ?? 0) * p.in + (usage?.output_tokens ?? 0) * p.out) / 1_000_000 + searches * webSearchUsd("openai", f);
 }
 
 export interface OpenAICall {
@@ -81,7 +70,7 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
   if (!res.ok || body.error?.message) {
     const why = body.error?.message ?? `HTTP ${res.status}`;
     live(`✗ OpenAI stopped after ${(ms / 1000).toFixed(1)} s`);
-    const hint = res.status === 401 ? " (check your OpenAI API key in Profile → Connections)" : res.status === 429 ? " (rate limit or no credit left on your OpenAI account)" : "";
+    const hint = res.status === 401 ? " (check the OpenAI API key)" : res.status === 429 ? " (rate limit or no credit left on your OpenAI account)" : "";
     throw Object.assign(new Error(`OpenAI said: ${why}${hint}`), { usd, ms });
   }
   for (let i = 0; i < searches; i++) live("🔎 web search");

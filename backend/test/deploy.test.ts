@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { ROOT } from "../src/lib/store.ts";
 
 // E15: the example files are committed; real values belong only in deploy/prod.env and backend/.env (git-ignored).
-const DEFAULTS: Record<string, string> = { MONGODB_DB: "shorts_agent", JOBS_PARALLEL: "1" };
+const DEFAULTS: Record<string, string> = { MONGODB_DB: "shorts_agent", JOBS_PARALLEL: "1", FEATURES_ENV: "production" }; // E21: not a secret
 
 for (const file of ["../deploy/prod.env.example", ".env.example"]) {
   test(`${file} holds no real values (only placeholders and safe defaults)`, () => {
