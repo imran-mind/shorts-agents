@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { applyChannel, createDashboard, episodeOfFile } from "../src/api/server.ts";
 import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
-import { createAuth as createYtAuth, SCOPES, tokenFits, tokenPath } from "../src/lib/oauth.ts";
+import { createAuth as createYtAuth, loadToken, SCOPES, TOKEN_ENV, TOKEN_SECRET, tokenFits, tokenPath, writeToken } from "../src/lib/oauth.ts";
 import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
 import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
@@ -141,7 +141,7 @@ test("Connect YouTube: start gives Google's URL; finish checks state, saves the 
   assert.deepEqual(done.channel, { id: "UC9", title: "Second Channel", handle: "@second", description: "", avatar: "https://yt3.ggpht.com/x.jpg", subscribers: 42, videoCount: 7 });
   assert.ok(existsSync(tokenPath(dataDir)));
   await assert.rejects(c.finish(new URLSearchParams({ state, code: "again" })), /expired/); // a state works once
-  await c.disconnect(dataDir);
+  await c.disconnect({ userId: "u-a", dataDir });
   assert.ok(!existsSync(tokenPath(dataDir)));
   assert.throws(() => createConnect({ env: {} }).start("u-a", dataDir), /client ID and client secret/);
   assert.equal(await myChannel("t", (async () => Response.json({ items: [] })) as unknown as typeof fetch), null);
@@ -158,7 +158,8 @@ async function twoUsers(t: TestContext) {
   run.episode = "e05";
   run.save();
   const env = { SECRETS_KEY: KEY, YT_CLIENT_ID: "cid", YT_CLIENT_SECRET: "cs", TELEGRAM_BOT_TOKEN: "owner-bot", TELEGRAM_CHAT_ID: "1" };
-  const users = createUsers({ root: r, dir: memoryDirectory("owner", "boss@example.com"), ownerId: "owner", ownerStore, env });
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore, env });
   let n = 0;
   const codes = ["111111", "222222"];
   const auth = createAuth({ store: memoryAuthStore(), send: async () => {}, newCode: () => codes[n++ % 2]! });
@@ -184,7 +185,7 @@ async function twoUsers(t: TestContext) {
   const boss = await signIn("boss@example.com", "111111");
   const amy = await signIn("amy@example.com", "222222");
   const get = (path: string, cookie: string) => fetch(base + path, { headers: { cookie }, redirect: "manual" });
-  return { r, base, boss, amy, get, post, spawned, users };
+  return { r, base, boss, amy, get, post, spawned, users, dir };
 }
 
 test("API, two users: each sees their own profile, runs and ideas; media, keys and the CLI login are the owner's", async (t) => {
@@ -554,4 +555,61 @@ test("Connect YouTube on the site's app: works with no keys; the token remembers
   await assert.rejects(createYtAuth({ clientId: "own-id", clientSecret: "x", dataDir, fetch: google }).accessToken(), /made with another Google app: press Connect YouTube again/);
   writeFileSync(tokenPath(dataDir), JSON.stringify({ refresh_token: "old", scope: "s", created: "x" })); // an older token: no clientId
   assert.equal(tokenFits(dataDir, "anything"), true);
+});
+
+// ---------- S19.5: the YouTube token in MongoDB ----------
+
+test("S19.5: Connect YouTube keeps the token sealed in the user's document, never a file; jobs get it sealed; Disconnect wipes it", async (t) => {
+  const s = await twoUsers(t);
+  const amyId = (await s.users.forEmail("amy@example.com")).userId;
+  const amyDir = userDataDir(s.r, amyId, "owner");
+  await s.post("/api/connections/keys", { values: { YT_CLIENT_ID: OWN.clientId, YT_CLIENT_SECRET: OWN.clientSecret } }, s.amy);
+  const start = new URL((await s.get("/api/youtube/connect", s.amy)).headers.get("location")!);
+  const back = await fetch(`${s.base}/api/youtube/callback?state=${start.searchParams.get("state")}&code=c1`, { redirect: "manual" });
+  assert.equal(back.headers.get("location"), "/dashboard/profile?youtube=connected");
+  assert.ok(!existsSync(tokenPath(amyDir)), "no token file on disk");
+  const sealed = (await s.dir.secrets(amyId))[TOKEN_SECRET]!;
+  assert.ok(sealed && !sealed.includes("refresh_token"), "stored sealed, the refresh token isn't readable");
+  assert.equal(JSON.parse(secretBox({ SECRETS_KEY: KEY })!.open(sealed)).refresh_token, "r1");
+  assert.deepEqual((await s.users.ownKeys(amyId)).sort(), ["YT_CLIENT_ID", "YT_CLIENT_SECRET"], "the token is never listed as one of the user's keys");
+  const st = await (await s.get("/api/state", s.amy)).text();
+  assert.ok(JSON.parse(st).connections.youtubeLogin);
+  assert.ok(!st.includes(sealed) && !st.includes("refresh_token"), "never in /api/state");
+  // A job gets it sealed and opens it itself; the owner and other users never get it.
+  const job = await s.users.envFor(await s.users.forEmail("amy@example.com"));
+  assert.equal(job[TOKEN_ENV], sealed);
+  assert.equal(loadToken(amyDir, job)?.refresh_token, "r1");
+  const yt = createYtAuth({ clientId: OWN.clientId, clientSecret: OWN.clientSecret, dataDir: amyDir, env: job, fetch: google });
+  assert.ok(yt.loggedIn());
+  assert.equal(await yt.accessToken(), "a2");
+  assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com")))[TOKEN_ENV], undefined);
+  // Disconnect: removed from the document, and the next request's env no longer carries it.
+  assert.equal((await s.post("/api/youtube/disconnect", {}, s.amy)).status, 200);
+  assert.equal((await s.dir.secrets(amyId))[TOKEN_SECRET], undefined);
+  assert.equal((await (await s.get("/api/state", s.amy)).json()).connections.youtubeLogin, false);
+});
+
+test("S19.5: a token file from before moves into MongoDB once (sealed) and the file is deleted; another user's env token never leaks", async (t) => {
+  const r = root(t);
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { SECRETS_KEY: KEY, [TOKEN_ENV]: "the-cli's-own" } });
+  const a = await users.forEmail("a@example.com");
+  mkdirSync(a.store.dataDir, { recursive: true });
+  writeToken(a.store.dataDir, { refresh_token: "old-r", scope: SCOPES.join(" "), created: "2026-12-01T00:00:00.000Z", clientId: "cid" }, {});
+  const env = await users.envFor(a);
+  assert.ok(!existsSync(tokenPath(a.store.dataDir)), "the file is gone");
+  assert.equal(env[TOKEN_ENV], (await dir.secrets(a.userId))[TOKEN_SECRET]);
+  assert.equal(loadToken(a.store.dataDir, env)?.refresh_token, "old-r");
+  assert.equal((await users.envFor(a))[TOKEN_ENV], env[TOKEN_ENV], "moved once; the same sealed token after");
+  // b has no connection: the parent's SHORTS_YT_TOKEN is never passed on.
+  assert.equal((await users.envFor(await users.forEmail("b@example.com")))[TOKEN_ENV], undefined);
+  // A file sealed with another SECRETS_KEY is left alone (Connect YouTube makes a new one), without failing.
+  const c = await users.forEmail("c@example.com");
+  mkdirSync(c.store.dataDir, { recursive: true });
+  writeToken(c.store.dataDir, { refresh_token: "x", scope: "", created: "" }, { SECRETS_KEY: "z".repeat(40) });
+  assert.equal((await users.envFor(c))[TOKEN_ENV], undefined);
+  assert.ok(existsSync(tokenPath(c.store.dataDir)));
+  // Without SECRETS_KEY nothing moves: the file stays the place (login off, local).
+  const plain = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: {} });
+  assert.equal(plain.tokens("u-x", r), null);
 });

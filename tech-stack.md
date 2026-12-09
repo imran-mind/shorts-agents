@@ -54,7 +54,7 @@ Two packages in one repository (npm **workspaces**, built in): `backend/` (pipel
 | render | `npx remotion render` via `video/scripts/render.mjs <eNN>` | Output `video/out/<eNN>-<slug>.mp4` (H.264) |
 | cover image | `npx remotion still --frame=<n>` at the middle of the chosen line | Output `video/out/<eNN>-cover.jpg` |
 | approval | **Telegram Bot API** via `fetch`: `sendVideo` (≤ 50 MB) with an inline keyboard, `getUpdates`, `answerCallbackQuery`, `sendMessage` | Offset persisted in `data/telegram-offset.json`; only `TELEGRAM_CHAT_ID` accepted |
-| publish | **YouTube Data API v3**: resumable `videos.insert` with `status.publishAt`, `thumbnails.set` | OAuth 2.0 desktop app, loopback redirect on `127.0.0.1`, scopes `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`; refresh token in `data/youtube-token.json` |
+| publish | **YouTube Data API v3**: resumable `videos.insert` with `status.publishAt`, `thumbnails.set` | OAuth 2.0 desktop app, loopback redirect on `127.0.0.1`, scopes `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`; refresh token sealed in MongoDB `user_secrets` (S19.5), else `data/youtube-token.json` |
 | replies | YouTube Data API `commentThreads.list`, `comments.insert` (only if `reply.autoPost`) | Drafts in `data/reply-drafts.json` |
 | analytics | YouTube Data API `videos.list` (views) + **YouTube Analytics API** `reports.query` (shares, likes, subscribersGained, watch time) | Snapshots at day 1/3/7/30 |
 | archive | `node:fs` copy into `archive/<year>/<eNN>-<slug>/` inside the owner's Google Drive synced folder | **No** Drive API in v1 |

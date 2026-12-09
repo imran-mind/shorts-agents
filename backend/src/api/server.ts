@@ -38,7 +38,7 @@ import { busyJobs, type Users } from "../lib/users.ts";
 import { dailyVideoLimit, limitReached, videosToday } from "../lib/limits.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
-import { checkYouTube, tokenPath, type YouTubeStatus } from "../lib/oauth.ts";
+import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
@@ -324,6 +324,9 @@ export function createDashboard(deps: ServerDeps): Server {
   const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
   const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
   const connect = deps.connect ?? createConnect({ env: deps.env });
+  // S19.5: with users, YouTube tokens are kept sealed in MongoDB (the data folder's file without them).
+  const users = deps.users;
+  const vaults = users ? (id: string, dir: string) => users.tokens(id, dir) : undefined;
   const parallel = Math.max(1, Number.parseInt(deps.env.JOBS_PARALLEL ?? "", 10) || 1);
 
   /** The signed-in user's context (one user without E14's directory). */
@@ -339,17 +342,22 @@ export function createDashboard(deps: ServerDeps): Server {
   }
 
   /**
-   * E21: the YouTube badge's state, from a real token refresh, kept 15 minutes per user. The cache key includes the
-   * token file's time and the client, so connecting, disconnecting or changing the Google app checks again at once.
+   * E21: the YouTube badge's state, from a real token refresh, kept 15 minutes per user. The cache key includes when the
+   * token was made and the client, so connecting, disconnecting or changing the Google app checks again at once.
    */
   const ytCache = new Map<string, { key: string; status: YouTubeStatus; until: number }>();
   async function youtubeStatus(c: Ctx): Promise<YouTubeStatus> {
-    const file = tokenPath(c.store.dataDir);
-    if (!existsSync(file)) return "none";
-    const key = `${statSync(file).mtimeMs}|${c.env.YT_CLIENT_ID ?? ""}`;
+    if (!hasToken(c.store.dataDir, c.env)) return "none";
+    let made = "unreadable";
+    try {
+      made = loadToken(c.store.dataDir, c.env)?.created ?? "none";
+    } catch {
+      // checkYouTube says "reconnect" for a token it can't open
+    }
+    const key = `${made}|${c.env.YT_CLIENT_ID ?? ""}`;
     const hit = ytCache.get(c.userId);
     if (hit && hit.key === key && hit.until > now().getTime()) return hit.status;
-    const status = await checkYouTube({ clientId: c.env.YT_CLIENT_ID, clientSecret: c.env.YT_CLIENT_SECRET, dataDir: c.store.dataDir, fetch: deps.fetch });
+    const status = await checkYouTube({ clientId: c.env.YT_CLIENT_ID, clientSecret: c.env.YT_CLIENT_SECRET, dataDir: c.store.dataDir, env: c.env, fetch: deps.fetch });
     ytCache.set(c.userId, { key, status, until: now().getTime() + 15 * 60_000 });
     return status;
   }
@@ -370,6 +378,12 @@ export function createDashboard(deps: ServerDeps): Server {
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
   function aiMissing(c: Ctx): string | null {
     return needKey(c.env, resolveChoices(c.store.cfg()).writer.provider); // E21: the writer that will actually run
+  }
+
+  /** Disconnect YouTube: revoke and delete the token, then rebuild the user's env (it carried the token, S19.5). */
+  async function dropYouTube(c: Ctx): Promise<void> {
+    await connect.disconnect({ userId: c.userId, dataDir: c.store.dataDir, env: c.env, vault: vaults?.(c.userId, c.store.dataDir) ?? null });
+    envs.delete(c.userId);
   }
 
   /** Saves (or with null removes) a user's own keys after checking each; the user's env is rebuilt on the next request. */
@@ -595,10 +609,11 @@ export function createDashboard(deps: ServerDeps): Server {
     };
     let done: Awaited<ReturnType<Connect["finish"]>>;
     try {
-      done = await connect.finish(url.searchParams);
+      done = await connect.finish(url.searchParams, vaults);
     } catch (e) {
       return back(e instanceof Error ? e.message : String(e));
     }
+    envs.delete(done.userId); // S19.5: the new token travels in the user's env
     const c = await ctxFor(null, done.userId);
     episodes.delete(c.userId);
     if (!done.channel) return back("Connected, but this Google account has no YouTube channel: connect the account that owns your channel");
@@ -685,8 +700,7 @@ export function createDashboard(deps: ServerDeps): Server {
         return void res.end();
       }
       if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
-        return void connect
-          .disconnect(c.store.dataDir)
+        return void dropYouTube(c)
           .then(() => json(res, 200, { message: "YouTube disconnected: your channel info stays until you connect again" }))
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
@@ -710,10 +724,10 @@ export function createDashboard(deps: ServerDeps): Server {
             const [id, secret] = [has("YT_CLIENT_ID"), has("YT_CLIENT_SECRET")];
             if ((id || secret) && (!id || !secret || (id[1] === null) !== (secret[1] === null))) return json(res, 400, { error: "The client ID and client secret go together: paste both (or remove both)" });
             const clientChanges = !!id;
-            const hadToken = existsSync(tokenPath(c.store.dataDir));
+            const hadToken = hasToken(c.store.dataDir, c.env);
             const bad = await saveKeys(c, values);
             if (bad) return json(res, 400, { error: bad });
-            if (clientChanges && hadToken) await connect.disconnect(c.store.dataDir);
+            if (clientChanges && hadToken) await dropYouTube(c);
             const removed = values.every(([, v]) => v === null);
             const again = clientChanges && hadToken ? ": connect YouTube again with your app" : "";
             return json(res, 200, { message: `${removed ? "Removed" : "Saved"}${again}` });

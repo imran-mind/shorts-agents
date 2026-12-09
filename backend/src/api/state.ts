@@ -45,7 +45,7 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
   return {
     youtubeKey: !!env.YT_API_KEY,
     // E19: connected = an app (own or the site's) and a token that app made.
-    youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && tokenFits(dataDir, env.YT_CLIENT_ID),
+    youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && tokenFits(dataDir, env.YT_CLIENT_ID, env),
     telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
     googleVoice: !!env.GOOGLE_TTS_API_KEY,
     fishVoice: !!env.FISH_AUDIO_API_KEY,

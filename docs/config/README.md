@@ -113,7 +113,9 @@ Connect YouTube asks for these three permissions and no others. All three are ne
 | `youtube.force-ssl` | Read the user's own channel (name, picture, Shorts) and post the comment replies they approve. |
 | `yt-analytics.readonly` | Read each video's day-3 results, so the next scripts learn from them. |
 
-The refresh token Google returns is stored in the user's data folder, encrypted with `SECRETS_KEY` (AES-256-GCM).
+The refresh token Google returns is stored encrypted with `SECRETS_KEY` (AES-256-GCM) in the user's MongoDB
+`user_secrets` document (S19.5; a token file from before moves in by itself). Without MongoDB and `SECRETS_KEY`, it is
+the data folder's `youtube-token.json`.
 Profile shows the real state of the connection. **Connected** means a token refresh just worked with every
 permission; it is checked again at most every 15 minutes, and at once after connecting or disconnecting.
 **Reconnect YouTube** means Google refused it: it expired, was removed at myaccount.google.com/permissions, or a

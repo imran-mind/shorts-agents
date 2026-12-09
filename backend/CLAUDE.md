@@ -15,7 +15,7 @@ npx tsx src/cli.ts step <name>       # re-run one agent on today's run
 npx tsx src/cli.ts tick              # publish approved, replies, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private YouTube video (no publish time)
-npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/
+npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts check-keys        # E17: one cheap call per saved key, a line each with what to fix (Check my keys)
 npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--port to change); the UI is ../frontend
@@ -67,7 +67,7 @@ src/
     persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export
     videos.ts            # a run → its `videos` document (paths, status, cost)
     prompts.ts           # loads prompts/*.md and fills {{vars}}
-    youtube.ts oauth.ts  # Data API, OAuth, upload, comments, Analytics API
+    youtube.ts oauth.ts  # Data API, OAuth, upload, comments, Analytics API; the refresh token: sealed in MongoDB (`YT_TOKEN`, a job's SHORTS_YT_TOKEN), else data/youtube-token.json
     telegram.ts          # send video, buttons, read updates (persisted offset)
     archive.ts           # copy masters + metadata to ../archive/<year>/<slug>/
     schemas.ts           # Zod schemas for every Claude output and every stored file
