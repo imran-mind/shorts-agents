@@ -90,3 +90,42 @@ test("check keys: missing keys — required ones to fix, optional ones just note
   const noChat = byWhat(await checkKeys({ env: { TELEGRAM_BOT_TOKEN: KEYS.TELEGRAM_BOT_TOKEN }, fetch: services({}).f }));
   assert.match(noChat["Telegram"]!.text, /Find my chat ID/);
 });
+
+test("check keys (E18): Fish Audio and Sarvam — listed when saved or picked; the clone is read; advice on each failure", async () => {
+  const calls: { url: string; headers: Record<string, string> }[] = [];
+  const fetchWith = (status: Record<string, number>) =>
+    (async (url: string, init?: { headers?: Record<string, string> }) => {
+      calls.push({ url, headers: init?.headers ?? {} });
+      const host = url.includes("fish.audio") ? "fish" : url.includes("sarvam") ? "sarvam" : "other";
+      return new Response("{}", { status: status[host] ?? 200 });
+    }) as unknown as typeof fetch;
+  const env = { FISH_AUDIO_API_KEY: "fish-secret-key-0123456789abcdef", SARVAM_API_KEY: "sarvam-secret-key-0123456789abc" };
+
+  // Not saved and not picked: not listed at all.
+  assert.ok(!("Fish Audio voice" in byWhat(await checkKeys({ env: {}, fetch: fetchWith({}) }))));
+  // Picked without a key: to fix.
+  const picked = byWhat(await checkKeys({ env: {}, fetch: fetchWith({}), voice: { engine: "sarvam", clones: {} } }));
+  assert.equal(picked["Sarvam voice"]!.ok, false);
+  assert.match(picked["Sarvam voice"]!.text, /add the key \(Profile → Audio settings\)/);
+
+  // Saved, with clones: each clone is read with the provider's own auth header.
+  const ok = await checkKeys({ env, fetch: fetchWith({}), voice: { engine: "fish", clones: { fish: "m-1", sarvam: "svc-1" } } });
+  const c = byWhat(ok);
+  assert.deepEqual([c["Fish Audio voice"]!.ok, c["Sarvam voice"]!.ok], [true, true]);
+  assert.match(c["Fish Audio voice"]!.text, /with your cloned voice/);
+  assert.ok(calls.some((x) => x.url === "https://api.fish.audio/model/m-1" && x.headers.authorization === `Bearer ${env.FISH_AUDIO_API_KEY}`));
+  assert.ok(calls.some((x) => x.url === "https://api.sarvam.ai/voices/svc-1" && x.headers["api-subscription-key"] === env.SARVAM_API_KEY));
+  for (const v of Object.values(env)) assert.ok(!keyReport(ok).includes(v), "a key value leaked into the report");
+
+  // Picked, key works, no clone yet: record your voice.
+  const noClone = byWhat(await checkKeys({ env, fetch: fetchWith({}), voice: { engine: "fish", clones: {} } }));
+  assert.equal(noClone["Fish Audio voice"]!.ok, false);
+  assert.match(noClone["Fish Audio voice"]!.text, /now record your voice/);
+  assert.ok(calls.some((x) => x.url === "https://api.fish.audio/model?self=true&page_size=1"));
+
+  const bad = byWhat(await checkKeys({ env, fetch: fetchWith({ fish: 401, sarvam: 404 }), voice: { engine: "fish", clones: { sarvam: "svc-gone" } } }));
+  assert.match(bad["Fish Audio voice"]!.text, /refused this key: make a new one at fish\.audio/);
+  assert.match(bad["Sarvam voice"]!.text, /cloned voice is gone: record it again/);
+  const broke = byWhat(await checkKeys({ env, fetch: fetchWith({ fish: 402 }), voice: { engine: "kokoro", clones: { fish: "m-1" } } }));
+  assert.match(broke["Fish Audio voice"]!.text, /no credit left/);
+});

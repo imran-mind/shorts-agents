@@ -42,6 +42,7 @@ services:
     restart: unless-stopped
     environment:
       SITE: ${SITE}
+      SITE_ALIASES: ${SITE_ALIASES} # S15.8: names that redirect to SITE (vm-deploy.sh: www.SITE when unset)
     volumes:
       - /opt/shorts/state/caddy-data:/data
       - /opt/shorts/state/caddy-config:/config

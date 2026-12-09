@@ -30,6 +30,6 @@ test("contract: what the frontend sends is what the server validates", () => {
 
 test("contract: secret names and the dashboard header", () => {
   const names: readonly Api.SecretName[] = SECRET_NAMES;
-  assert.equal(names.length, 8);
+  assert.equal(names.length, 10); // E18: + FISH_AUDIO_API_KEY, SARVAM_API_KEY
   assert.equal(DASHBOARD_HEADER, "x-shorts-dashboard");
 });

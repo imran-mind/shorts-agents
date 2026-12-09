@@ -10,6 +10,47 @@ export interface KeyCheckDeps {
   /** Whether YouTube is connected, and a fresh access token for it (refreshing proves the OAuth client works). */
   youtube?: { connected: boolean; accessToken(): Promise<string> };
   provider?: "claude" | "openai";
+  /** E18: the voice engine the user picked, and the ids of their cloned voices. */
+  voice?: { engine: string; clones: Partial<Record<"fish" | "sarvam", string>> };
+}
+
+const CLONE_API = {
+  fish: {
+    what: "Fish Audio voice",
+    key: "FISH_AUDIO_API_KEY",
+    site: "fish.audio → API keys",
+    headers: (k: string): Record<string, string> => ({ authorization: `Bearer ${k}` }),
+    one: (id: string) => `https://api.fish.audio/model/${encodeURIComponent(id)}`,
+    list: "https://api.fish.audio/model?self=true&page_size=1",
+  },
+  sarvam: {
+    what: "Sarvam voice",
+    key: "SARVAM_API_KEY",
+    site: "dashboard.sarvam.ai → API keys",
+    headers: (k: string): Record<string, string> => ({ "api-subscription-key": k }),
+    one: (id: string) => `https://api.sarvam.ai/voices/${encodeURIComponent(id)}`,
+    list: "https://api.sarvam.ai/voices",
+  },
+} as const;
+
+/** E18: one provider's line: listed only when its key is saved or the user picked it. */
+async function cloneCheck(p: "fish" | "sarvam", deps: KeyCheckDeps, f: typeof fetch): Promise<KeyCheck[]> {
+  const api = CLONE_API[p];
+  const key = deps.env[api.key]?.trim();
+  const picked = deps.voice?.engine === p;
+  if (!key) return picked ? [{ what: api.what, ok: false, text: `Not added: your videos use your ${p === "fish" ? "Fish Audio" : "Sarvam"} voice, so add the key (Profile → Audio settings)` }] : [];
+  const clone = deps.voice?.clones[p];
+  return [
+    await attempt(api.what, async () => {
+      const r = await getJson(f, clone ? api.one(clone) : api.list, api.headers(key));
+      if (r.status === 401 || r.status === 403) return { what: api.what, ok: false, text: `The provider refused this key: make a new one at ${api.site}` };
+      if (r.status === 402) return { what: api.what, ok: false, text: "The key works, but the account has no credit left" };
+      if (clone && r.status === 404) return { what: api.what, ok: false, text: "The key works, but your cloned voice is gone: record it again (Profile → Audio settings)" };
+      if (r.status !== 200) return { what: api.what, ok: false, text: `The provider answered ${r.status}: try again in a minute` };
+      if (clone) return { what: api.what, ok: true, text: "Works, with your cloned voice" };
+      return { what: api.what, ok: picked ? false : true, text: picked ? "The key works: now record your voice (Profile → Audio settings)" : "Works" };
+    }),
+  ];
 }
 
 const TIMEOUT_MS = 15_000;
@@ -111,6 +152,9 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
           return r.status === 200 ? { what: "Google voice", ok: true, text: "Works" } : { what: "Google voice", ok: false, text: googleAdvice(r.status, r.body, "Cloud Text-to-Speech API") };
         }),
   );
+
+  // E18: the cloned-voice providers. Reading the user's clone (or their voice list) is free and proves the key.
+  for (const p of ["fish", "sarvam"] as const) out.push(...(await cloneCheck(p, deps, f)));
 
   // Telegram: getMe proves the token; the chat ID is only checked for shape (sending a message would disturb the user).
   if (!set("TELEGRAM_BOT_TOKEN")) out.push({ what: "Telegram", ok: null, text: "Not set up (optional: approve videos on your phone)" });

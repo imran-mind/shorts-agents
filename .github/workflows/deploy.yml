@@ -1,7 +1,7 @@
 # CD (E15): after CI passes on main (or by hand), build the images, push them to Artifact Registry and start them
 # on the VM. Google Cloud access is keyless (Workload Identity Federation, limited to this repository).
 # Repository variables (set by deploy/setup-gcp.sh): GCP_PROJECT GCP_REGION GCP_ZONE GAR_REPO VM_NAME WIF_PROVIDER
-# DEPLOY_SA BLOB_BUCKET SITE.
+# DEPLOY_SA BLOB_BUCKET SITE, and SITE_ALIASES (S15.8: comma-separated names that redirect to SITE; default www.SITE).
 name: Deploy
 on:
   workflow_run:
@@ -63,6 +63,7 @@ jobs:
           REPO=${{ vars.GAR_REPO }}
           BLOB_BUCKET=${{ vars.BLOB_BUCKET }}
           SITE=${{ vars.SITE }}
+          SITE_ALIASES="${{ vars.SITE_ALIASES }}"
           EOF
           ssh() { gcloud compute ssh "${{ vars.VM_NAME }}" --zone="${{ vars.GCP_ZONE }}" --project="${{ vars.GCP_PROJECT }}" --tunnel-through-iap --quiet "$@"; }
           gcloud compute scp deploy/compose.yml deploy/vm-deploy.sh deploy.conf "${{ vars.VM_NAME }}":/tmp/ --zone="${{ vars.GCP_ZONE }}" --project="${{ vars.GCP_PROJECT }}" --tunnel-through-iap --quiet

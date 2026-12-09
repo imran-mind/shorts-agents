@@ -2,7 +2,9 @@
 // and the connections (read-only keys, Show / Hide on this computer only).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
-import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys, VoiceKeys } from "../setup/UserKeys.tsx";
+import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
+import { AudioSettings } from "./AudioSettings.tsx";
+import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -26,7 +28,10 @@ export function ProfilePage({ params }: PageProps) {
           <YouTubeCard connected={state.connections.youtubeLogin} p={state.profile} note={youtubeNote(params.get("youtube"))} />
           <ChannelCard p={state.profile} />
           <div className="cards">
-            <VideoSettings p={state.profile} />
+            <div className="stack">
+              <VideoSettings p={state.profile} />
+              <AudioSettings p={state.profile} state={state} own={own} />
+            </div>
             {own ? <UserConnections state={state} /> : <Connections c={state.connections} secrets={state.secrets} state={state} />}
           </div>
         </>
@@ -254,9 +259,9 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 
 // ---------- Video settings ----------
 
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "voice" | "hinglishVoice" | "engine" | "renderer">>;
-const settingsOf = (p: Profile): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, voice: p.voice, hinglishVoice: p.hinglishVoice, engine: p.engine, renderer: p.renderer });
-const voiceName = (v: string) => v.split("-").pop() ?? v; // en-IN-Chirp3-HD-Fenrir → Fenrir
+// The voice (engine, voices, keys, the user's own cloned voice) is in Audio settings (E18).
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer">>;
+const settingsOf = (p: Profile): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer });
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
 
 function VideoSettings({ p }: { p: Profile }) {
@@ -309,15 +314,9 @@ function VideoSettings({ p }: { p: Profile }) {
         <dl className="facts">
           <div><dt><label htmlFor="set-lang">Video language</label></dt><dd>{select("set-lang", "language", [["english", "English"], ["hinglish", "Hinglish (Roman script)"]])}</dd></div>
           <div><dt><label htmlFor="set-len">Video length</label></dt><dd>{select("set-len", "targetSeconds", p.lengths.map((n) => [n, `${n} seconds`]))}</dd></div>
-          <div><dt><label htmlFor="set-engine">Voice engine</label></dt><dd>{select("set-engine", "engine", p.engines.map((e) => [e.id, e.label]))}</dd></div>
           <div><dt><label htmlFor="set-renderer">Video engine</label></dt><dd>{select("set-renderer", "renderer", p.renderers.map((e) => [e.id, e.label]))}</dd></div>
-          <div><dt><label htmlFor="set-voice">English voice</label></dt><dd>{select("set-voice", "voice", p.voices.english.map((v) => [v, `${voiceName(v)} · Indian English male`]))}</dd></div>
-          <div><dt><label htmlFor="set-hvoice">Hinglish voice</label></dt><dd>{select("set-hvoice", "hinglishVoice", p.voices.hinglish.map((v) => [v, `${voiceName(v)} · Hindi male`]))}</dd></div>
           <div style={{ gridColumn: "1/-1" }}><dt>Format</dt><dd id="p-format">{p.format}</dd></div>
         </dl>
-        <p className="small" id="set-kokoro" hidden={cur.engine !== "kokoro"}>
-          Kokoro speaks with its own local voice; the English and Hinglish voices above are Google's.
-        </p>
         <div className="bar" style={{ marginTop: 12 }}>
           <Button main type="submit" id="set-save" disabled={!dirty.length} busy={saving}>Save</Button>
           <button type="button" id="set-undo" hidden={!dirty.length} onClick={() => (setCur(saved), setMsg(null))}>Discard changes</button>
@@ -349,6 +348,18 @@ function Group({ k, title, on, onText, offText, children }: { k: string; title: 
   );
 }
 
+/** E18: the voice's keys and the user's own cloned voice live in Audio settings; here, only which voice speaks now. */
+function VoiceGroup({ state }: { state: AppState }) {
+  const now = voiceNow(state.profile.engine, state.connections, state.profile.clones, sarvamChoice(state.profile));
+  return (
+    <li className={now.on ? "on" : "off"} data-conn="voice">
+      <b>Voice</b>
+      <span className="state">{now.short}</span>
+      <p className="small" id="voice-now">{now.on ? `${now.text}. ` : `${now.text.replace(/^Free Kokoro voice: /, "To change it: ")}. `}Pick the voice, add its key and record your own voice in <a href="#aset" id="voice-goto" onClick={(e) => (e.preventDefault(), document.getElementById("aset")?.scrollIntoView({ behavior: "smooth" }))}>Audio settings</a>.</p>
+    </li>
+  );
+}
+
 /** A signed-in user's own connections (E16): every key editable here, saved encrypted, shown only masked. */
 function UserConnections({ state }: { state: AppState }) {
   const c = state.connections;
@@ -359,7 +370,7 @@ function UserConnections({ state }: { state: AppState }) {
       <ul className="conn">
         <Group k="youtubeLogin" title="YouTube" on={c.youtubeLogin} onText="Connected" offText="Not connected"><YouTubeKeys state={state} /></Group>
         <Group k="ai" title="AI" on={!state.ai.missing} onText={state.ai.provider === "openai" ? "OpenAI" : "Claude"} offText="Key missing"><AiKeys state={state} /></Group>
-        <Group k="voice" title="Voice" on={c.googleVoice} onText="Google voice" offText="Free Kokoro voice"><VoiceKeys state={state} /></Group>
+        <VoiceGroup state={state} />
         <Group k="telegram" title="Telegram" on={c.telegram} onText="Connected" offText="Not set up"><TelegramKeys state={state} /></Group>
       </ul>
       <CheckKeys state={state} />

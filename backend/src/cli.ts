@@ -21,7 +21,7 @@ import { parseRunArgs } from "./lib/args.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
 import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
-import { ask } from "./lib/llm.ts";
+import { ask, claudeLoginHere } from "./lib/llm.ts";
 import { createAuth, login } from "./lib/oauth.ts";
 import { checkKeys, keyReport } from "./lib/keycheck.ts";
 import { jobVideoLimit, limitReached, videosToday } from "./lib/limits.ts";
@@ -440,7 +440,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
             : "Users: each login has its own channel. Set OWNER_EMAIL in backend/.env to link your existing data to your login",
         );
       console.log(
-        users
+        claudeLoginHere(process.env)
+          ? "Claude: this computer's Claude login (running locally; the hosted site uses each user's own key)"
+          : users
           ? "Keys: each user's own, from Profile → Connections (MongoDB, encrypted); the owner's too"
           : process.env.ANTHROPIC_API_KEY?.trim() ? "Claude: billed to ANTHROPIC_API_KEY" : "Claude: this computer's Claude login (set ANTHROPIC_API_KEY to bill an API key)",
       );
@@ -459,7 +461,14 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
     case "check-keys": {
       // E17: one cheap call per saved key (this user's job env), one line each; never a key's value.
       const yt = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
-      const checks = await checkKeys({ env: process.env, provider: store.cfg().llm.provider, youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() } });
+      const { video, llm } = store.cfg();
+      const clones = Object.fromEntries(Object.entries(video.clones).map(([p, c]) => [p, c.id]));
+      const checks = await checkKeys({
+        env: process.env,
+        provider: llm.provider,
+        voice: { engine: video.engine, clones },
+        youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() },
+      });
       console.log(keyReport(checks));
       return;
     }

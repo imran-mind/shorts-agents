@@ -65,11 +65,20 @@ export interface WorkOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** E16: a user other than the owner (SHORTS_OWN_KEYS=1) runs only on their own key, never this machine's Claude login. */
+/**
+ * On the owner's own computer (`npm run dashboard` sets SHORTS_LOCAL=1), Claude runs on this computer's Claude login,
+ * never an API key. Never in the deployed image (NODE_ENV=production), even if SHORTS_LOCAL were set there: the hosted
+ * site always uses each user's own keys.
+ */
+export function claudeLoginHere(env: NodeJS.ProcessEnv): boolean {
+  return env.SHORTS_LOCAL === "1" && env.NODE_ENV !== "production";
+}
+
+/** E16: on the hosted site every user (SHORTS_OWN_KEYS=1) runs only on their own key, never the machine's Claude login. */
 export function needKey(env: NodeJS.ProcessEnv, provider: Provider): string | null {
   const name = provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
   if (env[name]?.trim()) return null;
-  if (provider === "claude" && env.SHORTS_OWN_KEYS !== "1") return null; // the owner: their login or .env key
+  if (provider === "claude" && (env.SHORTS_OWN_KEYS !== "1" || claudeLoginHere(env))) return null; // login off, or local: this computer's login
   return `Add your ${provider === "openai" ? "OpenAI" : "Claude"} API key in Profile → Connections`;
 }
 
@@ -280,9 +289,14 @@ function debugCost(args: string[], usage: Usage): void {
 /** What `claude` may see of the environment (E17): the system basics, proxies, and the Claude key or login only. */
 const CLAUDE_ENV = /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|SYSTEMDRIVE|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|COMMONPROGRAMFILES|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|USER|USERNAME|LOGNAME|SHELL|LANG|LC_[A-Z]+|TERM|TZ|XDG_[A-Z_]+|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CLAUDE_CODE_GIT_BASH_PATH)$/i;
 
-/** Only the allowed names: SECRETS_KEY, MONGODB_URI, SMTP_*, other keys and the app's settings never reach Claude. */
+/**
+ * Only the allowed names: SECRETS_KEY, MONGODB_URI, SMTP_*, other keys and the app's settings never reach Claude.
+ * Locally (`claudeLoginHere`) the API key is left out too, so `claude` uses this computer's Claude login.
+ */
 export function claudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && CLAUDE_ENV.test(k)));
+  const out = Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && CLAUDE_ENV.test(k)));
+  if (claudeLoginHere(env)) delete out.ANTHROPIC_API_KEY;
+  return out;
 }
 
 function runClaude(

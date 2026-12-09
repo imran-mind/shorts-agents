@@ -11,7 +11,15 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   outputDir: "../test-results",
-  use: { baseURL: `http://127.0.0.1:${WEB}`, channel: "chrome", headless: true, trace: "retain-on-failure" },
+  use: {
+    baseURL: `http://127.0.0.1:${WEB}`,
+    channel: "chrome",
+    headless: true,
+    trace: "retain-on-failure",
+    // E18: a fake microphone (Chrome's test tone) that needs no permission prompt, for the voice recorder.
+    permissions: ["microphone"],
+    launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
+  },
   webServer: [
     {
       command: "node --import tsx test/fixture-server.ts",

@@ -85,3 +85,10 @@ Owner decisions:
   - on start-up the old one-document-per-key rows are moved in, and the old index is dropped.
 - [x] **The AI group is one form** (owner, 2026-12-06): the AI in a dropdown (`#ai-provider`), its model, and only that AI's key box: a saved key shows masked (Show / Hide on this computer, Change to type a new one), none saved = an empty box; one Save stores the key and the choice, Remove key takes it away.
 - [x] **The Google voice is a user key too** (owner, 2026-12-06): `GOOGLE_TTS_API_KEY` in Profile → Connections → Voice (and Setup step 4, optional), checked as an `AIza…` key, saved encrypted; without it the job uses the free Kokoro voice with a note. The owner's `.env` key is copied in once: the copy records the names it covered (`importedNames`), so a name added later is copied once too.
+
+### S16.6 Run locally, Claude uses this computer's login
+Status: done (2026-12-09) · Depends on: S16.5
+- [x] Owner (2026-12-09): `npm run dashboard` on their own computer makes videos on that computer's Claude login, never an API key; the deployed site keeps using each user's own key (Claude or OpenAI).
+- [x] `scripts/dashboard.mjs` sets `SHORTS_LOCAL=1`; `claudeLoginHere()` is false whenever `NODE_ENV=production` (the Docker image), so the hosted site can never use it.
+- [x] Locally: `envFor` keeps the login, `claudeEnv()` leaves `ANTHROPIC_API_KEY` out, `needKey` asks for no Claude key; OpenAI still needs its key. The start-up line and Profile → Connections → AI say so.
+- [x] Tests for local and for the deployed image with the marker set by mistake.

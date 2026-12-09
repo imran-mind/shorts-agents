@@ -19,9 +19,11 @@ export const DASHBOARD_HEADER = "x-shorts-dashboard";
 export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
-export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY";
+export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY";
 /** E16: the keys a user saves for themselves (Profile → Connections). */
-export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY";
+export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY";
+/** E18: the providers that clone the user's own voice. */
+export type CloneProvider = "fish" | "sarvam";
 export type Provider = "claude" | "openai";
 /** E16: which AI writes (the text steps), its models, and this month's spend by AI. */
 export interface AiView {
@@ -33,6 +35,8 @@ export interface AiView {
   spend: { month: string; claude: number; openai: number };
   /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Profile → Connections"; null = ready. */
   missing: string | null;
+  /** Running locally (`npm run dashboard`): Claude uses this computer's Claude login, not an API key. Never on the hosted site. */
+  claudeLogin: boolean;
 }
 export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys";
 
@@ -50,6 +54,9 @@ export interface Connections {
   youtubeLogin: boolean;
   telegram: boolean;
   googleVoice: boolean;
+  /** E18: a key for each cloned-voice provider. */
+  fishVoice: boolean;
+  sarvamVoice: boolean;
 }
 
 export interface Approval {
@@ -110,6 +117,18 @@ export interface Profile {
   voices: { english: readonly string[]; hinglish: readonly string[] };
   engine: string;
   engines: readonly { id: string; label: string }[];
+  /** E18: the Fish Audio model and the models offered; the user's cloned voices (dates only, never the provider's id). */
+  fishModel: string;
+  fishModels: readonly { id: string; label: string }[];
+  clones: Partial<Record<CloneProvider, { at: string }>>;
+  /** S18.6: the Sarvam voice per video language ("clone" = the user's cloned voice) and Sarvam's built-in voices for each. */
+  sarvamVoice: string;
+  sarvamHinglishVoice: string;
+  sarvamVoices: { english: readonly string[]; hinglish: readonly string[] };
+  /** E18: what to read aloud to clone the voice, by video language. */
+  cloneParagraphs: Record<Language, string>;
+  /** E18: how long the recording must be, in seconds. */
+  cloneSeconds: { min: number; max: number };
   renderer: string;
   renderers: readonly { id: string; label: string }[];
   schedule: string;
@@ -348,6 +367,11 @@ export interface SettingsBody {
   voice?: string;
   hinglishVoice?: string;
   engine?: string;
+  /** E18: the Fish Audio model. */
+  fishModel?: string;
+  /** S18.6: the Sarvam voice for English / Hinglish videos: a built-in voice id or "clone". */
+  sarvamVoice?: string;
+  sarvamHinglishVoice?: string;
   renderer?: string;
   /** E16: which AI does the text steps, and its model. */
   provider?: Provider;
@@ -379,6 +403,29 @@ export interface AuthMe {
   /** E14: the signed-in user's id, and whether they own this dashboard (app keys, the CLI's YouTube login). */
   userId?: string;
   owner?: boolean;
+}
+
+// ---------- Your own voice (E18) ----------
+/**
+ * POST /api/voice/clone?provider=fish|sarvam&consent=1&lang=english|hinglish, body: the recording as audio/wav
+ * (16-bit mono PCM, 20–120 s, at most 8 MB) → VoiceCloned. Clones it privately at the provider with the user's key and
+ * keeps only the provider's id; the previous clone there is deleted. The recording is never saved.
+ * POST /api/voice/remove?provider=fish|sarvam → ApiMessage: deletes the clone at the provider and in the settings
+ * (S18.6: a Sarvam choice of "clone" goes back to the default voice).
+ * POST /api/voice/preview, body VoicePreviewBody → audio/wav (one short sentence in that voice, on the user's own key;
+ * kept in memory for an hour). 400 for an unknown voice, a missing key or clone; 409 while another sample is made;
+ * 502 with advice when the provider refuses. S18.6.
+ */
+export interface VoicePreviewBody {
+  engine: "google" | "fish" | "sarvam";
+  /** Google: a voice name. Sarvam: a built-in voice id or "clone". Fish: "clone". */
+  voice: string;
+  language: Language;
+}
+export interface VoiceCloned {
+  message: string;
+  /** When it was cloned (ISO). */
+  at: string;
 }
 
 // ---------- Connections (E14) ----------

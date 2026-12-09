@@ -9,6 +9,7 @@ import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
 import { SCOPES, tokenPath } from "../src/lib/oauth.ts";
 import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
+import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
 import { allDataDirs, busyJobs, createUsers, memoryDirectory, newUserConfig, userDataDir } from "../src/lib/users.ts";
 import { createConnect, myChannel } from "../src/lib/ytconnect.ts";
 
@@ -39,6 +40,12 @@ test("a new user's config: empty profile, none of the owner's lists, their own a
   assert.equal(c.archive.root, "../archive/users/u-abc");
   assert.equal(c.language, base.language); // app settings kept
   assert.equal(base.channel.length > 0, true); // the owner's config is untouched
+  // E18: the owner's cloned voice is never copied; a new user starts on Kokoro instead of the owner's clone.
+  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c" } } } };
+  const n = newUserConfig(cloned, "u-new");
+  assert.deepEqual([n.video.engine, n.video.clones], ["kokoro", {}]);
+  assert.equal(cloned.video.clones.fish?.id, "owner-voice");
+  assert.equal(newUserConfig({ ...base, video: { ...base.video, engine: "google" } }, "u-g").video.engine, "google");
 });
 
 test("secrets: sealed values open again; another key can't; bad values are refused", () => {
@@ -403,6 +410,14 @@ test("users: the owner's .env keys are copied into their saved keys once; a remo
   await later.saveSecret("owner", "GOOGLE_TTS_API_KEY", null);
   assert.equal(await later.importOwnerKeys(), "");
 
+  // E18: the same for the Fish Audio key: a record made before E18 (its eight names) gets it copied once.
+  const fish = "fish-owner-key-0123456789abcdefgh";
+  await dir.setEnvImported("owner", new Date(), ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY"]);
+  const withFish = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { ...env, FISH_AUDIO_API_KEY: fish } });
+  assert.match(await withFish.importOwnerKeys(), /copied your FISH_AUDIO_API_KEY from .env/);
+  assert.equal((await withFish.envFor(boss)).FISH_AUDIO_API_KEY, fish);
+  assert.equal(await withFish.importOwnerKeys(), "");
+
   // Other users never get the owner's keys from the import.
   const amy = await users.forEmail("amy@example.com");
   assert.deepEqual([(await users.envFor(amy)).ANTHROPIC_API_KEY, await users.ownKeys(amy.userId)], [undefined, []]);
@@ -472,4 +487,28 @@ test("API, daily video limit (E17): a user's 4th new video today is refused; the
   const refused = await s.post("/api/generate", {}, s.amy);
   assert.deepEqual([refused.status, (await refused.json()).error], [429, "You've made 3 videos today (the limit is 3): it resets at midnight"]);
   assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com"))).SHORTS_DAILY_VIDEOS, "0");
+});
+
+test("users: run locally (npm run dashboard), Claude uses this computer's login, not a key; the hosted image never does", async (t) => {
+  const r = root(t);
+  const base = { ANTHROPIC_API_KEY: "sk-ant-owner", CLAUDE_CODE_OAUTH_TOKEN: "owner-login", PATH: "/bin", SECRETS_KEY: KEY, SHORTS_LOCAL: "1" };
+  const dir = memoryDirectory("owner", "boss@example.com");
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: base });
+  const boss = await users.forEmail("boss@example.com");
+  await users.saveSecret("owner", "ANTHROPIC_API_KEY", "sk-ant-api03-saved-owner-key-abcdefghij");
+  const env = await users.envFor(boss);
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "owner-login"); // the login stays
+  assert.equal(needKey({ ...env, ANTHROPIC_API_KEY: undefined }, "claude"), null); // no key needed
+  assert.equal(needKey({ ...env, OPENAI_API_KEY: undefined }, "openai"), "Add your OpenAI API key in Profile → Connections"); // OpenAI still needs its key
+  const c = claudeEnv(env);
+  assert.deepEqual([c.ANTHROPIC_API_KEY, c.CLAUDE_CODE_OAUTH_TOKEN, c.SHORTS_LOCAL], [undefined, "owner-login", undefined]); // claude never sees the key
+
+  // The deployed image (NODE_ENV=production): SHORTS_LOCAL changes nothing, every user runs on their own key.
+  const hosted = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { ...base, NODE_ENV: "production" } });
+  const henv = await hosted.envFor(boss);
+  assert.equal(henv.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  assert.equal(claudeEnv(henv).ANTHROPIC_API_KEY, "sk-ant-api03-saved-owner-key-abcdefghij");
+  assert.equal(needKey({ ...henv, ANTHROPIC_API_KEY: undefined }, "claude"), "Add your Claude API key in Profile → Connections");
+  assert.equal(claudeLoginHere({ SHORTS_LOCAL: "1", NODE_ENV: "production" }), false);
+  assert.equal(claudeLoginHere({}), false);
 });

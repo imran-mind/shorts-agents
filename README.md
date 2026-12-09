@@ -130,6 +130,7 @@ One VM runs everything in Docker; GitHub Actions deploys every green push to `ma
 3. `PROJECT=<project-id> bash deploy/setup-gcp.sh`: APIs, bucket, Artifact Registry, service accounts, secret, static IP, VM, keyless GitHub access, and the repository variables. It prints the site, e.g. `https://34-1-2-3.sslip.io`.
 4. Allow the VM's IP in MongoDB's Network Access; add `https://<site>/api/youtube/callback` to the OAuth client.
 5. Merge to `main` (or run the **Deploy** workflow by hand). Changing a secret: edit `deploy/prod.env`, run step 3 again (it adds a new version), then re-run Deploy.
+6. Your own domain (S15.8; live: https://lets-gosocial.com): at your DNS host point `A @` to the VM's static IP (no `AAAA`) and `CNAME www` to the domain; set the repository variables `SITE=<domain>` and `SITE_ALIASES="www.<domain>, <old-ip>.sslip.io"` (each gets a certificate and redirects to `SITE`); add `https://<domain>/api/youtube/callback` to the OAuth client; re-run Deploy.
 
 ## 6. Rotating keys
 

@@ -6,11 +6,13 @@ TAG="${1:?usage: vm-deploy.sh <image tag>}"
 [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || { echo "bad tag: $TAG" >&2; exit 2; }
 cd /opt/shorts
 # shellcheck source=/dev/null
-source /opt/shorts/deploy.conf   # PROJECT REGION REPO BLOB_BUCKET SITE (written by setup-gcp.sh)
+source /opt/shorts/deploy.conf   # PROJECT REGION REPO BLOB_BUCKET SITE [SITE_ALIASES] (written by the Deploy workflow)
+# S15.8: the names that redirect to SITE; never empty, or Caddy would get a site with no address.
+SITE_ALIASES="${SITE_ALIASES:-www.${SITE}}"
 
 export IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/app:${TAG}"
 export WEB_IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/web:${TAG}"
-export BLOB_BUCKET SITE
+export BLOB_BUCKET SITE SITE_ALIASES
 
 # Secrets: only on this disk, readable by root (Docker reads it), never in an image or in Git.
 umask 077

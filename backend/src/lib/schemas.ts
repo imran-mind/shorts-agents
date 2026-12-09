@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_ENGINE_IDS } from "./voices.ts";
 
 // ---------- config.json ----------
 // Strict on purpose: a misspelled setting should fail loudly, not be ignored.
@@ -42,14 +43,21 @@ export const configSchema = z.strictObject({
   styles: z.array(z.strictObject({ name: z.string() })).min(1),
   video: z.strictObject({
     project: z.string(),
-    /** "google" needs GOOGLE_TTS_API_KEY; without it Kokoro `kokoroVoice` is used. */
-    engine: z.enum(["kokoro", "google"]),
+    /** "google" needs GOOGLE_TTS_API_KEY; "fish" (E18) needs its key and a cloned voice in `clones`; "sarvam" its key, and a clone when its voice is "clone"; without them Kokoro `kokoroVoice` is used. */
+    engine: z.enum(VOICE_ENGINE_IDS),
+    /** E18: the Fish Audio model (sent as its `model` header). */
+    fishModel: z.enum(FISH_MODEL_IDS).default("s3-pro-free"),
+    /** E18: the user's cloned voice at each provider: only the provider's id and the dates (the recording is never kept). */
+    clones: z.partialRecord(z.enum(CLONE_PROVIDERS), z.strictObject({ id: z.string().min(1).max(200), at: z.string(), consentAt: z.string() })).default({}),
     /** What builds the MP4 from the scene plan. One today; the dashboard lists them so more can be added. */
     renderer: z.enum(["remotion"]).default("remotion"),
     voice: z.string(),
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */
     hinglishVoice: z.string(),
+    /** S18.6: the Sarvam voice for English / Hinglish videos: a built-in bulbul:v4-flash voice, or "clone" (the user's cloned voice). */
+    sarvamVoice: z.string().refine((v) => isSarvamVoice("english", v), "a Sarvam English voice or clone").default(SARVAM_DEFAULT.english),
+    sarvamHinglishVoice: z.string().refine((v) => isSarvamVoice("hinglish", v), "a Sarvam Hindi voice or clone").default(SARVAM_DEFAULT.hinglish),
     maxFixRounds: z.int().nonnegative(),
   }),
   /** Where masters go: archive/<year>/<eNN>-<slug>/. Point it into a Google Drive synced folder to back up. */

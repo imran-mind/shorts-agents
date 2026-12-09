@@ -1,6 +1,7 @@
 """Voice (Kokoro, or Google Text-to-Speech) with word timings for one episode.
 
-Usage: python tts/voice.py <eNN> [--engine kokoro|google] [--voice af_heart] [--gap 0.25] [--speed 1.15] [--rate 1.0]
+Usage: python tts/voice.py <eNN> [--engine kokoro|google|fish|sarvam] [--voice af_heart] [--model s3-pro-free] [--lang en-IN]
+       [--gap 0.25] [--speed 1.15] [--rate 1.0]
 
 Reads the lines of <eNN> from src/scripts/<eNN>.json, speaks the left side of [spoken|SHOWN] markup,
 and writes public/voice/<eNN>.wav plus src/timing/<eNN>.json:
@@ -9,6 +10,8 @@ Captions show `shown`. If Kokoro's timestamps are missing or don't line up for a
 falls back to timing proportional to word length, and the fallback is reported.
 Google (needs GOOGLE_TTS_API_KEY) gives no word timestamps for Chirp voices: each line's pauses are
 matched to its punctuation and words are spread by length between them (see pause_timing).
+Fish Audio and Sarvam (E18) speak with the user's cloned voice (`--voice` is the provider's voice id; keys
+FISH_AUDIO_API_KEY / SARVAM_API_KEY) and are timed the same way as Google.
 """
 
 from __future__ import annotations
@@ -185,6 +188,119 @@ def pause_timing(words: list[dict], spans: list[tuple[float, float]]) -> list[tu
     return out
 
 
+CLOUD_KEYS = {"google": "GOOGLE_TTS_API_KEY", "fish": "FISH_AUDIO_API_KEY", "sarvam": "SARVAM_API_KEY"}
+CLOUD_NAMES = {"google": "Google Text-to-Speech", "fish": "Fish Audio", "sarvam": "Sarvam"}
+
+
+def to_mono_24k(data, sr: int):
+    """Float32 mono samples at SAMPLE_RATE, from any decoded audio (linear resampling is fine for speech)."""
+    import numpy as np
+
+    data = data if data.ndim == 1 else data.mean(axis=1)
+    data = data.astype(np.float32)
+    if sr == SAMPLE_RATE or len(data) == 0:
+        return data
+    n = int(round(len(data) * SAMPLE_RATE / sr))
+    return np.interp(np.linspace(0, len(data) - 1, n), np.arange(len(data)), data).astype(np.float32)
+
+
+def api_error(body: bytes) -> str:
+    """The readable part of an API's error body (Google, Fish and Sarvam each nest it differently)."""
+    try:
+        j = json.loads(body)
+    except ValueError:
+        return body.decode("utf-8", "replace")
+    if not isinstance(j, dict):
+        return str(j)
+    err = j.get("error")
+    if isinstance(err, dict):
+        return str(err.get("message") or err)
+    return str(j.get("message") or j.get("detail") or err or j)
+
+
+def http_audio(engine: str, make_request, read_audio):
+    """Calls a voice API with retries on busy/5xx answers; read_audio turns the response body into audio bytes."""
+    import time
+    import urllib.error
+    import urllib.request
+
+    name = CLOUD_NAMES[engine]
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(make_request(), timeout=90) as r:
+                return read_audio(r.read(), r.headers.get("Content-Type", ""))
+        except urllib.error.HTTPError as e:
+            body = e.read() or b""
+            msg = api_error(body)
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                hint = " (check the key in Profile → Audio settings)" if e.code in (401, 403) else " (no credit left on that account)" if e.code == 402 else ""
+                raise SystemExit(f"{name} said HTTP {e.code}{hint}: {msg[:300]}")
+        except urllib.error.URLError as e:
+            if attempt == 3:
+                raise SystemExit(f"{name} unreachable: {e.reason}")
+        time.sleep(2 ** attempt)
+    raise SystemExit(f"{name} failed")
+
+
+def fish_line(text: str, voice: str, key: str, model: str, rate: float):
+    """One line in the user's cloned voice from Fish Audio (POST /v1/tts, reference_id = the clone), as 24 kHz mono."""
+    import io
+    import urllib.request
+
+    import soundfile as sf
+
+    body = {"text": text, "reference_id": voice, "format": "wav", "sample_rate": SAMPLE_RATE, "latency": "normal", "prosody": {"speed": rate}}
+
+    def request():
+        return urllib.request.Request(
+            "https://api.fish.audio/v1/tts",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}", "model": model},
+        )
+
+    wav = http_audio("fish", request, lambda b, _t: b)
+    data, sr = sf.read(io.BytesIO(wav), dtype="float32")
+    return to_mono_24k(data, sr)
+
+
+SARVAM_MODEL = "bulbul:v4-flash"  # its built-in voices only work on this model (lib/voices.ts SARVAM_MODEL)
+
+
+def sarvam_line(text: str, voice: str, key: str, lang: str, clone: bool, rate: float):
+    """One line from Sarvam as 24 kHz mono: the user's cloned voice (POST /voices/clone with the voice id), or one of its
+    built-in voices (POST /text-to-speech, bulbul:v4-flash). Both take JSON and answer with base64 audio."""
+    import base64
+    import io
+    import urllib.request
+
+    import soundfile as sf
+
+    if clone:
+        url, body = "https://api.sarvam.ai/voices/clone", {"voice_id": voice, "text": text[:1000], "language_code": lang}
+    else:
+        url = "https://api.sarvam.ai/text-to-speech"
+        body = {
+            "text": text[:2500], "language_code": lang, "model": SARVAM_MODEL, "speaker": voice, "pace": rate,
+            "speech_sample_rate": SAMPLE_RATE, "output_audio_codec": "wav",
+        }
+
+    def request():
+        return urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "api-subscription-key": key})
+
+    def read(b: bytes, t: str) -> bytes:
+        if "json" not in t:
+            return b
+        j = json.loads(b)
+        audio = j.get("audio_b64") or j.get("audio") or (j.get("audios") or [None])[0]
+        if not audio:
+            raise SystemExit(f"Sarvam sent no audio: {str(j)[:200]}")
+        return base64.b64decode(audio)
+
+    wav = http_audio("sarvam", request, read)
+    data, sr = sf.read(io.BytesIO(wav), dtype="float32")
+    return to_mono_24k(data, sr)
+
+
 def google_line(text: str, voice: str, key: str, rate: float):
     """One line from Google Text-to-Speech as float32 samples at SAMPLE_RATE. Retries busy/5xx answers."""
     import base64
@@ -228,8 +344,11 @@ def google_line(text: str, voice: str, key: str, rate: float):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode")
-    ap.add_argument("--engine", choices=["kokoro", "google"], default="kokoro")
-    ap.add_argument("--voice", default="af_heart", help="Kokoro voice, or a Google voice name like en-IN-Chirp3-HD-Fenrir")
+    ap.add_argument("--engine", choices=["kokoro", "google", "fish", "sarvam"], default="kokoro")
+    ap.add_argument("--voice", default="af_heart", help="Kokoro voice, a Google voice name like en-IN-Chirp3-HD-Fenrir, or a cloned voice's id (fish, sarvam)")
+    ap.add_argument("--model", default="s3-pro-free", help="Fish Audio model")
+    ap.add_argument("--lang", default="en-IN", help="language code for Sarvam (en-IN, hi-IN)")
+    ap.add_argument("--clone", action="store_true", help="Sarvam: --voice is the user's cloned voice id, not a built-in voice")
     ap.add_argument("--gap", type=float, default=0.25, help="seconds of silence between lines")
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
@@ -246,13 +365,13 @@ def main() -> int:
     warnings.filterwarnings("ignore")
     import numpy as np
     import soundfile as sf
-    google_key = ""
-    if args.engine == "google":
+    cloud_key = ""
+    if args.engine in CLOUD_KEYS:
         import os
 
-        google_key = os.environ.get("GOOGLE_TTS_API_KEY", "")
-        if not google_key:
-            print("GOOGLE_TTS_API_KEY is not set: add it to .env, or use --engine kokoro", file=sys.stderr)
+        cloud_key = os.environ.get(CLOUD_KEYS[args.engine], "")
+        if not cloud_key:
+            print(f"{CLOUD_KEYS[args.engine]} is not set: add it in Profile → Audio settings, or use --engine kokoro", file=sys.stderr)
             return 1
         pipeline = None
     else:
@@ -269,7 +388,12 @@ def main() -> int:
     for i, line in enumerate(entry["lines"]):
         words = caption_words(line)
         if pipeline is None:
-            clip = google_line(spoken(line), args.voice, google_key, args.rate)
+            if args.engine == "fish":
+                clip = fish_line(spoken(line), args.voice, cloud_key, args.model, args.rate)
+            elif args.engine == "sarvam":
+                clip = sarvam_line(spoken(line), args.voice, cloud_key, args.lang, args.clone, args.rate)
+            else:
+                clip = google_line(spoken(line), args.voice, cloud_key, args.rate)
             voiced = voiced_spans(clip)
             if voiced:
                 head = max(0.0, voiced[0][0] - HEAD_PAD)

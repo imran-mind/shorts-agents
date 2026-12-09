@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkScript, scriptShape } from "../src/lib/scriptCheck.ts";
 import { applyProfile, profileInputSchema, applySettings, LEGACY_SHAPE, languageRule, pinSettings, settingsInputSchema, settingsOf, VOICES } from "../src/lib/settings.ts";
+import { configSchema } from "../src/lib/schemas.ts";
 
 const cfg = (language: "english" | "hinglish", targetSeconds: number) => ({
   language,
@@ -76,6 +77,18 @@ test("engines: voice engine and video engine from their lists", () => {
   const raw: Record<string, unknown> = { video: { engine: "google", voice: "v" } };
   applySettings(raw, { engine: "kokoro", renderer: "remotion" });
   assert.deepEqual(raw.video, { engine: "kokoro", voice: "v", renderer: "remotion" });
+});
+
+test("engines (E18): Fish Audio and Sarvam, and the Fish model from its list", () => {
+  for (const ok of [{ engine: "fish" }, { engine: "sarvam" }, { fishModel: "s3-pro-free" }, { engine: "fish", fishModel: "s2.1-pro" }])
+    assert.ok(settingsInputSchema.safeParse(ok).success, JSON.stringify(ok));
+  for (const bad of [{ fishModel: "s2.1-pro-free" }, { fishModel: "gpt" }, { clones: {} }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+  const raw: Record<string, unknown> = { video: { engine: "google", clones: { fish: { id: "m", at: "a", consentAt: "c" } } } };
+  applySettings(raw, { engine: "fish", fishModel: "s3-pro" });
+  assert.deepEqual(raw.video, { engine: "fish", fishModel: "s3-pro", clones: { fish: { id: "m", at: "a", consentAt: "c" } } }); // the clone is kept
+  // A config written before E18 still parses: no Fish model or clones yet.
+  const video = configSchema.shape.video.parse({ project: "./video", engine: "google", voice: "v", kokoroVoice: "k", hinglishVoice: "h", maxFixRounds: 2 });
+  assert.deepEqual([video.fishModel, video.clones], ["s3-pro-free", {}]);
 });
 
 test("profile sections: validated one at a time; other config keys kept", () => {
