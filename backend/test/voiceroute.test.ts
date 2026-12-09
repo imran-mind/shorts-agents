@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createDashboard } from "../src/api/server.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
-import { CLONE_PARAGRAPHS } from "../src/lib/voices.ts";
+import { cloneLanguage, type CloneLanguageEntry } from "../src/lib/clonescripts.ts";
 import { wav } from "./wav-fixture.ts";
 
 type Call = { url: string; method: string; form?: FormData };
@@ -42,48 +42,51 @@ test("clone: consent, provider, key, type and length are all checked before anyt
   const cases: [string, Uint8Array | string, string, RegExp][] = [
     ["/api/voice/clone?provider=fish", wav(30), "audio/wav", /Tick the box/],
     ["/api/voice/clone?provider=eleven&consent=1", wav(30), "audio/wav", /Pick Fish Audio or Sarvam/],
-    ["/api/voice/clone?provider=fish&consent=1", "{}", "application/json", /audio\/wav/],
-    ["/api/voice/clone?provider=fish&consent=1", "not a wav file, just text that is long enough to read", "audio/wav", /isn't a WAV file/],
-    ["/api/voice/clone?provider=fish&consent=1", wav(8), "audio/wav", /8 s: read the whole paragraph \(at least 20 s\)/],
-    ["/api/voice/clone?provider=fish&consent=1", wav(150, 16_000), "audio/wav", /150 s: keep it under 120 s/],
+    ["/api/voice/clone?provider=fish&consent=1", wav(30), "audio/wav", /Pick a recording language/],
+    ["/api/voice/clone?provider=fish&consent=1&lang=hinglish", wav(30), "audio/wav", /Pick a recording language/],
+    ["/api/voice/clone?provider=fish&consent=1&lang=en-IN", "{}", "application/json", /audio\/wav/],
+    ["/api/voice/clone?provider=fish&consent=1&lang=en-IN", "not a wav file, just text that is long enough to read", "audio/wav", /isn't a WAV file/],
+    ["/api/voice/clone?provider=fish&consent=1&lang=en-IN", wav(8), "audio/wav", /8 s: read the whole paragraph \(at least 20 s\)/],
+    ["/api/voice/clone?provider=fish&consent=1&lang=en-IN", wav(150, 16_000), "audio/wav", /150 s: keep it under 120 s/],
   ];
   for (const [path, body, type, want] of cases) {
     const r = await s.send(path, body, type);
     assert.equal(r.status, 400, path);
     assert.match((await s.error(r)).error ?? "", want);
   }
-  const big = await s.send("/api/voice/clone?provider=fish&consent=1", wav(180, 48_000)); // 17 MB
+  const big = await s.send("/api/voice/clone?provider=fish&consent=1&lang=en-IN", wav(180, 48_000)); // 17 MB
   assert.equal(big.status, 400);
   assert.match((await s.error(big)).error ?? "", /too big/);
   assert.equal(s.calls.length, 0); // nothing reached a provider
 
   const noKey = await setup(t, {});
-  const r = await noKey.send("/api/voice/clone?provider=sarvam&consent=1");
+  const r = await noKey.send("/api/voice/clone?provider=sarvam&consent=1&lang=en-IN");
   assert.match((await noKey.error(r)).error ?? "", /Add your Sarvam key first/);
 });
 
 test("clone: the id is saved with the dates (never the audio), the state shows only the date, a new clone deletes the old one", async (t) => {
   const s = await setup(t);
-  const r = await s.send("/api/voice/clone?provider=fish&consent=1&lang=hinglish");
+  const r = await s.send("/api/voice/clone?provider=fish&consent=1&lang=hi-IN");
   assert.equal(r.status, 200);
   assert.match((await s.error(r)).message ?? "", /cloned at Fish Audio: the next new video speaks with it/);
   const call = s.calls[0]!;
   assert.equal(call.url, "https://api.fish.audio/model");
-  assert.equal(call.form!.get("texts"), CLONE_PARAGRAPHS.hinglish); // the paragraph shown for Hinglish videos
+  assert.equal(call.form!.get("texts"), cloneLanguage("hi-IN").paragraph); // the Hindi paragraph, in Devanagari, as the transcript
   assert.match(String(call.form!.get("title")), /^Shorts Agent · /);
   const saved = JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).video.clones;
-  assert.deepEqual(saved, { fish: { id: "fish-1", at: "2026-12-07T10:00:00.000Z", consentAt: "2026-12-07T10:00:00.000Z" } });
+  assert.deepEqual(saved, { fish: { id: "fish-1", at: "2026-12-07T10:00:00.000Z", consentAt: "2026-12-07T10:00:00.000Z", language: "hi-IN" } });
   // No audio was written anywhere.
   const files = readdirSync(s.root, { recursive: true }).map(String);
   assert.ok(!files.some((f) => /\.(wav|webm|mp3)$/.test(f)), files.join(", "));
 
-  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { profile: { clones: Record<string, unknown>; cloneParagraphs: Record<string, string> } };
-  assert.deepEqual(state.profile.clones, { fish: { at: "2026-12-07T10:00:00.000Z" } }); // the date only, never the id
+  const state = (await (await fetch(`${s.base}/api/state`)).json()) as { profile: { clones: Record<string, unknown>; cloneLanguages: CloneLanguageEntry[] } };
+  assert.deepEqual(state.profile.clones, { fish: { at: "2026-12-07T10:00:00.000Z", language: "hi-IN" } }); // the date and language, never the id
   assert.ok(!JSON.stringify(state).includes("fish-1"));
-  assert.equal(state.profile.cloneParagraphs.english, CLONE_PARAGRAPHS.english);
+  assert.deepEqual(state.profile.cloneLanguages.map((l) => l.code), ["en-IN", "hi-IN"]);
+  assert.equal(state.profile.cloneLanguages[1]!.paragraph, cloneLanguage("hi-IN").paragraph);
 
   // Record again: a new voice, and the old one is deleted at Fish Audio.
-  assert.equal((await s.send("/api/voice/clone?provider=fish&consent=1")).status, 200);
+  assert.equal((await s.send("/api/voice/clone?provider=fish&consent=1&lang=en-IN")).status, 200);
   assert.deepEqual(s.calls.slice(1).map((c) => `${c.method} ${c.url}`), ["POST https://api.fish.audio/model", "DELETE https://api.fish.audio/model/fish-1"]);
   assert.equal(s.store.cfg().video.clones.fish?.id, "fish-2");
 });
@@ -91,7 +94,7 @@ test("clone: the id is saved with the dates (never the audio), the state shows o
 test("clone: a provider failure is a 502 with advice, and nothing is saved", async (t) => {
   const s = await setup(t);
   s.failWith(401);
-  const r = await s.send("/api/voice/clone?provider=sarvam&consent=1");
+  const r = await s.send("/api/voice/clone?provider=sarvam&consent=1&lang=en-IN");
   assert.equal(r.status, 502);
   assert.match((await s.error(r)).error ?? "", /Sarvam refused the key/);
   assert.deepEqual(s.store.cfg().video.clones, {});
@@ -99,7 +102,9 @@ test("clone: a provider failure is a 502 with advice, and nothing is saved", asy
 
 test("remove: deletes the voice at the provider and forgets it; nothing to remove is a 400", async (t) => {
   const s = await setup(t);
-  await s.send("/api/voice/clone?provider=sarvam&consent=1");
+  await s.send("/api/voice/clone?provider=sarvam&consent=1&lang=hi-IN");
+  assert.equal(s.calls[0]!.form!.get("language"), "hi-IN"); // S18.7: the language read in goes to Sarvam
+  assert.equal(s.store.cfg().video.clones.sarvam?.language, "hi-IN");
   const r = await s.send("/api/voice/remove?provider=sarvam", "", "application/json");
   assert.equal(r.status, 200);
   assert.match((await s.error(r)).message ?? "", /deleted at Sarvam/);

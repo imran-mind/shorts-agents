@@ -10,7 +10,8 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
-import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
+import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
+import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
 import { OPENAI_MODELS } from "../lib/openai.ts";
 import { claudeLoginHere } from "../lib/llm.ts";
@@ -252,9 +253,9 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       sarvamVoice: cfg.video.sarvamVoice,
       sarvamHinglishVoice: cfg.video.sarvamHinglishVoice,
       sarvamVoices: SARVAM_VOICES,
-      cloneParagraphs: CLONE_PARAGRAPHS,
+      cloneLanguages: CLONE_LANGUAGES,
       cloneSeconds: { min: CLONE_MIN_SECONDS, max: CLONE_MAX_SECONDS },
-      clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at }])),
+      clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at, language: c.language }])),
       renderer: cfg.video.renderer,
       renderers: RENDERERS,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,

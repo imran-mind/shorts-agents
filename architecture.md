@@ -167,7 +167,7 @@ the server, the frontend client and the API tests together.
   or the user's own cloned voice at **Fish Audio** (model `video.fishModel`, `s3-pro-free` by default) or **Sarvam**
   (Indian languages), each on the user's own key (`FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`). The browser records a set
   paragraph (20–120 s, a 16-bit 24 kHz mono WAV made in JS) and sends it once to `POST /api/voice/clone` with the
-  user's consent; `lib/voiceclone.ts` clones it at the provider and only the voice id and dates are kept
+  user's consent; `lib/voiceclone.ts` clones it at the provider and only the voice id, the dates and the language read in (S18.7: English, or Hindi in Devanagari; `lib/clonescripts.ts`) are kept
   (`video.clones.<provider>`); the recording is never written to disk. `POST /api/voice/remove` deletes it at the
   provider. `voice.py --engine fish|sarvam` voices the episode with the clone (word timing from pauses, as for
   Google); without the key or a clone the episode falls back to Kokoro and the run log says why. Sarvam also offers

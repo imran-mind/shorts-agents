@@ -120,13 +120,13 @@ export interface Profile {
   /** E18: the Fish Audio model and the models offered; the user's cloned voices (dates only, never the provider's id). */
   fishModel: string;
   fishModels: readonly { id: string; label: string }[];
-  clones: Partial<Record<CloneProvider, { at: string }>>;
+  clones: Partial<Record<CloneProvider, { at: string; language: CloneLanguageCode }>>;
   /** S18.6: the Sarvam voice per video language ("clone" = the user's cloned voice) and Sarvam's built-in voices for each. */
   sarvamVoice: string;
   sarvamHinglishVoice: string;
   sarvamVoices: { english: readonly string[]; hinglish: readonly string[] };
-  /** E18: what to read aloud to clone the voice, by video language. */
-  cloneParagraphs: Record<Language, string>;
+  /** S18.7: the recording languages, each with what to read aloud to clone the voice. */
+  cloneLanguages: readonly CloneLanguage[];
   /** E18: how long the recording must be, in seconds. */
   cloneSeconds: { min: number; max: number };
   renderer: string;
@@ -406,9 +406,20 @@ export interface AuthMe {
 }
 
 // ---------- Your own voice (E18) ----------
+/** S18.7: a language the user can record their voice in (the provider's language code). */
+export type CloneLanguageCode = "en-IN" | "hi-IN";
+/** S18.7: a recording language and the paragraph to read in it (`htmlLang` for the page, `script` its writing system). */
+export interface CloneLanguage {
+  code: CloneLanguageCode;
+  label: string;
+  script: "Latin" | "Devanagari";
+  htmlLang: string;
+  paragraph: string;
+}
 /**
- * POST /api/voice/clone?provider=fish|sarvam&consent=1&lang=english|hinglish, body: the recording as audio/wav
- * (16-bit mono PCM, 20–120 s, at most 8 MB) → VoiceCloned. Clones it privately at the provider with the user's key and
+ * POST /api/voice/clone?provider=fish|sarvam&consent=1&lang=en-IN|hi-IN, body: the recording as audio/wav
+ * (16-bit mono PCM, 20–120 s, at most 8 MB) → VoiceCloned. `lang` (S18.7) is the language the user read in: it goes to
+ * the provider and is saved with the clone. Clones it privately at the provider with the user's key and
  * keeps only the provider's id; the previous clone there is deleted. The recording is never saved.
  * POST /api/voice/remove?provider=fish|sarvam → ApiMessage: deletes the clone at the provider and in the settings
  * (S18.6: a Sarvam choice of "clone" goes back to the default voice).
