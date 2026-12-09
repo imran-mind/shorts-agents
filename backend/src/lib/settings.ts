@@ -1,6 +1,7 @@
 // The owner's profile settings (video language and length) and the values each run was made with.
 import { z } from "zod";
-import { DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
+import { DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
+import { allowed, blockOf, features, type Features } from "./features.ts";
 import { FISH_MODEL_IDS, isSarvamVoice, VOICE_ENGINE_IDS, type VoiceEngineId } from "./voices.ts";
 import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
 
@@ -45,7 +46,10 @@ export const settingsInputSchema = z
     // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
     provider: z.enum(PROVIDERS).optional(),
     claudeModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
-    openaiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gpt-5.4-mini").optional(),
+    openaiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gpt-6-luna").optional(),
+    // E21: Gemini, and the model that builds the video (Claude).
+    geminiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gemini-3.5-flash-lite").optional(),
+    videoModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
@@ -95,7 +99,26 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
   if (input.provider) raw.llm = { ...llm, provider: input.provider };
   if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };
+  if (input.geminiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), geminiModel: input.geminiModel };
   if (input.claudeModel) raw.models = { ...(raw.models as object), text: input.claudeModel, research: input.claudeModel };
+  if (input.videoModel) raw.models = { ...(raw.models as object), video: input.videoModel };
+}
+
+/**
+ * E21: what a settings change asks for that the feature config has turned off (null: all allowed). The server answers
+ * 400 with this, so a modified page can't pick a disabled provider or model.
+ */
+export function disabledChoice(input: SettingsInput, f: Features = features()): string | null {
+  const off = (what: string) => `${what} is turned off on this site`;
+  const label = (id: "voice" | "writer" | "video", p: string) => blockOf(f, id).providers[p]?.label ?? p;
+  if (input.engine && !allowed("voice", input.engine, undefined, f)) return off(`The ${label("voice", input.engine)} voice`);
+  if (input.fishModel && !allowed("voice", "fish", input.fishModel, f)) return off(`Fish Audio's ${input.fishModel} model`);
+  if (input.provider && !allowed("writer", input.provider, undefined, f)) return off(label("writer", input.provider));
+  if (input.claudeModel && !allowed("writer", "claude", input.claudeModel, f)) return off(`Claude ${input.claudeModel} for writing`);
+  if (input.openaiModel && !allowed("writer", "openai", input.openaiModel, f)) return off(`OpenAI ${input.openaiModel}`);
+  if (input.geminiModel && !allowed("writer", "gemini", input.geminiModel, f)) return off(`Gemini ${input.geminiModel}`);
+  if (input.videoModel && !allowed("video", "claude", input.videoModel, f)) return off(`Claude ${input.videoModel} for building videos`);
+  return null;
 }
 
 // ---------- run mode (the Create videos page) ----------

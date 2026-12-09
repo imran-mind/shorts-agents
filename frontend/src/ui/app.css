@@ -16,6 +16,9 @@ button.main{background:var(--ink);color:var(--bg)}
 button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,.node:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 select{font:inherit;font-size:15px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+/* E21: a choice with one option (the feature config) shows as a read-only field, not a one-item dropdown */
+.fixed{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px dashed var(--soft);background:var(--card);color:var(--ink);box-sizing:border-box;max-width:100%}
+.fixed .tag{font-style:normal;color:#0a7a3d;border-color:#0a7a3d}
 .job{font-size:14px;color:var(--soft)}
 .job b{color:var(--ink)}
 .wrap{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}

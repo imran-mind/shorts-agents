@@ -33,6 +33,7 @@ import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
+import { features, syncSaved } from "./lib/features.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
@@ -256,9 +257,14 @@ async function main([command, ...args]: string[]): Promise<void> {
     for (const n of Object.values(SHARED_YT_NAMES)) delete process.env[n];
   }
 
+  // E21: the feature config is checked before anything else: an invalid features.yml stops the server and every job.
+  features();
+
   // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
   // status and db connect on their own; the dashboard keeps the store open while it serves.
   if (!["status", "db", "help", "--help", undefined].includes(command)) opened = await openStore(store, process.env);
+  // E21: a job (scheduled ones too) first moves this user's turned-off choices to the defaults, and says so.
+  if (!["status", "db", "help", "--help", "dashboard", undefined].includes(command)) for (const line of await syncSaved(store)) console.log(`settings: ${line}`);
   await ownerKeys();
   try {
     await command_(command, args);

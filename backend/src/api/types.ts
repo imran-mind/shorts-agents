@@ -19,20 +19,23 @@ export const DASHBOARD_HEADER = "x-shorts-dashboard";
 export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
-export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY";
+export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
 /** E16: the keys a user saves for themselves (Profile → Connections). */
-export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY";
+export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
 /** E18: the providers that clone the user's own voice. */
 export type CloneProvider = "fish" | "sarvam";
-export type Provider = "claude" | "openai";
-/** E16: which AI writes (the text steps), its models, and this month's spend by AI. */
+export type Provider = "claude" | "openai" | "gemini";
+/**
+ * E16: which AI writes (the text steps) and this month's spend by AI. E21: what actually runs, after the feature config
+ * (a turned-off choice already shows its default); the options themselves come from GET /api/config/public.
+ */
 export interface AiView {
   provider: Provider;
-  claudeModel: string;
-  openaiModel: string;
-  claudeModels: string[];
-  openaiModels: string[];
-  spend: { month: string; claude: number; openai: number };
+  /** The model each writer would use. */
+  models: Record<Provider, string>;
+  /** The Claude model that builds the video (scenes, frame check, edits). */
+  videoModel: string;
+  spend: { month: string; claude: number; openai: number; gemini: number };
   /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Profile → Connections"; null = ready. */
   missing: string | null;
   /** Running locally (`npm run dashboard`): Claude uses this computer's Claude login, not an API key. Never on the hosted site. */
@@ -273,7 +276,12 @@ export interface AppState {
   waiting: Waiting | null;
   /** E17: new videos made today, and this user's daily limit (null: no limit). */
   dailyVideos: { made: number; limit: number | null };
+  /** E21: the real YouTube connection (a token refresh, checked at most every 15 minutes) for the Profile badge. */
+  youtube: { status: YouTubeStatus };
 }
+
+/** E21: connected = a refresh just worked with every permission; reconnect = Google refused it; none = not connected. */
+export type YouTubeStatus = "connected" | "reconnect" | "none";
 
 /** E17: a video in the line for the shared server. */
 export interface Waiting {
@@ -377,6 +385,9 @@ export interface SettingsBody {
   provider?: Provider;
   claudeModel?: string;
   openaiModel?: string;
+  /** E21: Gemini's model, and the Claude model that builds the video. A turned-off choice → 400. */
+  geminiModel?: string;
+  videoModel?: string;
 }
 /** POST /api/profile: one section at a time. */
 export type ProfileBody =
@@ -470,3 +481,42 @@ export interface AuthSignedIn extends ApiMessage {
   email: string;
 }
 // POST /api/auth/logout → 200 ApiMessage; the cookie is cleared.
+
+// ---------- E21 · the feature config (backend/config/features.yml) ----------
+
+/** Every settings section with a visibility flag. A hidden one is not rendered and its routes answer 404. */
+export type SectionId =
+  | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
+  | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage";
+/** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
+export type FeatureBlockId = "voice" | "writer" | "video";
+export interface PublicModel {
+  id: string;
+  label: string;
+  default: boolean;
+  /** e.g. "Most affordable". */
+  tag?: string;
+}
+export interface PublicProvider {
+  id: string;
+  label: string;
+  default: boolean;
+  /** Only the enabled models. */
+  models: PublicModel[];
+}
+export interface PublicBlock {
+  /** Only the enabled providers. */
+  providers: PublicProvider[];
+}
+/**
+ * GET /api/config/public → 200 PublicFeatures. What the settings pages may offer: never env var names, prices,
+ * disabled options or how keys are handled.
+ */
+export interface PublicFeatures {
+  sections: Record<SectionId, boolean>;
+  voice: PublicBlock;
+  writer: PublicBlock;
+  video: PublicBlock;
+  /** Where Clone my voice may record to. */
+  cloneProviders: ("fish" | "sarvam")[];
+}

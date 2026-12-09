@@ -12,6 +12,7 @@ import { createStore, type StorageInfo, type Store } from "./store.ts";
 import { dailyVideoLimit } from "./limits.ts";
 import { claudeLoginHere } from "./llm.ts";
 import { CLONE, SARVAM_DEFAULT } from "./voices.ts";
+import { defaultChoices, features, providerKeyNames, savedKeyUsable } from "./features.ts";
 import { runLockAlive } from "./lock.ts";
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
@@ -33,13 +34,17 @@ export function newUserConfig(base: Config, userId: string): Config {
   Object.assign(c, { channel: "", handle: "", niche: "", description: "", audience: "" });
   c.research = { ...c.research, searches: [], channels: [] };
   c.reply = { ...c.reply, guideLink: "" };
-  // E18: a cloned voice is the owner's own voice: never copied. A new user starts on the free Kokoro voice
-  // when the owner speaks with a clone, until they record their own.
-  const cloned = c.video.engine === "fish" || c.video.engine === "sarvam";
+  // E18: a cloned voice is the owner's own voice: never copied. E21: a new user starts on the feature config's
+  // defaults (voice provider and model, writer, video model), never the owner's choices; with no clone yet, Fish
+  // speaks with the free Kokoro voice until they record their own.
+  const d = defaultChoices();
+  c.llm = { ...c.llm, provider: d.llm.provider as Config["llm"]["provider"], openaiModel: d.llm.openaiModel || c.llm.openaiModel, geminiModel: d.llm.geminiModel || c.llm.geminiModel };
+  c.models = { ...c.models, text: d.models.text || c.models.text, research: d.models.research || c.models.research, video: d.models.video };
   c.video = {
     ...c.video,
     clones: {},
-    engine: cloned ? "kokoro" : c.video.engine,
+    engine: d.video.engine as Config["video"]["engine"],
+    ...(d.video.fishModel ? { fishModel: d.video.fishModel as Config["video"]["fishModel"] } : {}),
     // S18.6: never the owner's Sarvam voice choice if it is their clone.
     sarvamVoice: c.video.sarvamVoice === CLONE ? SARVAM_DEFAULT.english : c.video.sarvamVoice,
     sarvamHinglishVoice: c.video.sarvamHinglishVoice === CLONE ? SARVAM_DEFAULT.hinglish : c.video.sarvamHinglishVoice,
@@ -173,7 +178,12 @@ export function createUsers(deps: UsersDeps) {
       env.SHORTS_DAILY_VIDEOS = limit === null ? "0" : String(limit);
       const saved = await deps.dir.secrets(u.userId);
       const b = Object.keys(saved).length ? sealer() : null;
-      for (const n of USER_SECRET_NAMES) if (saved[n] && b) env[n] = b.open(saved[n]);
+      // E21: features.yml decides which saved keys count (platform mode: the site's keys; hidden sections: none).
+      for (const n of USER_SECRET_NAMES) if (saved[n] && b && savedKeyUsable(n)) env[n] = b.open(saved[n]);
+      if (features().keys.mode === "platform") {
+        env.SHORTS_KEYS = "platform";
+        for (const n of providerKeyNames()) if (deps.env[n]?.trim()) env[n] = deps.env[n]!.trim();
+      }
       // E19: no YouTube app of their own → the site's shared one (the OAuth pair together; the API key on its own).
       if (!env.YT_CLIENT_ID && !env.YT_CLIENT_SECRET && hasSharedYouTube(deps.env)) {
         env.YT_CLIENT_ID = deps.env.SHARED_YT_CLIENT_ID!.trim();

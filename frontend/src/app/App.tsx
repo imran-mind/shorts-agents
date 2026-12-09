@@ -1,28 +1,46 @@
 // The dashboard (/dashboard/<page>): the login gate (E13), then routes the path to a page, and on a first visit with
 // something not connected opens Set up connections. E20: its own chunk, with its own stylesheet.
+// E21: the feature config loads before any page (FeaturesProvider): hidden pages redirect, hidden sections never show.
 import { useEffect, useRef, type ReactNode } from "react";
+import type { Connections } from "@contract";
 import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
 import { AuthGate } from "./Auth.tsx";
-import { go, useRoute, type PageId } from "./router.ts";
+import { FeaturesProvider, useFeatures } from "./Features.tsx";
+import { go, navigate, useRoute, type PageId } from "./router.ts";
+import { dashboardPath } from "../lib/paths.ts";
 import { PAGE_COMPONENTS } from "../pages/index.ts";
 import "../ui/app.css";
 
+/** E21: the connections a user can make themselves here: YouTube always; Telegram and keys only when shown. */
+function missingConnection(c: Connections, visible: (id: "telegramBot" | "apiKeys") => boolean): boolean {
+  if (!c.youtubeLogin) return true;
+  if (visible("telegramBot") && !c.telegram) return true;
+  return visible("apiKeys") && (!c.youtubeKey || !c.googleVoice);
+}
+
 function FirstVisit() {
   const { state } = useAppState();
+  const { visible } = useFeatures();
   const route = useRoute();
   const done = useRef(false);
   useEffect(() => {
     if (!state || done.current) return;
     done.current = true;
-    const missing = Object.values(state.connections).some((v) => !v);
-    if (missing && !localStorage.getItem("setupDone") && route.bare) go("setup");
-  }, [state, route.bare]);
+    if (!visible("setupPage")) return;
+    if (missingConnection(state.connections, visible) && !localStorage.getItem("setupDone") && route.bare) go("setup");
+  }, [state, route.bare, visible]);
   return null;
 }
 
 function Pages() {
   const route = useRoute();
+  const { visible } = useFeatures();
+  const hidden = route.page === "setup" && !visible("setupPage");
+  useEffect(() => {
+    if (hidden) navigate(dashboardPath("profile"), true); // replace: Back never returns to the hidden page
+  }, [hidden]);
+  if (hidden) return null;
   const Page = PAGE_COMPONENTS[route.page];
   return (
     <Shell route={route}>
@@ -35,9 +53,11 @@ function Pages() {
 export default function App(): ReactNode {
   return (
     <AuthGate>
-      <AppStateProvider>
-        <Pages />
-      </AppStateProvider>
+      <FeaturesProvider>
+        <AppStateProvider>
+          <Pages />
+        </AppStateProvider>
+      </FeaturesProvider>
     </AuthGate>
   );
 }

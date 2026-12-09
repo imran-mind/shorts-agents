@@ -91,7 +91,7 @@ test("hooks adds new hooks with views, multiple and date, and proven topics with
   await run(state, s.deps);
 
   const sent = s.prompts[0];
-  assert.equal(sent?.model, "sonnet");
+  assert.equal(sent?.model, "haiku"); // E21: the cheapest writer is the default
   assert.match(sent?.text ?? "", /^a \| Ch a \| 7000 \| 7× \| Why your phone gets hot when charging overnight$/m);
   assert.match(sent?.text ?? "", /^- \(List\) Old hook one$/m);
   assert.doesNotMatch(sent?.text ?? "", /\{\{/);

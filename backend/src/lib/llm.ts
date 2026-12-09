@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { z } from "zod";
 import { live } from "./live.ts";
 import { callOpenAI } from "./openai.ts";
+import { callGemini } from "./gemini.ts";
+import { features, pick, type WriterProvider } from "./features.ts";
 import type { Config, Provider } from "./schemas.ts";
 import { cfg } from "./store.ts";
 
@@ -47,7 +49,7 @@ export interface AskOptions {
   /** E16: the keys this call runs with (default process.env: a job's env is its user's). */
   env?: NodeJS.ProcessEnv;
   /** E16: which AI (default the profile's llm setting). */
-  llm?: Config["llm"];
+  llm?: Pick<Config["llm"], "provider" | "openaiModel"> & { geminiModel?: string };
   fetch?: typeof fetch;
 }
 
@@ -74,12 +76,23 @@ export function claudeLoginHere(env: NodeJS.ProcessEnv): boolean {
   return env.SHORTS_LOCAL === "1" && env.NODE_ENV !== "production";
 }
 
-/** E16: on the hosted site every user (SHORTS_OWN_KEYS=1) runs only on their own key, never the machine's Claude login. */
+/** The env var each writer's key is in (E21: features.yml's apiKeyEnv, else the usual name). */
+export function keyName(provider: Provider): string {
+  const fallback = provider === "openai" ? "OPENAI_API_KEY" : provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
+  return features().ai.writer.providers[provider]?.apiKeyEnv ?? fallback;
+}
+const NAMES: Record<Provider, string> = { claude: "Claude", openai: "OpenAI", gemini: "Gemini" };
+
+/**
+ * E16: on the hosted site every user (SHORTS_OWN_KEYS=1) runs only on their own key, never the machine's Claude login.
+ * E21: with the site's keys (SHORTS_KEYS=platform) a missing key is the owner's to add, so the message says so.
+ */
 export function needKey(env: NodeJS.ProcessEnv, provider: Provider): string | null {
-  const name = provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
+  const name = keyName(provider);
   if (env[name]?.trim()) return null;
   if (provider === "claude" && (env.SHORTS_OWN_KEYS !== "1" || claudeLoginHere(env))) return null; // login off, or local: this computer's login
-  return `Add your ${provider === "openai" ? "OpenAI" : "Claude"} API key in Profile → Connections`;
+  if (env.SHORTS_KEYS === "platform") return `The site's ${NAMES[provider]} key isn't set up yet: the site owner needs to add ${name}`;
+  return `Add your ${NAMES[provider]} API key in Profile → Connections`;
 }
 
 const DEFAULT_SYSTEM = "You are a sharp short-form video strategist. Be concrete.";
@@ -92,7 +105,10 @@ export async function ask<T>(
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const env = opts.env ?? process.env;
   const llm = opts.llm ?? cfg().llm;
-  if (llm.provider === "openai") return askOpenAI(prompt, schema, jsonSchema, llm.openaiModel, env, opts);
+  // E21: the provider and model come through the feature config: a turned-off one is never called (its default is).
+  const savedModel = llm.provider === "openai" ? llm.openaiModel : llm.provider === "gemini" ? llm.geminiModel : (opts.model ?? cfg().models.text);
+  const writer = pick("writer", llm.provider, savedModel);
+  if (writer.provider !== "claude") return askApi(writer.provider as Exclude<WriterProvider, "claude">, prompt, schema, jsonSchema, writer.model, env, opts);
   const missing = needKey(env, "claude");
   if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0 });
   const tools = (opts.tools ?? []).join(",");
@@ -100,7 +116,7 @@ export async function ask<T>(
     "-p",
     ...STREAM,
     "--json-schema", JSON.stringify(jsonSchema),
-    "--model", opts.model ?? cfg().models.text,
+    "--model", writer.model,
     "--no-session-persistence",
     "--strict-mcp-config",
     "--system-prompt", opts.system ?? DEFAULT_SYSTEM,
@@ -129,7 +145,7 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   const args = [
     "-p",
     ...STREAM,
-    "--model", opts.model ?? cfg().models.video,
+    "--model", pick("video", "claude", opts.model ?? cfg().models.video).model, // E21: an enabled video model only
     "--strict-mcp-config",
     // E17: no acceptEdits: only the edits allowedTools names (path-scoped) can be made; everything else is refused.
     "--allowedTools", opts.allowedTools.join(","),
@@ -140,8 +156,9 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   return { text: reply.result ?? "", usage };
 }
 
-/** The text step on OpenAI: JSON in the step's schema, web search when the step lists WebSearch; one retry on a bad answer. */
-async function askOpenAI<T>(
+/** The text step on OpenAI or (E21) Gemini: JSON in the step's schema, web search when the step lists WebSearch; one retry on a bad answer. */
+async function askApi<T>(
+  provider: Exclude<WriterProvider, "claude">,
   prompt: string,
   schema: z.ZodType<T>,
   jsonSchema: Record<string, unknown>,
@@ -149,9 +166,10 @@ async function askOpenAI<T>(
   env: NodeJS.ProcessEnv,
   opts: AskOptions,
 ): Promise<{ data: T; usage: Usage }> {
-  const missing = needKey(env, "openai");
-  if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0, provider: "openai" });
-  const usage: Usage = { usd: 0, ms: 0, provider: "openai" };
+  const missing = needKey(env, provider);
+  if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0, provider });
+  const usage: Usage = { usd: 0, ms: 0, provider };
+  const call = provider === "gemini" ? callGemini : callOpenAI;
   const web = (opts.tools ?? []).some((t) => t === "WebSearch" || t === "WebFetch");
   let problem = "";
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -160,17 +178,17 @@ async function askOpenAI<T>(
 Your last answer didn't match the JSON schema (${problem}). Answer again, exactly in the schema.` : "";
     let r: Awaited<ReturnType<typeof callOpenAI>>;
     try {
-      r = await callOpenAI({ prompt: prompt + again, system: opts.system ?? DEFAULT_SYSTEM, jsonSchema, model, web, key: env.OPENAI_API_KEY!.trim(), label: opts.label ?? "thinking", fetch: opts.fetch });
+      r = await call({ prompt: prompt + again, system: opts.system ?? DEFAULT_SYSTEM, jsonSchema, model, web, key: env[keyName(provider)]!.trim(), label: opts.label ?? "thinking", fetch: opts.fetch });
     } catch (e) {
       const cost = e as { usd?: number; ms?: number };
-      throw new ClaudeError(e instanceof Error ? e.message : String(e), { usd: usage.usd + (cost.usd ?? 0), ms: usage.ms + (cost.ms ?? 0), provider: "openai" });
+      throw new ClaudeError(e instanceof Error ? e.message : String(e), { usd: usage.usd + (cost.usd ?? 0), ms: usage.ms + (cost.ms ?? 0), provider });
     }
     usage.usd += r.usd;
     usage.ms += r.ms;
     const parsed = schema.safeParse(r.value);
     if (parsed.success) return { data: parsed.data, usage };
     problem = r.value === undefined ? "not JSON" : z.prettifyError(parsed.error).slice(0, 400);
-    if (attempt === 1) throw new ClaudeError(`OpenAI's answer doesn't match the schema: ${problem}
+    if (attempt === 1) throw new ClaudeError(`${NAMES[provider]}'s answer doesn't match the schema: ${problem}
 Got: ${r.text.slice(0, 500)}`, usage);
   }
   throw new ClaudeError("unreachable", usage);

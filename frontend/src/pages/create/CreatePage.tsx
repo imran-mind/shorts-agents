@@ -8,6 +8,7 @@ import { useCrumb } from "../../app/Shell.tsx";
 import { addDays, relDay } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
+import { Section } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
 
 type Note = { text: string; cls: "ok" | "err" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
@@ -26,7 +27,7 @@ export function CreatePage(_: PageProps) {
           <p>Make one now, choose when the agent makes videos, and line up ideas for the days ahead.</p>
         </div>
       </div>
-      <div id="create">{state && (<><MakeNow s={state} /><RunMode s={state} /><Ideas s={state} /></>)}</div>
+      <div id="create">{state && (<><MakeNow s={state} /><Section id="runMode"><RunMode s={state} /></Section><Section id="ideas"><Ideas s={state} /></Section></>)}</div>
     </section>
   );
 }

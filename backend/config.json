@@ -42,7 +42,7 @@
   ],
   "video": {
     "project": "./video",
-    "engine": "google",
+    "engine": "fish",
     "voice": "en-IN-Chirp3-HD-Fenrir",
     "kokoroVoice": "af_heart",
     "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir",
@@ -89,13 +89,14 @@
     "flopMultiple": 0.5
   },
   "models": {
-    "text": "sonnet",
-    "research": "sonnet",
-    "video": "opus"
+    "text": "haiku",
+    "research": "haiku",
+    "video": "sonnet"
   },
   "llm": {
     "provider": "claude",
-    "openaiModel": "gpt-5.4-mini"
+    "openaiModel": "gpt-6-luna",
+    "geminiModel": "gemini-3.5-flash-lite"
   },
   "ops": {
     "runAt": "09:15",

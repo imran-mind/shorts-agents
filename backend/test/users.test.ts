@@ -43,9 +43,10 @@ test("a new user's config: empty profile, none of the owner's lists, their own a
   // E18: the owner's cloned voice is never copied; a new user starts on Kokoro instead of the owner's clone.
   const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c", language: "en-IN" as const } } } };
   const n = newUserConfig(cloned, "u-new");
-  assert.deepEqual([n.video.engine, n.video.clones], ["kokoro", {}]);
+  // E21: the feature config's default voice (Fish), never the owner's clone: Kokoro speaks until they record their own.
+  assert.deepEqual([n.video.engine, n.video.clones], ["fish", {}]);
   assert.equal(cloned.video.clones.fish?.id, "owner-voice");
-  assert.equal(newUserConfig({ ...base, video: { ...base.video, engine: "google" } }, "u-g").video.engine, "google");
+  assert.equal(newUserConfig({ ...base, video: { ...base.video, engine: "google" } }, "u-g").video.engine, "fish"); // E21: never the owner's engine, the config's default
 });
 
 test("secrets: sealed values open again; another key can't; bad values are refused", () => {
@@ -367,7 +368,7 @@ test("API: a user picks their AI; without its key no video starts (the message n
   assert.equal((await s.post("/api/cmd?c=plan", {}, s.amy)).status, 400);
 
   assert.equal((await s.post("/api/settings", { provider: "openai", openaiModel: "gpt-5.4" }, s.amy)).status, 200);
-  assert.deepEqual([(await ai()).provider, (await ai()).openaiModel, (await ai()).missing], ["openai", "gpt-5.4", "Add your OpenAI API key in Profile → Connections"]);
+  assert.deepEqual([(await ai()).provider, (await ai()).models.openai, (await ai()).missing], ["openai", "gpt-5.4", "Add your OpenAI API key in Profile → Connections"]);
   assert.equal((await ai(s.boss)).provider, "claude"); // the choice is Amy's only
   assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-ant-wrong-kind-of-key-abcdef" } }, s.amy)).status, 400);
   assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-proj-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);

@@ -1,7 +1,7 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and the connections (read-only keys, Show / Hide on this computer only).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday } from "@contract";
+import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday, YouTubeStatus } from "@contract";
 import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
 import { AudioSettings } from "./AudioSettings.tsx";
 import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
@@ -11,10 +11,28 @@ import { Button } from "../../ui/Button.tsx";
 import { useAuth } from "../../app/Auth.tsx";
 import { keysInDb, youtubeNote } from "../../lib/auth.ts";
 import type { PageProps } from "../index.ts";
+import { Section, useFeatures } from "../../app/Features.tsx";
+import { navigate } from "../../app/router.ts";
+import { dashboardPath } from "../../lib/paths.ts";
+import { current, fixed, modelsOf, optionText, sectionTarget } from "../../lib/features.ts";
+
+/** E21: /dashboard/profile?sec=<id> scrolls to that section; a hidden (or unknown) one goes to the plain Profile. */
+function useSectionLink(sec: string | null, ready: boolean) {
+  const { f } = useFeatures();
+  useEffect(() => {
+    if (!sec || !ready) return;
+    const target = sectionTarget(f, sec);
+    if (!target) return navigate(dashboardPath("profile"), true);
+    document.getElementById(target)?.scrollIntoView({ block: "start" });
+  }, [sec, ready, f]);
+}
 
 export function ProfilePage({ params }: PageProps) {
   const { state } = useAppState();
+  const { visible } = useFeatures();
   const own = keysInDb(useAuth().me);
+  useSectionLink(params.get("sec"), !!state);
+  const status: YouTubeStatus = state?.youtube?.status ?? (state?.connections.youtubeLogin ? "connected" : "none");
   return (
     <section className="page band" data-page="profile">
       <div className="phead">
@@ -25,12 +43,16 @@ export function ProfilePage({ params }: PageProps) {
       </div>
       {state && (
         <>
-          <YouTubeCard connected={state.connections.youtubeLogin} p={state.profile} note={youtubeNote(params.get("youtube"))} />
+          <Section id="youtubeStatusBadge">
+            <YouTubeCard status={status} p={state.profile} note={youtubeNote(params.get("youtube"))} />
+          </Section>
           <ChannelCard p={state.profile} />
           <div className="cards">
             <div className="stack">
-              <VideoSettings p={state.profile} />
-              <AudioSettings p={state.profile} state={state} own={own} />
+              {(visible("videoSettings") || visible("videoModel")) && <VideoSettings p={state.profile} videoModel={state.ai.videoModel} />}
+              <Section id="audioSettings">
+                <AudioSettings p={state.profile} state={state} own={own} />
+              </Section>
             </div>
             {own ? <UserConnections state={state} /> : <Connections c={state.connections} secrets={state.secrets} state={state} />}
           </div>
@@ -42,13 +64,25 @@ export function ProfilePage({ params }: PageProps) {
 
 // ---------- Connect YouTube (E14) ----------
 
-/** Connect your own channel (Google sign-in in this browser), or disconnect it. */
-function YouTubeCard({ connected, p, note }: { connected: boolean; p: Profile; note: { text: string; cls: "ok" | "err" } | null }) {
+/**
+ * Connect your own channel (Google sign-in in this browser), or disconnect it. E21: the badge shows the real state:
+ * connected only when the saved connection still works; reconnect when Google stopped accepting it.
+ */
+function YouTubeCard({ status, p, note }: { status: YouTubeStatus; p: Profile; note: { text: string; cls: "ok" | "err" } | null }) {
   const { refresh } = useAppState();
   const [msg, setMsg] = useState(note);
-  if (connected)
+  if (status === "reconnect")
     return (
-      <section className="panel ytcard on" id="yt" aria-label="YouTube">
+      <section className="panel ytcard off" id="yt" aria-labelledby="yt-h" data-status="reconnect">
+        <h2 id="yt-h">Reconnect YouTube</h2>
+        <p className="small">Google no longer accepts this channel's connection (it expired, was removed, or a permission is missing). Connect again to keep uploading, measuring and replying.</p>
+        <a className="btn main" id="b-yt-connect" href="/api/youtube/connect">Reconnect YouTube</a>
+        {msg && <p className={`small ${msg.cls}`} id="yt-msg" role="status">{msg.text}</p>}
+      </section>
+    );
+  if (status === "connected")
+    return (
+      <section className="panel ytcard on" id="yt" aria-label="YouTube" data-status="connected">
         <p>
           <b>YouTube connected</b> {p.name && <>· {p.name}{p.handle && ` (${p.handle})`}</>}
         </p>
@@ -64,7 +98,7 @@ function YouTubeCard({ connected, p, note }: { connected: boolean; p: Profile; n
       </section>
     );
   return (
-    <section className="panel ytcard off" id="yt" aria-labelledby="yt-h">
+    <section className="panel ytcard off" id="yt" aria-labelledby="yt-h" data-status="none">
       <h2 id="yt-h">Connect your YouTube channel</h2>
       <p className="small">Sign in with the Google account that owns your channel. Your channel's name, picture and Shorts fill in here, and videos are made, uploaded and measured for it.</p>
       <a className="btn main" id="b-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
@@ -79,7 +113,7 @@ const DAYS: Weekday[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const isBlank = (v: string | undefined) => !v || /^\[.*\]$/.test(v.trim()); // config placeholders like "[Your channel]"
 const Val = ({ v, ph }: { v: string; ph: string }) => (isBlank(v) ? <span className="blank">{ph}</span> : <>{v}</>);
 type Section = ProfileBody["section"];
-const SECTIONS: [Section, string][] = [["channel", "Channel"], ["posting", "Posting"], ["comments", "Comments"]];
+const SECTIONS: [Section, string, "channelProfile" | "posting" | "commentReplies"][] = [["channel", "Channel", "channelProfile"], ["posting", "Posting", "posting"], ["comments", "Comments", "commentReplies"]];
 interface Slot {
   key: number;
   day: Weekday;
@@ -98,6 +132,9 @@ function ChannelCard({ p }: { p: Profile }) {
   const name = isBlank(p.name) ? "" : p.name;
   const handle = isBlank(p.handle) ? "" : p.handle;
   const initials = (name || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const { visible } = useFeatures();
+  const sections = SECTIONS.filter(([, , flag]) => visible(flag)); // E21
+  if (!sections.length) return null;
   return (
     <details className="panel profcard" id="pv" open>
       <summary>
@@ -109,7 +146,7 @@ function ChannelCard({ p }: { p: Profile }) {
         </span>
         <span className="chev" aria-hidden="true" />
       </summary>
-      {SECTIONS.map(([sec, title]) => (
+      {sections.map(([sec, title]) => (
         <section key={sec} className={`psec${editing === sec ? " editing" : ""}`} data-sec={sec} aria-labelledby={`ps-${sec}`}>
           <header>
             <h3 id={`ps-${sec}`}>{title}</h3>
@@ -260,12 +297,16 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 // ---------- Video settings ----------
 
 // The voice (engine, voices, keys, the user's own cloned voice) is in Audio settings (E18).
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer">>;
-const settingsOf = (p: Profile): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer });
+// E21: + the Claude model that builds the video (only the enabled ones are offered).
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel">>;
+const settingsOf = (p: Profile, videoModel: string): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel });
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
 
-function VideoSettings({ p }: { p: Profile }) {
-  const fromServer = settingsOf(p);
+function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
+  const { f, visible } = useFeatures();
+  const videoModels = modelsOf(f.video, "claude");
+  const fromServer = settingsOf(p, current(f.video, "claude", videoModel) ?? videoModel);
+  const one = fixed(videoModels);
   const [saved, setSaved] = useState(fromServer);
   const [cur, setCur] = useState(fromServer);
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(null);
@@ -312,10 +353,29 @@ function VideoSettings({ p }: { p: Profile }) {
       <p className="small">Apply to the next new video. Videos already made keep theirs.</p>
       <form id="set-form" onSubmit={submit}>
         <dl className="facts">
-          <div><dt><label htmlFor="set-lang">Video language</label></dt><dd>{select("set-lang", "language", [["english", "English"], ["hinglish", "Hinglish (Roman script)"]])}</dd></div>
-          <div><dt><label htmlFor="set-len">Video length</label></dt><dd>{select("set-len", "targetSeconds", p.lengths.map((n) => [n, `${n} seconds`]))}</dd></div>
-          <div><dt><label htmlFor="set-renderer">Video engine</label></dt><dd>{select("set-renderer", "renderer", p.renderers.map((e) => [e.id, e.label]))}</dd></div>
-          <div style={{ gridColumn: "1/-1" }}><dt>Format</dt><dd id="p-format">{p.format}</dd></div>
+          {visible("videoSettings") && (
+            <>
+              <div><dt><label htmlFor="set-lang">Video language</label></dt><dd>{select("set-lang", "language", [["english", "English"], ["hinglish", "Hinglish (Roman script)"]])}</dd></div>
+              <div><dt><label htmlFor="set-len">Video length</label></dt><dd>{select("set-len", "targetSeconds", p.lengths.map((n) => [n, `${n} seconds`]))}</dd></div>
+              <div><dt><label htmlFor="set-renderer">Video engine</label></dt><dd>{select("set-renderer", "renderer", p.renderers.map((e) => [e.id, e.label]))}</dd></div>
+            </>
+          )}
+          {visible("videoModel") && videoModels.length > 0 && (
+            <div>
+              <dt><label htmlFor="set-vmodel">Video model</label></dt>
+              <dd>
+                {one ? (
+                  <span className="fixed" id="set-vmodel" data-setting="videoModel">
+                    {one.label}
+                    {one.tag && <i className="tag">{one.tag}</i>}
+                  </span>
+                ) : (
+                  select("set-vmodel", "videoModel", videoModels.map((m) => [m.id, optionText(m)]))
+                )}
+              </dd>
+            </div>
+          )}
+          {visible("videoSettings") && <div style={{ gridColumn: "1/-1" }}><dt>Format</dt><dd id="p-format">{p.format}</dd></div>}
         </dl>
         <div className="bar" style={{ marginTop: 12 }}>
           <Button main type="submit" id="set-save" disabled={!dirty.length} busy={saving}>Save</Button>
@@ -360,25 +420,35 @@ function VoiceGroup({ state }: { state: AppState }) {
   );
 }
 
-/** A signed-in user's own connections (E16): every key editable here, saved encrypted, shown only masked. */
+const AI_LABEL = { claude: "Claude", openai: "OpenAI", gemini: "Gemini" } as const;
+
+/**
+ * A signed-in user's own connections (E16): every key editable here, saved encrypted, shown only masked.
+ * E21: only the parts the feature config shows: with the site's keys, the AI choice and the voice, no key boxes.
+ */
 function UserConnections({ state }: { state: AppState }) {
   const c = state.connections;
+  const { visible } = useFeatures();
+  const keys = visible("apiKeys");
   return (
     <section className="panel" id="conns" aria-label="Connections">
       <h3>Connections</h3>
-      <p className="small">Your own keys. Saved encrypted; only you can change them.</p>
+      <p className="small">{keys ? "Your own keys. Saved encrypted; only you can change them." : "No keys needed: this site provides the AI and the voice. Pick what you like."}</p>
       <ul className="conn">
-        <Group k="youtubeLogin" title="YouTube" on={c.youtubeLogin} onText="Connected" offText="Not connected"><YouTubeKeys state={state} /></Group>
-        <Group k="ai" title="AI" on={!state.ai.missing} onText={state.ai.provider === "openai" ? "OpenAI" : "Claude"} offText="Key missing"><AiKeys state={state} /></Group>
+        {visible("youtubeConnection") && <Group k="youtubeLogin" title="YouTube" on={c.youtubeLogin} onText="Connected" offText="Not connected"><YouTubeKeys state={state} /></Group>}
+        {visible("aiWriter") && <Group k="ai" title="AI" on={!state.ai.missing} onText={AI_LABEL[state.ai.provider]} offText={keys ? "Key missing" : "Not available"}><AiKeys state={state} keys={keys} /></Group>}
         <VoiceGroup state={state} />
-        <Group k="telegram" title="Telegram" on={c.telegram} onText="Connected" offText="Not set up"><TelegramKeys state={state} /></Group>
+        {visible("telegramBot") && <Group k="telegram" title="Telegram" on={c.telegram} onText="Connected" offText="Not set up"><TelegramKeys state={state} /></Group>}
       </ul>
-      <CheckKeys state={state} />
+      {keys && <CheckKeys state={state} />}
     </section>
   );
 }
 
 function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null }; state: AppState }) {
+  const { visible } = useFeatures();
+  const showKeys = visible("apiKeys");
+  const rows = CONN.filter(([k]) => k !== "telegram" || visible("telegramBot")); // E21
   // Full values only while shown, only in this component: leaving the page forgets them.
   const [shown, setShown] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
@@ -421,12 +491,12 @@ function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: 
         Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="/dashboard/setup">How to connect each one</a>
       </p>
       <ul className="conn">
-        {CONN.map(([k, title, what, names]) => (
+        {rows.map(([k, title, what, names]) => (
           <li key={k} className={c[k] ? "on" : "off"} data-conn={k}>
             <b>{title}</b>
             <span className="state">{c[k] ? "Connected" : "Not set up"}</span>
             <p>{what}</p>
-            {names.map(keyRow)}
+            {showKeys && names.map(keyRow)}
             {k === "youtubeLogin" &&
               (secrets.loginAt ? (
                 <p className="small">Signed in · token saved {new Date(secrets.loginAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
@@ -437,11 +507,13 @@ function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: 
         ))}
       </ul>
       <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
-      <div className="conn-ai" data-conn="ai">
-        <h4>AI</h4>
-        <AiKeys state={state} keys={false} />
-        {AI_ENV.map(keyRow)}
-      </div>
+      {visible("aiWriter") && (
+        <div className="conn-ai" data-conn="ai">
+          <h4>AI</h4>
+          <AiKeys state={state} keys={false} />
+          {showKeys && AI_ENV.map(keyRow)}
+        </div>
+      )}
     </section>
   );
 }

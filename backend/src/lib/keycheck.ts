@@ -9,7 +9,7 @@ export interface KeyCheckDeps {
   fetch?: typeof fetch;
   /** Whether YouTube is connected, and a fresh access token for it (refreshing proves the OAuth client works). */
   youtube?: { connected: boolean; accessToken(): Promise<string> };
-  provider?: "claude" | "openai";
+  provider?: "claude" | "openai" | "gemini";
   /** E18: the voice engine the user picked, and the ids of their cloned voices. */
   voice?: { engine: string; clones: Partial<Record<"fish" | "sarvam", string>> };
 }
@@ -142,10 +142,20 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
     if (r.status === 429) return { what: "OpenAI API key", ok: false, text: "The key works, but the account has no credit or hit its limit: check billing at platform.openai.com" };
     return { what: "OpenAI API key", ok: false, text: `OpenAI answered ${r.status}: try again in a minute` };
   };
+  // E21: Gemini, listing models is free.
+  const gemini = async (): Promise<KeyCheck> => {
+    const r = await getJson(f, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { "x-goog-api-key": env.GEMINI_API_KEY!.trim() });
+    if (r.status === 200) return { what: "Gemini API key", ok: true, text: "Works" };
+    if (r.status === 400 || r.status === 401 || r.status === 403) return { what: "Gemini API key", ok: false, text: "Google refused this key: make a new one at aistudio.google.com → Get API key" };
+    if (r.status === 429) return { what: "Gemini API key", ok: false, text: "The key works, but its quota is used up: check aistudio.google.com" };
+    return { what: "Gemini API key", ok: false, text: `Google answered ${r.status}: try again in a minute` };
+  };
   if (set("ANTHROPIC_API_KEY")) out.push(await attempt("Claude API key", claude));
   else out.push({ what: "Claude API key", ok: provider === "claude" ? false : null, text: provider === "claude" ? "Not added: your videos are written with Claude, so add a key (Profile → Connections → AI)" : "Not added (optional: edits and the frame check use Claude)" });
   if (set("OPENAI_API_KEY")) out.push(await attempt("OpenAI API key", openai));
   else if (provider === "openai") out.push({ what: "OpenAI API key", ok: false, text: "Not added: your videos are written with OpenAI, so add a key (Profile → Connections → AI)" });
+  if (set("GEMINI_API_KEY")) out.push(await attempt("Gemini API key", gemini));
+  else if (provider === "gemini") out.push({ what: "Gemini API key", ok: false, text: "Not added: your videos are written with Gemini, so add a key (Profile → Connections → AI)" });
 
   // The Google voice: listing voices is free.
   out.push(

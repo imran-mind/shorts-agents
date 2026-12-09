@@ -5,6 +5,7 @@ import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
+import { Section } from "../../app/Features.tsx"; // E21: the reply rules show only when the config does
 
 type Tab = "draft" | "posted" | "skip" | "failed";
 const TABS: [Tab, string][] = [["draft", "Drafts"], ["posted", "Posted"], ["skip", "Skipped"], ["failed", "Failed"]];
@@ -86,9 +87,11 @@ export function CommentsPage(_: PageProps) {
             <p className="small">{tab === "draft" ? "No drafts waiting. Tick checks new comments every 30 minutes." : "Nothing here."}</p>
           )}
         </div>
-        <aside className="panel" style={{ flex: "1 1 280px", alignSelf: "flex-start" }} id="r-rules">
-          {S && <Rules S={S} />}
-        </aside>
+        <Section id="commentReplies">
+          <aside className="panel" style={{ flex: "1 1 280px", alignSelf: "flex-start" }} id="r-rules">
+            {S && <Rules S={S} />}
+          </aside>
+        </Section>
       </div>
     </section>
   );

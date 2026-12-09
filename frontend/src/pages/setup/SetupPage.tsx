@@ -10,6 +10,7 @@ import { useAppState } from "../../api/AppState.tsx";
 import { go } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
+import { useFeatures } from "../../app/Features.tsx";
 
 const Env = ({ children }: { children: ReactNode }) => <code>{children}</code>;
 const STEPS: { k: keyof Connections; t: string; why: string; how: ReactNode[]; cmd?: [Command, string] }[] = [
@@ -67,38 +68,68 @@ function Step({ k, n, on, title, children }: { k: string; n: number; on: boolean
   );
 }
 
-/** A signed-in user's own connections (E16): their YouTube app + channel, their AI key and their Telegram bot. */
+/**
+ * A signed-in user's own connections (E16): their YouTube app + channel, their AI key and their Telegram bot.
+ * E21: only the steps the feature config shows. With the site's keys: Connect YouTube and the AI choice, nothing else.
+ */
 function UserSetup() {
   const { state } = useAppState();
+  const { visible } = useFeatures();
   if (!state) return <section className="page band" data-page="setup" />;
   const c = state.connections;
+  const keys = visible("apiKeys");
   const ai = !state.ai.missing;
-  const done = (c.youtubeLogin ? 1 : 0) + (ai ? 1 : 0) + (c.telegram ? 1 : 0);
+  const yt = state.youtube?.status ?? (c.youtubeLogin ? "connected" : "none");
+  const voice = voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile));
+  const steps: { k: string; on: boolean; title: string; body: ReactNode; counts: boolean }[] = [
+    {
+      k: "youtubeLogin", on: yt === "connected", title: "YouTube", counts: true,
+      body: visible("youtubeConnection") ? <YouTubeKeys state={state} /> : yt === "connected" ? (
+        <p className="small" id="setup-yt">Your channel is connected.</p>
+      ) : (
+        <>
+          <p className="small">Sign in with the Google account that owns your channel. That's all this site needs.</p>
+          <a className="btn main" id="setup-yt-connect" href="/api/youtube/connect">{yt === "reconnect" ? "Reconnect YouTube" : "Connect YouTube"}</a>
+        </>
+      ),
+    },
+    ...(visible("aiWriter") ? [{ k: "ai", on: ai, title: keys ? "AI (Claude, OpenAI or Gemini)" : "AI that writes your videos", body: <AiKeys state={state} keys={keys} />, counts: true }] : []),
+    ...(visible("telegramBot") ? [{ k: "telegram", on: c.telegram, title: "Telegram (optional)", body: <TelegramKeys state={state} />, counts: true }] : []),
+    ...(visible("audioSettings")
+      ? [{
+          k: "voice", on: voice.on, title: "Voice (optional: your own cloned voice; without it, the free Kokoro voice)", counts: false,
+          body: <p className="small" id="voice-now">{voice.text}. Pick the voice{keys ? ", add its key" : ""} and record your own voice in <a href="/dashboard/profile?sec=audio" id="voice-goto">Profile → Audio settings</a>.</p>,
+        }]
+      : []),
+  ];
+  const counted = steps.filter((s) => s.counts);
+  const done = counted.filter((s) => s.on).length;
   return (
     <section className="page band" data-page="setup">
       <div className="phead">
         <div>
           <h1>Connect your accounts</h1>
-          <p>Your own keys: your YouTube app and channel, and the AI that writes your videos (you pay it directly). Telegram is optional: it sends each video to your phone to approve.</p>
+          <p>
+            {keys
+              ? "Your own keys: your YouTube app and channel, and the AI that writes your videos (you pay it directly). Telegram is optional: it sends each video to your phone to approve."
+              : "Connect your YouTube channel and you're ready: this site provides the AI and the voice. Review and approve each video in Video drafts."}
+          </p>
         </div>
       </div>
       <div id="setup">
-        <p className="small" id="setup-count">{done} of 3 connected.</p>
+        <p className="small" id="setup-count">{done} of {counted.length} connected.</p>
         <ol className="steps">
-          <Step k="youtubeLogin" n={1} on={c.youtubeLogin} title="YouTube"><YouTubeKeys state={state} /></Step>
-          <Step k="ai" n={2} on={ai} title="AI (Claude or OpenAI)"><AiKeys state={state} /></Step>
-          <Step k="telegram" n={3} on={c.telegram} title="Telegram (optional)"><TelegramKeys state={state} /></Step>
-          <Step k="voice" n={4} on={voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile)).on} title="Voice (optional: your own cloned voice, or Google; without it, the free Kokoro voice)">
-            <p className="small" id="voice-now">{voiceNow(state.profile.engine, c, state.profile.clones, sarvamChoice(state.profile)).text}. Pick the voice, add its key and record your own voice in <a href="/dashboard/profile" id="voice-goto">Profile → Audio settings</a>.</p>
-          </Step>
+          {steps.map((s, i) => (
+            <Step key={s.k} k={s.k} n={i + 1} on={s.on} title={s.title}>{s.body}</Step>
+          ))}
         </ol>
-        <CheckKeys state={state} />
+        {keys && <CheckKeys state={state} />}
         <div className="bar">
           <button type="button" className="main" id="setup-done" onClick={() => (localStorage.setItem("setupDone", "1"), go("profile"))}>
-            {done === 3 ? "Done" : "Skip for now"}
+            {done === counted.length ? "Done" : "Skip for now"}
           </button>
         </div>
-        <p className="small">Your keys are stored encrypted and never shown again in full. You can change them any time in Profile → Connections.</p>
+        {keys && <p className="small">Your keys are stored encrypted and never shown again in full. You can change them any time in Profile → Connections.</p>}
       </div>
     </section>
   );
@@ -106,10 +137,12 @@ function UserSetup() {
 
 function OwnerSetup(_: PageProps) {
   const { state, refresh } = useAppState();
+  const { visible } = useFeatures();
   const [out, setOut] = useState<Partial<Record<Command, string>>>({});
   if (!state) return <section className="page band" data-page="setup" />;
   const c = state.connections;
-  const done = STEPS.filter((s) => c[s.k]).length;
+  const steps = STEPS.filter((s) => (s.k === "telegram" ? visible("telegramBot") : s.k === "youtubeKey" || s.k === "googleVoice" ? visible("apiKeys") : true)); // E21
+  const done = steps.filter((s) => c[s.k]).length;
 
   /** Runs login / telegram-id and streams its output under the step until it ends. */
   const run = (cmd: Command) => runCmd(cmd, (text, add = false) => setOut((o) => ({ ...o, [cmd]: add ? (o[cmd] ?? "") + text : text })), refresh);
@@ -123,9 +156,9 @@ function OwnerSetup(_: PageProps) {
         </div>
       </div>
       <div id="setup">
-        <p className="small" id="setup-count">{done} of {STEPS.length} connected.</p>
+        <p className="small" id="setup-count">{done} of {steps.length} connected.</p>
         <ol className="steps">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.k} className={c[s.k] ? "on" : "off"} data-step={s.k}>
               <header>
                 <span className="num" aria-hidden="true">{c[s.k] ? "✓" : i + 1}</span>
@@ -150,7 +183,7 @@ function OwnerSetup(_: PageProps) {
         <div className="bar">
           <Button id="setup-check" action={refresh}>Check again</Button>
           <button type="button" className="main" id="setup-done" onClick={() => (localStorage.setItem("setupDone", "1"), go("profile"))}>
-            {done === STEPS.length ? "Done" : "Skip for now"}
+            {done === steps.length ? "Done" : "Skip for now"}
           </button>
         </div>
         <p className="small">Keys live only in <code>.env</code> on this computer; the dashboard shows them read-only on Profile &amp; settings.</p>

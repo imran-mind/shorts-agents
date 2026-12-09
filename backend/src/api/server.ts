@@ -26,7 +26,9 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
     closeSync(fd);
   }
 }
-import { applyProfile, applySchedule, applySettings, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES } from "../lib/settings.ts";
+import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { allowed as featureOn, cloneProvidersOn, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
+import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES } from "./state.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
@@ -36,7 +38,7 @@ import { busyJobs, type Users } from "../lib/users.ts";
 import { dailyVideoLimit, limitReached, videosToday } from "../lib/limits.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
-import { tokenPath } from "../lib/oauth.ts";
+import { checkYouTube, tokenPath, type YouTubeStatus } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
@@ -284,6 +286,39 @@ function latestLog(dir: string): { file: string; live: false; title: string; sta
   return top ? { file: join(dir, top.f), live: false, title: `last: ${top.f.replace(/\.log$/, "").replace(/^dashboard-/, "")}`, started: new Date(top.t).toISOString() } : null;
 }
 
+/**
+ * E21: the settings section a request belongs to, when the whole route is that section's (a hidden section's routes
+ * answer 404). Routes whose body decides (keys, profile, settings) are checked in their handlers.
+ */
+export function routeSection(method: string | undefined, pathname: string, params: URLSearchParams): SectionId | null {
+  if (pathname === "/api/secret") return "apiKeys";
+  if (pathname === "/api/cmd" && method === "POST") return params.get("c") === "check-keys" ? "apiKeys" : params.get("c") === "telegram-id" ? "telegramBot" : null;
+  if (pathname === "/api/voice/clone" || pathname === "/api/voice/remove") return "cloneVoice";
+  if (pathname === "/api/voice/preview") return "voiceSamples";
+  if (pathname === "/api/schedule") return "runMode";
+  if (pathname === "/api/ideas" && method === "POST") return "ideas";
+  return null;
+}
+
+/** E21: the section a saved key belongs to (Telegram, the user's own Google app, or an API key). */
+export const keySection = (name: string): SectionId => (name.startsWith("TELEGRAM_") ? "telegramBot" : name.startsWith("YT_") ? "youtubeConnection" : "apiKeys");
+
+/** E21: the section each settings field belongs to. */
+export function settingsSections(input: SettingsInput): SectionId[] {
+  const out = new Set<SectionId>();
+  for (const [k, v] of Object.entries(input)) {
+    if (v === undefined) continue;
+    if (["language", "targetSeconds", "renderer"].includes(k)) out.add("videoSettings");
+    else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
+    else if (k === "videoModel") out.add("videoModel");
+    else out.add("audioSettings");
+  }
+  return [...out];
+}
+
+const PROFILE_SECTIONS: Record<string, SectionId> = { channel: "channelProfile", posting: "posting", comments: "commentReplies" };
+const TURNED_OFF = { error: "This part of the site is turned off" };
+
 export function createDashboard(deps: ServerDeps): Server {
   const now = deps.now ?? (() => new Date());
   const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
@@ -296,8 +331,35 @@ export function createDashboard(deps: ServerDeps): Server {
     if (!deps.users) return { ...ownerCtx, email };
     const u = email ? await deps.users.forEmail(email) : await deps.users.forId(userId ?? deps.users.ownerId);
     let keys = envs.get(u.userId);
-    if (!keys) envs.set(u.userId, (keys = { env: await deps.users.envFor(u), own: await deps.users.ownKeys(u.userId) }));
+    if (!keys) {
+      envs.set(u.userId, (keys = { env: await deps.users.envFor(u), own: await deps.users.ownKeys(u.userId) }));
+      await syncOnce(u.userId, u.store);
+    }
     return { ...u, email, ...keys };
+  }
+
+  /**
+   * E21: the YouTube badge's state, from a real token refresh, kept 15 minutes per user. The cache key includes the
+   * token file's time and the client, so connecting, disconnecting or changing the Google app checks again at once.
+   */
+  const ytCache = new Map<string, { key: string; status: YouTubeStatus; until: number }>();
+  async function youtubeStatus(c: Ctx): Promise<YouTubeStatus> {
+    const file = tokenPath(c.store.dataDir);
+    if (!existsSync(file)) return "none";
+    const key = `${statSync(file).mtimeMs}|${c.env.YT_CLIENT_ID ?? ""}`;
+    const hit = ytCache.get(c.userId);
+    if (hit && hit.key === key && hit.until > now().getTime()) return hit.status;
+    const status = await checkYouTube({ clientId: c.env.YT_CLIENT_ID, clientSecret: c.env.YT_CLIENT_SECRET, dataDir: c.store.dataDir, fetch: deps.fetch });
+    ytCache.set(c.userId, { key, status, until: now().getTime() + 15 * 60_000 });
+    return status;
+  }
+
+  /** E21: once per user per server start, saved choices the feature config turned off move to the defaults. */
+  const synced = new Set<string>();
+  async function syncOnce(userId: string, store: Ctx["store"]): Promise<void> {
+    if (synced.has(userId)) return;
+    synced.add(userId);
+    for (const line of await syncSaved(store).catch(() => [] as string[])) console.log(`settings (${userId}): ${line}`);
   }
 
   /** E17: this user's new videos today and their daily limit (null: none). With login off, the one user is the owner. */
@@ -307,7 +369,7 @@ export function createDashboard(deps: ServerDeps): Server {
 
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
   function aiMissing(c: Ctx): string | null {
-    return needKey(c.env, c.store.cfg().llm.provider);
+    return needKey(c.env, resolveChoices(c.store.cfg()).writer.provider); // E21: the writer that will actually run
   }
 
   /** Saves (or with null removes) a user's own keys after checking each; the user's env is rebuilt on the next request. */
@@ -553,7 +615,12 @@ export function createDashboard(deps: ServerDeps): Server {
 
       const job = jobs.get(c.userId) ?? null;
       const last = lasts.get(c.userId) ?? null;
+      // E21: a hidden section's routes answer 404, so a modified page can't use them either.
+      const section = routeSection(req.method, url.pathname, url.searchParams);
+      if (section && !sectionVisible(section)) return json(res, 404, TURNED_OFF);
+      if (get && url.pathname === "/api/config/public") return json(res, 200, publicFeatures());
       if (get && url.pathname === "/api/state") {
+        if (!deps.users) void syncOnce(c.userId, c.store);
         const state = dashboardState(c.store, c.env, now(), url.searchParams.get("date") ?? undefined);
         // App keys are the owner's: other users see only their own (E14).
         // A user sees only the keys they saved, never the app's shared ones (S14.9).
@@ -566,7 +633,10 @@ export function createDashboard(deps: ServerDeps): Server {
         const place = line.findIndex((w) => w.c.userId === c.userId);
         const w = line[place];
         const waiting = w ? { cmd: w.cmd, place: place + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
-        return json(res, 200, { ...state, secrets, google, ai, job, last, waiting, dailyVideos: dailyOf(c) });
+        const rest = { ...state, secrets, google, ai, job, last, waiting, dailyVideos: dailyOf(c) };
+        return void youtubeStatus(c)
+          .catch((): YouTubeStatus => "reconnect")
+          .then((status) => json(res, 200, { ...rest, youtube: { status } }));
       }
       if (req.method === "POST" && url.pathname === "/api/queue/cancel") {
         // E17: take this user's waiting video out of the line (a video already being made isn't stopped here).
@@ -631,6 +701,7 @@ export function createDashboard(deps: ServerDeps): Server {
             const values: [UserSecretName, string | null][] = [];
             for (const [n, v] of Object.entries(raw as Record<string, unknown>)) {
               if (!(USER_SECRET_NAMES as readonly string[]).includes(n)) return json(res, 400, { error: `"${n}" isn't a key you can save here` });
+              if (!sectionVisible(keySection(n))) return json(res, 404, TURNED_OFF);
               if (v !== null && typeof v !== "string") return json(res, 400, { error: `${n}: a text value, or null to remove it` });
               values.push([n as UserSecretName, v === null ? null : v.trim() || null]);
             }
@@ -766,6 +837,8 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = profileInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${String(i.path.at(-1) ?? "input")}: ${i.message}`).join("; ") });
+            const part = PROFILE_SECTIONS[input.data.section];
+            if (part && !sectionVisible(part)) return json(res, 404, TURNED_OFF);
             await c.store.updateConfig((raw) => applyProfile(raw, input.data));
             return json(res, 200, { message: "Saved: every new script uses it" });
           })
@@ -790,6 +863,7 @@ export function createDashboard(deps: ServerDeps): Server {
         const p = url.searchParams.get("provider");
         const lang = url.searchParams.get("lang"); // S18.7: the language the user read in
         if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
+        if (!cloneProvidersOn().includes(p)) return json(res, 400, { error: "Cloning at this provider is turned off on this site" }); // E21
         if (url.searchParams.get("consent") !== "1") return json(res, 400, { error: "Tick the box to confirm this is your own voice and you agree to clone it" });
         if (!isCloneLanguage(lang)) return json(res, 400, { error: "Pick a recording language" });
         const { key: keyName, label } = CLONE_KEYS[p];
@@ -834,6 +908,7 @@ export function createDashboard(deps: ServerDeps): Server {
             const language = body.language === "hinglish" ? "hinglish" : "english";
             const choice = typeof body.voice === "string" ? body.voice : "";
             if (engine !== "google" && engine !== "fish" && engine !== "sarvam") return json(res, 400, { error: "Pick Google, Fish Audio or Sarvam to hear a sample" });
+            if (!featureOn("voice", engine)) return json(res, 400, { error: "This voice is turned off on this site" }); // E21
             const v = c.store.cfg().video;
             let voice = choice;
             let clone = false;
@@ -851,7 +926,7 @@ export function createDashboard(deps: ServerDeps): Server {
             const key = c.env[keyName]?.trim();
             const label = engine === "google" ? "Google voice" : CLONE_KEYS[engine].label;
             if (!key) return json(res, 400, { error: `Add your ${label} key in Audio settings to hear samples` });
-            const fishModel = engine === "fish" ? v.fishModel : undefined;
+            const fishModel = engine === "fish" ? (pick("voice", "fish", v.fishModel).model as typeof v.fishModel) : undefined;
             const id = [c.userId, engine, voice, language, fishModel ?? ""].join("|");
             const kept = samples.get(id);
             const sendWav = (wav: Uint8Array) => {
@@ -907,6 +982,10 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = settingsInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
+            // E21: hidden sections can't be changed, and a turned-off provider or model is refused.
+            if (settingsSections(input.data).some((s) => !sectionVisible(s))) return json(res, 404, TURNED_OFF);
+            const off = disabledChoice(input.data);
+            if (off) return json(res, 400, { error: off });
             const cfg = await c.store.updateConfig((raw) => applySettings(raw, input.data));
             return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
           })

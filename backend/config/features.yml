@@ -1,0 +1,266 @@
+# Shorts Agent · feature config (E21, issue #27)
+#
+# The ONE place that decides which voice providers, AI models and settings sections the app offers.
+# Edit this file, commit it, redeploy (docs/config/README.md). The server refuses to start if it's invalid.
+#
+# Rules:
+#   - No secret VALUES here, ever. A provider names the env var that holds its key (apiKeyEnv); the value lives in
+#     backend/.env locally and in Google Cloud Secret Manager (secret `shorts-env`) on the server.
+#   - In each block, exactly one enabled provider has `default: true`; in each enabled provider, exactly one enabled
+#     model has `default: true`. A disabled option is never offered, and the server never calls it: a user's saved
+#     choice that is now disabled moves to the default by itself.
+#   - `tag` is a short label shown next to the option (e.g. "Most affordable").
+#   - Prices (USD per 1M tokens unless noted) are from each provider's official pricing page, read 2026-12-09.
+#     `price` is used to work out each run's cost; check the pages again when prices change.
+#
+# Per-environment overrides: features.<FEATURES_ENV>.yml (e.g. features.production.yml) is merged over this file
+# when the FEATURES_ENV env var is set. Only the keys it lists change.
+
+audio:
+  voice:
+    # Which voice speaks the videos. Kokoro is always the free fallback when a provider's key or clone is missing.
+    providers:
+      fish:
+        # Fish Audio: speaks with the user's own cloned voice (Profile → Audio settings → Clone my voice).
+        # Until they clone, videos use the free Kokoro voice.
+        enabled: true
+        default: true
+        label: "Fish Audio"
+        apiKeyEnv: FISH_AUDIO_API_KEY
+        models:
+          s3-pro-free:
+            # $0 per 1M UTF-8 bytes, under Fish's fair-use limits (docs.fish.audio → Pricing & Rate Limits).
+            enabled: true
+            default: true
+            label: "S3 Pro (free)"
+            tag: "Most affordable"
+          s3-pro:
+            # $15 per 1M UTF-8 bytes (about 12 hours of speech). Fish's recommended paid model.
+            enabled: false
+            label: "S3 Pro"
+          s2.1-pro:
+            # $15 per 1M UTF-8 bytes. Legacy model.
+            enabled: false
+            label: "S2.1 Pro"
+      kokoro:
+        # Kokoro: a free voice that runs on our own server (no key, no cost). Also the fallback for every other voice.
+        enabled: true
+        label: "Free voice (Kokoro)"
+        models:
+          kokoro-82m:
+            # The open Kokoro-82M model, voice af_heart.
+            enabled: true
+            default: true
+            label: "Kokoro"
+            tag: "Free"
+      google:
+        # Google Cloud Text-to-Speech, Chirp 3 HD voices (en-IN / hi-IN). Price per 1M characters: see
+        # cloud.google.com/text-to-speech/pricing (it didn't load when this file was written; check before enabling).
+        enabled: false
+        label: "Google"
+        apiKeyEnv: GOOGLE_TTS_API_KEY
+        models:
+          chirp3-hd:
+            # Chirp 3 HD voices (the voice is picked in Audio settings).
+            enabled: false
+            default: true
+            label: "Chirp 3 HD"
+      sarvam:
+        # Sarvam AI: Indian English and Hindi voices, or the user's cloned voice.
+        enabled: false
+        label: "Sarvam"
+        apiKeyEnv: SARVAM_API_KEY
+        models:
+          "bulbul:v4-flash":
+            # Bulbul V4 Flash: ₹2.00 per 1,000 characters pay-as-you-go (sarvam.ai/api-pricing); cloning ₹2.00 / 1,000.
+            enabled: false
+            default: true
+            label: "Bulbul V4 Flash"
+    # Where "Clone my voice" records to. Only providers listed here AND enabled above are offered.
+    cloneProviders: [fish, sarvam]
+
+ai:
+  writer:
+    # "Which AI writes your videos": every text step (research, hooks, strategy, script, fact check, cover, replies).
+    providers:
+      claude:
+        # Anthropic Claude through the Claude CLI. Model ids are the CLI's aliases: each runs the newest model of
+        # that tier. Prices: platform.claude.com/docs/en/about-claude/pricing
+        enabled: true
+        default: true
+        label: "Claude"
+        apiKeyEnv: ANTHROPIC_API_KEY
+        models:
+          haiku:
+            # Claude Haiku 5.5 (claude-haiku-5-5): $0.10 in / $0.50 out (prompts up to 100K tokens; $0.50 / $2.50 above).
+            enabled: true
+            default: true
+            label: "Haiku 5.5"
+            tag: "Most affordable"
+            price: { in: 0.10, out: 0.50 }
+          sonnet:
+            # Claude Sonnet 5.5 (claude-sonnet-5-5): $2 in / $10 out.
+            enabled: false
+            label: "Sonnet 5.5"
+            price: { in: 2, out: 10 }
+          opus:
+            # Claude Opus 5.5 (claude-opus-5-5): $4 in / $20 out.
+            enabled: false
+            label: "Opus 5.5"
+            price: { in: 4, out: 20 }
+      openai:
+        # OpenAI Responses API. Prices: developers.openai.com/api/docs/pricing
+        enabled: true
+        label: "OpenAI"
+        apiKeyEnv: OPENAI_API_KEY
+        models:
+          gpt-6-luna:
+            # $0.10 in / $0.50 out: OpenAI's cheapest current text model (no shutdown date announced).
+            enabled: true
+            default: true
+            label: "GPT-6 Luna"
+            tag: "Most affordable"
+            price: { in: 0.10, out: 0.50 }
+          gpt-5.4-nano:
+            # $0.20 in / $1.25 out. OpenAI shuts it down on 2027-04-01.
+            enabled: false
+            label: "GPT-5.4 nano"
+            price: { in: 0.20, out: 1.25 }
+          gpt-5.4-mini:
+            # $0.75 in / $4.50 out. The default before E21.
+            enabled: false
+            label: "GPT-5.4 mini"
+            price: { in: 0.75, out: 4.50 }
+          gpt-6.1-terra:
+            # $1 in / $5 out.
+            enabled: false
+            label: "GPT-6.1 Terra"
+            price: { in: 1, out: 5 }
+          gpt-6.2-sol:
+            # $2 in / $10 out.
+            enabled: false
+            label: "GPT-6.2 Sol"
+            price: { in: 2, out: 10 }
+          gpt-5.4:
+            # $2.50 in / $15 out.
+            enabled: false
+            label: "GPT-5.4"
+            price: { in: 2.50, out: 15 }
+      gemini:
+        # Google Gemini API (generateContent). Prices: aistudio.google.com/docs/pricing
+        enabled: true
+        label: "Gemini"
+        apiKeyEnv: GEMINI_API_KEY
+        models:
+          gemini-3.5-flash-lite:
+            # $0.30 in / $2.50 out. Google's recommended Flash-Lite for new projects; no shutdown announced.
+            enabled: true
+            default: true
+            label: "Gemini 3.5 Flash-Lite"
+            tag: "Most affordable"
+            price: { in: 0.30, out: 2.50 }
+          gemini-3.1-flash-lite:
+            # $0.25 in / $1.50 out, but Google shuts it down on 2027-05-07.
+            enabled: false
+            label: "Gemini 3.1 Flash-Lite"
+            price: { in: 0.25, out: 1.50 }
+          gemini-3.8-flash:
+            # $0.75 in / $3.75 out until 2026-12-31, then $1.50 / $7.50.
+            enabled: false
+            label: "Gemini 3.8 Flash"
+            price: { in: 0.75, out: 3.75 }
+          gemini-4-hydrogen:
+            # $1.50 in / $7.50 out.
+            enabled: false
+            label: "Gemini 4 Hydrogen"
+            price: { in: 1.50, out: 7.50 }
+    # One web search, USD, for the cost lines. Claude: $10 / 1,000 searches. OpenAI: $10 / 1,000 calls.
+    # Gemini: Grounding with Google Search, 5,000 prompts a month free, then $14 / 1,000 (counted as paid here).
+    webSearch:
+      claude: 0.01
+      openai: 0.01
+      gemini: 0.014
+  video:
+    # What builds each video's scenes, checks its frames and applies edits. Claude only: it needs the Claude CLI's
+    # file tools. The most expensive step of a video.
+    providers:
+      claude:
+        enabled: true
+        default: true
+        label: "Claude"
+        apiKeyEnv: ANTHROPIC_API_KEY
+        models:
+          sonnet:
+            # Claude Sonnet 5.5: $2 in / $10 out. Builds good scenes at about half Opus's price.
+            enabled: true
+            default: true
+            label: "Sonnet 5.5"
+            tag: "Most affordable"
+            price: { in: 2, out: 10 }
+          opus:
+            # Claude Opus 5.5: $4 in / $20 out. The default before E21.
+            enabled: false
+            label: "Opus 5.5"
+            price: { in: 4, out: 20 }
+          haiku:
+            # Claude Haiku 5.5: $0.10 in / $0.50 out. Too weak to build scene code reliably.
+            enabled: false
+            label: "Haiku 5.5"
+            price: { in: 0.10, out: 0.50 }
+
+keys:
+  # platform: every user runs on the site's own keys (the env vars named above), and nobody enters keys.
+  # own: each user saves their own keys in Profile → Connections (E16, "bring your own keys").
+  mode: platform
+
+sections:
+  # Which settings sections users see. visible: false = not rendered at all, removed from navigation and setup,
+  # its direct links go back to the profile page, and its API routes answer 404.
+  youtubeStatusBadge:
+    # Profile: the YouTube card with the real connection state (connected / reconnect / connect).
+    visible: true
+  youtubeConnection:
+    # Connections → YouTube: the form for a user's own Google app (client ID, secret, API key).
+    visible: false
+  apiKeys:
+    # Every "enter your own API key" box (AI keys, voice keys) and Check my keys.
+    visible: false
+  aiWriter:
+    # "Which AI writes your videos": the provider and model choice.
+    visible: true
+  videoModel:
+    # Video settings → the model that builds the video's scenes.
+    visible: true
+  telegramBot:
+    # Telegram: approve videos from the phone. Without it, approve on the dashboard (Video drafts).
+    visible: false
+  channelProfile:
+    # Profile → Channel: name, handle, niche, audience, description.
+    visible: true
+  posting:
+    # Profile → Posting: publishing times and time zone.
+    visible: true
+  commentReplies:
+    # Profile → Comments (keyword, guide link, reply voice) and the Comments page's reply rules.
+    visible: true
+  videoSettings:
+    # Video settings: language, length, renderer.
+    visible: true
+  audioSettings:
+    # Audio settings: the voice provider, its model and voices.
+    visible: true
+  cloneVoice:
+    # Audio settings → Clone my voice.
+    visible: true
+  voiceSamples:
+    # The ▶ sample buttons next to each voice.
+    visible: true
+  runMode:
+    # Create videos → run mode (on demand or on a schedule).
+    visible: true
+  ideas:
+    # Create videos → ideas by date.
+    visible: true
+  setupPage:
+    # The first-visit "Connect your accounts" page.
+    visible: true

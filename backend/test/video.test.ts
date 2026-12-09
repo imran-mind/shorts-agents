@@ -118,9 +118,9 @@ test("voice (E18): Fish Audio and Sarvam speak with the user's clone, given the 
   assert.equal(noClone.note, "no cloned voice at Sarvam yet (Profile → Audio settings → record your voice), so the free Kokoro voice af_heart voiced it");
 });
 
-test("video: without the Google key the run notes the Kokoro fallback", async (t) => {
+test("video: without the voice key the run notes the Kokoro fallback", async (t) => {
   const s = setup(t);
   await run(s.state, { ...s.deps, env: {} });
   assert.equal(s.calls[0], `python tts/voice.py e01 --voice ${cfg().video.kokoroVoice}`);
-  assert.ok(s.state.log.some((l) => /no Google voice key/.test(l)));
+  assert.ok(s.state.log.some((l) => /no Fish Audio key/.test(l))); // E21: config.json's voice is Fish (the cheapest)
 });
