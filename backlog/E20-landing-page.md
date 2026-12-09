@@ -11,7 +11,7 @@ Owner decisions (2026-12-09):
 
 Owner-only, outside the code:
 - Fill in every `TODO(owner)` in `frontend/src/pages/landing/content.ts`: pricing, social links, measured savings, platforms.
-- Review the privacy and terms drafts.
+- ~~Review the privacy and terms drafts.~~ Approved 2026-12-09; the "Draft" line is removed.
 
 ### S20.1 Real paths and the protected dashboard
 Status: done (2026-12-09) · Depends on: S19.4

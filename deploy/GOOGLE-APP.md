@@ -37,7 +37,7 @@ The YouTube scopes are *sensitive* (upload and manage), so Google reviews the ap
 2. **Branding** (Google Auth Platform → Branding):
    - app name *Let's Go Social*, the name the home page shows (Google checks they match), and a 120×120 logo;
    - home page `https://lets-gosocial.com`;
-   - privacy `https://lets-gosocial.com/privacy` and terms `https://lets-gosocial.com/terms`. The privacy page has the YouTube API Services section Google asks for (YouTube Terms, Google Privacy Policy, how to revoke, Limited Use). Review both and remove the "Draft" line before submitting;
+   - privacy `https://lets-gosocial.com/privacy` and terms `https://lets-gosocial.com/terms`. The privacy page has the YouTube API Services section Google asks for (YouTube Terms, Google Privacy Policy, how to revoke, Limited Use). Both were approved on 9 December 2026;
    - authorised domain `lets-gosocial.com`.
 3. **Data access**: the three scopes, with a reason for each:
    - `youtube.upload`: uploads the Shorts the user approved to their own channel.
