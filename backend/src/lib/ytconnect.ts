@@ -1,5 +1,5 @@
-// Connect YouTube from the browser (E14): each user signs in to their own Google account with the app's OAuth
-// client (YT_CLIENT_ID/SECRET in .env). Google redirects back to YT_REDIRECT_URL (default the local dashboard's
+// Connect YouTube from the browser (E14): each user signs in to their own Google account with an OAuth client: their
+// own (Profile → Connections) or, E19, the site's shared one (SHARED_YT_* in .env, given as YT_* by envFor). Google redirects back to YT_REDIRECT_URL (default the local dashboard's
 // /api/youtube/callback); the refresh token goes in that user's data folder, and their channel fills the profile.
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
@@ -60,7 +60,7 @@ export async function myChannel(accessToken: string, doFetch: typeof fetch = fet
 interface Pending {
   userId: string;
   dataDir: string;
-  /** The OAuth client that started it (the user's own, S14.9, or the app's): the code is exchanged with the same one. */
+  /** The OAuth client that started it (the user's own, S14.9, or the site's shared one, E19): the code is exchanged with the same one. */
   clientId: string;
   clientSecret: string;
   verifier: string;
@@ -82,7 +82,7 @@ export function createConnect(deps: ConnectDeps) {
 
   return {
     redirect,
-    /** `env`: the user's keys (their own Google app, else the app's from .env); default the app's. */
+    /** `env`: the user's job env (envFor): their own Google app, else the site's shared one (E19). */
     start(userId: string, dataDir: string, env: ConnectDeps["env"] = deps.env): string {
       const clientId = env.YT_CLIENT_ID?.trim() ?? "";
       const clientSecret = env.YT_CLIENT_SECRET?.trim() ?? "";

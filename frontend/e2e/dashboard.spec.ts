@@ -718,7 +718,7 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#g-key").fill("AIzaSyOWN-key-abcdefghijklmnopqrstuvwxy");
   await page.locator("#g-save").click();
   await expect(page.locator("#g-msg")).toHaveText("Saved");
-  await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved");
+  await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
   await expect(page.locator("#g-secret-saved")).toContainText("GOCS••••••••mnop");
   await expect(page.locator("#conns")).not.toContainText("GOCSPX-own-secret-abcdefghijklmnop");
   await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
@@ -958,4 +958,34 @@ test("Sarvam's own voices (S18.6): pick one by language, play a sample, save; th
   await page.locator("#a-engine").selectOption("google");
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText(/Saved: Google/);
+});
+
+test("just connect YouTube (E19): with the site's app, Connect YouTube alone; your own app under a closed Advanced", async ({ page }) => {
+  // The fixture runs without a shared app (the tests above); here /api/state says the site has one and nothing is connected.
+  let using: "shared" | "own" = "shared";
+  await page.route("**/api/state", async (route) => {
+    const res = await route.fetch();
+    const s = await res.json();
+    s.google = { ...s.google, shared: true, using, own: { oauth: using === "own", apiKey: false } };
+    s.connections = { ...s.connections, youtubeLogin: false };
+    await route.fulfill({ response: res, json: s });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/profile");
+  await expect(page.locator("#google-state")).toContainText("No keys needed");
+  await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
+  await expect(page.locator("#keys-yt-connect")).toHaveClass(/main/);
+  await expect(page.locator("#google-advanced")).not.toHaveAttribute("open", "");
+  await expect(page.locator("#g-id")).toBeHidden();
+  await page.locator("#google-advanced > summary").click();
+  await expect(page.locator("#g-id")).toBeVisible();
+  await expect(page.locator("#google-redirect")).toHaveText("http://127.0.0.1:4789/api/youtube/callback");
+  await expect(page.locator("#keys-yt-connect")).toHaveCount(1); // one Connect button, not one per section
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // On their own app: Advanced starts open and the line says so.
+  using = "own";
+  await page.goto("/#/setup");
+  await expect(page.locator("#google-advanced")).toHaveAttribute("open", "");
+  await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
 });

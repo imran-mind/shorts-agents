@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { writeJSON } from "../src/lib/store.ts";
-import { cachePath, createYouTube, isShort, parseDuration, YouTubeKeyMissing } from "../src/lib/youtube.ts";
+import { cachePath, createUploader, createYouTube, isShort, parseDuration, quotaLimit, unitsUsed, YouTubeKeyMissing } from "../src/lib/youtube.ts";
+import { uploadRoom } from "../src/api/server.ts";
 
 const FIXTURES = join(import.meta.dirname, "fixtures", "youtube");
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8"));
@@ -21,7 +22,7 @@ const fakeVideo = (id: string) => ({
 type Route = (endpoint: string, params: URLSearchParams) => { status?: number; body: unknown };
 
 /** A YouTube client over a temp data folder and a fake fetch that answers with fixtures. */
-function setup(t: TestContext, route: Route, opts: { key?: string; day?: string } = {}) {
+function setup(t: TestContext, route: Route, opts: { key?: string; day?: string; limit?: number } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "shorts-yt-"));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const calls: { endpoint: string; params: URLSearchParams }[] = [];
@@ -38,6 +39,7 @@ function setup(t: TestContext, route: Route, opts: { key?: string; day?: string 
     apiKey: () => ("key" in opts ? opts.key : KEY),
     today: () => day,
     fetch: fakeFetch,
+    ...(opts.limit ? { limit: () => opts.limit! } : {}),
   });
   return { yt, calls, dataDir, setDay: (d: string) => (day = d) };
 }
@@ -196,4 +198,47 @@ test("the quota guard refuses a call that would pass 10,000 units today", async 
   assert.equal(s.calls.length, before);
   await s.yt.channelByHandle("@fixturetech"); // 1 unit still fits
   assert.equal(s.yt.unitsUsedToday(), 10_000);
+});
+
+test("E19: each user's share of the site's shared app; the owner and own-app users get the whole 10,000", () => {
+  const shared = { SHORTS_YT_APP: "shared", SHORTS_YT_KEY: "shared", SHORTS_OWNER: "0" };
+  assert.equal(quotaLimit(shared, "read"), 3000);
+  assert.equal(quotaLimit(shared, "write"), 3000);
+  assert.equal(quotaLimit({ ...shared, YT_SHARED_UNITS_PER_USER: "5000" }, "write"), 5000);
+  assert.equal(quotaLimit({ ...shared, YT_SHARED_UNITS_PER_USER: "99999" }, "write"), 10_000);
+  assert.equal(quotaLimit({ ...shared, YT_SHARED_UNITS_PER_USER: "nope" }, "write"), 3000);
+  assert.equal(quotaLimit({ ...shared, SHORTS_OWNER: "1" }, "write"), 10_000);
+  assert.equal(quotaLimit({ SHORTS_YT_APP: "own", SHORTS_OWNER: "0" }, "write"), 10_000);
+  assert.equal(quotaLimit({ SHORTS_YT_APP: "own", SHORTS_YT_KEY: "shared", SHORTS_OWNER: "0" }, "read"), 3000); // their app, the site's key
+});
+
+test("E19: over the share, reads stop with a plain message and no call", async (t) => {
+  const s = setup(t, defaultRoute, { limit: 3000 });
+  writeJSON(cachePath(s.dataDir, "2026-11-28"), { units: 2_950, responses: {} });
+  await assert.rejects(s.yt.search("q"), /Today's share of YouTube is used up \(2950 of 3000 units; search costs 100\).*Advanced/);
+  assert.equal(s.calls.length, 0);
+});
+
+test("E19: uploads and thumbnails count into the user's day; over the share no upload starts; Generate checks first", async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "shorts-yt-"));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const calls: string[] = [];
+  const f = (async (url: string | URL) => {
+    calls.push(String(url));
+    if (String(url).includes("uploadType=resumable")) return new Response(null, { status: 200, headers: { location: "https://upload.example/s" } });
+    if (String(url) === "https://upload.example/s") return new Response(JSON.stringify({ id: "vid12345678" }), { status: 200 });
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  const day = "2026-11-28";
+  const up = createUploader({ accessToken: async () => "AT", fetch: f, readFile: async () => new Uint8Array([1]), units: { dataDir, today: () => day, limit: () => 3000 } });
+  const v = { file: "x.mp4", title: "T", description: "D", tags: [], publishAt: null, madeForKids: false, syntheticMedia: true };
+  await up.upload(v);
+  await up.setThumbnail("vid12345678", "c.jpg");
+  assert.equal(unitsUsed(dataDir, day), 1650);
+  const c = { env: { SHORTS_YT_APP: "shared", SHORTS_OWNER: "0" }, store: { dataDir, today: () => day } };
+  assert.match(uploadRoom(c) ?? "", /share of YouTube is used up \(1650 of 3000 units; an upload costs 1600\)/);
+  assert.equal(uploadRoom({ ...c, env: { SHORTS_YT_APP: "own", SHORTS_OWNER: "0" } }), null);
+  const before = calls.length;
+  await assert.rejects(up.upload(v), /share of YouTube is used up/);
+  assert.equal(calls.length, before, "no upload started");
 });

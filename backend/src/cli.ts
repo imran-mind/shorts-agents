@@ -35,7 +35,7 @@ import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
-import { OWN_ONLY_NAMES } from "./lib/secrets.ts";
+import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
 
 /** The personal keys (and Claude's login tokens) a job on its user's own keys must never pick up from .env. */
 const PERSONAL = [...OWN_ONLY_NAMES, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"];
@@ -250,7 +250,11 @@ async function main([command, ...args]: string[]): Promise<void> {
   // A job started for a user (SHORTS_OWN_KEYS=1) carries exactly that user's keys: .env must not fill in the ones it lacks.
   const given = new Set(PERSONAL.filter((n) => process.env[n] !== undefined));
   if (existsSync(envFile)) process.loadEnvFile(envFile);
-  if (process.env.SHORTS_OWN_KEYS === "1") for (const n of PERSONAL) if (!given.has(n)) delete process.env[n];
+  if (process.env.SHORTS_OWN_KEYS === "1") {
+    for (const n of PERSONAL) if (!given.has(n)) delete process.env[n];
+    // E19: the site's shared YouTube app reaches a job only as YT_* (envFor), never under its own names.
+    for (const n of Object.values(SHARED_YT_NAMES)) delete process.env[n];
+  }
 
   // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
   // status and db connect on their own; the dashboard keeps the store open while it serves.
@@ -407,7 +411,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const ep = args[0] ?? "";
       if (!/^e\d{2,}$/.test(ep)) throw new Error("Usage: draft <eNN>");
       const uploader = publish.uploaderFromEnv(store.dataDir);
-      if (!uploader) throw new Error("YouTube login missing: run `npx tsx src/cli.ts login` (needs YT_CLIENT_ID and YT_CLIENT_SECRET in .env)");
+      if (!uploader) throw new Error("YouTube isn't connected: press Connect YouTube (Profile), or run `npx tsx src/cli.ts login` on this computer");
       for (const line of await uploadDraft(store, ep, uploader, new Date())) console.log(line);
       return;
     }

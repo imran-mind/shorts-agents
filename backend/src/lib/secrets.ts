@@ -15,6 +15,17 @@ export const PRIVATE_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] a
 export const AI_SECRET_NAMES = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const;
 /** A user's own Google app (S14.9): with them, Connect YouTube, uploads and research use the user's project and quota. */
 export const GOOGLE_SECRET_NAMES = ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY"] as const;
+/**
+ * E19: the site's own YouTube app (server settings in .env, never a user's saved key): used by every user who hasn't
+ * saved their own. Jobs get them as YT_* (envFor); the SHARED_* names themselves never reach a job, Claude or a page.
+ */
+export const SHARED_YT_NAMES = { YT_CLIENT_ID: "SHARED_YT_CLIENT_ID", YT_CLIENT_SECRET: "SHARED_YT_CLIENT_SECRET", YT_API_KEY: "SHARED_YT_API_KEY" } as const;
+export type YouTubeApp = "shared" | "own" | null;
+
+/** Whether the site has a shared YouTube app (both OAuth values set). */
+export function hasSharedYouTube(env: NodeJS.ProcessEnv): boolean {
+  return !!env.SHARED_YT_CLIENT_ID?.trim() && !!env.SHARED_YT_CLIENT_SECRET?.trim();
+}
 export type UserSecretName = (typeof USER_SECRET_NAMES)[number];
 
 export interface SecretBox {

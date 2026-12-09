@@ -1,6 +1,7 @@
 // The dashboard's view of local data: one JSON object for /api/state. Pure reads, no YouTube calls.
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { tokenFits } from "../lib/oauth.ts";
 import { baseline, verdictSnapshot } from "../agents/analytics.ts";
 import { approvalOf } from "../agents/approval.ts";
 import { median } from "../lib/stats.ts";
@@ -42,7 +43,8 @@ export interface Connections {
 export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connections {
   return {
     youtubeKey: !!env.YT_API_KEY,
-    youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && existsSync(join(dataDir, "youtube-token.json")),
+    // E19: connected = an app (own or the site's) and a token that app made.
+    youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && tokenFits(dataDir, env.YT_CLIENT_ID),
     telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
     googleVoice: !!env.GOOGLE_TTS_API_KEY,
     fishVoice: !!env.FISH_AUDIO_API_KEY,

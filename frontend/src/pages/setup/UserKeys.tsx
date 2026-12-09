@@ -7,6 +7,7 @@ import { useAppState } from "../../api/AppState.tsx";
 import { get, post, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { money } from "../../lib/format.ts";
+import { youtubeLine } from "../../lib/youtube.ts";
 
 type Note = { text: string; cls: "ok" | "err" } | null;
 interface Field {
@@ -89,15 +90,40 @@ const TELEGRAM: Field[] = [
   { name: "TELEGRAM_CHAT_ID", id: "tg-chat", label: "Chat ID", ph: "123456789" },
 ];
 
-/** YouTube: the user's own Google app (made once in their Google Cloud project), then Connect YouTube signs in with it. */
+/**
+ * YouTube. E19: when the site has its own YouTube app, a user only presses Connect YouTube; their own Google app is
+ * optional, under "Advanced" (their own quota). Without one (a server someone runs for themselves), their own app first.
+ */
 export function YouTubeKeys({ state }: { state: AppState }) {
+  const g = state.google;
+  const connected = state.connections.youtubeLogin;
+  if (!g?.shared) return <OwnGoogleApp state={state} />;
+  return (
+    <>
+      <p className="small" id="google-state">{youtubeLine(g, connected)}</p>
+      {!connected && (
+        <div className="bar">
+          <a className="btn main" id="keys-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
+        </div>
+      )}
+      <details className="advanced" id="google-advanced" open={g.using === "own"}>
+        <summary>Advanced: use your own Google app</summary>
+        <p className="small">Only if you want your own YouTube quota instead of a share of the site's. Saving your own app disconnects YouTube: connect it again afterwards.</p>
+        <OwnGoogleApp state={state} inAdvanced />
+      </details>
+    </>
+  );
+}
+
+/** The user's own Google app (made once in their Google Cloud project): the guide, the keys, then Connect YouTube. */
+function OwnGoogleApp({ state, inAdvanced = false }: { state: AppState; inAdvanced?: boolean }) {
   const [copied, setCopied] = useState(false);
   const g = state.google;
   const saved = savedKeys(state);
   const redirect = g?.redirectUri ?? "";
   return (
     <>
-      <p className="small" id="google-state">{g?.own.oauth ? "Your YouTube app is saved" : "Add your YouTube app keys, then press Connect YouTube"}</p>
+      {!inAdvanced && <p className="small" id="google-state">{youtubeLine(g, state.connections.youtubeLogin)}</p>}
       <ol className="how" id="google-guide">
         <li>In the <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud console</a>, create a project (it's free; Google may ask for a billing account only for the voice).</li>
         <li>
@@ -118,13 +144,15 @@ export function YouTubeKeys({ state }: { state: AppState }) {
       <KeyForm prefix="g" what="YouTube keys" fields={GOOGLE} saved={saved} removeAsk="Remove your YouTube app keys? YouTube is disconnected too.">
         <p className="small">Saved encrypted and never shown again. A new OAuth client disconnects YouTube: connect it again afterwards.</p>
       </KeyForm>
-      <div className="bar">
-        {state.connections.youtubeLogin ? (
-          <span className="small">YouTube connected.</span>
-        ) : (
-          <a className={`btn${g?.own.oauth ? " main" : ""}`} id="keys-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
-        )}
-      </div>
+      {!inAdvanced && (
+        <div className="bar">
+          {state.connections.youtubeLogin ? (
+            <span className="small">YouTube connected.</span>
+          ) : (
+            <a className={`btn${g?.own.oauth ? " main" : ""}`} id="keys-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
+          )}
+        </div>
+      )}
     </>
   );
 }

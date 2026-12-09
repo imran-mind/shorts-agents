@@ -129,3 +129,14 @@ test("check keys (E18): Fish Audio and Sarvam — listed when saved or picked; t
   const broke = byWhat(await checkKeys({ env, fetch: fetchWith({ fish: 402 }), voice: { engine: "kokoro", clones: { fish: "m-1" } } }));
   assert.match(broke["Fish Audio voice"]!.text, /no credit left/);
 });
+
+test("check keys (E19): on the site's shared YouTube app — no key to test, the login says so", async () => {
+  const s = services({});
+  const env = { ...KEYS, SHORTS_YT_APP: "shared", SHORTS_YT_KEY: "shared" };
+  const on = byWhat(await checkKeys({ env, fetch: s.f, youtube: connected }));
+  assert.deepEqual([on["YouTube API key"]!.ok, on["YouTube API key"]!.text], [true, "The site's key: nothing to add"]);
+  assert.equal(on["YouTube login"]!.text, "Connected (the site's app)");
+  assert.ok(!s.calls.some((c) => c.url.includes("videoCategories")), "the site's key isn't spent on a check");
+  const off = byWhat(await checkKeys({ env, fetch: s.f, youtube: { connected: false, accessToken: async () => "" } }));
+  assert.match(off["YouTube login"]!.text, /Press Connect YouTube \(the site's app: no keys needed\)/);
+});

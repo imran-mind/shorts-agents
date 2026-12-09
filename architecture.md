@@ -145,6 +145,12 @@ the server, the frontend client and the API tests together.
   S14.9): these replace the shared keys in that user's env only, and changing their client drops their YouTube token.
   Only the owner sees app keys and runs the CLI's `login`; a user sees only the keys they saved. With MongoDB,
   `cli tick` runs one child tick per user (`SHORTS_TICK_ONE=1`).
+- **The site's YouTube app (E19).** `SHARED_YT_CLIENT_ID`/`SECRET` and `SHARED_YT_API_KEY` in `.env` are the site's own
+  Google app: a user who saved no YouTube app of their own gets them as `YT_*` in their job env, so Connect YouTube is
+  the only step. Their own app (Profile → Connections → YouTube → Advanced) always wins. The token file records the
+  client that made it; a different client asks to connect again. One Google project has one daily quota, so each
+  non-owner on the shared app gets `YT_SHARED_UNITS_PER_USER` units a day, counted in their own day file (reads,
+  uploads, thumbnails). Owner steps for verification and quota: `deploy/GOOGLE-APP.md`.
 - **Own keys and AI per user (E16).** With login on, every user, the owner included, runs only on keys they saved in
   Profile → Connections (`POST /api/connections/keys`; `user_secrets` holds one document per user, `{ userId, keys: { NAME: sealed }, importedFromEnv?, updatedAt }`, each key changed with its own `$set`/`$unset`): their YouTube app (`YT_*`), their
   `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY`, their Telegram bot. The owner's `.env` values are copied in once at
