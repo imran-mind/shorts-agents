@@ -1,6 +1,12 @@
 # The public web server (E15): HTTPS for {$SITE} (a Let's Encrypt certificate, renewed by Caddy), the dashboard's
 # files, and /api + /media to the API on 127.0.0.1:4788. The API only accepts its own Host, so the proxy sets it;
 # the browser's https Origin is in DASHBOARD_ORIGINS.
+# S15.8: {$SITE_ALIASES} (e.g. "www.lets-gosocial.com, 34-93-218-162.sslip.io") each get their own certificate and
+# send visitors to the same path on {$SITE}.
+{$SITE_ALIASES} {
+	redir https://{$SITE}{uri} permanent
+}
+
 {$SITE} {
 	encode zstd gzip
 

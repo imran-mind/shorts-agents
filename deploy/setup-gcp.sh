@@ -101,5 +101,7 @@ Done. The dashboard will be at https://${SITE} after the first deploy (push to m
 Still to do by hand:
   - MongoDB: allow ${IP} in your cluster's Network Access.
   - Google OAuth client (Connect YouTube): add https://${SITE}/api/youtube/callback as an authorized redirect URI.
+  - Your own domain (optional): point its A record to ${IP}, then: gh variable set SITE --body <domain>;
+    gh variable set SITE_ALIASES --body "www.<domain>, ${SITE}"; add https://<domain>/api/youtube/callback to the OAuth client; re-run Deploy.
   - Music (optional): gcloud compute scp --recurse backend/video/public/music/* ${VM}:/opt/shorts/state/music/ --zone=${ZONE} --tunnel-through-iap --project=${PROJECT}
 EOF

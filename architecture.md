@@ -151,6 +151,8 @@ the server, the frontend client and the API tests together.
   start-up (`importOwnerKeys`, recorded as `importedFromEnv`; never from a job). `envFor` removes the `.env` values of these (and Claude's
   login tokens) and sets `SHORTS_OWN_KEYS=1`, so `lib/llm.ts` never falls back to the machine's Claude login; a job
   with `SHORTS_OWN_KEYS=1` drops what `process.loadEnvFile` would fill in. Login off: `.env` as before.
+  Run locally (`npm run dashboard` sets `SHORTS_LOCAL=1`), Claude uses the computer's own Claude login, never a key;
+  the deployed image (`NODE_ENV=production`) ignores `SHORTS_LOCAL`, so the hosted site always bills each user's key.
   Each profile has `llm.provider` (`claude` | `openai`) and a model: `ask()` (the text steps) goes to Claude Code or
   to the OpenAI Responses API (`lib/openai.ts`, `fetch`, JSON schema plus `web_search`); `work()` (video edits, frame
   check) is always Claude. Run cost entries carry `provider`; `/api/state.ai` shows this month's spend by AI and which
@@ -162,7 +164,9 @@ the server, the frontend client and the API tests together.
   user's consent; `lib/voiceclone.ts` clones it at the provider and only the voice id and dates are kept
   (`video.clones.<provider>`); the recording is never written to disk. `POST /api/voice/remove` deletes it at the
   provider. `voice.py --engine fish|sarvam` voices the episode with the clone (word timing from pauses, as for
-  Google); without the key or a clone the episode falls back to Kokoro and the run log says why.
+  Google); without the key or a clone the episode falls back to Kokoro and the run log says why. Sarvam also offers
+  its own voices (S18.6, `bulbul:v4-flash`, chosen per video language, no clone needed), and every voice can be heard
+  first: `POST /api/voice/preview` returns one sentence as `audio/wav` on the user's key (kept in memory for an hour).
 - Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
 
 ## Deployment (E15)
@@ -175,7 +179,8 @@ Deploy workflow ── WIF (no keys) ──► Artifact Registry (app + web imag
       │ gcloud compute ssh --tunnel-through-iap → /opt/shorts/vm-deploy.sh <sha>
       ▼
 Compute Engine VM (Docker, host network)
-  web  : Caddy :443  https://<ip>.sslip.io → /srv (dashboard) · /api, /media → 127.0.0.1:4788 (Host rewritten)
+  web  : Caddy :443  https://lets-gosocial.com (SITE) → /srv (dashboard) · /api, /media → 127.0.0.1:4788 (Host rewritten);
+         www + the old <ip>.sslip.io (SITE_ALIASES) redirect to it
   api  : cli dashboard (127.0.0.1:4788)              ─┐  .env from Secret Manager (shorts-env)
   tick : cli tick every 30 min, every user            ─┤  state on the VM disk: /opt/shorts/state
                                                         └► Cloud Storage gs://shorts-videos-<project>/users/<id>/<ep>/…
