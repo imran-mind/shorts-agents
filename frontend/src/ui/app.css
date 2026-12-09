@@ -381,3 +381,29 @@ img.av{object-fit:cover;background:var(--card)}
 .legal li{margin:4px 0}
 .legal .draft{color:#b45309}
 .legal-links{margin-top:8px}
+/* E18: Audio settings and the voice recorder */
+.stack{display:flex;flex-direction:column;gap:16px}
+#aset .ok{color:var(--mintInk)}
+#aset .akey{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+#aset .akey .how{margin:0 0 6px;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+#aset .akey label{font-weight:600;font-size:14px}
+#aset .keyrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#aset .keyrow input{flex:1 1 220px;min-width:0;font:inherit;font-size:15px;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+#aset .keyrow .kbtn{min-height:42px;padding:0 14px}
+#aset .ksaved{font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+#aset .ksaved.unset{color:var(--bad)}
+.clone{margin-top:18px;padding-top:14px;border-top:1.5px dashed var(--line)}
+.clone h4{margin:0 0 4px;font-size:16px}
+.rec blockquote{margin:10px 0;padding:12px 14px;border-left:4px solid var(--mint);background:var(--code);border-radius:0 10px 10px 0;font-size:17px;line-height:1.6}
+.rec .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:8px 0;cursor:pointer}
+.rec .check input{width:20px;height:20px;margin-top:2px;flex:none}
+.recbar{margin-top:10px}
+.rectime{font-variant-numeric:tabular-nums;font-weight:600;min-width:92px}
+.meter{flex:1 1 120px;max-width:240px;height:10px;border-radius:999px;border:1.5px solid var(--ink);overflow:hidden}
+.meter>span{display:block;height:100%;background:var(--mint);transition:width .08s linear}
+.recdot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:6px;animation:recblink 1s steps(2) infinite}
+@keyframes recblink{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.recdot::before{animation:none}.meter>span{transition:none}}
+.playback{margin-top:10px}
+.playback audio{width:100%;max-width:420px}
+#aset select{width:100%;max-width:100%}

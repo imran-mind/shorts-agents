@@ -1,0 +1,335 @@
+// Audio settings (E18): which voice speaks the videos, and everything that voice needs, in one place.
+// - Kokoro: free, nothing to set.
+// - Google: its English and Hinglish voices and the user's Google key.
+// - Fish Audio / Sarvam: the user's key, the Fish model, and their own cloned voice. They read a paragraph aloud here;
+//   the recording goes once to the provider and only the provider's id is kept.
+// Module level (frontend rule 8): the 2 s state poll never remounts these forms or the recorder.
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { ApiMessage, AppState, CloneProvider, KeysBody, Profile, SecretValue, SettingsBody, VoiceCloned } from "@contract";
+import { useAppState } from "../../api/AppState.tsx";
+import { post, postAudio, q } from "../../api/client.ts";
+import { Button } from "../../ui/Button.tsx";
+import { canClone, ENGINE_NEEDS, isEngine, voiceNow, type EngineId } from "../../lib/voice.ts";
+import { clock, encodeWav, level, resample } from "../../lib/wav.ts";
+import { dayLabel } from "../../lib/format.ts";
+
+type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
+type Choice = { engine: EngineId; fishModel: string; voice: string; hinglishVoice: string };
+const choiceOf = (p: Profile): Choice => ({ engine: isEngine(p.engine) ? p.engine : "kokoro", fishModel: p.fishModel, voice: p.voice, hinglishVoice: p.hinglishVoice });
+const changed = (a: Choice, b: Choice) => (Object.keys(a) as (keyof Choice)[]).filter((k) => a[k] !== b[k]);
+const voiceName = (v: string) => v.split("-").pop() ?? v; // en-IN-Chirp3-HD-Fenrir → Fenrir
+
+const SIGNUP: Record<"google" | "fish" | "sarvam", string[]> = {
+  google: ["In Google Cloud console (your project), enable the Cloud Text-to-Speech API.", "Credentials → Create credentials → API key, restrict it to the Text-to-Speech API, and paste it below. Google bills your project."],
+  fish: ["Sign up at fish.audio, then open API keys (fish.audio/app/api-keys) and create a key.", "Paste it below. The S3 Pro Free model costs nothing (fair use); the Pro models bill your Fish account."],
+  sarvam: ["Sign up at dashboard.sarvam.ai (new accounts get free credits) and create an API key.", "Paste it below. Sarvam bills your account per character; voice cloning there is in beta."],
+};
+
+export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; own: boolean }) {
+  const { refresh } = useAppState();
+  const fromServer = choiceOf(p);
+  const [saved, setSaved] = useState(fromServer);
+  const [cur, setCur] = useState(fromServer);
+  const [typed, setTyped] = useState<string | null>(null); // a key being typed (Change, or none saved yet)
+  const [shown, setShown] = useState<string | null>(null);
+  const [note, setNote] = useState<Note>(null);
+  const [saving, setSaving] = useState(false);
+  const dirty = changed(cur, saved);
+  // New values from the server replace the form only while there are no unsaved choices.
+  const serverKey = JSON.stringify(fromServer);
+  useEffect(() => {
+    if (changed(cur, saved).length) return;
+    setSaved(fromServer);
+    setCur(fromServer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverKey]);
+
+  const needs = ENGINE_NEEDS[cur.engine];
+  const key = needs.key;
+  const masked = key ? state.secrets.keys.find((k) => k.name === key.name && k.set)?.masked : undefined;
+  const editing = !!key && own && (!masked || typed !== null);
+  const newKey = typed?.trim() ?? "";
+  const now = voiceNow(p.engine, state.connections, p.clones);
+  const status: Note = dirty.length ? { text: `Unsaved changes (${dirty.length})`, cls: "warn" } : note;
+
+  const pick = <K extends keyof Choice>(k: K, v: Choice[K]) => {
+    setNote(null);
+    setCur((c) => ({ ...c, [k]: v }));
+    if (k === "engine") {
+      setTyped(null);
+      setShown(null);
+    }
+  };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dirty.length && !newKey) return;
+    setSaving(true);
+    try {
+      if (key && own && newKey) await post<ApiMessage>("/api/connections/keys", { values: { [key.name]: newKey } } satisfies KeysBody);
+      if (dirty.length) await post<ApiMessage>("/api/settings", Object.fromEntries(dirty.map((k) => [k, cur[k]])) as SettingsBody);
+      setSaved(cur);
+      setTyped(null);
+      setShown(null);
+      setNote({ text: dirty.length ? `Saved: ${needs.name} voices your next new video.` : `Saved: your ${key?.label ?? "settings"}.`, cls: "ok" });
+      await refresh();
+    } catch (x) {
+      setNote({ text: `Not saved: ${(x as Error).message}`, cls: "err" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const show = async () => {
+    if (!key) return;
+    try {
+      setShown((await post<SecretValue>(`/api/secret${q({ name: key.name })}`)).value);
+    } catch (x) {
+      setNote({ text: (x as Error).message, cls: "err" });
+    }
+  };
+  const removeKey = async () => {
+    if (!key) return;
+    try {
+      await post<ApiMessage>("/api/connections/keys", { values: { [key.name]: null } } satisfies KeysBody);
+      setTyped(null);
+      setShown(null);
+      setNote({ text: `Removed: your ${key.label}. Videos use the free Kokoro voice until you add one.`, cls: "ok" });
+      await refresh();
+    } catch (x) {
+      setNote({ text: (x as Error).message, cls: "err" });
+    }
+  };
+
+  return (
+    <section className="panel" id="aset" aria-label="Audio settings">
+      <h3>Audio settings</h3>
+      <p className="small">
+        Who speaks your videos. Now: <b id="a-now" className={now.on ? "ok" : ""}>{now.text}</b>
+      </p>
+      <form id="a-form" onSubmit={save}>
+        <dl className="facts">
+          <div style={{ gridColumn: "1/-1" }}>
+            <dt><label htmlFor="a-engine">Voice</label></dt>
+            <dd>
+              <select id="a-engine" value={cur.engine} onChange={(e) => pick("engine", e.target.value as EngineId)}>
+                {p.engines.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+              </select>
+            </dd>
+          </div>
+          {cur.engine === "google" && (
+            <>
+              <div><dt><label htmlFor="a-voice">English voice</label></dt><dd>
+                <select id="a-voice" value={cur.voice} onChange={(e) => pick("voice", e.target.value)}>{p.voices.english.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Indian English male`}</option>)}</select>
+              </dd></div>
+              <div><dt><label htmlFor="a-hvoice">Hinglish voice</label></dt><dd>
+                <select id="a-hvoice" value={cur.hinglishVoice} onChange={(e) => pick("hinglishVoice", e.target.value)}>{p.voices.hinglish.map((v) => <option key={v} value={v}>{`${voiceName(v)} · Hindi male`}</option>)}</select>
+              </dd></div>
+            </>
+          )}
+          {cur.engine === "fish" && (
+            <div style={{ gridColumn: "1/-1" }}><dt><label htmlFor="a-fish-model">Fish Audio model</label></dt><dd>
+              <select id="a-fish-model" value={cur.fishModel} onChange={(e) => pick("fishModel", e.target.value)}>{p.fishModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            </dd></div>
+          )}
+        </dl>
+        {cur.engine === "kokoro" && <p className="small" id="a-kokoro">Kokoro is free and runs on the server: a clear voice, but it sounds like a voice assistant. Pick Fish Audio or Sarvam to speak with your own voice.</p>}
+        {cur.engine === "sarvam" && p.language === "hinglish" && (
+          <p className="small warn" id="a-sarvam-roman">Sarvam reads Hindi best in Devanagari; your Hinglish scripts are in Roman letters, so Fish Audio may sound more natural.</p>
+        )}
+
+        {key && cur.engine !== "kokoro" && (
+          <div className="akey">
+            <ol className="how">{SIGNUP[cur.engine as "google" | "fish" | "sarvam"].map((s) => <li key={s}>{s}</li>)}</ol>
+            <label htmlFor="a-key">{key.label}</label>
+            {own ? (
+              <>
+                <div className="keyrow">
+                  <input
+                    id="a-key"
+                    type={editing ? "password" : "text"}
+                    readOnly={!editing}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={editing ? (typed ?? "") : (shown ?? masked ?? "")}
+                    placeholder={key.ph}
+                    onChange={(e) => setTyped(e.target.value)}
+                  />
+                  {!editing && (shown ? <button type="button" className="kbtn" id="a-key-hide" onClick={() => setShown(null)}>Hide</button> : <Button className="kbtn" id="a-key-show" action={show}>Show</Button>)}
+                  {!editing && <button type="button" className="kbtn" id="a-key-change" onClick={() => setTyped("")}>Change</button>}
+                  {editing && masked && <button type="button" className="kbtn" id="a-key-cancel" onClick={() => setTyped(null)}>Cancel</button>}
+                </div>
+                <span className={`ksaved${masked ? "" : " unset"}`} id="a-key-state">{masked ? "Saved in your account (encrypted)" : `No ${needs.name} key saved yet`}</span>
+              </>
+            ) : (
+              <p className="small" id="a-key-state">{state.connections[key.conn] ? "Set in backend/.env" : `Not set: add ${key.name} to backend/.env`}</p>
+            )}
+          </div>
+        )}
+
+        <div className="bar" style={{ marginTop: 12 }}>
+          <Button main type="submit" id="a-save" aria-label="Save audio settings" disabled={!dirty.length && !newKey} busy={saving}>Save</Button>
+          {dirty.length > 0 && <button type="button" id="a-undo" onClick={() => (setCur(saved), setNote(null))}>Discard changes</button>}
+          {own && masked && !dirty.length && (
+            <Button id="a-key-remove" onClick={(e) => !confirm(`Remove your ${key?.label}?`) && e.preventDefault()} action={removeKey}>Remove key</Button>
+          )}
+          <span className={`small${status ? ` ${status.cls}` : ""}`} id="a-msg" role="status">{status?.text ?? ""}</span>
+        </div>
+      </form>
+
+      {needs.clone && !dirty.includes("engine") && (
+        <CloneVoice provider={needs.clone} name={needs.name} p={p} keySaved={!!state.connections[key!.conn]} />
+      )}
+      {needs.clone && dirty.includes("engine") && <p className="small" id="a-clone-later">Save first, then record your voice for {needs.name} here.</p>}
+    </section>
+  );
+}
+
+type Phase = "idle" | "recording" | "recorded" | "sending";
+
+/** The user's cloned voice at one provider: its status, and the recorder that makes it. */
+function CloneVoice({ provider, name, p, keySaved }: { provider: CloneProvider; name: string; p: Profile; keySaved: boolean }) {
+  const { refresh } = useAppState();
+  const clone = p.clones[provider];
+  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [seconds, setSeconds] = useState(0);
+  const [meter, setMeter] = useState(0);
+  const [consent, setConsent] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const wav = useRef<Uint8Array | null>(null);
+  const rec = useRef<{ stop(): void } | null>(null);
+  const limits = p.cloneSeconds;
+
+  // Leaving the page stops the microphone and frees the recording.
+  useEffect(() => () => rec.current?.stop(), []);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+
+  const start = async () => {
+    setNote(null);
+    if (!navigator.mediaDevices?.getUserMedia) return setNote({ text: "This browser can't record here: open the dashboard over https (or on this computer) in Chrome, Edge, Firefox or Safari.", cls: "err" });
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (x) {
+      const n = (x as DOMException).name;
+      return setNote({
+        text: n === "NotAllowedError" ? "The browser blocked the microphone: allow it (the icon next to the address bar), then press Record again." : n === "NotFoundError" ? "No microphone found: plug one in and try again." : `The microphone didn't start: ${(x as Error).message}`,
+        cls: "err",
+      });
+    }
+    const ctx = new AudioContext();
+    const src = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks: Float32Array[] = [];
+    let samples = 0;
+    let stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      node.disconnect();
+      src.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      void ctx.close();
+      rec.current = null;
+      const file = encodeWav(resample(chunks, ctx.sampleRate));
+      wav.current = file;
+      setUrl(URL.createObjectURL(new Blob([new Uint8Array(file)], { type: "audio/wav" })));
+      setMeter(0);
+      setPhase("recorded");
+    };
+    node.onaudioprocess = (e) => {
+      const d = new Float32Array(e.inputBuffer.getChannelData(0));
+      chunks.push(d);
+      samples += d.length;
+      const s = samples / ctx.sampleRate;
+      setSeconds(s);
+      setMeter(level(d));
+      if (s >= limits.max) stop();
+    };
+    src.connect(node);
+    node.connect(ctx.destination); // the node writes nothing to its output, so nothing is played back
+    rec.current = { stop };
+    wav.current = null;
+    setUrl(null);
+    setSeconds(0);
+    setPhase("recording");
+  };
+
+  const send = async () => {
+    if (!wav.current) return;
+    setPhase("sending");
+    try {
+      const r = await postAudio<VoiceCloned>(`/api/voice/clone${q({ provider, consent: "1", lang: p.language })}`, wav.current);
+      setNote({ text: r.message, cls: "ok" });
+      wav.current = null;
+      setUrl(null);
+      setPhase("idle");
+      setOpen(false);
+      setConsent(false);
+      await refresh();
+    } catch (x) {
+      setNote({ text: (x as Error).message, cls: "err" });
+      setPhase("recorded");
+    }
+  };
+  const remove = async () => {
+    try {
+      setNote({ text: (await post<ApiMessage>(`/api/voice/remove${q({ provider })}`)).message, cls: "ok" });
+      await refresh();
+    } catch (x) {
+      setNote({ text: (x as Error).message, cls: "err" });
+    }
+  };
+
+  const blocked = canClone(seconds, consent, limits);
+  const recorder = open || !clone;
+  return (
+    <div className="clone" id="a-clone" data-provider={provider}>
+      <h4>Your voice at {name}</h4>
+      <p className="small" id="a-clone-state">
+        {clone ? <>Cloned on <b>{dayLabel(clone.at)}</b>: new videos speak with it.</> : "Not cloned yet: until you record it, videos use the free Kokoro voice."}
+      </p>
+      {clone && !open && (
+        <div className="bar">
+          <button type="button" id="a-rerecord" onClick={() => setOpen(true)} disabled={!keySaved}>Record again</button>
+          <Button id="a-clone-remove" onClick={(e) => !confirm(`Delete your cloned voice at ${name}? Videos use the free Kokoro voice until you record it again.`) && e.preventDefault()} action={remove}>Remove my voice</Button>
+        </div>
+      )}
+      {recorder && !keySaved && <p className="small warn" id="a-clone-nokey">Save your {name} key above first, then record your voice here.</p>}
+      {recorder && keySaved && (
+        <div className="rec">
+          <p className="small">Find a quiet room, hold the microphone about a hand's width away, and read this aloud at your normal pace (about {Math.round(limits.min * 2)} seconds):</p>
+          <blockquote id="a-para" lang={p.language === "hinglish" ? "hi-Latn" : "en"}>{p.cloneParagraphs[p.language]}</blockquote>
+          <label className="check">
+            <input type="checkbox" id="a-consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={phase === "sending"} />
+            <span>This is my own voice. I agree to send this recording to {name} to make a private copy of my voice, used only for my videos. I can delete it here at any time.</span>
+          </label>
+          <div className="bar recbar">
+            {phase !== "recording" ? (
+              <button type="button" className="main" id="a-rec" onClick={() => void start()} disabled={phase === "sending"}>{phase === "recorded" ? "Record again" : "Record"}</button>
+            ) : (
+              <button type="button" className="main" id="a-stop" onClick={() => rec.current?.stop()}>Stop</button>
+            )}
+            <span className="rectime" id="a-time" aria-live="off">{clock(seconds)} / {clock(limits.max)}</span>
+            <span className="meter" aria-hidden="true"><span style={{ width: `${Math.round(meter * 100)}%` }} /></span>
+            {phase === "recording" && <span className="small recdot" id="a-recording">Recording…</span>}
+          </div>
+          {url && phase !== "recording" && (
+            <div className="playback">
+              <audio id="a-play" controls src={url} />
+            </div>
+          )}
+          {phase !== "recording" && wav.current && (
+            <div className="bar">
+              <Button main id="a-clone-send" disabled={!!blocked} action={send}>Use this recording</Button>
+              {clone && <button type="button" id="a-rec-cancel" onClick={() => (setOpen(false), setPhase("idle"), setUrl(null))}>Cancel</button>}
+              {blocked && <span className="small" id="a-clone-why">{blocked}</span>}
+            </div>
+          )}
+          {phase === "sending" && <p className="small" id="a-sending">Sending your recording to {name}…</p>}
+        </div>
+      )}
+      {note && <p className={`small ${note.cls}`} id="a-clone-msg" role="status">{note.text}</p>}
+    </div>
+  );
+}

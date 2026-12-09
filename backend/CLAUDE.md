@@ -38,6 +38,7 @@ tts/.venv/Scripts/python -m pip install torch --index-url https://download.pytor
 tts/.venv/Scripts/python -m pip install "kokoro>=0.9.4" soundfile "misaki[en]"
 tts/.venv/Scripts/python tts/voice.py <eNN>      # voice WAV + word timings (Kokoro)
 # add --engine google --voice en-IN-Chirp3-HD-Fenrir for Google (needs GOOGLE_TTS_API_KEY in the environment)
+# E18: --engine fish --voice <clone id> --model s3-pro-free --lang en-IN (FISH_AUDIO_API_KEY), --engine sarvam --voice <id> --lang hi-IN (SARVAM_API_KEY)
 npx remotion studio                              # preview episodes and the scene galleries
 node scripts/sheet.mjs <eNN>                     # contact sheet to out/review/<eNN>.jpg
 node scripts/render.mjs <eNN>                    # render MP4 to video/out/
@@ -72,8 +73,11 @@ src/
     mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
     auth.ts              # login with an email code: code/session rules, AuthStore (MongoDB in db.ts, memory in tests)
     users.ts             # several users (E14): email → user, a store and data folder per user, job env, the job limit
-    secrets.ts           # each user's own keys (YouTube app, Claude, OpenAI, Telegram, Google voice), AES-256-GCM with SECRETS_KEY
+    secrets.ts           # each user's own keys (YouTube app, Claude, OpenAI, Telegram, Google voice, Fish Audio, Sarvam), AES-256-GCM with SECRETS_KEY
     keycheck.ts          # E17: Check my keys: one cheap read per key, plain advice, never a key's value
+    voices.ts            # E18: voice engines, Fish models, clone providers, their key names, the read-aloud paragraphs (no imports)
+    voiceclone.ts        # E18: the ONLY module that calls Fish Audio / Sarvam cloning: clone a WAV, delete a clone
+    wav.ts               # E18: read, check and slice a 16-bit mono PCM WAV
     ytconnect.ts         # Connect YouTube in the browser: web OAuth, the user's own channel (mine=true)
   api/                   # the HTTP API for the dashboard (JSON only; no HTML)
     server.ts            # node:http routes, security checks, jobs
@@ -104,7 +108,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
 7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
-8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`), `SMTP_PASS` (the Gmail app password for login codes). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
+8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`), `SMTP_PASS` (the Gmail app password for login codes). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The API never calls YouTube.** The tick job saves stats snapshots; the API reads local data only.
 10. **The API contract is `src/api/types.ts`.** A new or changed route updates that file, `server.ts`, `test/contract.test.ts` / `test/dashboard.test.ts`, and the frontend client in the same change. `types.ts` has no imports.
 
@@ -142,7 +146,8 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Telegram**: accept updates only from `TELEGRAM_CHAT_ID`; persist the update offset to `data/telegram-offset.json`.
 - **YouTube quota**: cache research results for the day; avoid repeated `search.list` calls (expensive). Respect the default 10,000 units/day.
 - **Browser research** (if used): reject cookie dialogs, never sign in, read only public pages.
-- **Several users (E14)**: inside `routes()` use the request's `c.store`/`c.env`, never `deps.store`; jobs go through `start(c, …)` (the user's folder, keys and the one-video limit; E17: a video that can't start yet waits in the line, `drain()` starts it); `/media` stays limited to the user's files; app keys and the CLI's `login` are the owner's only; a user's job never gets the owner's Telegram keys. **E16:** with login on, every user, the owner too, runs only on their own saved keys (`/api/connections/keys`: YouTube app, Claude, OpenAI, Telegram, Google voice (else Kokoro); the owner's `.env` ones are copied in once by `importOwnerKeys`); `envFor` removes `.env`'s and sets `SHORTS_OWN_KEYS=1` (`cli.ts` then never re-adds them from `.env`), and `ask()`/`work()` stop with "Add your … API key in Profile → Connections" (`needKey`) instead of using the machine's Claude login. A call made inside the API process passes `env: c.env, llm: c.store.cfg().llm`. A user is shown only the keys in `c.own`.
+- **Several users (E14)**: inside `routes()` use the request's `c.store`/`c.env`, never `deps.store`; jobs go through `start(c, …)` (the user's folder, keys and the one-video limit; E17: a video that can't start yet waits in the line, `drain()` starts it); `/media` stays limited to the user's files; app keys and the CLI's `login` are the owner's only; a user's job never gets the owner's Telegram keys. **E16:** with login on, every user, the owner too, runs only on their own saved keys (`/api/connections/keys`: YouTube app, Claude, OpenAI, Telegram; E18: the Google, Fish Audio or Sarvam voice key is saved from Profile → Audio settings (else Kokoro); the owner's `.env` ones are copied in once by `importOwnerKeys`); `envFor` removes `.env`'s and sets `SHORTS_OWN_KEYS=1` (`cli.ts` then never re-adds them from `.env`), and `ask()`/`work()` stop with "Add your … API key in Profile → Connections" (`needKey`) instead of using the machine's Claude login. A call made inside the API process passes `env: c.env, llm: c.store.cfg().llm`. A user is shown only the keys in `c.own`.
+- **Your own voice (E18)**: `POST /api/voice/clone?provider=fish|sarvam&consent=1&lang=` takes a raw `audio/wav` body (`readAudio`, ≤ 8 MB, 20–120 s), only with consent and the user's own key; the recording stays in memory and is never written or logged. Only `video.clones[provider] = { id, at, consentAt }` is saved, and `/api/state` shows dates only, never the id. A new clone deletes the old one at the provider; `POST /api/voice/remove` deletes it. `newUserConfig` never copies a clone. Provider errors are advice and never contain the key.
 - **Login (E13)**: with `deps.auth` set (MongoDB + SMTP), every route except `/api/auth/*` needs a session: a new route goes in `routes()` in `server.ts`, behind the check, never in `authRoutes()` unless it is part of signing in. Never store, log or return a code or session token in plain text (hashes only); never put the SMTP password in an error.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 

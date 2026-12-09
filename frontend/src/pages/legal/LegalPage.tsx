@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { LegalPageId } from "../../lib/legal.ts";
 
-const UPDATED = "6 December 2026";
+const UPDATED = "9 December 2026";
 
 function Privacy(): ReactNode {
   return (
@@ -12,18 +12,29 @@ function Privacy(): ReactNode {
       <ul>
         <li><b>Your email address</b>, to send you login codes and to know which videos and settings are yours.</li>
         <li>
-          <b>Your keys</b> (YouTube app, Claude or OpenAI, the Google voice, Telegram), only the ones you add. They are stored encrypted, shown back to you
+          <b>Your keys</b> (YouTube app, Claude or OpenAI, the Google voice, Fish Audio or Sarvam, Telegram), only the ones you add. They are stored encrypted, shown back to you
           only masked, and used only for your own videos. Nobody else's videos ever use them.
         </li>
         <li><b>Your channel profile and settings</b>: name, niche, audience, schedule, and the ideas you add.</li>
         <li><b>Your videos' records</b>: scripts, costs and results. The video files themselves are deleted a day after they're done.</li>
         <li>When you connect YouTube, a <b>YouTube login token</b> for your channel, kept in your own folder on the server.</li>
+        <li>
+          If you clone your voice, only <b>the id of your cloned voice</b> at the provider you picked (Fish Audio or Sarvam), and when you agreed to it.
+          The recording itself is never saved here.
+        </li>
       </ul>
       <h2>What we send elsewhere</h2>
       <p>
-        To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude or OpenAI), the voice text to Google (when you add a Google
-        voice key), and your videos to your own YouTube channel and Telegram. Each of those services bills you on your own account and handles the data
+        To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude or OpenAI), the voice text to Google, Fish Audio or Sarvam (the
+        voice you pick, with your own key), and your videos to your own YouTube channel and Telegram. Each of those services bills you on your own account and handles the data
         under its own privacy policy.
+      </p>
+      <h2>Your voice</h2>
+      <p>
+        Cloning is your choice, and only for your own voice. You read a short paragraph in your browser; the recording is sent once to
+        the provider you picked, with your own key, to make a private voice used only for your videos, and is then dropped. Remove my
+        voice (Profile → Audio settings) deletes the cloned voice at the provider. The provider handles the recording under its own
+        privacy policy.
       </p>
       <h2>What we don't do</h2>
       <p>We don't sell your data, show ads, or share your email. We don't post to your channel or reply to comments without your approval.</p>

@@ -9,6 +9,7 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
+import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, FISH_MODELS } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
 import { OPENAI_MODELS } from "../lib/openai.ts";
 import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
@@ -32,6 +33,9 @@ export interface Connections {
   youtubeLogin: boolean;
   telegram: boolean;
   googleVoice: boolean;
+  /** E18: a key for each cloned-voice provider. */
+  fishVoice: boolean;
+  sarvamVoice: boolean;
 }
 
 export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connections {
@@ -40,6 +44,8 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
     youtubeLogin: !!env.YT_CLIENT_ID && !!env.YT_CLIENT_SECRET && existsSync(join(dataDir, "youtube-token.json")),
     telegram: !!env.TELEGRAM_BOT_TOKEN && !!env.TELEGRAM_CHAT_ID,
     googleVoice: !!env.GOOGLE_TTS_API_KEY,
+    fishVoice: !!env.FISH_AUDIO_API_KEY,
+    sarvamVoice: !!env.SARVAM_API_KEY,
   };
 }
 
@@ -60,7 +66,7 @@ export function spendThisMonth(store: Pick<Store, "allRuns" | "runState">, now: 
 }
 
 /** The .env keys the Profile page shows (masked; Show asks /api/secret on this computer). */
-export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const;
+export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 /** "AIzaSyD…7Qx2" → "AIza••••••••7Qx2"; short values are all dots, so they never show. */
@@ -238,6 +244,11 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       voices: VOICES,
       engine: cfg.video.engine,
       engines: VOICE_ENGINES,
+      fishModel: cfg.video.fishModel,
+      fishModels: FISH_MODELS,
+      cloneParagraphs: CLONE_PARAGRAPHS,
+      cloneSeconds: { min: CLONE_MIN_SECONDS, max: CLONE_MAX_SECONDS },
+      clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at }])),
       renderer: cfg.video.renderer,
       renderers: RENDERERS,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,

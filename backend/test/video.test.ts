@@ -94,10 +94,28 @@ test("voice: Google with GOOGLE_TTS_API_KEY, Kokoro (with a note) without it", (
   assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }), { args: ["tts/voice.py", "e05", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir"] });
   const none = voiceArgs("e05", v, {});
   assert.deepEqual(none.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
-  assert.match(none.note ?? "", /no Google voice key \(Profile → Connections\), so the free Kokoro voice af_heart/);
-  assert.deepEqual(voiceArgs("e05", { ...v, engine: "kokoro", voice: "hm_omega" }, {}), { args: ["tts/voice.py", "e05", "--voice", "hm_omega"] });
+  assert.equal(none.note, "no Google voice key (Profile → Audio settings), so the free Kokoro voice af_heart voiced it instead of en-IN-Chirp3-HD-Fenrir");
+  // Kokoro speaks with its own voice, never a Google name.
+  assert.deepEqual(voiceArgs("e05", { ...v, engine: "kokoro", kokoroVoice: "hm_omega" }, {}), { args: ["tts/voice.py", "e05", "--voice", "hm_omega"] });
   // Hinglish videos use the Hinglish voice.
   assert.deepEqual(voiceArgs("e05", v, { GOOGLE_TTS_API_KEY: "k" }, "hinglish").args.slice(-1), ["hi-IN-Chirp3-HD-Fenrir"]);
+});
+
+test("voice (E18): Fish Audio and Sarvam speak with the user's clone, given the key and a clone; else Kokoro says what's missing", () => {
+  const base = { voice: "en-IN-Chirp3-HD-Fenrir", kokoroVoice: "af_heart", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };
+  const clones = { fish: { id: "fish-model-1" }, sarvam: { id: "svc-123" } };
+  const fish = { ...base, engine: "fish" as const, fishModel: "s2.1-pro" as const, clones };
+  assert.deepEqual(voiceArgs("e05", fish, { FISH_AUDIO_API_KEY: "f" }).args, ["tts/voice.py", "e05", "--engine", "fish", "--voice", "fish-model-1", "--model", "s2.1-pro", "--lang", "en-IN"]);
+  assert.deepEqual(voiceArgs("e05", { ...fish, fishModel: undefined }, { FISH_AUDIO_API_KEY: "f" }, "hinglish").args.slice(-4), ["--model", "s3-pro-free", "--lang", "hi-IN"]);
+  const sarvam = { ...base, engine: "sarvam" as const, clones };
+  assert.deepEqual(voiceArgs("e05", sarvam, { SARVAM_API_KEY: "s" }, "hinglish"), { args: ["tts/voice.py", "e05", "--engine", "sarvam", "--voice", "svc-123", "--lang", "hi-IN"] });
+
+  const noKey = voiceArgs("e05", fish, { SARVAM_API_KEY: "s" });
+  assert.deepEqual(noKey.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
+  assert.equal(noKey.note, "no Fish Audio key (Profile → Audio settings), so the free Kokoro voice af_heart voiced it");
+  const noClone = voiceArgs("e05", { ...sarvam, clones: { fish: clones.fish } }, { SARVAM_API_KEY: "s" });
+  assert.deepEqual(noClone.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);
+  assert.equal(noClone.note, "no cloned voice at Sarvam yet (Profile → Audio settings → record your voice), so the free Kokoro voice af_heart voiced it");
 });
 
 test("video: without the Google key the run notes the Kokoro fallback", async (t) => {

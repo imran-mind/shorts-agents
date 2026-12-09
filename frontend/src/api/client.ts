@@ -59,15 +59,20 @@ let afterWrite: (() => void) | null = null;
 export const onWriteEnd = (f: () => void) => void (afterWrite = f);
 
 export async function post<T>(path: string, body: unknown = {}): Promise<T> {
+  return send<T>(path, "application/json", JSON.stringify(body ?? {}));
+}
+
+/** E18: a recording (audio/wav) for voice cloning, as a write like any other. */
+export async function postAudio<T>(path: string, wav: Uint8Array): Promise<T> {
+  return send<T>(path, "audio/wav", new Blob([new Uint8Array(wav)], { type: "audio/wav" }));
+}
+
+async function send<T>(path: string, type: string, body: BodyInit): Promise<T> {
   inflight++;
   emit();
   const t0 = Date.now();
   try {
-    const r = await fetch(API + path, {
-      method: "POST",
-      headers: { [DASHBOARD_HEADER]: "1", "content-type": "application/json" },
-      body: JSON.stringify(body ?? {}),
-    });
+    const r = await fetch(API + path, { method: "POST", headers: { [DASHBOARD_HEADER]: "1", "content-type": type }, body });
     checkSession(path, r);
     return await parse<T>(r);
   } finally {

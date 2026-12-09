@@ -459,7 +459,14 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
     case "check-keys": {
       // E17: one cheap call per saved key (this user's job env), one line each; never a key's value.
       const yt = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
-      const checks = await checkKeys({ env: process.env, provider: store.cfg().llm.provider, youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() } });
+      const { video, llm } = store.cfg();
+      const clones = Object.fromEntries(Object.entries(video.clones).map(([p, c]) => [p, c.id]));
+      const checks = await checkKeys({
+        env: process.env,
+        provider: llm.provider,
+        voice: { engine: video.engine, clones },
+        youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() },
+      });
       console.log(keyReport(checks));
       return;
     }

@@ -3,9 +3,10 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /** The names a user may save (their values go into that user's job environment). */
-export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY"] as const;
+export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY"] as const;
 /** The names before the Google voice became a user key: what an older "copied from .env" record covered. */
-export const IMPORTED_BEFORE_VOICE = USER_SECRET_NAMES.filter((n) => n !== "GOOGLE_TTS_API_KEY");
+// A fixed list (E18): names added later (the Google voice, Fish Audio, Sarvam) are copied from .env once, even for older records.
+export const IMPORTED_BEFORE_VOICE: readonly UserSecretName[] = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 /** E16: a user other than the owner uses only their own keys: the owner's .env values of these never reach their jobs. */
 export const OWN_ONLY_NAMES = USER_SECRET_NAMES;
 /** Telegram, removed together. */
@@ -58,5 +59,8 @@ export function checkSecret(name: UserSecretName, value: string): string | null 
   if (name === "GOOGLE_TTS_API_KEY" && !/^AIza[0-9A-Za-z_-]{35}$/.test(value)) return "The Text-to-Speech API key starts with AIza and has 39 characters (Google Cloud → Credentials → API key, with the Cloud Text-to-Speech API enabled)";
   if (name === "ANTHROPIC_API_KEY" && !/^sk-ant-[A-Za-z0-9_-]{20,200}$/.test(value)) return "A Claude API key starts with sk-ant- (console.anthropic.com → API keys)";
   if (name === "OPENAI_API_KEY" && (!/^sk-[A-Za-z0-9_-]{20,200}$/.test(value) || value.startsWith("sk-ant-"))) return "An OpenAI API key starts with sk- (platform.openai.com → API keys)";
+  // E18: neither provider documents a key format; only a plain token is accepted.
+  if (name === "FISH_AUDIO_API_KEY" && !/^[A-Za-z0-9_.-]{20,200}$/.test(value)) return "That doesn't look like a Fish Audio API key (fish.audio → API keys: letters and digits, no spaces)";
+  if (name === "SARVAM_API_KEY" && !/^[A-Za-z0-9_.-]{20,200}$/.test(value)) return "That doesn't look like a Sarvam API key (dashboard.sarvam.ai → API keys: letters and digits, no spaces)";
   return null;
 }

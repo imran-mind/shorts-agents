@@ -39,6 +39,9 @@ import { tokenPath } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
+import { CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, CLONE_PARAGRAPHS, isCloneProvider } from "../lib/voices.ts";
+import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
+import { readWav } from "../lib/wav.ts";
 
 export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id", "check-keys"] as const;
@@ -232,6 +235,26 @@ function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+/** E18: a recording for voice cloning: the raw body (audio/wav), at most `max` bytes, kept in memory only. */
+function readAudio(req: IncomingMessage, max: number): Promise<Uint8Array> {
+  return new Promise((done, fail) => {
+    const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+    if (type !== "audio/wav" && type !== "audio/x-wav") return fail(new Error("Send the recording as audio/wav"));
+    if (Number(req.headers["content-length"] ?? 0) > max) return fail(new Error("The recording is too big: keep it under 2 minutes"));
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        fail(new Error("The recording is too big: keep it under 2 minutes"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => done(new Uint8Array(Buffer.concat(chunks))));
+    req.on("error", fail);
+  });
+}
+
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
@@ -293,6 +316,8 @@ export function createDashboard(deps: ServerDeps): Server {
   // Each user's own job and last job (E14); a video job counts against the limit for everyone.
   const jobs = new Map<string, Job>();
   const lasts = new Map<string, { cmd: string; code: number | null; ended: string; log: string }>();
+  /** E18: users whose voice is being cloned right now (one at a time each). */
+  const cloning = new Set<string>();
 
   const spawnCli =
     deps.spawnCli ??
@@ -736,6 +761,67 @@ export function createDashboard(deps: ServerDeps): Server {
             });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/voice/clone") {
+        // E18: the user's recording → a private cloned voice at the provider. Only the provider's id is kept (in their
+        // settings); the audio stays in memory and is dropped. The previous clone at that provider is deleted.
+        const p = url.searchParams.get("provider");
+        const lang = url.searchParams.get("lang") === "hinglish" ? "hinglish" : "english";
+        if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
+        if (url.searchParams.get("consent") !== "1") return json(res, 400, { error: "Tick the box to confirm this is your own voice and you agree to clone it" });
+        const { key: keyName, label } = CLONE_KEYS[p];
+        const key = c.env[keyName]?.trim();
+        if (!key) return json(res, 400, { error: `Add your ${label} key first (Audio settings)` });
+        if (cloning.has(c.userId)) return json(res, 409, { error: "Your voice is already being cloned: wait for it to finish" });
+        cloning.add(c.userId);
+        return void readAudio(req, CLONE_MAX_BYTES)
+          .then(async (audio) => {
+            let seconds: number;
+            try {
+              seconds = readWav(audio).seconds;
+            } catch (e) {
+              return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+            }
+            if (seconds < CLONE_MIN_SECONDS) return json(res, 400, { error: `The recording is ${Math.round(seconds)} s: read the whole paragraph (at least ${CLONE_MIN_SECONDS} s)` });
+            if (seconds > CLONE_MAX_SECONDS + 1) return json(res, 400, { error: `The recording is ${Math.round(seconds)} s: keep it under ${CLONE_MAX_SECONDS} s` });
+            const old = c.store.cfg().video.clones[p];
+            let id: string;
+            try {
+              ({ id } = await cloneVoice(p, audio, { key, title: `Shorts Agent · ${c.userId}`, transcript: CLONE_PARAGRAPHS[lang], language: lang === "hinglish" ? "hi-IN" : "en-IN", fetch: deps.fetch }));
+            } catch (e) {
+              return json(res, 502, { error: e instanceof Error ? e.message : String(e) });
+            }
+            const at = now().toISOString();
+            await c.store.updateConfig((raw) => {
+              const video = raw.video as { clones?: Record<string, unknown> };
+              raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { id, at, consentAt: at } } };
+            });
+            if (old && old.id !== id) await deleteVoice(p, old.id, { key, fetch: deps.fetch }).catch(() => undefined); // best effort: the new voice is saved
+            return json(res, 200, { message: `Your voice is cloned at ${label}: the next new video speaks with it`, at });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }))
+          .finally(() => cloning.delete(c.userId));
+      }
+      if (req.method === "POST" && url.pathname === "/api/voice/remove") {
+        // E18: delete the cloned voice at the provider, then forget its id. Without the key it can only be forgotten here.
+        const p = url.searchParams.get("provider");
+        if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
+        const { key: keyName, label } = CLONE_KEYS[p];
+        const old = c.store.cfg().video.clones[p];
+        if (!old) return json(res, 400, { error: `You have no cloned voice at ${label}` });
+        const key = c.env[keyName]?.trim();
+        return void (async () => {
+          let note = "";
+          if (key) await deleteVoice(p, old.id, { key, fetch: deps.fetch });
+          else note = ` (your ${label} key is gone, so delete the voice in your ${label} account too)`;
+          await c.store.updateConfig((raw) => {
+            const video = raw.video as { clones?: Record<string, unknown>; engine?: string };
+            const clones = { ...(video.clones ?? {}) };
+            delete clones[p];
+            raw.video = { ...video, clones };
+          });
+          return json(res, 200, { message: `Your cloned voice is deleted at ${label}${note}` });
+        })().catch((e: unknown) => json(res, 502, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/settings") {
         // The profile card's dropdowns: video language and length, saved (MongoDB or config.json) for the next new video.

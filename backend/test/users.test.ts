@@ -39,6 +39,12 @@ test("a new user's config: empty profile, none of the owner's lists, their own a
   assert.equal(c.archive.root, "../archive/users/u-abc");
   assert.equal(c.language, base.language); // app settings kept
   assert.equal(base.channel.length > 0, true); // the owner's config is untouched
+  // E18: the owner's cloned voice is never copied; a new user starts on Kokoro instead of the owner's clone.
+  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c" } } } };
+  const n = newUserConfig(cloned, "u-new");
+  assert.deepEqual([n.video.engine, n.video.clones], ["kokoro", {}]);
+  assert.equal(cloned.video.clones.fish?.id, "owner-voice");
+  assert.equal(newUserConfig({ ...base, video: { ...base.video, engine: "google" } }, "u-g").video.engine, "google");
 });
 
 test("secrets: sealed values open again; another key can't; bad values are refused", () => {
@@ -402,6 +408,14 @@ test("users: the owner's .env keys are copied into their saved keys once; a remo
   assert.equal((await later.envFor(boss)).YT_API_KEY, undefined); // the removed one stays removed
   await later.saveSecret("owner", "GOOGLE_TTS_API_KEY", null);
   assert.equal(await later.importOwnerKeys(), "");
+
+  // E18: the same for the Fish Audio key: a record made before E18 (its eight names) gets it copied once.
+  const fish = "fish-owner-key-0123456789abcdefgh";
+  await dir.setEnvImported("owner", new Date(), ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY"]);
+  const withFish = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: { ...env, FISH_AUDIO_API_KEY: fish } });
+  assert.match(await withFish.importOwnerKeys(), /copied your FISH_AUDIO_API_KEY from .env/);
+  assert.equal((await withFish.envFor(boss)).FISH_AUDIO_API_KEY, fish);
+  assert.equal(await withFish.importOwnerKeys(), "");
 
   // Other users never get the owner's keys from the import.
   const amy = await users.forEmail("amy@example.com");

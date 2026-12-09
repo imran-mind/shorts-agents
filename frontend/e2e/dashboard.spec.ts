@@ -177,29 +177,37 @@ test("the page runs no inline script (CSP script-src 'self')", async ({ page }) 
 
 test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {
   await page.goto("/#/profile");
-  const voice = page.locator("#set-voice");
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  // E18: the voice lives in Audio settings, under Video settings.
+  await expect(page.locator("#vset #set-voice")).toHaveCount(0);
+  const engine = page.locator("#a-engine");
+  await expect(engine.locator("option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)", "Fish Audio · your own cloned voice", "Sarvam · your own cloned voice (Indian languages)"]);
+  await expect(engine).toHaveValue("google");
+  const voice = page.locator("#a-voice");
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
   await expect(voice.locator("option")).toHaveCount(5);
-  await expect(page.locator("#set-engine option")).toHaveText(["Google Text-to-Speech (Chirp3-HD)", "Kokoro (local, free)"]);
   await expect(page.locator("#set-renderer option")).toHaveText(["Remotion · animated scenes"]);
   await expect(page.locator("#set-renderer")).toHaveValue("remotion");
   await voice.selectOption("en-IN-Chirp3-HD-Charon");
-  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
-  await page.locator("#set-engine").selectOption("kokoro");
-  await expect(page.locator("#set-kokoro")).toBeVisible();
-  await save.click();
-  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  await page.locator("#a-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
+  await expect(page.locator("#a-msg")).toHaveText("Unsaved changes (2)");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText("Saved: Google voices your next new video.");
+  await engine.selectOption("kokoro");
+  await expect(page.locator("#a-kokoro")).toBeVisible();
+  await expect(page.locator("#a-voice")).toHaveCount(0); // only the chosen voice's part shows
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText(/Saved: Kokoro/);
   await page.reload();
-  await expect(page.locator("#set-voice")).toHaveValue("en-IN-Chirp3-HD-Charon");
-  await expect(page.locator("#set-hvoice")).toHaveValue("hi-IN-Chirp3-HD-Orus");
-  await expect(page.locator("#set-engine")).toHaveValue("kokoro");
+  await expect(page.locator("#a-engine")).toHaveValue("kokoro");
+  await expect(page.locator("#a-now")).toHaveText("Free Kokoro voice");
   // Put them back.
-  await page.locator("#set-voice").selectOption("en-IN-Chirp3-HD-Fenrir");
-  await page.locator("#set-hvoice").selectOption("hi-IN-Chirp3-HD-Fenrir");
-  await page.locator("#set-engine").selectOption("google");
-  await save.click();
-  await expect(page.locator("#set-msg")).toHaveText(/Saved/);
+  await page.locator("#a-engine").selectOption("google");
+  await expect(page.locator("#a-voice")).toHaveValue("en-IN-Chirp3-HD-Charon");
+  await expect(page.locator("#a-hvoice")).toHaveValue("hi-IN-Chirp3-HD-Orus");
+  await page.locator("#a-voice").selectOption("en-IN-Chirp3-HD-Fenrir");
+  await page.locator("#a-hvoice").selectOption("hi-IN-Chirp3-HD-Fenrir");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText(/Saved/);
 
   // The fixture owner's .env had a YouTube API key and a Claude key: copied in, so the AI is ready; YouTube and Telegram aren't.
   await expect(page.locator('#conns li[data-conn="youtubeLogin"] .state')).toHaveText("Not connected");
@@ -772,18 +780,22 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#g-remove").click();
   await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
 
-  // Voice: the free Kokoro voice until the user adds their own Google Text-to-Speech key; Remove goes back to Kokoro.
+  // Voice (E18: in Audio settings): the free Kokoro voice until the user adds their own Google key; Remove goes back to Kokoro.
   const voice = page.locator('#conns [data-conn="voice"]');
   await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
-  await page.locator("#v-key").fill("not-a-key");
-  await page.locator("#v-save").click();
-  await expect(page.locator("#v-msg")).toContainText("starts with AIza");
-  await page.locator("#v-key").fill("AIzaSyVOICE-amy-key-abcdefghijklmnopq12");
-  await page.locator("#v-save").click();
+  await expect(page.locator("#voice-now")).toContainText("add your Google key");
+  await page.locator("#a-key").fill("not-a-key");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toContainText("starts with AIza");
+  await page.locator("#a-key").fill("AIzaSyVOICE-amy-key-abcdefghijklmnopq12");
+  await page.locator("#a-save").click();
   await expect(voice.locator(".state")).toHaveText("Google voice");
-  await expect(page.locator("#v-key-saved")).toContainText("AIza••••••••pq12");
-  await page.locator("#v-remove").click();
+  await expect(page.locator("#a-key")).toHaveValue("AIza••••••••pq12");
+  await expect(page.locator("#a-key-state")).toHaveText("Saved in your account (encrypted)");
+  await page.locator("#a-key-remove").click();
   await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
+  await expect(page.locator("#voice-now")).toContainText("add your Google key");
+  await expect(page.locator("#a-key")).toHaveValue("");
 });
 
 test("the line for the server (E17): a user's video waits behind another's, shows its place, can be cancelled, and starts by itself", async ({ page, context, browser, baseURL }) => {
@@ -842,4 +854,63 @@ test("privacy and terms (E17): public pages, linked from the login page, readabl
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/#/privacy");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, clone, then remove it", async ({ page }) => {
+  test.setTimeout(90_000); // the recording must be at least 20 s long
+  await page.goto("/#/profile");
+  const engine = page.locator("#a-engine");
+  await engine.selectOption("fish");
+  // Only Fish's part shows: its model and key; the recorder waits for the choice to be saved.
+  await expect(page.locator("#a-fish-model")).toHaveValue("s3-pro-free");
+  await expect(page.locator("#a-fish-model option")).toHaveCount(3);
+  await expect(page.locator("#a-voice")).toHaveCount(0);
+  await expect(page.locator("#a-clone-later")).toBeVisible();
+  await page.locator("#a-key").fill("fish-e2e-key-0123456789abcdefgh");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText("Saved: Fish Audio voices your next new video.");
+  await expect(page.locator("#a-now")).toHaveText("Free Kokoro voice: record your voice for Fish Audio");
+  await expect(page.locator('#conns [data-conn="voice"] .state')).toHaveText("Free Kokoro voice");
+  await expect(page.locator("#voice-now")).toContainText("record your voice for Fish Audio");
+
+  // The recorder: the paragraph, a consent box, Record / Stop with a timer.
+  await expect(page.locator("#a-clone-state")).toContainText("Not cloned yet");
+  await expect(page.locator("#a-para")).toContainText("this is my own voice");
+  await page.locator("#a-rec").click();
+  await expect(page.locator("#a-recording")).toBeVisible();
+  await expect(page.locator("#a-time")).toHaveText(/^0:0[2-9]/, { timeout: 10_000 }); // Chrome's fake microphone is recording
+  await page.waitForTimeout(5_000);
+  await page.locator("#a-stop").click();
+  await expect(page.locator("#a-play")).toBeVisible(); // play it back before sending (blob: is allowed by the CSP)
+  await expect(page.locator("#a-clone-send")).toBeDisabled();
+  await expect(page.locator("#a-clone-why")).toHaveText("Tick the box to confirm it's your own voice");
+  await page.locator("#a-consent").check();
+  await expect(page.locator("#a-clone-why")).toHaveText(/Keep reading: at least 20 seconds/);
+
+  // A full reading.
+  await page.locator("#a-rec").click();
+  await expect(page.locator("#a-time")).toHaveText(/^0:2[1-9]/, { timeout: 40_000 });
+  await page.locator("#a-stop").click();
+  await expect(page.locator("#a-clone-send")).toBeEnabled();
+  await page.locator("#a-clone-send").click();
+  await expect(page.locator("#a-clone-msg")).toHaveText("Your voice is cloned at Fish Audio: the next new video speaks with it");
+  await expect(page.locator("#a-clone-state")).toContainText("Cloned on");
+  await expect(page.locator("#a-now")).toHaveText("Your own voice (Fish Audio)");
+
+  // Remove deletes it; videos go back to the free voice until it's recorded again.
+  await page.locator("#a-clone-remove").click();
+  await expect(page.locator("#a-clone-msg")).toHaveText("Your cloned voice is deleted at Fish Audio");
+  await expect(page.locator("#a-clone-state")).toContainText("Not cloned yet");
+
+  // Phone width: nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // Back to the start: Google, and the Fish key removed.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("#a-key-remove").click();
+  await expect(page.locator("#a-key")).toHaveValue("");
+  await engine.selectOption("google");
+  await page.locator("#a-save").click();
+  await expect(page.locator("#a-msg")).toHaveText(/Saved: Google/);
 });

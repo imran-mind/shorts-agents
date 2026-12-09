@@ -31,6 +31,10 @@ export function newUserConfig(base: Config, userId: string): Config {
   Object.assign(c, { channel: "", handle: "", niche: "", description: "", audience: "" });
   c.research = { ...c.research, searches: [], channels: [] };
   c.reply = { ...c.reply, guideLink: "" };
+  // E18: a cloned voice is the owner's own voice: never copied. A new user starts on the free Kokoro voice
+  // when the owner speaks with a clone, until they record their own.
+  const cloned = c.video.engine === "fish" || c.video.engine === "sarvam";
+  c.video = { ...c.video, clones: {}, engine: cloned ? "kokoro" : c.video.engine };
   // Archived masters go to the user's own folder inside the archive.
   c.archive = { ...c.archive, root: `${c.archive.root.replace(/[/\\]+$/, "")}/users/${userId}` };
   return c;

@@ -1,6 +1,7 @@
 // The owner's profile settings (video language and length) and the values each run was made with.
 import { z } from "zod";
 import { DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
+import { FISH_MODEL_IDS, VOICE_ENGINE_IDS, type VoiceEngineId } from "./voices.ts";
 import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
 
 export type Language = Config["language"];
@@ -14,11 +15,13 @@ export const VOICES = {
   hinglish: ["hi-IN-Chirp3-HD-Fenrir", "hi-IN-Chirp3-HD-Orus", "hi-IN-Chirp3-HD-Charon", "hi-IN-Chirp3-HD-Puck"],
 } as const satisfies Record<Language, readonly string[]>;
 
-/** Voice engines (video.engine), with the dashboard's labels. */
+/** Voice engines (video.engine), with the dashboard's labels. E18: Fish Audio and Sarvam speak with the user's cloned voice. */
 export const VOICE_ENGINES = [
   { id: "google", label: "Google Text-to-Speech (Chirp3-HD)" },
   { id: "kokoro", label: "Kokoro (local, free)" },
-] as const;
+  { id: "fish", label: "Fish Audio · your own cloned voice" },
+  { id: "sarvam", label: "Sarvam · your own cloned voice (Indian languages)" },
+] as const satisfies readonly { id: VoiceEngineId; label: string }[];
 /** Video engines (video.renderer). */
 export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
 
@@ -34,7 +37,8 @@ export const settingsInputSchema = z
       .optional(),
     voice: oneOf(VOICES.english).optional(),
     hinglishVoice: oneOf(VOICES.hinglish).optional(),
-    engine: z.enum(["google", "kokoro"]).optional(),
+    engine: z.enum(VOICE_ENGINE_IDS).optional(),
+    fishModel: z.enum(FISH_MODEL_IDS).optional(),
     renderer: z.enum(["remotion"]).optional(),
     // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
     provider: z.enum(PROVIDERS).optional(),
@@ -82,6 +86,7 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.voice) raw.video = { ...(raw.video as object), voice: input.voice };
   if (input.hinglishVoice) raw.video = { ...(raw.video as object), hinglishVoice: input.hinglishVoice };
   if (input.engine) raw.video = { ...(raw.video as object), engine: input.engine };
+  if (input.fishModel) raw.video = { ...(raw.video as object), fishModel: input.fishModel };
   if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
   const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
   if (input.provider) raw.llm = { ...llm, provider: input.provider };

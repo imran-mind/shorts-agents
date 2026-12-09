@@ -84,7 +84,6 @@ const GOOGLE: Field[] = [
   { name: "YT_CLIENT_SECRET", id: "g-secret", label: "Client secret", ph: "GOCSPX-…", secret: true },
   { name: "YT_API_KEY", id: "g-key", label: "API key", ph: "AIza…", secret: true },
 ];
-const VOICE: Field[] = [{ name: "GOOGLE_TTS_API_KEY", id: "v-key", label: "Google Text-to-Speech API key", ph: "AIza…", secret: true }];
 const TELEGRAM: Field[] = [
   { name: "TELEGRAM_BOT_TOKEN", id: "tg-token", label: "Bot token", ph: "123456789:AA…", secret: true },
   { name: "TELEGRAM_CHAT_ID", id: "tg-chat", label: "Chat ID", ph: "123456789" },
@@ -269,20 +268,6 @@ function AiForm({ ai, saved }: { ai: AiView; saved: Saved | null }) {
       </div>
       {note && <p className={`small ${note.cls}`} id="ai-msg" role="status">{note.text}</p>}
     </form>
-  );
-}
-
-/** Voice: the user's own Google Text-to-Speech key (Indian English and Hindi voices); without it, the free Kokoro voice. */
-export function VoiceKeys({ state }: { state: AppState }) {
-  return (
-    <>
-      <p className="small" id="voice-now">{state.connections.googleVoice ? "Your videos use the Google voice you picked in Settings." : "Your videos use the free Kokoro voice. Add a Google key for the Indian English and Hindi voices."}</p>
-      <ol className="how">
-        <li>In Google Cloud console (your project), enable the <b>Cloud Text-to-Speech API</b>.</li>
-        <li>Credentials → <b>Create credentials → API key</b>, restrict it to the Text-to-Speech API, and paste it below. Google bills your project.</li>
-      </ol>
-      <KeyForm prefix="v" what="voice key" fields={VOICE} saved={savedKeys(state)} removeAsk="Remove your Google voice key? Videos use the free Kokoro voice again." />
-    </>
   );
 }
 

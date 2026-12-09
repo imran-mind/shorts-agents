@@ -167,7 +167,15 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   })) as never;
   const env = { YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
   const users = process.env.E2E_AUTH === "1" ? createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) : undefined;
-  const server = createDashboard({ store, root, env, spawnCli, ask, now: () => new Date("2026-12-04T04:00:00Z"), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  // E18: Fish Audio and Sarvam, faked: cloning returns a new id, deleting succeeds; nothing leaves this machine.
+  let voices = 0;
+  const providers = (async (url: string, init?: { method?: string }) => {
+    if (!/^https:\/\/api\.(fish\.audio|sarvam\.ai)\//.test(String(url))) return new Response("{}", { status: 404 });
+    if (init?.method === "DELETE") return new Response("{}", { status: 200 });
+    voices++;
+    return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), ...(users ? { auth: fixtureAuth(), users } : {}) });
   // As the dashboard command does (E16): the owner's .env keys are copied into their saved keys once, before serving.
   void (users ? users.importOwnerKeys() : Promise.resolve("")).then(() =>
     server.listen(E2E_PORT, "127.0.0.1", () => console.log(`fixture dashboard on http://127.0.0.1:${E2E_PORT}`)),

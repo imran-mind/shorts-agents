@@ -155,6 +155,14 @@ the server, the frontend client and the API tests together.
   to the OpenAI Responses API (`lib/openai.ts`, `fetch`, JSON schema plus `web_search`); `work()` (video edits, frame
   check) is always Claude. Run cost entries carry `provider`; `/api/state.ai` shows this month's spend by AI and which
   key is missing, and Generate/plan/run answer 400 naming it.
+- **Your own voice (E18).** Profile → Audio settings picks the voice engine: Kokoro (free, local), Google Chirp,
+  or the user's own cloned voice at **Fish Audio** (model `video.fishModel`, `s3-pro-free` by default) or **Sarvam**
+  (Indian languages), each on the user's own key (`FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`). The browser records a set
+  paragraph (20–120 s, a 16-bit 24 kHz mono WAV made in JS) and sends it once to `POST /api/voice/clone` with the
+  user's consent; `lib/voiceclone.ts` clones it at the provider and only the voice id and dates are kept
+  (`video.clones.<provider>`); the recording is never written to disk. `POST /api/voice/remove` deletes it at the
+  provider. `voice.py --engine fish|sarvam` voices the episode with the clone (word timing from pauses, as for
+  Google); without the key or a clone the episode falls back to Kokoro and the run log says why.
 - Secrets live only in `backend/.env`. Never commit `.env`, `data/`, tokens, MP4 or JPG files.
 
 ## Deployment (E15)

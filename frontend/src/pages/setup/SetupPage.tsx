@@ -2,7 +2,8 @@
 // "Sign in with Google" and "Find my chat ID" run the backend's login / telegram-id and show their output here.
 import { useState, type ReactNode } from "react";
 import type { Command, Connections } from "@contract";
-import { AiKeys, CheckKeys, runCmd, TelegramKeys, VoiceKeys, YouTubeKeys } from "./UserKeys.tsx";
+import { AiKeys, CheckKeys, runCmd, TelegramKeys, YouTubeKeys } from "./UserKeys.tsx";
+import { voiceNow } from "../../lib/voice.ts";
 import { useAuth } from "../../app/Auth.tsx";
 import { keysInDb } from "../../lib/auth.ts";
 import { useAppState } from "../../api/AppState.tsx";
@@ -87,7 +88,9 @@ function UserSetup() {
           <Step k="youtubeLogin" n={1} on={c.youtubeLogin} title="YouTube"><YouTubeKeys state={state} /></Step>
           <Step k="ai" n={2} on={ai} title="AI (Claude or OpenAI)"><AiKeys state={state} /></Step>
           <Step k="telegram" n={3} on={c.telegram} title="Telegram (optional)"><TelegramKeys state={state} /></Step>
-          <Step k="voice" n={4} on={c.googleVoice} title="Google voice (optional: without it, the free Kokoro voice)"><VoiceKeys state={state} /></Step>
+          <Step k="voice" n={4} on={voiceNow(state.profile.engine, c, state.profile.clones).on} title="Voice (optional: your own cloned voice, or Google; without it, the free Kokoro voice)">
+            <p className="small" id="voice-now">{voiceNow(state.profile.engine, c, state.profile.clones).text}. Pick the voice, add its key and record your own voice in <a href="#/profile" id="voice-goto">Profile → Audio settings</a>.</p>
+          </Step>
         </ol>
         <CheckKeys state={state} />
         <div className="bar">
