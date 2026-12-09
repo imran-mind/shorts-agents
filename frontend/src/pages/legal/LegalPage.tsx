@@ -1,8 +1,8 @@
-// Privacy policy and terms (E17): public pages, readable without signing in. A starting draft for the owner to review.
+// Privacy policy and terms (E17): public pages, readable without signing in. Approved by the owner on 9 December 2026.
 import type { ReactNode } from "react";
 import type { LegalPageId } from "../../lib/legal.ts";
 
-const UPDATED = "10 December 2026";
+const UPDATED = "9 December 2026";
 
 // Google's required links for an app that uses YouTube API Services (verification and the YouTube API audit).
 const YOUTUBE_TERMS = "https://www.youtube.com/t/terms";
@@ -117,7 +117,6 @@ export function LegalPage({ which }: { which: LegalPageId }): ReactNode {
   return (
     <div className="wrap legal-page" data-page={which}>
       <article>
-        <p className="small draft" id="legal-draft">Draft: to be reviewed by the owner before the service opens to the public.</p>
         {which === "privacy" ? <Privacy /> : <Terms />}
         <p className="small">Last updated {UPDATED}.</p>
         <nav className="small legal-links" aria-label="Legal">

@@ -857,7 +857,7 @@ test("privacy and terms (E17): public pages, linked from the login page, readabl
   await expect(page.locator('[data-page="privacy"] a[href="https://policies.google.com/privacy"]')).toHaveCount(1);
   await expect(page.locator('[data-page="privacy"] a[href="https://myaccount.google.com/permissions"]')).toHaveCount(1);
   await expect(page.locator('[data-page="privacy"]')).toContainText("including the Limited Use requirements");
-  await expect(page.locator("#legal-draft")).toBeVisible();
+  await expect(page.locator("#legal-draft")).toHaveCount(0); // approved: no draft line
   await page.locator("article").getByRole("link", { name: "Terms", exact: true }).click();
   await expect(page).toHaveURL(/\/terms$/);
   await expect(page.locator('[data-page="terms"] h1')).toHaveText("Terms of use");

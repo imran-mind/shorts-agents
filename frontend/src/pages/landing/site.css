@@ -135,7 +135,6 @@ body:has(.site) { margin: 0; }
 .site .legal-page b { color: var(--c-ink); }
 .site .legal-page ul { padding-left: 20px; }
 .site .legal-page li { margin: 6px 0; }
-.site .legal-page .draft { color: var(--c-orange); font-size: var(--t-small); }
 .site .legal-page .small { font-size: var(--t-small); }
 .site .legal-page .legal-links { margin-top: var(--s-5); color: var(--c-faint); }
 .site .legal-page code { font-family: var(--f-mono); font-size: 0.9em; }
