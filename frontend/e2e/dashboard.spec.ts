@@ -93,7 +93,7 @@ test("the API refuses other sites and unknown files", async ({ page }) => {
 test("narrow phone width: no horizontal page scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(page.locator("#n-research")).toBeVisible();
+  await expect(page.locator("#m-research")).toBeVisible(); // #17: phones list the steps instead of the graph
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });

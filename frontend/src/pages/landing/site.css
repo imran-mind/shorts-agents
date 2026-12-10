@@ -138,3 +138,10 @@ body:has(.site) { margin: 0; }
 .site .legal-page .small { font-size: var(--t-small); }
 .site .legal-page .legal-links { margin-top: var(--s-5); color: var(--c-faint); }
 .site .legal-page code { font-family: var(--f-mono); font-size: 0.9em; }
+/* #17: tap targets of at least 44 px on phones (footer links, Back, the logo); no change on desktops. */
+@media (max-width: 760px) {
+  .site .foot ul { gap: 0; }
+  .site .foot a, .site .foot-base a { display: inline-flex; align-items: center; min-height: 44px; }
+  .site a.back { display: inline-flex; align-items: center; min-height: 44px; }
+  .site a.logo { min-height: 44px; display: inline-flex; align-items: center; }
+}

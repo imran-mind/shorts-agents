@@ -36,3 +36,4 @@ frontend/dist-e2e/
 # Deploy (E15): the production .env, uploaded to Secret Manager; never committed
 deploy/prod.env
 deploy.conf
+.audit/

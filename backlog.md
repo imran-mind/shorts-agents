@@ -47,5 +47,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E24 · Daily video quota for the beta](backlog/E24-daily-video-quota.md) | 21 | Testers get a few videos a day each, which the owner raises or lowers for anyone; the owner has no limit | A tester with limit 1 is stopped on the second video with a clear message, and the owner raises them to 3 from Admin → Users | 5/6 |
 | [E25 · One workflow per video](backlog/E25-per-video-workflow.md) | 22 | Every video a creator starts has its own workflow, listed with its own progress in Video drafts | A failed and a running video each show their own state, and each opens on its own | 3/4 |
 | [E26 · Video templates by channel category](backlog/E26-video-templates.md) | 23 | A creator picks their channel category and a template, and every new video follows its style | The same topic with three templates gives three different videos; changing the template leaves made videos as they were | 6/8 |
+| [E27 · Professional on every phone and tablet](backlog/E27-mobile-first.md) | 24 | Every page feels like a polished app on phones and tablets; desktops unchanged | mobile.spec.ts passes at 360–1280 px and the owner runs the dashboard from a phone for a day | 5/6 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
