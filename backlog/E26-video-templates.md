@@ -53,4 +53,4 @@ Status: todo · Depends on: S26.2
 ### S26.8 Onboarding and analytics
 Status: todo · Depends on: S26.4, #22
 - [ ] New users are asked for a category and template before their first video (skippable; default: universal).
-- [ ] New Relic events `ChannelCategorySelected`, `TemplateSelected`, `TemplateOverriddenPerVideo`, and `templateId` / `category` on `VideoGenerationStarted/Completed` (waits for #22).
+- [x] New Relic events (E30): `TemplateSelected` (the category and default template, `scope: default`), and `template` / `category` on `VideoGenerationStarted/Completed` (a per-video override shows as a Started template that differs from the default).

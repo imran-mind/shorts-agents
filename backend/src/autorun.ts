@@ -1,5 +1,6 @@
 // `autorun`: a scheduled day's videos. My ideas for the day first (up to ops.maxPerDay, the rest move on);
 // with no ideas, one video on a topic the AI picks. The tick starts it in the background when it's due.
+import { trackEvent } from "./lib/events.ts";
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -132,6 +133,7 @@ export async function autorun(date: string, deps: AutorunDeps): Promise<{ made: 
   for (const idea of planned.slice(room)) {
     store.ideas.set(markIdea(store.ideas.get(), idea.id, { status: "skipped", error: QUOTA_SKIPPED }));
     log(`autorun: skipped "${idea.text}": the daily video quota is used up`);
+    trackEvent("DailyQuotaExceeded", { source: "scheduled" });
     await deps.notify?.(skippedText(idea.text)).catch(() => {});
   }
   if (room <= 0) {

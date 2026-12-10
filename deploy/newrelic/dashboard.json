@@ -1,0 +1,531 @@
+{
+  "name": "Let's Go Social",
+  "description": "#22: pipeline, AI cost and business, from the app's custom events (docs/observability/README.md). Replace accountIds 0 with your account id.",
+  "permissions": "PUBLIC_READ_ONLY",
+  "pages": [
+    {
+      "name": "Video pipeline",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Videos started, completed, failed",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VideoGenerationStarted, VideoGenerationCompleted, VideoGenerationFailed WHERE env = 'prod' FACET eventType() TIMESERIES AUTO"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Success rate",
+          "layout": {
+            "column": 5,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT filter(count(*), WHERE eventType() = 'VideoGenerationCompleted') * 100 / filter(count(*), WHERE eventType() = 'VideoGenerationStarted') AS 'Success %' FROM VideoGenerationStarted, VideoGenerationCompleted WHERE env = 'prod' SINCE 1 day ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "End-to-end time (p50, p95)",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentile(durationMs / 60000, 50, 95) AS 'minutes' FROM VideoGenerationCompleted WHERE env = 'prod' TIMESERIES AUTO"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Time per stage (p95, s)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentile(durationMs / 1000, 95) FROM VideoStageCompleted WHERE env = 'prod' AND status = 'ok' FACET stage"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Failures by stage",
+          "layout": {
+            "column": 5,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VideoGenerationFailed WHERE env = 'prod' FACET stage SINCE 7 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Waiting for the creator (paused)",
+          "layout": {
+            "column": 9,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VideoStageCompleted WHERE env = 'prod' AND status = 'paused' FACET stage TIMESERIES AUTO"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI providers and cost",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Calls by provider and model",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM LlmCall WHERE env = 'prod' FACET provider, model TIMESERIES AUTO"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Error rate by provider (%)",
+          "layout": {
+            "column": 5,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentage(count(*), WHERE ok = false) FROM LlmCall WHERE env = 'prod' FACET provider TIMESERIES AUTO"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Fallback rate (%)",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentage(count(*), WHERE fallback = true) FROM LlmCall WHERE env = 'prod' TIMESERIES AUTO"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Latency p95 by model (s)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentile(durationMs / 1000, 95) FROM LlmCall WHERE env = 'prod' FACET model"
+              }
+            ]
+          }
+        },
+        {
+          "title": "AI spend per day (USD)",
+          "layout": {
+            "column": 5,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT sum(costUsd) FROM LlmCall WHERE env = 'prod' TIMESERIES 1 day SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Average cost per video by stage (USD)",
+          "layout": {
+            "column": 9,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT average(researchUsd), average(scriptUsd), average(factcheckUsd), average(safetyUsd), average(videoUsd), average(otherUsd) FROM VideoCostRecorded WHERE env = 'prod' SINCE 7 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Most expensive videos",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT latest(totalUsd) FROM VideoCostRecorded WHERE env = 'prod' FACET runId, userId SINCE 7 days ago LIMIT 20"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Cost per user (internal id)",
+          "layout": {
+            "column": 5,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT sum(totalUsd) FROM VideoCostRecorded WHERE env = 'prod' FACET userId SINCE 30 days ago LIMIT 20"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Business and product",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Signups per day",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM SignupCompleted WHERE env = 'prod' TIMESERIES 1 day SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Daily active users",
+          "layout": {
+            "column": 5,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT uniqueCount(userId) FROM LoginSucceeded, VideoGenerationStarted WHERE env = 'prod' TIMESERIES 1 day SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "WAU / MAU",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT uniqueCount(userId) FROM LoginSucceeded, VideoGenerationStarted WHERE env = 'prod' SINCE 7 days ago COMPARE WITH 3 weeks ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Funnel: signup → first video → completed → approved",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.funnel"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT funnel(userId, WHERE eventType() = 'SignupCompleted' AS 'Signed up', WHERE eventType() = 'VideoGenerationStarted' AS 'Started a video', WHERE eventType() = 'VideoGenerationCompleted' AS 'Video made', WHERE eventType() = 'VideoApproved' AS 'Approved') FROM SignupCompleted, VideoGenerationStarted, VideoGenerationCompleted, VideoApproved WHERE env = 'prod' SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Videos per active user",
+          "layout": {
+            "column": 5,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) / uniqueCount(userId) FROM VideoGenerationStarted WHERE env = 'prod' SINCE 7 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Layout, language and template",
+          "layout": {
+            "column": 9,
+            "row": 4,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VideoGenerationStarted WHERE env = 'prod' FACET layout, language, template SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Writer AI chosen",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.pie"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VideoGenerationStarted WHERE env = 'prod' FACET writerProvider, writerModel SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Creator input (angle, review)",
+          "layout": {
+            "column": 5,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT percentage(count(*), WHERE hasAngle = true) AS 'with angle', percentage(count(*), WHERE reviewScript = true) AS 'reviewed' FROM VideoGenerationStarted WHERE env = 'prod' SINCE 30 days ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Voice clones and quota hits",
+          "layout": {
+            "column": 9,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  0
+                ],
+                "query": "SELECT count(*) FROM VoiceCloneCreated, DailyQuotaExceeded WHERE env = 'prod' FACET eventType() TIMESERIES 1 day SINCE 30 days ago"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

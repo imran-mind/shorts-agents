@@ -1,4 +1,5 @@
 // Command router; owns the pipeline order.
+import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as analytics from "./agents/analytics.ts";
@@ -177,7 +178,32 @@ function runId(args: string[]): string {
     run.requestedTopic = topic;
     run.save();
   }
+  if (isNew) startedEvent(id, false);
   return id;
+}
+
+/** #22: a new video started (Create, the CLI or a scheduled day), with the choices it was made with. */
+function startedEvent(id: string, scheduled: boolean): void {
+  const run = store.runState(id);
+  const cfg = store.cfg();
+  const tpl = run.template as { id?: string; category?: string | null } | undefined;
+  const writer = run.writer as { provider?: string; model?: string } | undefined;
+  const quota = jobQuota(store, process.env, new Date()); // E24: this video counted
+  trackEvent("VideoGenerationStarted", {
+    runId: id,
+    quotaUsed: quota.used,
+    quotaLimit: quota.limit ?? undefined,
+    firstVideo: store.allRuns().length === 1,
+    layout: typeof run.layout === "string" ? run.layout : cfg.video.layout,
+    language: cfg.language,
+    template: tpl?.id,
+    category: tpl?.category ?? undefined,
+    writerProvider: writer?.provider ?? cfg.llm.provider,
+    writerModel: writer?.model,
+    hasAngle: typeof run.angle === "string" && run.angle.length > 0,
+    reviewScript: run.reviewScript === true,
+    scheduled,
+  });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -193,6 +219,7 @@ async function makeVideo(topic: string | undefined): Promise<Made> {
         run.requestedTopic = topic;
         run.save();
       }
+      startedEvent(id, true);
       const run = await runPipeline(PIPE, id, deps);
       const episode = typeof run.episode === "string" ? run.episode : undefined;
       return run.failed
@@ -336,6 +363,7 @@ async function main([command, ...args]: string[]): Promise<void> {
     await command_(command, args);
   } finally {
     if (command !== "dashboard") await store.close();
+    await flushEvents(); // #22: a job's events go before it exits
   }
 }
 
@@ -517,6 +545,10 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);
+      if (eventsConfig(process.env)) {
+        startEventTimer(); // #22: the API's own events (sign-ins, clones) go every 15 s
+        console.log("New Relic: events on (NEW_RELIC_ACCOUNT_ID)");
+      }
       if (users)
         console.log(
           process.env.OWNER_EMAIL?.trim()
