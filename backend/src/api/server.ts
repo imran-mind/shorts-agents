@@ -2,6 +2,7 @@
 import { parseWriter } from "../lib/args.ts";
 import { videoCounts, videoList } from "./videos.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
+import { templateProblem, templatesList } from "../lib/templates.ts";
 import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -313,7 +314,7 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   const out = new Set<SectionId>();
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (["language", "targetSeconds", "renderer", "layout"].includes(k)) out.add("videoSettings");
+    if (["language", "targetSeconds", "renderer", "layout", "category", "template"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
     else if (k === "videoModel") out.add("videoModel");
     else out.add("audioSettings");
@@ -702,6 +703,11 @@ export function createDashboard(deps: ServerDeps): Server {
         const month = asked || (items.some((d) => d.date.startsWith(thisMonth)) || !latest ? thisMonth : latest);
         return json(res, 200, draftsMonth(items, month));
       }
+      if (get && url.pathname === "/api/templates") {
+        // E23: the channel categories and video templates (config/templates.yml), with this user's choice.
+        if (!sectionVisible("videoSettings")) return json(res, 404, TURNED_OFF);
+        return json(res, 200, templatesList(c.store.cfg().template));
+      }
       if (get && url.pathname === "/api/videos") {
         // E25: every video this user started, each with its own progress (one run file each); polled by Video drafts.
         const mine = jobs.get(c.userId);
@@ -811,13 +817,17 @@ export function createDashboard(deps: ServerDeps): Server {
             const writer = w === undefined ? undefined : parseWriter(`${String(w?.provider)}:${String(w?.model)}`);
             if (w !== undefined && (!writer || !featureOn("writer", writer.provider, writer.model))) return json(res, 400, { error: "Pick a writer from the list" });
             if (writer && needKey(c.env, writer.provider)) return json(res, 400, { error: needKey(c.env, writer.provider) });
+            // E23: this video's template (Create → Template → Change); none = the user's default.
+            if (body.template !== undefined && (typeof body.template !== "string" || templateProblem(body.template)))
+              return json(res, 400, { error: typeof body.template === "string" ? templateProblem(body.template) : "Pick a template from the list" });
+            const template = typeof body.template === "string" ? body.template : undefined;
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
             if (over) return json(res, 429, over);
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })

@@ -115,6 +115,8 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     costUsd: 0.82,
     // E23: written with Gemini, and the fact check fell back to Claude (the drafts test reads the breakdown).
     writer: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    // E23: made with a template (the draft card shows its name).
+    template: { id: "dark-cinematic-narration", version: 1, name: "Dark Cinematic Narration", category: "horror", from: "default", config: {} },
     costs: [
       { step: "research", usd: 0.02, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },
       { step: "script", usd: 0.004, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },

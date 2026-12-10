@@ -1,5 +1,6 @@
 // Style agent: rotates the visual styles so analytics can compare them. Plain code, no AI.
 import type { Config, Posted } from "../lib/schemas.ts";
+import { snapshotOf, styleOf } from "../lib/templates.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
 /**
@@ -19,6 +20,14 @@ export interface StyleDeps {
 }
 
 export async function run(state: Run, deps: StyleDeps = { store: defaultStore }): Promise<void> {
+  // E23: a template that sets a scene style wins over the rotation.
+  const snap = snapshotOf(state);
+  const fixed = styleOf(snap);
+  if (fixed) {
+    state.style = fixed;
+    state.note(`style: ${fixed} (template ${snap!.name})`);
+    return;
+  }
   const styles = deps.store.cfg().styles;
   const style = pickStyle(styles, deps.store.posted.get());
   state.style = style;

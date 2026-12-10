@@ -35,6 +35,11 @@ action, nothing that sends the viewer elsewhere for the answer.
 - Brand and product names only as plain words; no logos or slogans.
 - Write for the ear. Anything the voice would misread uses markup [spoken|SHOWN]: the voice reads the left side, the captions show the right side. Examples: [A P I|API], [S Q L|SQL], [nineteen eighty one|1981], [mongo D B|MongoDB], a lone letter A as [eigh|A]. Use square brackets only for this markup.
 
+## Style of this template
+
+Follow this style for the tone and shape. The rules above and the lessons below always win over it.
+{{template_rules}}
+
 ## Lessons (hard rules from our own flops; obey every one)
 {{lessons}}
 

@@ -105,6 +105,10 @@ export const configSchema = z.strictObject({
   llm: z
     .strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string(), geminiModel: z.string().default(DEFAULT_GEMINI_MODEL) })
     .default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, geminiModel: DEFAULT_GEMINI_MODEL }),
+  // E23 (issue #23): the channel category and the default video template (config/templates.yml); null = none picked.
+  template: z
+    .strictObject({ category: z.string().max(41).nullable(), id: z.string().max(41).nullable() })
+    .default({ category: null, id: null }),
   limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
   // E24 (issue #25): the beta's daily video quota (lib/quota.ts). Global fields are read from the OWNER's settings only;
   // `daily`, `unlimited` and `resetAt` are each user's own, changed only by the owner (Admin → Users, `quota set`).

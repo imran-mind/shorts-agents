@@ -515,3 +515,24 @@ test("S22.7: POST /api/relayout checks the video, then starts `relayout <ep> <la
   assert.equal((await send("e05", { layout: "desktop" })).status, 409); // its job is still running
 });
 
+
+test("templates (E23): the gallery's data, the saved choice, and a template for one video", async (t) => {
+  const s = await setup(t);
+  const H = { "x-shorts-dashboard": "1", "content-type": "application/json" };
+  const list = (await (await fetch(`${s.base}/api/templates`)).json()) as { categories: { id: string }[]; templates: { id: string }[]; selected: unknown; defaultTemplate: string };
+  assert.equal(list.categories.length, 25);
+  assert.deepEqual([list.selected, list.defaultTemplate], [{ category: null, template: null }, "classic-explainer"]);
+  const save = await fetch(`${s.base}/api/settings`, { method: "POST", headers: H, body: JSON.stringify({ category: "horror", template: "dark-cinematic-narration" }) });
+  assert.equal(save.status, 200);
+  assert.deepEqual(s.store.cfg().template, { category: "horror", id: "dark-cinematic-narration" });
+  assert.equal((await fetch(`${s.base}/api/settings`, { method: "POST", headers: H, body: JSON.stringify({ template: "anime-horror" }) })).status, 400);
+  const after = (await (await fetch(`${s.base}/api/templates`)).json()) as { selected: unknown };
+  assert.deepEqual(after.selected, { category: "horror", template: "dark-cinematic-narration" });
+
+  const gen = (b: unknown) => fetch(`${s.base}/api/generate`, { method: "POST", headers: H, body: JSON.stringify(b) });
+  assert.equal((await gen({ template: "anime-horror" })).status, 400);
+  assert.equal((await gen({ template: 5 })).status, 400);
+  assert.equal((await gen({ prompt: "DNS", template: "fast-facts-countdown" })).status, 202);
+  assert.equal(s.spawned.at(-1), "run --new --topic DNS --template fast-facts-countdown");
+  s.children.at(-1)!.emit("exit", 0);
+});

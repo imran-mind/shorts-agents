@@ -65,6 +65,7 @@ function VideoBody({ r }: { r: VideoRow }) {
       </span>
       <span className="vmeta">
         <span className="tag lbadge">{ratioOf(r.layout)}</span> {startedText(r.startedAt)}{r.episode ? ` · ${r.episode}` : ""}{r.costUsd ? ` · ${money(r.costUsd)}` : ""}
+        {r.template && <> <span className="tag tpl-label">{r.template}</span></>}
       </span>
       <span className="vstage">{r.state === "completed" ? "Completed" : r.stage}</span>
       {(r.state === "making" || r.state === "failed") && (

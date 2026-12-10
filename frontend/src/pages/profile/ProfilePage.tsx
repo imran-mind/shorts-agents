@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday, YouTubeStatus } from "@contract";
 import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
 import { AudioSettings } from "./AudioSettings.tsx";
+import { VideoTemplates } from "./VideoTemplates.tsx";
 import { LayoutCards } from "../../ui/LayoutPick.tsx";
 import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAppState } from "../../api/AppState.tsx";
@@ -57,6 +58,7 @@ export function ProfilePage({ params }: PageProps) {
             </div>
             {own ? <UserConnections state={state} /> : <Connections c={state.connections} secrets={state.secrets} state={state} />}
           </div>
+          {visible("videoSettings") && <VideoTemplates p={state.profile} />}
         </>
       )}
     </section>

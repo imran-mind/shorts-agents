@@ -3,6 +3,7 @@
 import type { RunData } from "../lib/schemas.ts";
 import { approvalOf } from "../agents/approval.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
+import { snapshotOf } from "../lib/templates.ts";
 import { modelLabel } from "../lib/features.ts";
 
 export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "switching" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
@@ -35,6 +36,8 @@ export interface DraftItem {
   costs: StepCost[];
   /** E23: the AI chosen for this video on Create ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
   writer: string | null;
+  /** E23: the template it was made with (its name); null before templates. */
+  template: string | null;
 }
 
 export interface StepCost {
@@ -152,6 +155,7 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       layout: isLayoutId(run.layout) ? run.layout : "reel",
       costs: stepCosts(run.costs),
       writer: writerName(run.writer),
+      template: snapshotOf(run)?.name ?? null,
       seconds: (run.video as { duration?: number } | undefined)?.duration ?? null,
       costUsd: Math.round(run.costUsd * 100) / 100,
       makeMs: ms,

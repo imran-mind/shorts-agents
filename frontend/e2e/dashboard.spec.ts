@@ -1195,3 +1195,55 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
   await expect(page.locator("#google-advanced")).toHaveAttribute("open", "");
   await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
 });
+
+test("video templates (E23): category, gallery, detail, default saved; Create overrides one video; draft label", async ({ page }) => {
+  await page.goto("/dashboard/profile");
+  const box = page.locator("#vtpl");
+  await expect(box.locator("#tpl-note")).toHaveText("Applies to new videos. Existing videos won't change.");
+  await expect(box.locator("#tpl-current")).toContainText("Classic Explainer (the default)");
+  // Searchable in Hindi too.
+  await box.locator("#tpl-cat-search").fill("रहस्य");
+  await expect(box.locator("#tpl-cat option")).toHaveCount(2);
+  await box.locator("#tpl-cat").selectOption("horror");
+  await expect(box.locator("#tpl-count")).toHaveText("7 styles for Horror & Mystery");
+  await expect(box.locator("#tpl-msg")).toHaveText("Saved.");
+  const card = box.locator('.tcard[data-template="dark-cinematic-narration"]');
+  await expect(card).toContainText("Popular");
+  await expect(card).toContainText("9:16");
+  await expect(box.locator('.tcard[data-template="anime-horror"]')).toContainText("Coming soon");
+  // Detail view → Use this template.
+  await card.getByRole("button").click();
+  await expect(box.locator("#tpl-detail")).toContainText("What it controls");
+  await expect(box.locator("#tpl-detail")).toContainText("Music: tense");
+  await box.locator("#tpl-use").click();
+  await expect(box.locator("#tpl-msg")).toHaveText("Saved: Dark Cinematic Narration applies to new videos.");
+  await expect(card).toHaveClass(/\bon\b/);
+  await expect(box.locator("#tpl-current")).toHaveText("In use: Dark Cinematic Narration");
+  // A coming-soon template can't be used.
+  await box.locator('.tcard[data-template="anime-horror"]').getByRole("button").click();
+  await expect(box.locator("#tpl-use")).toBeDisabled();
+
+  // Create: the default shows; Change picks another for this video only.
+  await page.goto("/dashboard/create");
+  await expect(page.locator("#gen-tpl-name")).toHaveText("Dark Cinematic Narration");
+  await page.locator("#gen-tpl-change").click();
+  await page.locator("#gen-tpl-cat").selectOption("facts");
+  await page.locator('#gen-tpl-grid .tcard[data-template="fast-facts-countdown"]').getByRole("button").click();
+  await page.locator("#gen-tpl-use").click();
+  await expect(page.locator("#gen-tpl-name")).toHaveText("Fast Facts Countdown");
+  await expect(page.locator("#gen-tpl")).toContainText("(this video only)");
+  let sent: unknown = null;
+  await page.route("**/api/generate", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "ok", queued: 1 }) });
+  });
+  await page.locator("#gen-prompt").fill("Octopus facts");
+  await page.locator("#gen-go").click();
+  await expect.poll(() => (sent as { template?: string } | null)?.template).toBe("fast-facts-countdown");
+  await page.unroute("**/api/generate");
+
+  // The draft card says which template made it.
+  await page.goto("/dashboard/drafts?show=all");
+  await expect(page.locator(".tpl-label").first()).toBeVisible();
+  await expect(page.getByText("Dark Cinematic Narration").first()).toBeVisible();
+});

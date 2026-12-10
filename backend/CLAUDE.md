@@ -62,6 +62,7 @@ src/
     llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)
     openai.ts            # E16: the text steps on the OpenAI Responses API (fetch): JSON schema, web search, cost from tokens
     gemini.ts            # E21: the text steps on Gemini generateContent (fetch): JSON schema, Google Search, cost from tokens
+    templates.ts         # E23 (issue #23): config/templates.yml: categories + versioned video templates, the run snapshot, precedence, the script prompt's style block
     features.ts          # E21: config/features.yml: load + validate, pick/resolve (never a turned-off model), syncSaved, publicFeatures
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)

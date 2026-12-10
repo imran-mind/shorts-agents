@@ -1,0 +1,442 @@
+# E23 (issue #23): channel categories and video templates. Data, not code: add or change a category or template
+# here, commit, redeploy. The server checks this file at start-up (lib/templates.ts) and refuses to start if it's
+# invalid. A template is a CONFIG BUNDLE the pipeline reads, never a video file.
+#
+# Versioning: change a template's settings → raise its `version`. Every video keeps a snapshot of the template it
+# was made with (id + version + settings, `run.template`), so a change here never changes a video already started.
+#
+# What each field does TODAY (the rest is stored and waits for the engine that reads it):
+#   script.*        → the script prompt ("Style of this template"), inside the channel's fixed rules
+#                     (one complete idea, a finished ending, no call to action: an ending can't override them).
+#   visual.style    → the scene theme: box-world | neon | chapters (the styles the video engine renders),
+#                     or rotate (the channel's usual rotation).
+#   audio.mood      → the music folder: curious | upbeat | calm | tense (omit = the scene plan's mood).
+#   layouts / languages → shown on the card; a mismatch shows a warning and the video still renders.
+#   editing.*, captions.*, audio.musicVolume, audio.sfx → stored for the Pro Editing Engine (issue #15).
+#   renders: false  → the template needs a visual style the engine can't make yet (anime, whiteboard, …): it is
+#                     shown as "Coming soon" and can't be picked.
+#
+# Precedence (lib/templates.ts): this video's choice > the user's own settings (layout, language, length, voice,
+# AI, brand) > the template > the platform defaults.
+
+version: 1
+default: classic-explainer
+
+categories:
+  - { id: education, icon: "🎓", label: "Education & Explainers", hi: "शिक्षा और व्याख्या", description: "Teach one idea clearly in under a minute." }
+  - { id: tech, icon: "💻", label: "Tech & Gadgets", hi: "टेक और गैजेट्स", description: "How tech works, tools, devices and dev life." }
+  - { id: finance, icon: "💰", label: "Finance & Investing", hi: "वित्त और निवेश", description: "Money, markets and personal finance made simple." }
+  - { id: business, icon: "📈", label: "Business & Entrepreneurship", hi: "व्यापार और उद्यमिता", description: "Startups, strategy and lessons from companies." }
+  - { id: motivation, icon: "🔥", label: "Motivation & Self-Improvement", hi: "प्रेरणा और आत्म-सुधार", description: "Mindset, habits and a push to act." }
+  - { id: stories, icon: "📖", label: "Storytelling & Moral Stories", hi: "कहानियाँ और नैतिक कथाएँ", description: "Short stories with a lesson at the end." }
+  - { id: horror, icon: "👻", label: "Horror & Mystery", hi: "हॉरर और रहस्य", description: "Creepy tales, unsolved mysteries and suspense." }
+  - { id: true-crime, icon: "🕵️", label: "True Crime", hi: "सच्चे अपराध", description: "Real cases, told carefully and factually." }
+  - { id: history, icon: "🏛️", label: "History & Mythology", hi: "इतिहास और पौराणिक कथाएँ", description: "Moments, empires and myths that shaped us." }
+  - { id: facts, icon: "💡", label: "Facts & Trivia", hi: "तथ्य और सामान्य ज्ञान", description: "Surprising facts, fast." }
+  - { id: science, icon: "🔭", label: "Science & Space", hi: "विज्ञान और अंतरिक्ष", description: "How the universe and nature work." }
+  - { id: health, icon: "💪", label: "Health & Fitness", hi: "स्वास्थ्य और फिटनेस", description: "Workouts, nutrition and wellbeing." }
+  - { id: food, icon: "🍳", label: "Food & Recipes", hi: "खाना और रेसिपी", description: "Quick recipes and food facts." }
+  - { id: travel, icon: "✈️", label: "Travel & Vlogs", hi: "यात्रा और व्लॉग", description: "Places, tips and journeys." }
+  - { id: kids, icon: "🧸", label: "Kids & Cartoons", hi: "बच्चे और कार्टून", description: "Gentle, colourful videos for young viewers." }
+  - { id: devotional, icon: "🪔", label: "Devotional & Spiritual", hi: "भक्ति और आध्यात्मिक", description: "Faith, stories and reflection." }
+  - { id: news, icon: "📰", label: "News & Current Affairs", hi: "समाचार और सामयिकी", description: "What happened and why it matters." }
+  - { id: gaming, icon: "🎮", label: "Gaming", hi: "गेमिंग", description: "Games, tips and gaming culture." }
+  - { id: comedy, icon: "😂", label: "Comedy & Entertainment", hi: "कॉमेडी और मनोरंजन", description: "Jokes, sketches and fun." }
+  - { id: beauty, icon: "💄", label: "Beauty & Fashion", hi: "सौंदर्य और फैशन", description: "Style, skincare and trends." }
+  - { id: reviews, icon: "🎬", label: "Movie & Book Reviews", hi: "फ़िल्म और किताब समीक्षा", description: "Quick verdicts and hidden details." }
+  - { id: sports, icon: "🏏", label: "Sports", hi: "खेल", description: "Moments, players and the stats behind them." }
+  - { id: real-estate, icon: "🏠", label: "Real Estate", hi: "रियल एस्टेट", description: "Buying, renting and property explained." }
+  - { id: productivity, icon: "⏱️", label: "Personal Development & Productivity", hi: "व्यक्तिगत विकास और उत्पादकता", description: "Systems to get more done." }
+  - { id: relationships, icon: "💬", label: "Relationships & Life Advice", hi: "रिश्ते और जीवन सलाह", description: "Advice on people and life." }
+
+templates:
+  # ---------- Universal: offered in every category ----------
+  - id: classic-explainer
+    version: 1
+    name: Classic Explainer
+    description: The channel's usual look and voice; scene styles rotate so analytics can compare them.
+    universal: true
+    order: 1
+    tags: [Animated scenes, Friendly, Rotating styles]
+    badges: [popular]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly }
+    visual: { style: rotate, look: "The engine's scene library, styles rotating video to video" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: {}
+  - id: bold-neon-facts
+    version: 1
+    name: Bold Neon
+    description: Glowing text on dark scenes with punchy, upbeat narration.
+    universal: true
+    order: 2
+    tags: [Neon, Fast-paced, Animated captions]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: playful, hook: shock, body: list, ending: punchline, rules: "Short, energetic lines. Every line lands one surprising detail." }
+    visual: { style: neon, look: "Dark background, glowing neon text and icons" }
+    editing: { pacing: fast, cutsPerMinute: 30 }
+    captions: { preset: neon-glow }
+    audio: { mood: upbeat, musicVolume: medium }
+  - id: story-chapters
+    version: 1
+    name: Story in Chapters
+    description: A calm story told in titled chapters, from problem to resolution.
+    universal: true
+    order: 3
+    tags: [Narrative, Chapters, Calm]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: story, body: narrative, ending: callback, rules: "Tell it as a story with a clear beginning, middle and end." }
+    visual: { style: chapters, look: "Chapter cards between scenes" }
+    editing: { pacing: steady }
+    captions: { preset: classic }
+    audio: { mood: calm, musicVolume: low }
+
+  # ---------- Education & Explainers ----------
+  - id: step-by-step-explainer
+    version: 1
+    name: Step-by-Step Explainer
+    description: One concept broken into small visual steps, ending in a one-line summary.
+    categories: [education, science]
+    order: 1
+    tags: [Step-by-step, Clear, Beginner-friendly]
+    badges: [popular]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: question, body: step-by-step, ending: takeaway, readingLevel: simple, rules: "Number the steps out loud (first, second, third). Define every term the first time it appears." }
+    visual: { style: box-world, look: "Clean animated diagrams" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: { mood: curious, musicVolume: low }
+  - id: myth-vs-fact
+    version: 1
+    name: Myth vs Fact
+    description: Starts with a common belief, then shows what is really true.
+    categories: [education, health, science, facts]
+    order: 2
+    tags: [Myth busting, Contrast, Engaging]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: authoritative, hook: claim, body: narrative, ending: takeaway, rules: "Line 0 states the myth people believe. The twist is the real fact. Cite where the fact comes from in plain words." }
+    visual: { style: box-world, look: "Myth/Fact contrast scenes" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: { mood: curious }
+  - id: whiteboard-explainer
+    version: 1
+    name: Whiteboard Explainer
+    description: Hand-drawn diagrams sketched as the narrator explains.
+    categories: [education, business]
+    order: 3
+    renders: false
+    tags: [Whiteboard, Hand-drawn]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, body: step-by-step }
+    visual: { style: whiteboard, look: "Marker drawings on a white board" }
+    audio: { mood: calm }
+  - id: quick-lesson
+    version: 1
+    name: 30-Second Lesson
+    description: The fastest possible version of one idea, no detours.
+    categories: [education, productivity]
+    order: 4
+    badges: [new]
+    tags: [Short, Direct, Neon]
+    layouts: [reel]
+    languages: [english, hinglish]
+    script: { tone: authoritative, hook: question, body: list, ending: takeaway, readingLevel: simple, rules: "No warm-up line: answer starts on line 1. Cut every word that doesn't teach." }
+    visual: { style: neon, look: "High-contrast text-led scenes" }
+    editing: { pacing: fast }
+    captions: { preset: neon-glow }
+    audio: { mood: upbeat }
+
+  # ---------- Tech & Gadgets ----------
+  - id: how-it-works-tech
+    version: 1
+    name: How It Works
+    description: Opens the box on a piece of tech and shows the mechanism inside.
+    categories: [tech, science]
+    order: 1
+    badges: [popular]
+    tags: [Mechanism, Diagrams, Curious]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: question, body: step-by-step, ending: takeaway, rules: "Follow one request, signal or packet through the system from start to finish." }
+    visual: { style: box-world, look: "Boxes and arrows following data through a system" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: { mood: curious }
+  - id: dev-war-story
+    version: 1
+    name: Dev War Story
+    description: A real-feeling production incident and the lesson it taught.
+    categories: [tech]
+    order: 2
+    tags: [Story, Developer, Tense]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: story, body: narrative, ending: takeaway, rules: "Present it as a typical incident (never a real company's private event). Build tension until the fix." }
+    visual: { style: chapters, look: "Chapter cards: the alert, the hunt, the fix" }
+    editing: { pacing: steady }
+    captions: { preset: classic }
+    audio: { mood: tense }
+  - id: tech-in-60-neon
+    version: 1
+    name: Tech Facts Rapid Fire
+    description: Quick-fire facts about a tool or device in glowing neon.
+    categories: [tech, gaming]
+    order: 3
+    tags: [Neon, Fast-paced, List]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: playful, hook: shock, body: list, ending: punchline }
+    visual: { style: neon, look: "Glowing specs and icons" }
+    editing: { pacing: fast }
+    captions: { preset: neon-glow }
+    audio: { mood: upbeat }
+  - id: gadget-3d-showcase
+    version: 1
+    name: 3D Gadget Showcase
+    description: Rotating 3D product shots with spec call-outs.
+    categories: [tech]
+    order: 4
+    renders: false
+    tags: [3D, Product]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: authoritative, body: list }
+    visual: { style: 3d, look: "3D renders" }
+
+  # ---------- Finance & Investing ----------
+  - id: money-explained
+    version: 1
+    name: Money, Explained Simply
+    description: A money concept with real numbers worked out on screen.
+    categories: [finance, real-estate, business]
+    order: 1
+    badges: [popular]
+    tags: [Numbers, Clear, Trustworthy]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: authoritative, hook: question, body: step-by-step, ending: takeaway, rules: "Use one worked example with round numbers. Never give personal investment advice; say 'this is how it works', not 'you should buy'." }
+    visual: { style: box-world, look: "Numbers and charts building up" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: { mood: calm }
+  - id: costly-mistake
+    version: 1
+    name: The Costly Mistake
+    description: A common money mistake, what it really costs, and the fix.
+    categories: [finance, real-estate]
+    order: 2
+    tags: [Mistakes, Contrast, Tense]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: shock, body: narrative, ending: takeaway, rules: "Show the cost of the mistake in one concrete number. No financial advice; explain, don't recommend products." }
+    visual: { style: chapters, look: "Mistake → cost → fix chapters" }
+    captions: { preset: classic }
+    audio: { mood: tense }
+  - id: market-facts
+    version: 1
+    name: Market Facts Countdown
+    description: Three surprising market facts counted down.
+    categories: [finance, business]
+    order: 3
+    badges: [new]
+    tags: [Countdown, Neon, Fast-paced]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: playful, hook: shock, body: list, ending: punchline, rules: "Count down from three to one; the best fact is number one." }
+    visual: { style: neon, look: "Countdown numbers in neon" }
+    editing: { pacing: fast }
+    captions: { preset: neon-glow }
+    audio: { mood: upbeat }
+  - id: finance-infographic
+    version: 1
+    name: Animated Infographic
+    description: Data-rich infographic panels with animated charts.
+    categories: [finance, news]
+    order: 4
+    renders: false
+    tags: [Infographic, Charts]
+    layouts: [desktop, reel]
+    languages: [english, hinglish]
+    script: { tone: authoritative, body: list }
+    visual: { style: infographic, look: "Animated charts and panels" }
+
+  # ---------- Facts & Trivia ----------
+  - id: fast-facts-countdown
+    version: 1
+    name: Fast Facts Countdown
+    description: Five rapid facts counted down, the wildest one last.
+    categories: [facts, science, history, sports]
+    order: 1
+    badges: [popular]
+    tags: [Countdown, Fast-paced, Animated captions]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: playful, hook: shock, body: list, ending: punchline, readingLevel: simple, rules: "Count down the facts (five, four, …, one). One fact per line or two; each one checkable." }
+    visual: { style: neon, look: "Big countdown numbers, glowing captions" }
+    editing: { pacing: fast, cutsPerMinute: 36, transitions: snap-zoom }
+    captions: { preset: neon-glow, position: center }
+    audio: { mood: upbeat, musicVolume: medium, sfx: high }
+  - id: did-you-know
+    version: 1
+    name: Did You Know?
+    description: One surprising fact, then the explanation of why it's true.
+    categories: [facts, science, food, travel]
+    order: 2
+    tags: [Curious, Explainer]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: question, body: narrative, ending: takeaway }
+    visual: { style: box-world, look: "Playful animated scenes" }
+    captions: { preset: word-highlight }
+    audio: { mood: curious }
+  - id: this-or-that-quiz
+    version: 1
+    name: Guess First Quiz
+    description: Asks the viewer to guess, then reveals the answer with the reason.
+    categories: [facts, kids, sports]
+    order: 3
+    badges: [new]
+    tags: [Quiz, Interactive feel]
+    layouts: [reel]
+    languages: [english, hinglish]
+    script: { tone: playful, hook: question, body: narrative, ending: takeaway, rules: "Line 0 asks the viewer to guess between two answers; reveal it at the twist line." }
+    visual: { style: box-world, look: "Two-choice cards, then the reveal" }
+    editing: { pacing: fast }
+    captions: { preset: word-highlight }
+    audio: { mood: upbeat }
+  - id: history-chapters
+    version: 1
+    name: Moments in History
+    description: A historic moment told in chapters with dates on screen.
+    categories: [history, facts, devotional]
+    order: 4
+    tags: [Documentary, Chapters, Dates]
+    layouts: [desktop, reel]
+    languages: [english, hinglish]
+    script: { tone: authoritative, hook: story, body: narrative, ending: takeaway, rules: "Give the year of each event. Only well-documented history; say 'legend says' for myths." }
+    visual: { style: chapters, look: "Documentary chapter cards" }
+    captions: { preset: classic }
+    audio: { mood: calm }
+
+  # ---------- Horror & Mystery ----------
+  - id: dark-cinematic-narration
+    version: 1
+    name: Dark Cinematic Narration
+    description: A slow, suspenseful narration that builds to a chilling reveal.
+    categories: [horror, true-crime, stories]
+    order: 1
+    badges: [popular]
+    tags: [Dark, Suspense, Slow build]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: story, body: narrative, ending: callback, readingLevel: standard, rules: "Short sentences, present tense, sensory details (sounds, cold, darkness). Build dread line by line; the twist is the reveal. Never graphic violence. For real cases, only documented facts." }
+    visual: { style: chapters, look: "Dark chapter cards, low light", grade: dark, overlays: [grain, vignette] }
+    editing: { pacing: slow, transitions: fade-to-black, motion: low }
+    captions: { preset: classic, position: lower-third }
+    audio: { mood: tense, musicVolume: low, sfx: medium, voicePace: slow }
+  - id: unsolved-mystery
+    version: 1
+    name: Unsolved Mystery Files
+    description: The facts of a mystery, the theories, and what is still unknown.
+    categories: [horror, true-crime, history, science]
+    order: 2
+    tags: [Mystery, Theories, Investigative]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: question, body: narrative, ending: takeaway, rules: "Separate what is known from what is theory, out loud. The takeaway states the most likely explanation and that it's unproven." }
+    visual: { style: box-world, look: "Evidence board scenes" }
+    captions: { preset: word-highlight }
+    audio: { mood: tense }
+  - id: neon-nightmare
+    version: 1
+    name: Neon Nightmare
+    description: Eerie glowing scenes with a fast creepy-fact rhythm.
+    categories: [horror]
+    order: 3
+    badges: [new]
+    tags: [Neon, Creepy, Fast-paced]
+    layouts: [reel]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: shock, body: list, ending: punchline, rules: "Creepy but never gory. Each line a new unsettling detail." }
+    visual: { style: neon, look: "Red and purple glow on black" }
+    editing: { pacing: fast }
+    captions: { preset: neon-glow }
+    audio: { mood: tense }
+  - id: anime-horror
+    version: 1
+    name: Anime Horror Tale
+    description: A horror story in anime-style illustrated scenes.
+    categories: [horror, stories]
+    order: 4
+    renders: false
+    tags: [Anime, Illustrated]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: story, body: narrative }
+    visual: { style: anime, look: "Anime illustrations" }
+    audio: { mood: tense }
+
+  # ---------- Motivation & Self-Improvement ----------
+  - id: one-habit
+    version: 1
+    name: One Habit That Changes Everything
+    description: One habit, why it works, and how to start it today.
+    categories: [motivation, productivity, health]
+    order: 1
+    badges: [popular]
+    tags: [Uplifting, Practical]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: claim, body: step-by-step, ending: takeaway, rules: "Explain why the habit works (the mechanism), then the smallest first step. No hype words like 'crush it'." }
+    visual: { style: box-world, look: "Warm, simple scenes" }
+    captions: { preset: word-highlight }
+    audio: { mood: upbeat }
+  - id: comeback-story
+    version: 1
+    name: The Comeback Story
+    description: Someone at their lowest, the turning point, and what changed.
+    categories: [motivation, stories, sports, business]
+    order: 2
+    tags: [Story, Inspiring, Chapters]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: story, body: narrative, ending: takeaway, rules: "Use a typical or well-documented story; never invent quotes from real people." }
+    visual: { style: chapters, look: "Low → turning point → rise chapters" }
+    captions: { preset: classic }
+    audio: { mood: calm }
+  - id: hard-truths
+    version: 1
+    name: Hard Truths
+    description: Blunt, glowing one-liners that challenge the viewer.
+    categories: [motivation, relationships]
+    order: 3
+    tags: [Bold, Neon, Direct]
+    layouts: [reel]
+    languages: [english, hinglish]
+    script: { tone: authoritative, hook: shock, body: list, ending: punchline, rules: "Direct but kind; no insults, no shaming." }
+    visual: { style: neon, look: "Bold glowing statements" }
+    editing: { pacing: fast }
+    captions: { preset: neon-glow }
+    audio: { mood: upbeat }
+  - id: calm-reflection
+    version: 1
+    name: Calm Reflection
+    description: A gentle, slow reflection with soft visuals.
+    categories: [motivation, devotional, relationships]
+    order: 4
+    tags: [Calm, Gentle]
+    layouts: [reel, desktop]
+    languages: [english, hinglish]
+    script: { tone: friendly, hook: question, body: narrative, ending: takeaway, rules: "Slow, warm sentences. Speak to one person." }
+    visual: { style: box-world, look: "Soft, simple scenes" }
+    editing: { pacing: slow }
+    captions: { preset: classic }
+    audio: { mood: calm, musicVolume: low }

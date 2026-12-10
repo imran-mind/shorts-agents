@@ -12,6 +12,9 @@ import type { PageProps } from "../index.ts";
 import { Section, useFeatures } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
 import { writerChoices, writerOfChoice } from "../../lib/features.ts";
 import { quotaBanner, quotaFull, quotaLine } from "../../lib/quota.ts";
+import { templateName } from "../../lib/templates.ts";
+import { TemplateGallery } from "../../ui/TemplateGallery.tsx";
+import { useTemplates } from "../profile/VideoTemplates.tsx";
 
 type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
@@ -46,12 +49,17 @@ function MakeNow({ s }: { s: AppState }) {
   // E23: the AI that writes this video; "" = the one in Profile → AI settings.
   const writers = writerChoices(useFeatures().f.writer);
   const [writer, setWriter] = useState("");
+  // E23: this video's template; null = the default from Video settings → Video templates.
+  const templates = useTemplates();
+  const [template, setTemplate] = useState<string | null>(null);
+  const [tplOpen, setTplOpen] = useState(false);
+  const [tplCat, setTplCat] = useState<string | null | undefined>(undefined);
   const daily = s.dailyVideos;
   const full = quotaFull(daily); // E24: this user's daily video quota (the banner above says so too)
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer) } satisfies GenerateBody);
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}) } satisfies GenerateBody);
       setPrompt("");
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
@@ -91,6 +99,32 @@ function MakeNow({ s }: { s: AppState }) {
               <option key={w.value} value={w.value}>{w.text}</option>
             ))}
           </select>
+        </div>
+      )}
+      {templates && (
+        <div className="gen-tpl" id="gen-tpl">
+          <div className="bar" style={{ marginTop: 8 }}>
+            <span className="small">Template</span>
+            <b id="gen-tpl-name">{templateName(templates, template ?? templates.selected.template)}</b>
+            {template ? <span className="small">(this video only)</span> : <span className="small">(your default)</span>}
+            <button type="button" id="gen-tpl-change" aria-expanded={tplOpen} onClick={() => setTplOpen((o) => !o)}>{tplOpen ? "Close" : "Change"}</button>
+            {template && <button type="button" id="gen-tpl-reset" onClick={() => setTemplate(null)}>Use my default</button>}
+          </div>
+          {tplOpen && (
+            <TemplateGallery
+              list={templates}
+              id="gen-tpl"
+              category={tplCat === undefined ? templates.selected.category : tplCat}
+              onCategory={setTplCat}
+              selected={template ?? templates.selected.template ?? templates.defaultTemplate}
+              onUse={(id) => {
+                setTemplate(id === (templates.selected.template ?? templates.defaultTemplate) ? null : id);
+                setTplOpen(false);
+              }}
+              layout={layout}
+              language={s.profile.language}
+            />
+          )}
         </div>
       )}
       <div className="bar" style={{ marginTop: 8 }}>
