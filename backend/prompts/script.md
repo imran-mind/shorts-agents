@@ -20,6 +20,8 @@ Open with this hook ({{hook_type}}), adapted to the topic. Fill every [slot] wit
 - {{min_lines}} to {{max_lines}} lines, {{min_words}} to {{max_words}} spoken words in total. One line = one scene, at most 22 words, usually 8 to 16.
 - Line 0 is the hook, 4–5 seconds: an impossible or personal claim, then a question **this Short answers**. Adapt
   the hook until its question is about today's topic; never ask something the script won't answer.
+  Start mid-action: the first words are the claim itself, never a greeting, "in this video", the channel's name or
+  a slow build-up (the video opens on this line, punched in, from its first frame).
 - The next line or two put the viewer inside the problem with a physical picture they can see.
 - Then the mechanism, one tiny visual step per line. Cover every step the takeaway needs: no gaps, no "and so on".
 - Around line {{twist_line}} comes the twist, e.g. "But here's the part everybody gets wrong."

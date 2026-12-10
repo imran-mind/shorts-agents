@@ -5,10 +5,23 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { readJSON, writeJSON } from "./store.ts";
 
+import type { CaptionStyleId, EditStyleId } from "./editing.ts";
 import type { LayoutId } from "./layouts.ts";
 
-/** One episode's script file. `layout` (E22): none = reel, as every video before layouts. */
-export type ScriptEntry = { slug: string; title: string; lines: string[]; style: string; music: string | null; layout?: LayoutId };
+/**
+ * One episode's script file. `layout` (E22): none = reel, as every video before layouts. `editing` / `captions` (E31):
+ * the editing and caption style; none = classic, as every video before the editing engine.
+ */
+export type ScriptEntry = {
+  slug: string;
+  title: string;
+  lines: string[];
+  style: string;
+  music: string | null;
+  layout?: LayoutId;
+  editing?: EditStyleId;
+  captions?: CaptionStyleId;
+};
 
 const EPISODE = /^e\d{2,}$/;
 const scriptsDir = (videoDir: string) => join(videoDir, "src", "scripts");

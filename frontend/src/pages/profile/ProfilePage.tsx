@@ -302,8 +302,12 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 // The voice (engine, voices, keys, the user's own cloned voice) is in Audio settings (E18).
 // E21: + the Claude model that builds the video (only the enabled ones are offered).
 // E22: + the default layout of new videos (cards with a phone or monitor frame).
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout" | "reviewScript">>;
-const settingsOf = (p: Profile, videoModel: string): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout, reviewScript: p.reviewScript });
+// E31: + the editing style and the caption style ("" in the form = the editing style's own captions, null on the API).
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout" | "reviewScript" | "editStyle">> & { captionStyle: string };
+const settingsOf = (p: Profile, videoModel: string): Settings => ({
+  language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout, reviewScript: p.reviewScript,
+  editStyle: p.editStyle, captionStyle: p.captionStyle ?? "",
+});
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
 
 function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
@@ -332,7 +336,7 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!dirty.length) return;
-    const change = Object.fromEntries(dirty.map((k) => [k, cur[k]])) as SettingsBody;
+    const change = Object.fromEntries(dirty.map((k) => [k, k === "captionStyle" && cur[k] === "" ? null : cur[k]])) as SettingsBody;
     setSaving(true);
     try {
       const r = await post<ApiMessage>("/api/settings", change);
@@ -386,6 +390,30 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
                 <LayoutCards id="set-layout" label="Video layout" options={p.layouts} value={cur.layout} onPick={(v) => pick("layout", v)} />
               </dd>
             </div>
+          )}
+          {visible("editingStyle") && p.editStyles.length > 0 && (
+            <>
+              <div style={{ gridColumn: "1/-1" }}>
+                <dt id="set-edit-h">Editing style</dt>
+                <dd>
+                  <div className="choice-cards" role="radiogroup" aria-labelledby="set-edit-h" id="set-edit">
+                    {p.editStyles.map((s) => (
+                      <label key={s.id} className={`choice-card${cur.editStyle === s.id ? " on" : ""}`} id={`set-edit-${s.id}`}>
+                        <input type="radio" name="set-edit" value={s.id} data-setting="editStyle" checked={cur.editStyle === s.id} onChange={() => pick("editStyle", s.id)} />
+                        <b>{s.label}</b>
+                        <span className="small">{s.blurb}</span>
+                      </label>
+                    ))}
+                  </div>
+                </dd>
+              </div>
+              {cur.editStyle !== "classic" && (
+                <div>
+                  <dt><label htmlFor="set-captions">Captions</label></dt>
+                  <dd>{select("set-captions", "captionStyle", [["", "Match the editing style"], ...p.captionStyles.map((c): [string, string] => [c.id, c.label])])}</dd>
+                </div>
+              )}
+            </>
           )}
           {visible("videoSettings") && (
             <div style={{ gridColumn: "1/-1" }}>

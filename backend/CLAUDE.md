@@ -80,6 +80,7 @@ src/
     archive.ts           # copy masters + metadata to ../archive/<year>/<slug>/
     schemas.ts           # Zod schemas for every Claude output and every stored file
     settings.ts          # dashboard-editable settings: input schemas + apply functions
+    editing.ts           # E31 (issue #15): the editing styles (pacing, punch-ins, hook, captions) and caption styles as data (no imports; the video engine reads it too)
     layouts.ts           # E22: the video layouts (reel 9:16, desktop 16:9): size, safe areas, captions, art scale, motion (no imports; the video engine reads it too)
     mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
     auth.ts              # login with an email code: code/session rules, AuthStore (MongoDB in db.ts, memory in tests)

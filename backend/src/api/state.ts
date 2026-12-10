@@ -11,7 +11,7 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LAYOUTS } from "../lib/layouts.ts";
-import { layoutOptions, LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
+import { captionStyleOptions, editStyleOptions, layoutOptions, LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
 import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
 import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
@@ -263,6 +263,10 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       renderers: RENDERERS,
       layout: cfg.video.layout,
       layouts: layoutOptions(),
+      editStyle: cfg.video.editStyle,
+      editStyles: editStyleOptions(),
+      captionStyle: cfg.video.captionStyle,
+      captionStyles: captionStyleOptions(),
       reviewScript: cfg.review.script,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       slots: cfg.publish.schedule,

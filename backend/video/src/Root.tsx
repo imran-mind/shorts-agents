@@ -1,6 +1,7 @@
 // One composition per episode that has a script and word timing, plus a placeholder. Each is the size of the
 // episode's layout (E22: reel 1080×1920, desktop 1920×1080; an episode without one is a reel).
 import { Composition } from "remotion";
+import { EDIT_STYLE_IDS } from "../../src/lib/editing.ts";
 import { Episode } from "./Episode.tsx";
 import { GALLERY_SECONDS, Gallery } from "./Gallery.tsx";
 import { SAMPLE_SCENES } from "./scenes/samples.ts";
@@ -32,6 +33,12 @@ export const durationOf = (p: EpisodeProps) => toFrames(p.timing.duration + TAIL
 const placeholders = Object.values(LAYOUTS).map((l) => ({
   id: l.id === "reel" ? "placeholder" : `placeholder-${l.id}`,
   props: { ...SAMPLE, script: { ...SAMPLE.script, layout: l.id } } satisfies EpisodeProps,
+}));
+
+/** E31: the placeholder in each pro editing style (reel), to compare styles side by side in Studio. */
+const editPlaceholders = EDIT_STYLE_IDS.filter((id) => id !== "classic").map((id) => ({
+  id: `placeholder-edit-${id}`,
+  props: { ...SAMPLE, script: { ...SAMPLE.script, editing: id } } satisfies EpisodeProps,
 }));
 
 export const Root: React.FC = () => (
@@ -71,7 +78,7 @@ export const Root: React.FC = () => (
         />
       )),
     )}
-    {placeholders.map((p) => {
+    {[...placeholders, ...editPlaceholders].map((p) => {
       const l = layoutOf(p.props.script.layout);
       return <Composition key={p.id} id={p.id} component={Episode} defaultProps={p.props} durationInFrames={durationOf(p.props)} fps={FPS} width={l.width} height={l.height} />;
     })}

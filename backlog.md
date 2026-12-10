@@ -51,5 +51,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E28 · Monetization-safe, original content](backlog/E28-monetization-safety.md) | 25 | Every video is checked for originality, sensitive advice and disclosure, and the creator adds their own angle and reviews the script | A copy of an earlier video is flagged High risk with a fix; a creator edits and approves a script before its video is made | 7/9 |
 | [E29 · Security hardening for the public launch](backlog/E29-security-hardening.md) | 26 | No Critical or High finding open at launch, defence in depth, and CI that stops regressions | `docs/security/audit-report.md` has no open Critical/High; the security job and cross-user tests pass on every pull request | 5/8 |
 | [E30 · Observability with New Relic](backlog/E30-observability.md) | 27 | The pipeline, AI cost and the business are visible in New Relic, with alerts | One video is found by its runId in under a minute; the dashboards fill on prod | 4/9 |
+| [E31 · Pro-editor motion quality](backlog/E31-pro-editing.md) | 28 | Every video feels cut by a skilled editor: smooth motion, a hook in the first second, a change every 2–4 s, kinetic captions | In a side-by-side review the owner prefers the new videos to the classic ones | 5/10 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

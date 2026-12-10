@@ -64,8 +64,9 @@ test("video: assigns an ID, writes the exact script, voices, plans, picks music,
 
   assert.equal(s.state.episode, "e05");
   const scripts = { e05: JSON.parse(readFileSync(join(s.videoDir, "src", "scripts", "e05.json"), "utf8")) } as ScriptsFile;
-  assert.deepEqual(scripts.e05, { slug: "decode-vs-verify", title: "T", lines: LINES, style: "neon", music: "tense/drive.mp3", layout: "reel" });
+  assert.deepEqual(scripts.e05, { slug: "decode-vs-verify", title: "T", lines: LINES, style: "neon", music: "tense/drive.mp3", layout: "reel", editing: "clean" });
   assert.equal(s.state.layout, "reel"); // E22: the default layout, pinned on the run
+  assert.deepEqual(s.state.editing, { editing: "clean", captions: null }); // E31: the editing style, pinned the same way
   assert.deepEqual(JSON.parse(readFileSync(join(s.videoDir, "src", "plans", "e05.json"), "utf8")), PLAN);
   assert.deepEqual(s.calls, [`python ${voiceArgs("e05", cfg().video, { GOOGLE_TTS_API_KEY: "k" }).args.join(" ")}`, "node scripts/sheet.mjs e05"]);
   const video = s.state.video as { mood: string; music: string; duration: number; scenes: string[] };

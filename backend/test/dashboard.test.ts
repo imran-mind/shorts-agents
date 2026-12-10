@@ -208,6 +208,24 @@ test("settings: the profile dropdowns save language and length to config.json", 
   assert.equal(JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).language, "hinglish"); // rejected ones changed nothing
 });
 
+test("settings (E31): the editing style and caption style save, show in state and refuse unknown values", async (t) => {
+  const s = await setup(t);
+  const send = (b: unknown) =>
+    fetch(`${s.base}/api/settings`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(b) });
+  type P = { profile: { editStyle: string; captionStyle: string | null; editStyles: { id: string }[]; captionStyles: { id: string }[] } };
+  const before = ((await (await fetch(`${s.base}/api/state`)).json()) as P).profile;
+  assert.equal(before.editStyle, "clean", "new users get the clean style");
+  assert.equal(before.captionStyle, null);
+  assert.deepEqual(before.editStyles.map((e) => e.id), ["classic", "clean", "energetic", "cinematic", "storytelling"]);
+  assert.equal(before.captionStyles.length, 4);
+  assert.equal((await send({ editStyle: "energetic", captionStyle: "karaoke" })).status, 200);
+  assert.deepEqual([s.store.cfg().video.editStyle, s.store.cfg().video.captionStyle], ["energetic", "karaoke"]);
+  assert.equal((await send({ captionStyle: null })).status, 200);
+  assert.equal(s.store.cfg().video.captionStyle, null);
+  assert.equal((await send({ editStyle: "wild" })).status, 400);
+  assert.equal((await send({ captionStyle: "comic" })).status, 400);
+});
+
 test("ideas: add by date, edit and delete waiting ones; state shows them", async (t) => {
   const s = await setup(t);
   const send = (q: string, b: unknown, headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLONE_LANGUAGE_CODES } from "./clonescripts.ts";
+import { CAPTION_STYLE_IDS, DEFAULT_EDIT_STYLE, EDIT_STYLE_IDS } from "./editing.ts";
 import { DEFAULT_LAYOUT, LAYOUT_IDS } from "./layouts.ts";
 import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_ENGINE_IDS } from "./voices.ts";
 
@@ -64,6 +65,10 @@ export const configSchema = z.strictObject({
     renderer: z.enum(["remotion"]).default("remotion"),
     /** E22: the layout (aspect ratio) of new videos; a video can override it when it's made. Missing = reel, as before. */
     layout: z.enum(LAYOUT_IDS).default(DEFAULT_LAYOUT),
+    /** E31: the editing style of new videos (pacing, punch-ins, captions); "classic" = the engine off. */
+    editStyle: z.enum(EDIT_STYLE_IDS).default(DEFAULT_EDIT_STYLE),
+    /** E31: the caption style; null = the editing style's own. */
+    captionStyle: z.enum(CAPTION_STYLE_IDS).nullable().default(null),
     voice: z.string(),
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */

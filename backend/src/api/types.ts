@@ -182,6 +182,11 @@ export interface Profile {
   /** E22: the default layout of new videos, and every layout on offer (the settings cards and the per-video toggle). */
   layout: VideoLayoutId;
   layouts: readonly VideoLayoutOption[];
+  /** E31: the editing style and caption style of new videos (null = the style's own), and the options. */
+  editStyle: EditStyleId;
+  editStyles: readonly EditStyleOption[];
+  captionStyle: CaptionStyleId | null;
+  captionStyles: readonly { id: CaptionStyleId; label: string }[];
   /** E28: new videos from Create wait for the creator's script review. */
   reviewScript: boolean;
   schedule: string;
@@ -371,6 +376,16 @@ export interface VideoLayoutOption {
   platforms: readonly string[];
 }
 
+/** E31: an editing style (pacing, punch-ins, captions). Keep in step with EDIT_STYLE_IDS in lib/editing.ts. */
+export type EditStyleId = "classic" | "clean" | "energetic" | "cinematic" | "storytelling";
+/** E31: a caption style. Keep in step with CAPTION_STYLE_IDS in lib/editing.ts. */
+export type CaptionStyleId = "box" | "pop" | "karaoke" | "outline";
+export interface EditStyleOption {
+  id: EditStyleId;
+  label: string;
+  blurb: string;
+}
+
 export interface DraftItem {
   episode: string;
   runId: string;
@@ -469,6 +484,9 @@ export interface SettingsBody {
   renderer?: string;
   /** E22: the default layout of new videos. */
   layout?: VideoLayoutId;
+  /** E31: the editing style and caption style of new videos (null = the editing style's own captions). */
+  editStyle?: EditStyleId;
+  captionStyle?: CaptionStyleId | null;
   /** E16: which AI does the text steps, and its model. */
   provider?: Provider;
   claudeModel?: string;
@@ -580,7 +598,8 @@ export interface AuthSignedIn extends ApiMessage {
 /** Every settings section with a visibility flag. A hidden one is not rendered and its routes answer 404. */
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
-  | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage";
+  | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
+  | "editingStyle";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {
