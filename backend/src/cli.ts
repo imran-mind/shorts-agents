@@ -1,7 +1,7 @@
 // Command router; owns the pipeline order.
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
@@ -19,6 +19,7 @@ import * as research from "./agents/research.ts";
 import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
 import * as style from "./agents/style.ts";
+import * as transcribe from "./agents/transcribe.ts";
 import * as video from "./agents/video.ts";
 import { parseRunArgs } from "./lib/args.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
@@ -51,12 +52,18 @@ import { blobFromEnv } from "./lib/blob.ts";
 import { BLOB_TMP, expireRun } from "./lib/videofiles.ts";
 import { mailSettings, sendMail } from "./lib/mail.ts";
 import { approveLocally, processUpdates, recentRuns, relayoutLocally } from "./tick.ts";
+import { EDIT_STYLE_IDS, isEditStyleId } from "./lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
+import { parseRecordArgs, type RecordingInfo } from "./lib/recording.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
+/** E32 (issue #16): a Recording Studio video: the creator's own words and voice, so no writing steps. */
+const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "publish"];
+/** The steps of a run: a recording's, or the full pipeline. */
+const pipeOf = (id: string): string[] => (store.runState(id).recording ? RECORD_PIPE : PIPE);
 
 // Each agent is added here by its own story.
 const agents = new Map<string, Agent>([
@@ -69,6 +76,7 @@ const agents = new Map<string, Agent>([
   ["safety", (state) => safety.run(state)], // E28: Monetization Safety
   ["review", (state) => review.run(state)], // E28: the creator reviews the script
   ["style", (state) => style.run(state)],
+  ["transcribe", (state) => transcribe.run(state)], // E32: Recording Studio
   ["video", (state) => video.run(state)],
   ["framecheck", (state) => framecheck.run(state)],
   ["cover", (state) => cover.run(state)],
@@ -95,6 +103,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--angle "text"] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
+  record --upload <id> [--lang en|hi|auto] [--name "t"] [--layout reel|desktop] [--style clean]  E32: a Recording Studio upload → a video over your own voice
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
@@ -296,7 +305,11 @@ async function expireVideos(): Promise<void> {
   for (const id of store.allRuns()) {
     const run = store.runState(id);
     try {
-      if (await expireRun(run, blob, BLOB_TMP, now)) console.log(`  ${String(run.episode)}: video deleted (1 day after it was done)`);
+      if (await expireRun(run, blob, BLOB_TMP, now)) {
+        console.log(`  ${String(run.episode)}: video deleted (1 day after it was done)`);
+        // E32: a Recording Studio video's upload and its extracted voice go with it.
+        rmSync(join(store.dataDir, "recordings", id), { recursive: true, force: true });
+      }
     } catch (e) {
       console.log(`  ${String(run.episode)}: couldn't delete the video yet (${e instanceof Error ? e.message : e}); the next tick tries again`);
     }
@@ -404,7 +417,8 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       return;
     }
     case "run":
-      await runPipeline(PIPE, runId(args), deps);
+      const id = runId(args);
+      await runPipeline(pipeOf(id), id, deps);
       return;
     case "step": {
       const name = args[0];
@@ -450,9 +464,10 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         console.log(`autorun: started ${today}'s videos (process ${lock.pid}), log: ${lock.log}`);
       }
       // 3. Resume runs from the last 3 days that are past the cover but not published, up to the last built step.
-      const missing = PIPE.findIndex((s) => !agents.has(s));
-      const steps = missing < 0 ? PIPE : PIPE.slice(0, missing);
-      for (const run of recentRuns(store, store.today(), 3).toReversed())
+      for (const run of recentRuns(store, store.today(), 3).toReversed()) {
+        const pipe = pipeOf(run.date);
+        const missing = pipe.findIndex((s) => !agents.has(s));
+        const steps = missing < 0 ? pipe : pipe.slice(0, missing);
         if (resumable(run) && steps.some((s) => !run.done.includes(s))) {
           try {
             await runPipeline(steps, run.date, deps);
@@ -462,6 +477,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
             else throw e;
           }
         }
+      }
       // 4. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
       // 5. Reply drafts for new comments.
@@ -505,7 +521,27 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const [episode, layout] = args;
       if (!episode || !/^e\d{2,}$/.test(episode) || !isLayoutId(layout)) throw new Error(`Usage: relayout <eNN> <${LAYOUT_IDS.join("|")}>, e.g. relayout e04 desktop`);
       const run = relayoutLocally(store, episode, layout, new Date());
-      await runPipeline(PIPE, run.date, deps);
+      await runPipeline(pipeOf(run.date), run.date, deps);
+      return;
+    }
+    case "record": {
+      // E32 (issue #16): an upload the API saved in recordings/incoming/<id>/ becomes a new video (it counts toward the
+      // daily quota like any other): moved to recordings/<runId>/, then transcribed and animated over the voice.
+      const r = parseRecordArgs(args);
+      if (r.style && !isEditStyleId(r.style)) throw new Error(`--style is one of ${EDIT_STYLE_IDS.join(", ")}`);
+      const incoming = join(store.dataDir, "recordings", "incoming", r.upload);
+      const file = existsSync(incoming) ? readdirSync(incoming).find((f) => f.startsWith("source.")) : undefined;
+      if (!file) throw new Error(`Upload ${r.upload} isn't there (uploads are kept for a day): upload the recording again`);
+      const id = runId(["--new", ...(r.layout ? ["--layout", r.layout] : [])]);
+      const dir = join(store.dataDir, "recordings", id);
+      mkdirSync(dirname(dir), { recursive: true });
+      renameSync(incoming, dir);
+      const run = store.runState(id);
+      run.recording = { file: join("recordings", id, file), name: r.name, language: r.language, bytes: statSync(join(dir, file)).size, uploadedAt: new Date().toISOString() } satisfies RecordingInfo;
+      if (r.style) run.editing = { editing: r.style, captions: null }; // E31: this video's editing style
+      run.reviewScript = false; // the words are the creator's own: nothing to review before the video
+      run.save();
+      await runPipeline(RECORD_PIPE, id, deps);
       return;
     }
     case "approve": {

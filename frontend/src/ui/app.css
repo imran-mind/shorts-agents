@@ -634,3 +634,13 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .guide-grid ul,#guide-links ul{margin:6px 0 0;padding-left:18px;line-height:1.55}
 #guide .bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #gen-angle{width:100%}
+
+/* E32: Recording Studio */
+.studio-how{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.studio-how li{display:flex;flex-direction:column;gap:4px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:140px;padding:20px;border:2px dashed var(--line);border-radius:16px;text-align:center;cursor:pointer;margin-bottom:12px;overflow-wrap:anywhere}
+.drop.over,.drop:focus-within{border-color:var(--ink);background:var(--card)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.upbar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.upbar i{display:block;height:100%;background:var(--ink);transition:width .2s}
+#studio-list{margin-top:18px}

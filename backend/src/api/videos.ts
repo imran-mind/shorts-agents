@@ -9,9 +9,12 @@ import { startOf } from "../lib/quota.ts";
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
 export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style", "video", "framecheck", "cover"] as const;
+/** E32 (issue #16): a Recording Studio video's making steps (the creator's own words: no writing steps). */
+export const RECORD_MAKING = ["transcribe", "video", "framecheck", "cover"] as const;
 
 /** What each step is doing, for the card ("Writing the script…"). */
 export const STAGE_TEXT: Record<string, string> = {
+  transcribe: "Transcribing your recording",
   research: "Researching",
   hooks: "Collecting hooks",
   strategy: "Picking the topic",
@@ -53,13 +56,17 @@ export interface VideoRow {
   template?: string | null;
   /** E28: the Monetization Safety verdict, once checked. */
   safety?: "safe" | "review" | "high" | null;
+  /** E32: "recording" for a Recording Studio video (the creator's own voice). */
+  source?: "recording";
 }
 
 /** Where one run is. `making`: a job of this user is making this run now. */
 export function videoRow(run: RunData, making: boolean): VideoRow {
   const mp4 = (run.render as { mp4?: string } | undefined)?.mp4;
   const done = new Set(run.done);
-  const made = MAKING.filter((s) => done.has(s)).length;
+  const rec = run.recording as { name?: string } | undefined;
+  const steps = rec ? RECORD_MAKING : MAKING;
+  const made = steps.filter((s) => done.has(s)).length;
   const meta = run.meta as { title?: string } | undefined;
   const topic = (run.topic as { topic?: string } | undefined)?.topic;
   const requested = typeof run.requestedTopic === "string" ? run.requestedTopic : undefined;
@@ -67,16 +74,17 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
   const base = {
     runId: run.date,
     episode,
-    title: meta?.title || topic || requested || "A topic the AI picks",
+    title: meta?.title || rec?.name || topic || requested || "A topic the AI picks",
     layout: isLayoutId(run.layout) ? run.layout : ("reel" as const),
     startedAt: startOf(run).toISOString(),
     costUsd: Math.round(run.costUsd * 100) / 100,
     template: snapshotOf(run)?.name ?? null,
     safety: (run.safety as { verdict?: "safe" | "review" | "high" } | undefined)?.verdict ?? null,
+    ...(rec ? { source: "recording" as const } : {}),
   };
   if (mp4 && episode) return { ...base, state: "completed", stage: null, step: null, progress: 100, draft: statusOf(run) };
-  const next = MAKING.find((s) => !done.has(s)) ?? null;
-  const progress = Math.round((made / MAKING.length) * 100);
+  const next = steps.find((s) => !done.has(s)) ?? null;
+  const progress = Math.round((made / steps.length) * 100);
   if (making) {
     const step = run.current ?? next;
     return { ...base, state: "making", step, stage: step ? `${STAGE_TEXT[step] ?? step}…` : "Starting…", progress, draft: null };

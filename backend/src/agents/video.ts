@@ -1,7 +1,8 @@
 // Video agent: episode ID → src/scripts/<id>.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
 // It never changes the script's words.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import type { Timing } from "../../video/src/types.ts";
 import { join, resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { pickTrack, tracksFor } from "../lib/music.ts";
@@ -50,8 +51,18 @@ export function exec(cmd: string, args: string[], cwd: string, timeoutMs = 10 * 
   });
 }
 
+/** E32: a Recording Studio run's voice file and word timing (from the transcribe step), or null for a generated voice. */
+export function recordedVoice(state: Run, dataDir: string): { voice: string; timing: Timing } | null {
+  if (!state.recording) return null;
+  const t = state.transcript as { voice?: string; timing?: Timing } | undefined;
+  if (!t?.voice || !t.timing?.lines?.length) throw new Error("This recording isn't transcribed yet: run `step transcribe` first");
+  const voice = join(dataDir, t.voice);
+  if (!existsSync(voice)) throw new Error("The recording's voice file is missing: run `step transcribe` again");
+  return { voice, timing: t.timing };
+}
+
 export interface VideoDeps {
-  store: Pick<Store, "cfg" | "posted" | "allRuns" | "runState">;
+  store: Pick<Store, "cfg" | "posted" | "allRuns" | "runState" | "dataDir">;
   ask: typeof ask;
   exec: typeof exec;
   /** The video project folder (default: config video.project from the repo root). */
@@ -92,18 +103,28 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null, layout, editing: editing.editing, ...(editing.captions ? { captions: editing.captions } : {}) });
   state.save();
 
-  // 3. Voice + word timing.
-  const python = venvPython(videoDir);
-  if (!existsSync(python))
-    throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
+  // 3. Voice + word timing: E32, a recording's own voice and the transcript's timing; else a generated voice.
   const { language } = settingsOf(state, cfg);
-  const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
-  if (say.note) state.note(`video: ${say.note}`);
-  const voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
-  state.note(
-    `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
-      (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),
-  );
+  const recorded = recordedVoice(state, store.dataDir);
+  let voice: { duration: number; words: number; fallbackLines: number[] };
+  if (recorded) {
+    mkdirSync(join(videoDir, "public", "voice"), { recursive: true });
+    copyFileSync(recorded.voice, join(videoDir, "public", "voice", `${id}.wav`));
+    writeJSON(join(videoDir, "src", "timing", `${id}.json`), recorded.timing);
+    voice = { duration: recorded.timing.duration, words: recorded.timing.words.length, fallbackLines: [] };
+    state.note(`video: ${id} your recorded voice, ${voice.duration.toFixed(1)} s, ${voice.words} words`);
+  } else {
+    const python = venvPython(videoDir);
+    if (!existsSync(python))
+      throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
+    const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
+    if (say.note) state.note(`video: ${say.note}`);
+    voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
+    state.note(
+      `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
+        (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),
+    );
+  }
 
   // 4. Scene plan.
   const plan = await planScenes(

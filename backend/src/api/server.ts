@@ -2,15 +2,18 @@
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { videoCounts, videoList } from "./videos.ts";
+import { isEditStyleId } from "../lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
+import { projectName, RECORDING_LANGUAGES, RECORDING_TYPES, recordingLimits } from "../lib/recording.ts";
 import { templateProblem, templatesList } from "../lib/templates.ts";
 import { channelHealth, editedPct, rescore, safetyView, type SavedSafety } from "../lib/safety.ts";
 import { reviewOf } from "../agents/review.ts";
 import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk, needKey } from "../lib/llm.ts";
 import { approveLocally, rejectLocally, runForEpisode } from "../tick.ts";
@@ -35,7 +38,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
   }
 }
 import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
-import { allowed as featureOn, cloneProvidersOn, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
+import { allowed as featureOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES } from "./state.ts";
@@ -46,7 +49,7 @@ import { busyJobs, type Users } from "../lib/users.ts";
 import { LIMITS, createLimiter } from "../lib/ratelimit.ts";
 import { maskEmail, publicError, secLog } from "../lib/seclog.ts";
 import { audited, limitFor, quotaExceeded, startOf, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
-import type { AdminUser, AdminUsers } from "./types.ts";
+import type { AdminUser, AdminUsers, RecordingLimits } from "./types.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
@@ -196,7 +199,7 @@ type Started = { ok: true; log: string; queued?: number } | { ok: false; running
 type Waiting = { c: Ctx; cmd: string; args: string[]; topic?: string; since: string };
 
 /** Commands that make a video: one at a time across all users (JOBS_PARALLEL raises it). */
-const HEAVY = new Set(["plan", "run", "relayout"]); // relayout (S22.7) renders a whole video
+const HEAVY = new Set(["plan", "run", "relayout", "record"]); // relayout (S22.7) renders a whole video
 
 /** The profile from the user's YouTube channel (Connect YouTube). Their own words (niche, audience) stay. */
 /**
@@ -273,6 +276,43 @@ function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+/**
+ * E32 (issue #16): a Recording Studio upload, streamed straight to `file` (never held in memory), at most `max` bytes.
+ * A half-written file is removed by the caller on failure.
+ */
+function saveUpload(req: IncomingMessage, file: string, max: number): Promise<number> {
+  return new Promise((done, fail) => {
+    if (Number(req.headers["content-length"] ?? 0) > max) return fail(Object.assign(new Error(`The file is too big: the limit is ${Math.round(max / 1e6)} MB`), { status: 413 }));
+    mkdirSync(dirname(file), { recursive: true });
+    const out = createWriteStream(file, { flags: "wx" });
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        req.unpipe(out);
+        out.destroy();
+        req.destroy();
+        fail(Object.assign(new Error(`The file is too big: the limit is ${Math.round(max / 1e6)} MB`), { status: 413 }));
+      }
+    });
+    req.pipe(out);
+    out.on("finish", () => (size > 0 ? done(size) : fail(new Error("The upload was empty"))));
+    out.on("error", fail);
+    req.on("error", fail);
+    req.on("aborted", () => fail(new Error("The upload was cancelled")));
+  });
+}
+
+/** E32: uploads that never became a video (the job failed to start, the tab closed) are removed after a day. */
+function sweepIncoming(dataDir: string, nowMs: number): void {
+  const dir = join(dataDir, "recordings", "incoming");
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (nowMs - statSync(p).mtimeMs > 24 * 3600_000) rmSync(p, { recursive: true, force: true });
+  }
+}
+
 /** E18: a recording for voice cloning: the raw body (audio/wav), at most `max` bytes, kept in memory only. */
 function readAudio(req: IncomingMessage, max: number): Promise<Uint8Array> {
   return new Promise((done, fail) => {
@@ -334,6 +374,7 @@ export function routeSection(method: string | undefined, pathname: string, param
   if (pathname === "/api/voice/clone" || pathname === "/api/voice/remove") return "cloneVoice";
   if (pathname === "/api/voice/preview") return "voiceSamples";
   if (pathname === "/api/schedule") return "runMode";
+  if (pathname.startsWith("/api/recording/")) return "recordingStudio"; // E32
   if (pathname === "/api/ideas" && method === "POST") return "ideas";
   return null;
 }
@@ -644,6 +685,10 @@ export function createDashboard(deps: ServerDeps): Server {
     }
   });
   server.on("close", () => clearInterval(drainTimer));
+  // E32: a Recording Studio upload (up to RECORDING_MAX_MB) may take longer than Node's 5-minute default on a slow
+  // connection; headers must still arrive within a minute.
+  server.requestTimeout = 30 * 60_000;
+  server.headersTimeout = 60_000;
   return server;
 
   /** /api/auth/*: who is signed in, ask for a code, check it (sets the session cookie), log out. Open without a session. */
@@ -941,6 +986,59 @@ export function createDashboard(deps: ServerDeps): Server {
               : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (get && url.pathname === "/api/recording/limits") {
+        // E32: what Recording Studio takes, shown before the upload starts.
+        const l = recordingLimits(process.env);
+        const transcribing = !!c.env[features().audio.transcribe.apiKeyEnv]?.trim();
+        return json(res, 200, { maxMb: l.maxMb, maxMinutes: l.maxMinutes, types: Object.keys(RECORDING_TYPES), ready: transcribing } satisfies RecordingLimits);
+      }
+      if (req.method === "POST" && url.pathname === "/api/recording/upload") {
+        // E32 (issue #16): the creator's own recording (the raw file as the body) → a new video animated over their voice.
+        // Checks first (cheap), then the upload is streamed to their data folder and the `record` job takes it.
+        const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+        const ext = RECORDING_TYPES[type];
+        const p = url.searchParams;
+        const lang = p.get("lang") ?? "auto";
+        const layout = p.get("layout") ?? undefined;
+        const style = p.get("style") ?? undefined;
+        const fail = (status: number, error: string) => (req.resume(), json(res, status, { error }));
+        if (!ext) return fail(400, "Upload an MP4, MOV or WebM video, or an M4A, MP3 or WAV recording");
+        if (!(RECORDING_LANGUAGES as readonly string[]).includes(lang)) return fail(400, "Pick the language you speak in: English, Hindi or Auto");
+        if (layout !== undefined && !isLayoutId(layout)) return fail(400, `Pick a layout: ${LAYOUT_IDS.join(" or ")}`);
+        if (style !== undefined && !isEditStyleId(style)) return fail(400, "Pick an editing style from the list");
+        if (!c.store.cfg().channel.trim()) return fail(400, "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel");
+        if (aiMissing(c)) return fail(400, aiMissing(c) as string);
+        const keyName = features().audio.transcribe.apiKeyEnv;
+        if (!c.env[keyName]?.trim()) return fail(400, "Recording Studio transcribes with OpenAI: add an OpenAI API key in Profile → Connections");
+        const over = quotaExceeded(quotaOf(c));
+        if (over) {
+          trackEvent("DailyQuotaExceeded", { userId: c.userId, used: over.used, limit: over.limit, source: "on_demand" });
+          return void (req.resume(), json(res, 429, over));
+        }
+        const noRoom = uploadRoom(c);
+        if (noRoom) return fail(429, noRoom);
+        if (jobs.has(c.userId)) return fail(409, `"${jobs.get(c.userId)!.cmd}" is still running: wait for it to finish`);
+        sweepIncoming(c.store.dataDir, now().getTime());
+        const upload = randomBytes(8).toString("hex");
+        const dir = join(c.store.dataDir, "recordings", "incoming", upload);
+        const max = recordingLimits(process.env).maxMb * 1e6;
+        return void saveUpload(req, join(dir, `source.${ext}`), max)
+          .then((bytes) => {
+            const name = projectName(p.get("name"));
+            const r = start(c, "record", ["record", "--upload", upload, "--lang", lang, "--name", name, ...(layout ? ["--layout", layout] : []), ...(style ? ["--style", style] : [])], name);
+            if (!r.ok) {
+              rmSync(dir, { recursive: true, force: true });
+              return json(res, 409, { error: r.error });
+            }
+            const mb = Math.round(bytes / 1e5) / 10;
+            return json(res, 202, r.queued ? { message: `Uploaded (${mb} MB). Waiting in line (${ordinal(r.queued)}): it starts by itself`, queued: r.queued } : { message: `Uploaded (${mb} MB). Transcribing "${name}", then animating it` });
+          })
+          .catch((e: unknown) => {
+            rmSync(dir, { recursive: true, force: true });
+            const status = (e as { status?: number }).status ?? 400;
+            if (!res.headersSent) json(res, status, { error: e instanceof Error ? e.message : String(e) });
+          });
       }
       if (url.pathname.startsWith("/api/admin/")) {
         // E24: the owner's admin pages: everyone else gets 403, whatever they send.

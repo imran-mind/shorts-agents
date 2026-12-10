@@ -7,6 +7,7 @@ import { CommentsPage } from "./comments/CommentsPage.tsx";
 import { CreatePage } from "./create/CreatePage.tsx";
 import { DraftsPage } from "./drafts/DraftsPage.tsx";
 import { GuidePage } from "./guide/GuidePage.tsx";
+import { StudioPage } from "./studio/StudioPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { RunsPage } from "./runs/RunsPage.tsx";
 import { SetupPage } from "./setup/SetupPage.tsx";
@@ -24,5 +25,6 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   analytics: AnalyticsPage,
   comments: CommentsPage,
   guide: GuidePage,
+  studio: StudioPage,
   admin: AdminPage,
 };

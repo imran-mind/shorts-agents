@@ -6,6 +6,7 @@ import { ordinal } from "../lib/format.ts";
 import { quotaBanner, quotaFull } from "../lib/quota.ts";
 import { Button } from "../ui/Button.tsx";
 import { useAuth } from "./Auth.tsx";
+import { useFeatures } from "./Features.tsx";
 import { TITLE, type PageId, type Route } from "./router.ts";
 
 const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
@@ -17,8 +18,9 @@ const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
   analytics: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   comments: <path d="M4 5h16v11H9l-5 4z" />,
   guide: <path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6zM8.5 12l2.5 2.5 4.5-5" />,
+  studio: (<><rect x="9" y="2.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></>),
 };
-const NAV = ["profile", "create", "runs", "drafts", "analytics", "comments", "guide"] as const;
+const NAV = ["profile", "create", "studio", "runs", "drafts", "analytics", "comments", "guide"] as const;
 /** #17: the phone's bottom tab bar: the four most-used sections; the rest are under More. */
 const TABS = ["create", "runs", "drafts", "profile"] as const;
 const SHORT: Partial<Record<PageId, string>> = { create: "Create", runs: "Generation", drafts: "Drafts", profile: "Profile" };
@@ -88,7 +90,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const tail = tails[route.page];
   const menu = collapsed ? "Show menu" : "Hide menu";
   const [more, setMore] = useState(false);
-  const pages = [...NAV, ...(me.owner && me.enabled ? (["admin"] as const) : [])];
+  const { visible } = useFeatures();
+  // E32: Recording Studio only while its section is on (features.yml).
+  const pages = [...NAV.filter((id) => id !== "studio" || visible("recordingStudio")), ...(me.owner && me.enabled ? (["admin"] as const) : [])];
   const extra = pages.filter((id) => !(TABS as readonly string[]).includes(id));
   // A nested page (one video's workflow) gets a back button in the phone's top bar.
   const back = route.page === "runs" && route.params.get("run") ? "/dashboard/drafts?show=all" : null;
