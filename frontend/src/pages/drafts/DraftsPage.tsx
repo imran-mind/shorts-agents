@@ -200,6 +200,7 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
         <p className="meta">
           {d.episode} · v{d.version}{d.seconds ? ` · ${Math.round(d.seconds)} s` : ""}{" "}
           <span className="tag lbadge" title={d.layout === "desktop" ? "Desktop 16:9" : "Reel 9:16"}>{ratioOf(d.layout)}</span>
+          {d.template && <span className="tag tpl-label" title="The template it was made with">{d.template}</span>}
         </p>
         <dl className="dstats">
           <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>

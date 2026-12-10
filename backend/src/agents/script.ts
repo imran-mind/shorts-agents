@@ -1,4 +1,5 @@
 // Script agent: writes today's script from the topic and a proven hook, checked in code.
+import { snapshotOf, templateRules } from "../lib/templates.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { scriptSchema, savedTopicSchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
@@ -61,6 +62,8 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
     min_words: shape.minWords,
     max_words: shape.maxWords,
     lessons: lessonLines(store.lessons.get()),
+    // E23: the video's template (its snapshot); a video from before E23 has none.
+    template_rules: templateRules(snapshotOf(state)),
   };
   const limits = shape;
 

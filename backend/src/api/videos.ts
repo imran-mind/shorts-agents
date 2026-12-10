@@ -4,6 +4,7 @@
 import type { RunData } from "../lib/schemas.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 import { byRun, statusOf, type DraftStatus } from "./drafts.ts";
+import { snapshotOf } from "../lib/templates.ts";
 import { startOf } from "../lib/quota.ts";
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
@@ -46,6 +47,8 @@ export interface VideoRow {
   /** Queued: the place in the line. */
   place?: number;
   error?: string;
+  /** E23: the template's name; null before templates. */
+  template?: string | null;
 }
 
 /** Where one run is. `making`: a job of this user is making this run now. */
@@ -64,6 +67,7 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
     layout: isLayoutId(run.layout) ? run.layout : ("reel" as const),
     startedAt: startOf(run).toISOString(),
     costUsd: Math.round(run.costUsd * 100) / 100,
+    template: snapshotOf(run)?.name ?? null,
   };
   if (mp4 && episode) return { ...base, state: "completed", stage: null, step: null, progress: 100, draft: statusOf(run) };
   const next = MAKING.find((s) => !done.has(s)) ?? null;

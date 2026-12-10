@@ -343,6 +343,8 @@ export interface DraftItem {
   deleted: string | null;
   /** E22: the video's layout (videos made before layouts: "reel"). */
   layout: VideoLayoutId;
+  /** E23: the name of the template it was made with; null before templates. */
+  template?: string | null;
   /** E23: each step's cost and the model that did it ("Haiku 5.5"; null on older runs); fallback = another AI answered. */
   costs: { step: string; usd: number; model: string | null; fallback: boolean }[];
   /** E23: the AI chosen on Create for this video ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
@@ -371,6 +373,8 @@ export interface GenerateBody {
   layout?: VideoLayoutId;
   /** E23: the AI that writes this video (an enabled writer model, /api/config/public); omitted = the user's AI settings. */
   writer?: { provider: string; model: string };
+  /** E23: this video's template (Create → Template → Change); omitted = the user's default. */
+  template?: string;
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {
@@ -421,6 +425,9 @@ export interface SettingsBody {
   /** E21: Gemini's model, and the Claude model that builds the video. A turned-off choice → 400. */
   geminiModel?: string;
   videoModel?: string;
+  /** E23: the channel category and the default template (GET /api/templates); null clears. */
+  category?: string | null;
+  template?: string | null;
 }
 /** POST /api/profile: one section at a time. */
 export type ProfileBody =
@@ -631,6 +638,8 @@ export interface VideoRow {
   costUsd: number;
   place?: number;
   error?: string;
+  /** E23: the template it was made with (its name), null for a video from before templates. */
+  template?: string | null;
 }
 /** GET /api/videos → every video started in the last 30 days, newest first, with the filter counts. */
 export interface VideoList {
@@ -639,3 +648,45 @@ export interface VideoList {
 }
 /** POST /api/retry?run=<runId> → 202 ApiMessage: a failed video goes on from the step it stopped at (done steps aren't paid again). */
 
+
+// ---------- E23: video templates by channel category ----------
+
+/** A channel category (YouTube niche) in the Video templates dropdown. */
+export interface TemplateCategory {
+  id: string;
+  icon: string;
+  label: string;
+  /** The Hindi label. */
+  hi: string;
+  description: string;
+  /** Templates made for it (the universal ones not counted). */
+  own: number;
+}
+/** A video template: a config bundle the pipeline reads (never a video file). */
+export interface VideoTemplate {
+  id: string;
+  version: number;
+  name: string;
+  description: string;
+  universal: boolean;
+  categories: string[];
+  /** false: coming soon (the engine can't make its visual style yet); can't be picked. */
+  renders: boolean;
+  tags: string[];
+  badges: ("popular" | "new")[];
+  layouts: VideoLayoutId[];
+  languages: Language[];
+  /** The scene style its preview shows: box-world, neon, chapters (or rotate, whiteboard, … for coming soon). */
+  style: string;
+  /** What it controls, one line each ("Tone: dramatic", "Music: tense"), for the detail view. */
+  controls: string[];
+}
+/** GET /api/templates */
+export interface TemplatesList {
+  categories: TemplateCategory[];
+  templates: VideoTemplate[];
+  /** The template a user without a choice gets. */
+  defaultTemplate: string;
+  /** The user's saved choice. */
+  selected: { category: string | null; template: string | null };
+}

@@ -25,6 +25,7 @@ import { ask, claudeLoginHere } from "./lib/llm.ts";
 import { createAuth, login } from "./lib/oauth.ts";
 import { checkKeys, keyReport } from "./lib/keycheck.ts";
 import { jobQuota, quotaExceeded } from "./lib/quota.ts";
+import { snapshotFor, templateProblem, templates } from "./lib/templates.ts";
 import { quotaCommand } from "./quotacmd.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
@@ -86,7 +87,7 @@ const LATER = new Map<string, string>();
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
-  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--run <id>]  full pipeline; resumes from the last finished step
+  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
@@ -109,15 +110,22 @@ function checkDailyLimit(): void {
 }
 
 /** E24: a new video's run starts now (what the daily quota counts, in its timezone). */
-function stampStart(id: string): void {
+function stampStart(id: string, template?: string): void {
   const run = store.runState(id);
   if (run.startedAt) return;
   run.startedAt = new Date().toISOString();
+  // E23: the video keeps a snapshot of its template (this video's choice, else the user's default), so a later
+  // change to the template or to the choice never changes it.
+  run.template = snapshotFor({ video: template, saved: store.cfg().template });
   run.save();
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer, run: given } = parseRunArgs(args);
+  const { fresh, topic, layout, writer, run: given, template } = parseRunArgs(args);
+  if (template) {
+    const problem = templateProblem(template);
+    if (problem) throw new Error(problem);
+  }
   if (given && (fresh || !store.allRuns().includes(given))) throw new Error(fresh ? "Use --new or --run, not both" : `There is no run ${given}`);
   // E25: Retry goes on with that video's own run; its done steps are skipped (and not paid for again).
   const id = given ?? (fresh ? newRunId() : currentRunId());
@@ -125,7 +133,13 @@ function runId(args: string[]): string {
   const isNew = fresh || !store.allRuns().includes(id);
   if (isNew) {
     checkDailyLimit();
-    stampStart(id);
+    stampStart(id, template);
+  } else if (template) {
+    // E23: a run that hasn't written its script yet can still take this video's template.
+    const run = store.runState(id);
+    if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to make one with ${template}`);
+    run.template = snapshotFor({ video: template, saved: store.cfg().template });
+    run.save();
   }
   if (layout) {
     // E22: this video's layout; the video step keeps it (a run that already made its video keeps the one it has).
@@ -294,6 +308,8 @@ async function main([command, ...args]: string[]): Promise<void> {
 
   // E21: the feature config is checked before anything else: an invalid features.yml stops the server and every job.
   features();
+  // E23: so is the templates file (config/templates.yml).
+  templates();
 
   // Profile + settings come from MongoDB when MONGODB_URI is set, else config.json (lib/persist.ts).
   // status and db connect on their own; the dashboard keeps the store open while it serves.

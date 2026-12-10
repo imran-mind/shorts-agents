@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { pickTrack, tracksFor } from "../lib/music.ts";
+import { moodOf, snapshotOf } from "../lib/templates.ts";
 import { planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
@@ -109,7 +110,10 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
 
   // 5. Music: a track for the mood, not one of the last 3 used.
   const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);
-  const music = pickTrack(tracksFor(videoDir, plan.mood), recent);
+  // E23: the template's music mood, else the plan's; a template mood with no tracks falls back to the plan's.
+  const want = moodOf(snapshotOf(state));
+  const mood = want && tracksFor(videoDir, want).length ? want : plan.mood;
+  const music = pickTrack(tracksFor(videoDir, mood), recent);
   const current = readScript(videoDir, id);
   if (!current) throw new Error(`${id}'s script file vanished from src/scripts`);
   writeScript(videoDir, id, { ...current, music });
@@ -123,7 +127,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     slug: script.slug,
     style,
     layout,
-    mood: plan.mood,
+    mood,
     music,
     duration: voice.duration,
     scenes: plan.scenes.map((s) => s.scene),
@@ -131,7 +135,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   };
   const types = new Set(plan.scenes.map((s) => s.scene)).size;
   state.note(
-    `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${plan.scenes.length} scenes, ${types} types, mood ${plan.mood}, ` +
-      `${music ? `music ${music}` : `no music: add tracks to video/public/music/${plan.mood}/`}), contact sheet ${sheet.sheet}`,
+    `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${plan.scenes.length} scenes, ${types} types, mood ${mood}, ` +
+      `${music ? `music ${music}` : `no music: add tracks to video/public/music/${mood}/`}), contact sheet ${sheet.sheet}`,
   );
 }
