@@ -14,6 +14,7 @@ npx tsx src/cli.ts run --new         # start a fresh run today
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
 npx tsx src/cli.ts tick              # publish approved, replies, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
+npx tsx src/cli.ts relayout <eNN> desktop  # S22.7: a waiting video in the other layout (same script and voice; re-rendered, asked again)
 npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private YouTube video (no publish time)
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
@@ -54,7 +55,7 @@ src/
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
     research.ts hooks.ts strategy.ts script.ts factcheck.ts style.ts
-    video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts
+    video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts relayout.ts
     replies.ts analytics.ts feedback.ts edit.ts
   lib/
     llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)

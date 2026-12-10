@@ -1,12 +1,13 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
-import { isLayoutId, LAYOUT_IDS } from "../lib/layouts.ts";
+import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
+import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk, needKey } from "../lib/llm.ts";
-import { approveLocally, rejectLocally } from "../tick.ts";
+import { approveLocally, rejectLocally, runForEpisode } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
 import { autorunLog, liveLock } from "../autorun.ts";
 
@@ -186,7 +187,7 @@ type Started = { ok: true; log: string; queued?: number } | { ok: false; running
 type Waiting = { c: Ctx; cmd: string; args: string[]; topic?: string; since: string };
 
 /** Commands that make a video: one at a time across all users (JOBS_PARALLEL raises it). */
-const HEAVY = new Set(["plan", "run"]);
+const HEAVY = new Set(["plan", "run", "relayout"]); // relayout (S22.7) renders a whole video
 
 /** The profile from the user's YouTube channel (Connect YouTube). Their own words (niche, audience) stay. */
 /**
@@ -775,6 +776,25 @@ export function createDashboard(deps: ServerDeps): Server {
         // Approving continues the run: the tick publishes it.
         const t = start(c, "tick");
         return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+      }
+      if (req.method === "POST" && url.pathname === "/api/relayout") {
+        // S22.7: a waiting video in the other layout. Checked here so the answer is quick; the job re-renders it.
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        if (!sectionVisible("videoSettings")) return json(res, 404, TURNED_OFF);
+        return void readBody(req)
+          .then((body) => {
+            const run = runForEpisode(c.store, ep);
+            if (!run) return json(res, 400, { error: `No run made ${ep}` });
+            const problem = relayoutProblem(run, body.layout, c.store.cfg());
+            if (problem) return json(res, 400, { error: problem });
+            const layout = body.layout as LayoutId;
+            const r = start(c, "relayout", ["relayout", ep, layout]);
+            const to = `${LAYOUTS[layout].label} ${LAYOUTS[layout].ratio}`;
+            if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}) to make ${ep} in ${to}`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: `Making ${ep} in ${to}: it comes back for your approval` }) : json(res, 409, { error: `${r.running} is still running: wait for it to finish` });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/reject") {
         const ep = url.searchParams.get("ep") ?? "";

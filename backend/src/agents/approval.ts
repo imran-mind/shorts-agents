@@ -10,9 +10,11 @@ import { blobFromEnv, type BlobStore } from "../lib/blob.ts";
 import { userIdOf } from "../lib/db.ts";
 import { saveToBlob } from "../lib/videofiles.ts";
 import { editEpisode } from "./edit.ts";
+import { relayoutEpisode } from "./relayout.ts";
+import type { LayoutId } from "../lib/layouts.ts";
 
-/** retry = make the video again from the same script; rejected = never publish this episode. */
-export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
+/** retry = make the video again from the same script; relayout (S22.7) = render it in another layout; rejected = never publish this episode. */
+export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "relayout" | "rejected";
 export interface Approval {
   episode: string;
   version: number;
@@ -23,6 +25,8 @@ export interface Approval {
   decidedAt?: string;
   by?: "telegram" | "cli" | "dashboard" | "config";
   editRequest?: string;
+  /** S22.7: the layout a "relayout" switches the video to. */
+  layoutTo?: LayoutId;
   /** Every request and decision, newest last. */
   history: { version: number; status: ApprovalStatus; at: string; note?: string }[];
 }
@@ -71,6 +75,8 @@ export interface ApprovalDeps {
   now: () => Date;
   /** Applies a typed edit request and re-renders (S5.6). Returns a one-line "what changed". */
   edit?: (state: Run, request: string) => Promise<string>;
+  /** S22.7: re-renders the video in another layout. Returns a one-line "what changed". */
+  relayout?: (state: Run, layout: LayoutId) => Promise<string>;
   /** E15: Cloud Storage (BLOB_BUCKET), and the user whose folder the files go in. */
   blob?: () => BlobStore | null;
   userId?: string;
@@ -81,6 +87,7 @@ const defaultDeps: ApprovalDeps = {
   tg: () => telegramFromEnv(),
   now: () => new Date(),
   edit: (state, request) => editEpisode(state, request),
+  relayout: (state, layout) => relayoutEpisode(state, layout),
 };
 
 export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise<void> {
@@ -104,18 +111,21 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
 
   // First request, or a new version after an edit.
   let changed: string | undefined;
-  if (current?.status === "edit") {
-    if (!deps.edit) throw new Error("An edit was requested but the edit loop isn't available");
+  if (current?.status === "edit" || current?.status === "relayout") {
+    const relayout = current.status === "relayout";
+    if (!(relayout ? deps.relayout : deps.edit)) throw new Error(`${relayout ? "A layout switch" : "An edit"} was requested but it isn't available`);
     try {
-      changed = await deps.edit(state, current.editRequest ?? "");
+      changed = relayout ? await deps.relayout!(state, current.layoutTo ?? "reel") : await deps.edit!(state, current.editRequest ?? "");
     } catch (e) {
       // Tell me why, and put the current version back in front of me.
       const why = e instanceof Error ? e.message : String(e);
-      state.approval = { ...current, status: "asked", history: [...current.history, { version: current.version, status: "asked", at: now.toISOString(), note: `edit failed: ${why}` }] } satisfies Approval;
+      const what = relayout ? "layout switch" : "edit";
+      const { layoutTo: _, ...rest } = current;
+      state.approval = { ...rest, status: "asked", history: [...current.history, { version: current.version, status: "asked", at: now.toISOString(), note: `${what} failed: ${why}` }] } satisfies Approval;
       state.save();
       const tg = deps.tg();
-      if (tg.configured()) await tg.notify(`I couldn't make that edit to ${id}: ${why.slice(0, 300)}\nv${current.version} is still waiting: approve it or send another edit.`).catch(() => {});
-      throw new Paused(`edit failed (${why}); ${id} v${current.version} is waiting for your decision`);
+      if (tg.configured()) await tg.notify(`I couldn't make that ${what} to ${id}: ${why.slice(0, 300)}\nv${current.version} is still waiting: approve it or send another edit.`).catch(() => {});
+      throw new Paused(`${what} failed (${why}); ${id} v${current.version} is waiting for your decision`);
     }
   }
   if (current?.status === "retry") changed = "made again from the same script (new scenes, frame check and render)";

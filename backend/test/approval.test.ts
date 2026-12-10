@@ -175,3 +175,22 @@ test("tick: typing Approve approves the waiting video (no edit)", async (t) => {
   assert.deepEqual(tg.sent, [{ kind: "message", text: "Approved ✅ e03 v1" }]);
   assert.equal(approvalOf(s.store.runState("2026-12-04"))?.status, "approved");
 });
+
+test("S22.7: a layout switch re-renders through deps.relayout and asks again with the next version", async (t) => {
+  const s = setup(t);
+  const asked: string[] = [];
+  s.deps.relayout = async (_s, layout) => (asked.push(layout), `switched from 9:16 to Desktop 16:9 (same script, voice and scenes)`);
+  s.state.approval = { episode: "e03", version: 1, status: "relayout", layoutTo: "desktop", channel: "local", history: [] };
+  await assert.rejects(run(s.state, s.deps), Paused);
+  assert.deepEqual(asked, ["desktop"]);
+  assert.deepEqual([approvalOf(s.state)?.status, approvalOf(s.state)?.version], ["asked", 2]);
+  assert.match(s.fake.sent.at(-1)?.text ?? "", /What changed: switched from 9:16 to Desktop 16:9/);
+
+  // A failed switch puts v2 back in front of me, without the target layout.
+  s.deps.relayout = async () => {
+    throw new Error("render broke");
+  };
+  s.state.approval = { ...approvalOf(s.state)!, status: "relayout", layoutTo: "reel" };
+  await assert.rejects(run(s.state, s.deps), /layout switch failed \(render broke\)/);
+  assert.deepEqual([approvalOf(s.state)?.status, approvalOf(s.state)?.version, approvalOf(s.state)?.layoutTo], ["asked", 2, undefined]);
+});

@@ -470,3 +470,22 @@ test("API from the React frontend: writes through its proxy, CORS preflight, oth
   assert.equal(evilPost.status, 403);
   assert.ok(port);
 });
+
+test("S22.7: POST /api/relayout checks the video, then starts `relayout <ep> <layout>`", async (t) => {
+  const s = await setup(t);
+  const send = (ep: string, b: unknown) =>
+    fetch(`${s.base}/api/relayout?ep=${ep}`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(b) });
+  const run = s.store.runState("2026-12-04");
+  run.render = { mp4: join(s.root, "video", "out", "e05.mp4") };
+  run.save();
+  assert.equal((await send("x", { layout: "desktop" })).status, 400);
+  assert.match(((await (await send("e05", { layout: "square" })).json()) as { error: string }).error, /Pick a layout/);
+  assert.match(((await (await send("e05", { layout: "reel" })).json()) as { error: string }).error, /already Reel 9:16/);
+  assert.match(((await (await send("e99", { layout: "desktop" })).json()) as { error: string }).error, /No run made e99/);
+  const r = await send("e05", { layout: "desktop" });
+  assert.equal(r.status, 202);
+  assert.match(((await r.json()) as { message: string }).message, /Making e05 in Desktop 16:9/);
+  assert.equal(s.spawned.at(-1), "relayout e05 desktop");
+  assert.equal((await send("e05", { layout: "desktop" })).status, 409); // its job is still running
+});
+

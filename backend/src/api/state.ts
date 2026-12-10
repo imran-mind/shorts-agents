@@ -191,7 +191,7 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "
   const run = last ? store.runState(last) : undefined;
   const a = run ? approvalOf(run) : undefined;
   if (run?.failed) out.push(`Run ${run.date} failed at ${run.failed}: see the run log, then press Run to resume`);
-  if (a && a.status !== "approved") out.push(`${a.episode} v${a.version} is waiting for your approval${a.status === "edit" ? " (your edit is being made)" : ""}`);
+  if (a && a.status !== "approved") out.push(`${a.episode} v${a.version} is waiting for your approval${a.status === "edit" ? " (your edit is being made)" : a.status === "relayout" ? " (it is being made in the other layout)" : ""}`);
   for (const p of store.posted.get()) if (!p.youtubeId && p.postAt) out.push(`Upload ${p.episode} by hand from its upload pack, then run \`posted ${p.episode} <link>\``);
   const drafts = store.replyDrafts.get().filter((d) => d.status === "draft").length;
   if (drafts) out.push(`${drafts} reply draft${drafts === 1 ? " is" : "s are"} waiting for you to post or skip`);
