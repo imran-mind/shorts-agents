@@ -5,6 +5,7 @@ import { DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } fr
 import { allowed, blockOf, features, type Features } from "./features.ts";
 import { FISH_MODEL_IDS, isSarvamVoice, VOICE_ENGINE_IDS, type VoiceEngineId } from "./voices.ts";
 import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
+import { CAPTION_STYLE_IDS, CAPTION_STYLES, EDIT_STYLE_IDS, EDIT_STYLES, isEditStyleId, type CaptionStyleId, type EditStyleId } from "./editing.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "./layouts.ts";
 
 export type Language = Config["language"];
@@ -27,6 +28,21 @@ export const VOICE_ENGINES = [
 ] as const satisfies readonly { id: VoiceEngineId; label: string }[];
 /** Video engines (video.renderer). */
 export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
+
+/** E31: the editing and caption styles the dashboard offers (Video settings), from lib/editing.ts. */
+export const editStyleOptions = () => EDIT_STYLE_IDS.map((id) => ({ id, label: EDIT_STYLES[id].label, blurb: EDIT_STYLES[id].blurb }));
+export const captionStyleOptions = () => CAPTION_STYLE_IDS.map((id) => ({ id, label: CAPTION_STYLES[id].label }));
+
+/**
+ * E31: the editing and caption style a run renders with: pinned on the run when its video was first made (so edits
+ * and re-renders keep the look), else the user's settings. `engineOn` false (the editingStyle flag off) = classic.
+ */
+export function runEditing(run: RunLike, cfg: Pick<Config, "video">, engineOn: boolean): { editing: EditStyleId; captions: CaptionStyleId | null } {
+  if (!engineOn) return { editing: "classic", captions: null };
+  const pinned = run.editing as { editing?: unknown; captions?: unknown } | undefined;
+  if (pinned && isEditStyleId(pinned.editing)) return { editing: pinned.editing, captions: (CAPTION_STYLE_IDS as readonly unknown[]).includes(pinned.captions) ? (pinned.captions as CaptionStyleId) : null };
+  return { editing: cfg.video.editStyle, captions: cfg.video.captionStyle };
+}
 
 /** E22: the layouts the dashboard offers (settings cards, per-video toggle), from lib/layouts.ts. */
 export const layoutOptions = () =>
@@ -61,6 +77,9 @@ export const settingsInputSchema = z
     sarvamHinglishVoice: z.string().refine((v) => isSarvamVoice("hinglish", v), "pick a Sarvam Hindi voice or your cloned voice").optional(),
     renderer: z.enum(["remotion"]).optional(),
     layout: z.enum(LAYOUT_IDS).optional(),
+    // E31: the editing style and caption style of new videos (null = the editing style's own captions).
+    editStyle: z.enum(EDIT_STYLE_IDS).optional(),
+    captionStyle: z.enum(CAPTION_STYLE_IDS).nullable().optional(),
     // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
     provider: z.enum(PROVIDERS).optional(),
     claudeModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
@@ -120,6 +139,8 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.sarvamHinglishVoice) raw.video = { ...(raw.video as object), sarvamHinglishVoice: input.sarvamHinglishVoice };
   if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
   if (input.layout) raw.video = { ...(raw.video as object), layout: input.layout };
+  if (input.editStyle) raw.video = { ...(raw.video as object), editStyle: input.editStyle };
+  if (input.captionStyle !== undefined) raw.video = { ...(raw.video as object), captionStyle: input.captionStyle };
   const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
   if (input.provider) raw.llm = { ...llm, provider: input.provider };
   if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };

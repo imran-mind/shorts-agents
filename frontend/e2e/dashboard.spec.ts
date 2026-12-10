@@ -98,6 +98,33 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test("video settings (E31): the editing style cards and the caption style save", async ({ page }) => {
+  await page.goto("/dashboard/profile");
+  await expect(page.locator("#set-edit-clean")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#set-edit .choice-card")).toHaveCount(5);
+  await expect(page.locator("#set-captions")).toHaveValue("");
+  await page.locator("#set-edit-energetic").click();
+  await page.locator("#set-captions").selectOption("karaoke");
+  await expect(page.locator("#set-msg")).toHaveText("Unsaved changes (2)");
+  let sent: Record<string, unknown> = {};
+  page.on("request", (r) => void (r.url().endsWith("/api/settings") && (sent = r.postDataJSON() as Record<string, unknown>)));
+  await page.locator("#set-save").click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+  expect(sent).toEqual({ editStyle: "energetic", captionStyle: "karaoke" });
+  // Classic turns the engine off: no caption choice.
+  await page.locator("#set-edit-classic").click();
+  await expect(page.locator("#set-captions")).toHaveCount(0);
+  await page.locator("#set-undo").click();
+  await page.reload();
+  await expect(page.locator("#set-edit-energetic")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#set-captions")).toHaveValue("karaoke");
+  // Put it back for the other tests (the fixture API keeps its state).
+  await page.locator("#set-edit-clean").click();
+  await page.locator("#set-captions").selectOption("");
+  await page.locator("#set-save").click();
+  await expect(page.locator("#set-msg")).toHaveText("Saved: applies to the next new video.");
+});
+
 test("video settings: changes wait for Save, then survive a reload", async ({ page }) => {
   await page.goto("/dashboard/profile");
   const lang = page.locator("#set-lang");

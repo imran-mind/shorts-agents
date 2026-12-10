@@ -1,4 +1,5 @@
 // The data an episode is rendered from: script (scripts/<id>.json), word timing (timing/) and scene plan (plans/).
+import type { CaptionStyleId, EditStyleId } from "../../src/lib/editing.ts";
 import type { LayoutId } from "../../src/lib/layouts.ts";
 import type { ScenePlan } from "../../src/lib/scenes.ts";
 
@@ -31,6 +32,10 @@ export type ScriptEntry = {
   music?: string | null;
   /** E22: the video layout (reel 9:16, desktop 16:9); none = reel, as every video before layouts. */
   layout?: LayoutId;
+  /** E31: the editing style (pacing, punch-ins, captions); none = classic, as every video before the editing engine. */
+  editing?: EditStyleId;
+  /** E31: the caption style picked by the creator; none = the editing style's own. */
+  captions?: CaptionStyleId;
 };
 
 export type EpisodeProps = {

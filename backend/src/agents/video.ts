@@ -9,7 +9,8 @@ import { moodOf, snapshotOf } from "../lib/templates.ts";
 import { planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
-import { runLayout, settingsOf } from "../lib/settings.ts";
+import { sectionVisible } from "../lib/features.ts";
+import { runEditing, runLayout, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 
@@ -73,6 +74,9 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // E22: the layout chosen for this video (or the user's default), pinned so edits and re-renders keep it.
   const layout = runLayout(state, cfg);
   state.layout = layout;
+  // E31: the editing style (pacing, punch-ins, captions), pinned the same way; classic when the flag is off.
+  const editing = runEditing(state, cfg, sectionVisible("editingStyle"));
+  state.editing = editing;
 
   // 1. Episode ID: keep this run's ID on a re-run; otherwise the next one never used anywhere.
   const others = store.allRuns().filter((id) => id !== state.date);
@@ -85,7 +89,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   state.episode = id;
 
   // 2. The script, words exactly as fact-checked.
-  writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null, layout });
+  writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null, layout, editing: editing.editing, ...(editing.captions ? { captions: editing.captions } : {}) });
   state.save();
 
   // 3. Voice + word timing.

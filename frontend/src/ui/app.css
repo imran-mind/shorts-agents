@@ -421,6 +421,12 @@ details.advanced>summary:focus-visible{outline:2px solid var(--ink);outline-offs
 .lcard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 12px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:inherit;text-align:center;min-height:0}
 .lcard.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--mint)}
 .lcard:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* E31: the editing style cards (Video settings) */
+.choice-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin-top:4px}
+.choice-card{position:relative;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;min-height:44px}
+.choice-card.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--mint)}
+.choice-card:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.choice-card input{position:absolute;opacity:0;pointer-events:none}
 .lframe{display:flex;align-items:center;justify-content:center;height:120px}
 .lscreen{display:grid;place-items:center;border:3px solid var(--ink);background:var(--code);color:var(--soft);font:600 13px 'Space Grotesk',Inter,sans-serif}
 .lframe.phone .lscreen{height:110px;border-radius:14px}

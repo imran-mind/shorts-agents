@@ -12,7 +12,7 @@ import { FISH_MODEL_IDS, SARVAM_MODEL, VOICE_ENGINE_IDS, CLONE_PROVIDERS, type C
 /** Every settings section with a visibility flag (the file must list all of them). */
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "videoModel", "telegramBot", "channelProfile", "posting",
-  "commentReplies", "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage",
+  "commentReplies", "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */

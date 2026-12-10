@@ -268,3 +268,7 @@ sections:
   setupPage:
     # The first-visit "Connect your accounts" page.
     visible: true
+  editingStyle:
+    # E31 (issue #15): Video settings → Editing style and Captions, AND the pro editing engine itself (punch-ins on the
+    # voice's words, the hook's opening punch, kinetic captions). false = every new video renders the classic way.
+    visible: true
