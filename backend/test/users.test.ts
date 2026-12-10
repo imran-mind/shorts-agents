@@ -654,3 +654,50 @@ test("S19.5: a token file from before moves into MongoDB once (sealed) and the f
   const plain = createUsers({ root: r, dir, ownerId: "owner", ownerStore: createStore(r), env: {} });
   assert.equal(plain.tokens("u-x", r), null);
 });
+
+// ---------- #24: security hardening ----------
+
+test("#24 IDOR: another user's run, video or admin data is never reachable by its id", async (t) => {
+  const s = await twoUsers(t);
+  // The owner's run 2026-12-04 (e05) exists; Amy names it directly.
+  const state = (await (await s.get("/api/state?date=2026-12-04", s.amy)).json()) as { run: unknown; runs: string[] };
+  assert.deepEqual([state.run, state.runs], [null, []]);
+  for (const path of ["/api/retry?run=2026-12-04", "/api/review?run=2026-12-04"]) assert.equal((await s.post(path, {}, s.amy)).status, 404, path);
+  const videos = (await (await s.get("/api/videos", s.amy)).json()) as { videos: unknown[] };
+  assert.deepEqual(videos.videos, []);
+  const drafts = JSON.stringify(await (await s.get("/api/drafts?month=2026-12", s.amy)).json());
+  assert.doesNotMatch(drafts, /e05/);
+  assert.equal((await s.get("/api/admin/users", s.amy)).status, 403);
+  assert.equal((await s.post("/api/admin/quota", { email: "amy@example.com", daily: 99 }, s.amy)).status, 403);
+  // Mass assignment: settings take only their own fields.
+  await s.post("/api/settings", { language: "english", owner: true, userId: "owner", quota: { unlimited: true } }, s.amy);
+  const me = (await (await s.get("/api/auth/me", s.amy)).json()) as { owner: boolean; userId: string };
+  assert.equal(me.owner, false);
+  assert.notEqual(me.userId, "owner");
+});
+
+test("#24 the per-address sign-in limit uses the proxy's X-Forwarded-For, so one visitor can't block everyone", async (t) => {
+  const s = await twoUsers(t);
+  const ask = (ip: string, n: number) =>
+    fetch(`${s.base}/api/auth/request`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify({ email: `user${n}@example.com` }) });
+  const codes: number[] = [];
+  for (let i = 0; i < 11; i++) codes.push((await ask("203.0.113.9", i)).status);
+  assert.equal(codes.at(-1), 429); // the 11th from one address
+  assert.equal((await ask("198.51.100.7", 99)).status, 200); // another visitor still gets a code
+  // A spoofed Cloudflare header is ignored unless TRUST_CF_CONNECTING_IP=1.
+  const cf = await fetch(`${s.base}/api/auth/request`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json", "x-forwarded-for": "203.0.113.9", "cf-connecting-ip": "192.0.2.1" }, body: JSON.stringify({ email: "cf@example.com" }) });
+  assert.equal(cf.status, 429);
+});
+
+test("#24 every API answer carries the security headers; CORS never answers *", async (t) => {
+  const s = await twoUsers(t);
+  const r = await s.get("/api/state", s.amy);
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(r.headers.get("x-frame-options"), "DENY");
+  assert.match(r.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+  const evil = await fetch(`${s.base}/api/state`, { headers: { cookie: s.amy, origin: "https://evil.example" } });
+  assert.equal(evil.headers.get("access-control-allow-origin"), null);
+  // A write from another site is refused even with a valid session.
+  const csrf = await fetch(`${s.base}/api/ideas`, { method: "POST", headers: { cookie: s.amy, origin: "https://evil.example", "x-shorts-dashboard": "1", "content-type": "application/json" }, body: "{}" });
+  assert.equal(csrf.status, 403);
+});

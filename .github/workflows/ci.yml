@@ -46,6 +46,25 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  security:
+    # #24: no secrets in the code or its history, and no High or Critical dependency advisories.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Secret scan (tracked files and every commit)
+        run: node scripts/secret-scan.mjs && node scripts/secret-scan.mjs --history
+      - name: Dependency audit (app)
+        run: npm audit --audit-level=high
+      - name: Dependency audit (video engine)
+        run: npm audit --audit-level=high
+        working-directory: backend/video
+
   image:
     # The Dockerfile still builds (no push; the Deploy workflow pushes from main).
     runs-on: ubuntu-latest
@@ -67,5 +86,9 @@ jobs:
           context: .
           target: web
           push: false
+          load: true
+          tags: shorts-web:ci
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
+      - name: The web server's config is valid (#24)
+        run: docker run --rm -e SITE=example.com -e SITE_ALIASES=www.example.com shorts-web:ci caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
