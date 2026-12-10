@@ -103,7 +103,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // 4. Scene plan.
   const plan = await planScenes(
     { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
-    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, provider) => state.addCost(usd, ms, "video", provider) },
+    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) },
   );
   writeJSON(join(videoDir, "src", "plans", `${id}.json`), plan);
 

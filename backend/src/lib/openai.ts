@@ -71,7 +71,7 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
     const why = body.error?.message ?? `HTTP ${res.status}`;
     live(`✗ OpenAI stopped after ${(ms / 1000).toFixed(1)} s`);
     const hint = res.status === 401 ? " (check the OpenAI API key)" : res.status === 429 ? " (rate limit or no credit left on your OpenAI account)" : "";
-    throw Object.assign(new Error(`OpenAI said: ${why}${hint}`), { usd, ms });
+    throw Object.assign(new Error(`OpenAI said: ${why}${hint}`), { usd, ms, status: res.status });
   }
   for (let i = 0; i < searches; i++) live("🔎 web search");
   const text = body.output.flatMap((o) => (o.type === "message" ? (o.content ?? []) : [])).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("");

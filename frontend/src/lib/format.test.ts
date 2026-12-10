@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, dayLabel, fmt, money, relDay, safeUrl, took, workLabel, ordinal } from "./format.ts";
+import { addDays, dayLabel, fmt, money, relDay, safeUrl, took, workLabel, ordinal, stepCostLine } from "./format.ts";
 
 test("workLabel: the verb of the button's text, a generic label otherwise, none for icons", () => {
   assert.equal(workLabel("Save"), "Saving…");
@@ -44,4 +44,10 @@ test("addDays and relDay: across months and years; Today / Tomorrow / a date", (
 
 test("ordinal: places in the line", () => {
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st", "111th"]);
+});
+
+test("stepCostLine: step, cost and model; a fallback says so (E23)", () => {
+  assert.equal(stepCostLine({ step: "script", usd: 0.004, model: "GPT-6 Luna", fallback: false }), "Script · $0.004 · GPT-6 Luna");
+  assert.equal(stepCostLine({ step: "factcheck", usd: 0.12, model: "Gemini 3.5 Flash-Lite", fallback: true }), "Fact check · $0.12 · Gemini 3.5 Flash-Lite (fallback)");
+  assert.equal(stepCostLine({ step: "cover", usd: 0, model: null, fallback: false }), "Cover · $0.00");
 });

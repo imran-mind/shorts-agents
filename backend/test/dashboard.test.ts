@@ -284,6 +284,13 @@ test("generate: the prompt goes to `run --new --topic` as one argument; refused 
   assert.equal(s.spawned.at(-1), "run --new --topic DNS --layout desktop");
   s.children.at(-1)!.emit("exit", 0);
 
+  // E23: "Write with" goes to `--writer provider:model`; a model the config doesn't offer is refused.
+  assert.equal((await send({ prompt: "DNS", writer: { provider: "claude", model: "gpt-9" } })).status, 400);
+  assert.equal((await send({ prompt: "DNS", writer: { provider: "nope", model: "x" } })).status, 400);
+  assert.equal((await send({ prompt: "DNS", writer: { provider: "claude", model: "sonnet" } })).status, 202);
+  assert.equal(s.spawned.at(-1), "run --new --topic DNS --writer claude:sonnet");
+  s.children.at(-1)!.emit("exit", 0);
+
   // A scheduled autorun in progress also blocks it.
   writeFileSync(join(s.store.dataDir, "autorun.lock"), JSON.stringify({ pid: process.pid, date: "2026-12-04", log: "", started: "" }));
   const auto = await send({ prompt: "x" });

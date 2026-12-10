@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PublicFeatures } from "@contract";
-import { current, defaultModel, defaultProvider, fixed, modelsOf, optionText, sectionTarget, visible } from "./features.ts";
+import type { PublicBlock, PublicFeatures } from "@contract";
+import { current, defaultModel, defaultProvider, fixed, modelsOf, optionText, sectionTarget, visible, writerChoices, writerOfChoice } from "./features.ts";
 
 const F: PublicFeatures = {
   sections: { apiKeys: false, telegramBot: false, audioSettings: true, cloneVoice: true } as PublicFeatures["sections"],
@@ -43,4 +43,20 @@ test("features: a deep link to a hidden or unknown section goes nowhere", () => 
   assert.equal(sectionTarget(F, "keys"), null);
   assert.equal(sectionTarget(F, "nope"), null);
   assert.equal(sectionTarget(F, null), null);
+});
+
+test("writerChoices / writerOfChoice: every enabled writer model as provider:model (E23)", () => {
+  const b = {
+    providers: [
+      { id: "claude", label: "Claude", default: true, models: [{ id: "haiku", label: "Haiku 5.5", default: true, tag: "Most affordable" }] },
+      { id: "gemini", label: "Gemini", default: false, models: [{ id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", default: true }] },
+    ],
+  } as PublicBlock;
+  assert.deepEqual(writerChoices(b), [
+    { value: "claude:haiku", text: "Claude · Haiku 5.5 (Most affordable)" },
+    { value: "gemini:gemini-3.5-flash-lite", text: "Gemini · Gemini 3.5 Flash-Lite" },
+  ]);
+  assert.deepEqual(writerOfChoice("gemini:gemini-3.5-flash-lite"), { provider: "gemini", model: "gemini-3.5-flash-lite" });
+  assert.equal(writerOfChoice(""), undefined);
+  assert.equal(writerOfChoice("claude:"), undefined);
 });

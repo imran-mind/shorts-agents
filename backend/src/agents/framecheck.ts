@@ -99,7 +99,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
       }),
       { cwd: videoDir, ...framecheckTools(videoDir, id, deps.env ?? process.env), model: cfg.models.text, label: `checking ${id}'s frames (round ${round})` },
     );
-    state.addCost(usage.usd, usage.ms, "framecheck", usage.provider);
+    state.addCost(usage.usd, usage.ms, "framecheck", usage);
     const verdict = parseVerdict(text);
     const label = verdict.kind === "clean" ? "CLEAN" : verdict.kind === "fixed" ? `FIXED: ${verdict.what}` : `no verdict (${verdict.text})`;
     const changed = changedFiles(snap);

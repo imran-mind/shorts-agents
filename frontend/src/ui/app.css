@@ -322,6 +322,10 @@ button[aria-busy=true]{display:inline-flex;align-items:center;justify-content:ce
 .dstats{display:flex;flex-wrap:wrap;gap:6px 16px;margin:2px 0}
 .dstats div{display:flex;flex-direction:column}
 .dstats dt{font-size:12px;color:var(--soft)}
+.dcosts{font-size:12px;color:var(--soft);margin:2px 0}
+.dcosts summary{cursor:pointer}
+.dcosts ul{margin:4px 0 0;padding-left:16px}
+.dcosts li.fb{color:var(--warn,#b45309)}
 .dstats dd{margin:0;font:600 16px 'Space Grotesk',Inter,sans-serif}
 .dbadge{align-self:flex-start;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;border:1.5px solid var(--line)}
 .dbadge.s-waiting,.dbadge.s-edit-asked{background:#fff1c2;color:#5b4500;border-color:#5b4500}

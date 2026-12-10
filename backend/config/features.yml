@@ -180,6 +180,10 @@ ai:
       claude: 0.01
       openai: 0.01
       gemini: 0.014
+    # E23 (issue #20): when the chosen AI still fails after two retries (rate limit, overloaded, 5xx, network), the
+    # step is asked again on these providers, in order: each on the user's model for it, else its default. A provider
+    # that's turned off above or has no key is skipped. The cost line shows which model answered. [] = no fallback.
+    fallback: [claude, gemini, openai]
   video:
     # What builds each video's scenes, checks its frames and applies edits. Claude only: it needs the Claude CLI's
     # file tools. The most expensive step of a video.

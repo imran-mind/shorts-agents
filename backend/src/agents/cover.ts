@@ -103,7 +103,7 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   let meta: Meta | null = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { data, usage } = await deps.ask(prompt("caption", { ...vars, retry }), metaSchema, { model: cfg.models.text, label: "writing the title, caption and tags" });
-    state.addCost(usage.usd, usage.ms, "cover", usage.provider);
+    state.addCost(usage.usd, usage.ms, "cover", usage);
     const tidy = tidyMeta(data, short);
     failures = checkMeta(tidy, script.lines, guide, short);
     if (!failures.length) {

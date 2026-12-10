@@ -3,7 +3,7 @@
 import { live } from "../lib/live.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
-import { titleFitSchema, topicLabelsSchema, type Config, type ContentMap, type DiscoveredChannels, type Outlier, type Provider } from "../lib/schemas.ts";
+import { titleFitSchema, topicLabelsSchema, type Config, type ContentMap, type DiscoveredChannels, type Outlier, type CostWho } from "../lib/schemas.ts";
 import { ensureGenre, type BuiltGenre } from "./genre.ts";
 import { median, multiple } from "../lib/stats.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -215,7 +215,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   const now = deps.now ?? (() => new Date());
   const cfg = store.cfg();
   const r = cfg.research;
-  const cost = (usd: number, ms: number, provider?: Provider) => state.addCost(usd, ms, "research", provider);
+  const cost = (usd: number, ms: number, who?: CostWho) => state.addCost(usd, ms, "research", who);
   state.outliers = [];
 
   if (!yt.hasKey()) {
@@ -316,7 +316,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
         model: cfg.models.research,
         label: `checking ${toCheck.length} channel${toCheck.length === 1 ? "" : "s"} fit your genre`,
       });
-      cost(usage.usd, usage.ms, usage.provider);
+      cost(usage.usd, usage.ms, usage);
       for (const [id, f] of fitShares(samples, data.labels)) decided.set(id, f);
     }
   }
@@ -396,7 +396,7 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
       topicLabelsSchema,
       { model: cfg.models.research, label: `checking ${toLabel.length} outliers are in your genre` },
     );
-    cost(usage.usd, usage.ms, usage.provider);
+    cost(usage.usd, usage.ms, usage);
     const labelled = applyTopicLabels(toLabel, data.labels);
     ({ onTopic, offTopic } = labelled);
     if (labelled.unlabelled > 0) state.note(`research: ${labelled.unlabelled} outliers got no topic label and were kept`);

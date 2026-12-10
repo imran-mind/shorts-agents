@@ -8,6 +8,6 @@ import type { Run } from "../lib/store.ts";
 export async function run(state: Run, deps: { ask: typeof ask } = { ask }): Promise<void> {
   const { data, usage } = await deps.ask(prompt("hello"), helloSchema);
   state.hello = data;
-  state.addCost(usage.usd, usage.ms, "hello", usage.provider);
+  state.addCost(usage.usd, usage.ms, "hello", usage);
   state.note(`hello: "${data.greeting}" ($${usage.usd.toFixed(4)})`);
 }

@@ -87,7 +87,7 @@ export async function callGemini(call: GeminiCall): Promise<{ value: unknown; te
     const why = body.error?.message ?? `HTTP ${res.status}`;
     live(`✗ Gemini stopped after ${(ms / 1000).toFixed(1)} s`);
     const hint = /API key/i.test(why) ? " (check the Gemini API key)" : res.status === 429 ? " (rate limit or quota used up on the Gemini account)" : "";
-    throw Object.assign(new Error(`Gemini said: ${why}${hint}`), { usd, ms });
+    throw Object.assign(new Error(`Gemini said: ${why}${hint}`), { usd, ms, status: res.status });
   }
   if (body.promptFeedback?.blockReason) throw Object.assign(new Error(`Gemini blocked the prompt (${body.promptFeedback.blockReason})`), { usd, ms });
   if (searches) live("🔎 Google Search");

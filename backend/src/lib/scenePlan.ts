@@ -5,7 +5,7 @@ import { ask } from "./llm.ts";
 import { prompt } from "./prompts.ts";
 import { ICONS, MOODS, SCENE_NAMES, scenePlanSchema, type ScenePlan } from "./scenes.ts";
 import { shown, spoken } from "./scriptCheck.ts";
-import type { Config, Provider } from "./schemas.ts";
+import type { Config, CostWho } from "./schemas.ts";
 import type { Language } from "./settings.ts";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -59,7 +59,7 @@ export interface PlanDeps {
   ask: typeof ask;
   videoDir: string;
   /** Called with each Claude call's cost, so the caller can log it. */
-  onCost: (usd: number, ms: number, provider?: Provider) => void;
+  onCost: (usd: number, ms: number, who?: CostWho) => void;
 }
 
 export async function planScenes(input: PlanInput, deps: PlanDeps): Promise<ScenePlan> {
@@ -80,7 +80,7 @@ export async function planScenes(input: PlanInput, deps: PlanDeps): Promise<Scen
   let failures: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { data, usage } = await deps.ask(prompt("scenes", { ...vars, retry }), scenePlanSchema, { model: deps.cfg().models.text, label: retry ? "re-planning the scenes" : "planning the scenes" });
-    deps.onCost(usage.usd, usage.ms, usage.provider);
+    deps.onCost(usage.usd, usage.ms, usage);
     failures = checkPlan(data, input.lines);
     if (failures.length === 0) return ordered(data);
     retry = ["Your previous plan broke these rules. Fix every one:", ...failures.map((f) => `- ${f}`)].join("\n");

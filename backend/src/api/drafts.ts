@@ -3,6 +3,7 @@
 import type { RunData } from "../lib/schemas.ts";
 import { approvalOf } from "../agents/approval.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
+import { modelLabel } from "../lib/features.ts";
 
 export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "switching" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
@@ -30,6 +31,32 @@ export interface DraftItem {
   deleted: string | null;
   /** E22: the layout it was made in; videos from before layouts were all reels. */
   layout: LayoutId;
+  /** E23: what each step cost and which model did it (fallback: another AI answered because the chosen one failed). */
+  costs: StepCost[];
+  /** E23: the AI chosen for this video on Create ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
+  writer: string | null;
+}
+
+export interface StepCost {
+  step: string;
+  usd: number;
+  /** "Haiku 5.5"; null for runs made before models were recorded. */
+  model: string | null;
+  fallback: boolean;
+}
+
+/** E23: the run's costs by step, in the order the steps ran; a step's models joined when it used more than one. */
+export function stepCosts(costs: RunData["costs"] | undefined): StepCost[] {
+  const out: (StepCost & { models: string[] })[] = [];
+  for (const c of Array.isArray(costs) ? costs : []) {
+    let row = out.find((r) => r.step === c.step);
+    if (!row) out.push((row = { step: c.step, usd: 0, model: null, fallback: false, models: [] }));
+    row.usd += c.usd;
+    row.fallback ||= c.fallback === true;
+    const label = c.model ? modelLabel(c.provider ?? "claude", c.model) : null;
+    if (label && !row.models.includes(label)) row.models.push(label);
+  }
+  return out.map(({ models, ...r }) => ({ ...r, usd: Math.round(r.usd * 10000) / 10000, model: models.length ? models.join(", ") : null }));
 }
 
 export interface StepTiming {
@@ -123,6 +150,8 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       mp4: blob?.mp4 ?? mp4,
       deleted: expired?.at ?? null,
       layout: isLayoutId(run.layout) ? run.layout : "reel",
+      costs: stepCosts(run.costs),
+      writer: writerName(run.writer),
       seconds: (run.video as { duration?: number } | undefined)?.duration ?? null,
       costUsd: Math.round(run.costUsd * 100) / 100,
       makeMs: ms,
@@ -142,4 +171,9 @@ export function draftsMonth(items: DraftItem[], month: string): { month: string;
   const days: Record<string, number> = {};
   for (const d of inMonth) days[d.date] = (days[d.date] ?? 0) + 1;
   return { month, items: inMonth, days, latest: items.at(-1)?.date ?? null };
+}
+
+function writerName(w: unknown): string | null {
+  const { provider, model } = (w ?? {}) as { provider?: unknown; model?: unknown };
+  return typeof provider === "string" && typeof model === "string" ? modelLabel(provider, model, true) : null;
 }

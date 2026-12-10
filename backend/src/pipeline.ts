@@ -1,7 +1,8 @@
 // Runs steps in order on one run file: resume, failure handling, notifications.
 import { join } from "node:path";
 import { overLimit, runSummary } from "./lib/costs.ts";
-import { ClaudeError } from "./lib/llm.ts";
+import { ClaudeError, pinWriter } from "./lib/llm.ts";
+import { PROVIDERS, type Provider } from "./lib/schemas.ts";
 import { withLock } from "./lib/lock.ts";
 import type { Run, Store } from "./lib/store.ts";
 
@@ -68,7 +69,13 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
   try {
     const agent = deps.agents.get(step);
     if (!agent) throw new Error(`the "${step}" agent isn't built yet (see backlog.md)`);
-    await agent(run);
+    // E23: the AI this video was made with (Create → "Write with") writes all of its steps and edits.
+    pinWriter(writerOf(run));
+    try {
+      await agent(run);
+    } finally {
+      pinWriter(undefined);
+    }
     run.current = null;
     addTiming(run, step, t0);
     run.mark(step);
@@ -82,7 +89,7 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
     }
     run.failed = step;
     // Agents log the cost of calls that succeed; a failed call's cost arrives on the error.
-    if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step, e.usage.provider);
+    if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step, e.usage);
     run.note(`${step} FAILED: ${message(e)}`);
     process.exitCode = 1;
     try {
@@ -122,4 +129,12 @@ export function runStep(step: string, id: string, deps: PipelineDeps): Promise<R
     await execute(run, step, deps);
     return run;
   });
+}
+
+/** E23: the run's own writer ({ provider, model } from `run --writer`), if it has a valid one. */
+export function writerOf(run: object): { provider: Provider; model: string } | undefined {
+  const w = (run as { writer?: unknown }).writer;
+  if (!w || typeof w !== "object") return undefined;
+  const { provider, model } = w as { provider?: unknown; model?: unknown };
+  return (PROVIDERS as readonly unknown[]).includes(provider) && typeof model === "string" && model ? { provider: provider as Provider, model } : undefined;
 }

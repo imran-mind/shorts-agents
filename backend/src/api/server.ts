@@ -1,4 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { parseWriter } from "../lib/args.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -755,13 +756,18 @@ export function createDashboard(deps: ServerDeps): Server {
             // E22: this video's layout (the toggle on Create); none = the user's default.
             if (body.layout !== undefined && !isLayoutId(body.layout)) return json(res, 400, { error: `Pick a layout: ${LAYOUT_IDS.join(" or ")}` });
             const layout = isLayoutId(body.layout) ? body.layout : undefined;
+            // E23: the AI that writes this video ("Write with" on Create); none = the user's AI settings.
+            const w = body.writer as { provider?: unknown; model?: unknown } | undefined;
+            const writer = w === undefined ? undefined : parseWriter(`${String(w?.provider)}:${String(w?.model)}`);
+            if (w !== undefined && (!writer || !featureOn("writer", writer.provider, writer.model))) return json(res, 400, { error: "Pick a writer from the list" });
+            if (writer && needKey(c.env, writer.provider)) return json(res, 400, { error: needKey(c.env, writer.provider) });
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
-            if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = limitReached(dailyOf(c).made, dailyOf(c).limit);
             if (over) return json(res, 429, { error: over });
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
