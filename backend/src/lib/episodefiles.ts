@@ -5,7 +5,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { readJSON, writeJSON } from "./store.ts";
 
-export type ScriptEntry = { slug: string; title: string; lines: string[]; style: string; music: string | null };
+import type { LayoutId } from "./layouts.ts";
+
+/** One episode's script file. `layout` (E22): none = reel, as every video before layouts. */
+export type ScriptEntry = { slug: string; title: string; lines: string[]; style: string; music: string | null; layout?: LayoutId };
 
 const EPISODE = /^e\d{2,}$/;
 const scriptsDir = (videoDir: string) => join(videoDir, "src", "scripts");

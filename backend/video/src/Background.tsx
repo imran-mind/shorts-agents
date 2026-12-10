@@ -1,10 +1,11 @@
 // The theme's background: a flat color plus a quiet pattern that drifts slowly.
 import { AbsoluteFill, useCurrentFrame } from "remotion";
+import { useLayout } from "./layout.ts";
 import type { Theme } from "./theme.ts";
 
 export const Background: React.FC<{ theme: Theme }> = ({ theme }) => {
   const frame = useCurrentFrame();
-  const shift = (frame * 0.4) % 80;
+  const shift = (frame * 0.4 * useLayout().motion) % 80; // E22: the pan's speed suits the layout
   const pattern =
     theme.pattern === "grid"
       ? {

@@ -2,6 +2,7 @@
 // how long it took to make, and where it is now (waiting for me, approved, private on YouTube …). Pure; read-only.
 import type { RunData } from "../lib/schemas.ts";
 import { approvalOf } from "../agents/approval.ts";
+import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 
 export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
@@ -27,6 +28,8 @@ export interface DraftItem {
   postAt: string | null;
   /** E15: when the files were deleted (one day after rejected or on YouTube); null while kept. */
   deleted: string | null;
+  /** E22: the layout it was made in; videos from before layouts were all reels. */
+  layout: LayoutId;
 }
 
 export interface StepTiming {
@@ -117,6 +120,7 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       cover: expired ? null : blob ? (blob.cover ?? null) : (meta?.cover ?? null),
       mp4: blob?.mp4 ?? mp4,
       deleted: expired?.at ?? null,
+      layout: isLayoutId(run.layout) ? run.layout : "reel",
       seconds: (run.video as { duration?: number } | undefined)?.duration ?? null,
       costUsd: Math.round(run.costUsd * 100) / 100,
       makeMs: ms,

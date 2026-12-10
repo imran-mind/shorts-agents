@@ -304,7 +304,7 @@ test("create videos: Generate with a prompt starts a run and opens Video generat
   await page.locator("#gen-prompt").fill("What is an AI model, in layman's terms");
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
   await page.getByRole("button", { name: "Generate video" }).click();
-  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms" });
+  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms", layout: "reel" }); // E22: the default layout goes with it
   await expect(page).toHaveURL(/\/dashboard\/runs$/);
   await expect(page.locator("#crumbs")).toContainText("Video generation");
   // The fake run ends after half a second; then Generate is free again.
@@ -513,6 +513,64 @@ test("loaders: a save shows a spinner on its button and a progress bar, then bot
   await expect(page.locator("#progress")).toBeVisible();
   await expect(page.locator("#progress")).toBeHidden();
   await expect(page.getByText("Why GPUs love matrix maths")).toBeVisible();
+});
+
+test("video layout (E22): default in Video settings, per video on Create, a badge and the right frame on drafts", async ({ page }) => {
+  await page.goto("/dashboard/profile");
+  const cards = page.getByRole("radiogroup", { name: "Video layout" });
+  await expect(cards.getByRole("radio")).toHaveCount(2);
+  const reel = cards.locator('[data-layout="reel"]');
+  const desk = cards.locator('[data-layout="desktop"]');
+  await expect(reel).toHaveAttribute("aria-checked", "true"); // the default: what the app always made
+  await expect(reel).toContainText("Reel 9:16");
+  await expect(reel).toContainText("1080 × 1920");
+  await expect(reel).toContainText("YouTube Shorts");
+  await expect(desk).toContainText("Desktop 16:9");
+  await expect(desk).toContainText("1920 × 1080");
+  // Arrow keys move the choice like a radio group; Save keeps it.
+  await reel.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(desk).toHaveAttribute("aria-checked", "true");
+  await expect(desk).toBeFocused();
+  await expect(page.locator("#set-msg")).toContainText("Unsaved changes (1)");
+  await page.locator("#set-save").click();
+  await expect(page.locator("#set-msg")).toContainText("Saved");
+  await expect(page.locator("#p-format")).toContainText("explainer video, 16:9");
+
+  // Create starts from that default; this video can be a reel anyway, and the layout goes with the request.
+  await page.goto("/dashboard/create");
+  const toggle = page.getByRole("radiogroup", { name: "Layout of this video" });
+  await expect(toggle.locator('[data-layout="desktop"]')).toHaveAttribute("aria-checked", "true");
+  await toggle.locator('[data-layout="reel"]').click();
+  await expect(toggle.locator('[data-layout="reel"]')).toHaveAttribute("aria-checked", "true");
+  let sent: unknown = null;
+  await page.route("**/api/generate", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Waiting in line (1st): it starts by itself when the server is free", queued: 1 }) });
+  });
+  await page.locator("#gen-prompt").fill("What is DNS");
+  await page.locator("#gen-go").click();
+  await expect(page.locator("#gen-msg")).toContainText("Waiting in line");
+  expect(sent).toEqual({ prompt: "What is DNS", layout: "reel" });
+  await page.unroute("**/api/generate");
+
+  // Back to the reel default, as the other tests expect.
+  const back = await page.request.post("/api/settings", { headers: { "x-shorts-dashboard": "1" }, data: { layout: "reel" } });
+  expect(back.status()).toBe(200);
+
+  // Drafts: each card has its layout's badge; a 16:9 video plays in a wide frame, a 9:16 one in a tall one.
+  await page.goto("/dashboard/drafts?date=2026-12-02");
+  const e06 = page.locator('.dcard[data-ep="e06"]');
+  await expect(e06.locator(".lbadge")).toHaveText("16:9");
+  await e06.getByRole("button", { name: "Play e06" }).click();
+  const box = await e06.locator("video").boundingBox();
+  expect(box!.width).toBeGreaterThan(box!.height);
+  await page.goto("/dashboard/drafts?date=2026-12-04");
+  const e07 = page.locator('.dcard[data-ep="e07"]');
+  await expect(e07.locator(".lbadge")).toHaveText("9:16");
+  await e07.getByRole("button", { name: "Play e07" }).click();
+  const tall = await e07.locator("video").boundingBox();
+  expect(tall!.height).toBeGreaterThan(tall!.width);
 });
 
 test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {

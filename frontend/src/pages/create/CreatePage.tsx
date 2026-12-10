@@ -1,12 +1,13 @@
 // Create videos: make one now (a prompt or the AI's pick), when the agent makes videos (run mode), and ideas by date.
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import type { ApiMessage, AppState, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
+import type { ApiMessage, AppState, GenerateBody, VideoLayoutId, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { go } from "../../app/router.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { addDays, relDay } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
+import { LayoutToggle } from "../../ui/LayoutPick.tsx";
 import type { PageProps } from "../index.ts";
 import { Section } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
 
@@ -37,12 +38,15 @@ export function CreatePage(_: PageProps) {
 function MakeNow({ s }: { s: AppState }) {
   const [prompt, setPrompt] = useState("");
   const [note, setNote] = useState<Note>(null);
+  // E22: this video's layout, starting from the default in Video settings (a change there moves it, until one is picked here).
+  const [picked, setPicked] = useState<VideoLayoutId | null>(null);
+  const layout = picked ?? s.profile.layout;
   const daily = s.dailyVideos;
   const full = daily.limit !== null && daily.made >= daily.limit; // E17: this user's videos today
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p });
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout } satisfies GenerateBody);
       setPrompt("");
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
@@ -66,6 +70,12 @@ function MakeNow({ s }: { s: AppState }) {
         </p>
       )}
       <textarea id="gen-prompt" rows={2} maxLength={300} placeholder="What is an AI model, in layman's terms" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      {s.profile.layouts.length > 1 && (
+        <div className="bar" style={{ marginTop: 8 }}>
+          <span className="small" id="gen-layout-h">Layout</span>
+          <LayoutToggle id="gen-layout" label="Layout of this video" options={s.profile.layouts} value={layout} onPick={setPicked} />
+        </div>
+      )}
       <div className="bar" style={{ marginTop: 8 }}>
         <Button main id="gen-go" disabled={busy} action={() => generate(prompt.trim())}>Generate video</Button>
         <Button id="gen-ai" disabled={busy} action={() => generate("")}>Let AI pick</Button>

@@ -421,3 +421,28 @@ img.av{object-fit:cover;background:var(--card)}
 details.advanced{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 details.advanced>summary{cursor:pointer;font-size:13px;color:var(--soft)}
 details.advanced>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+
+/* ---- E22: video layouts (Video settings cards, Create toggle, draft cards) ---- */
+.lcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:4px}
+.lcard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 12px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:inherit;text-align:center;min-height:0}
+.lcard.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--mint)}
+.lcard:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.lframe{display:flex;align-items:center;justify-content:center;height:120px}
+.lscreen{display:grid;place-items:center;border:3px solid var(--ink);background:var(--code);color:var(--soft);font:600 13px 'Space Grotesk',Inter,sans-serif}
+.lframe.phone .lscreen{height:110px;border-radius:14px}
+.lframe.monitor{flex-direction:column}
+.lframe.monitor .lscreen{width:170px;border-radius:6px}
+.lframe.monitor::after{content:"";width:46px;height:8px;margin-top:3px;border-radius:0 0 6px 6px;background:var(--ink)}
+.lname{font:700 16px 'Space Grotesk',Inter,sans-serif}
+.lplat{justify-content:center}
+.lplat .pill{font-size:11px;padding:1px 8px}
+.ltoggle{display:inline-flex}
+.ltoggle button{display:inline-flex;align-items:center;gap:6px;padding:0 12px}
+.lmini{display:inline-block;border:2px solid currentColor;border-radius:3px}
+.lmini.phone{width:9px;height:15px}
+.lmini.monitor{width:17px;height:10px}
+.lbadge{vertical-align:1px}
+.dcard.l-desktop .dthumb{aspect-ratio:16/9}
+.dcard video{margin-inline:auto}
+.dcard.l-reel video{max-width:min(100%,calc(72vh * 9 / 16))}
+.dcard.l-desktop:not(.playing){grid-template-columns:170px minmax(0,1fr)}

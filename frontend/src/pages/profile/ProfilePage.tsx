@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday, YouTubeStatus } from "@contract";
 import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
 import { AudioSettings } from "./AudioSettings.tsx";
+import { LayoutCards } from "../../ui/LayoutPick.tsx";
 import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
@@ -298,8 +299,9 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 
 // The voice (engine, voices, keys, the user's own cloned voice) is in Audio settings (E18).
 // E21: + the Claude model that builds the video (only the enabled ones are offered).
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel">>;
-const settingsOf = (p: Profile, videoModel: string): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel });
+// E22: + the default layout of new videos (cards with a phone or monitor frame).
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout">>;
+const settingsOf = (p: Profile, videoModel: string): Settings => ({ language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout });
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
 
 function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
@@ -372,6 +374,14 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
                 ) : (
                   select("set-vmodel", "videoModel", videoModels.map((m) => [m.id, optionText(m)]))
                 )}
+              </dd>
+            </div>
+          )}
+          {visible("videoSettings") && p.layouts.length > 1 && (
+            <div style={{ gridColumn: "1/-1" }}>
+              <dt id="set-layout-h">Video layout</dt>
+              <dd>
+                <LayoutCards id="set-layout" label="Video layout" options={p.layouts} value={cur.layout} onPick={(v) => pick("layout", v)} />
               </dd>
             </div>
           )}

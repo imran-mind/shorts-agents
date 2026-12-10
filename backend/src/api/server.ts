@@ -1,4 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { isLayoutId, LAYOUT_IDS } from "../lib/layouts.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -308,7 +309,7 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   const out = new Set<SectionId>();
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (["language", "targetSeconds", "renderer"].includes(k)) out.add("videoSettings");
+    if (["language", "targetSeconds", "renderer", "layout"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
     else if (k === "videoModel") out.add("videoModel");
     else out.add("audioSettings");
@@ -750,13 +751,16 @@ export function createDashboard(deps: ServerDeps): Server {
           .then((body) => {
             const prompt = typeof body.prompt === "string" ? body.prompt.trim().replace(/\s+/g, " ") : "";
             if (prompt.length > 300) return json(res, 400, { error: "Keep the prompt under 300 characters" });
+            // E22: this video's layout (the toggle on Create); none = the user's default.
+            if (body.layout !== undefined && !isLayoutId(body.layout)) return json(res, 400, { error: `Pick a layout: ${LAYOUT_IDS.join(" or ")}` });
+            const layout = isLayoutId(body.layout) ? body.layout : undefined;
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = limitReached(dailyOf(c).made, dailyOf(c).limit);
             if (over) return json(res, 429, { error: over });
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
@@ -1001,7 +1005,7 @@ export function createDashboard(deps: ServerDeps): Server {
             const off = disabledChoice(input.data);
             if (off) return json(res, 400, { error: off });
             const cfg = await c.store.updateConfig((raw) => applySettings(raw, input.data));
-            return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds });
+            return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds, layout: cfg.video.layout });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }

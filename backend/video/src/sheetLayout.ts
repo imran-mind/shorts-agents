@@ -1,11 +1,15 @@
-// Contact sheet geometry (pure, so the main package's tests can import it).
-import { HEIGHT, WIDTH } from "./layout.ts";
+// Contact sheet geometry (pure, so the main package's tests can import it). Tiles take the episode's layout (E22).
+import { DEFAULT_LAYOUT, LAYOUTS, type Layout } from "../../src/lib/layouts.ts";
 
 export const TILE_SCALE = 0.25;
-export const TILE_W = WIDTH * TILE_SCALE;
-export const TILE_H = HEIGHT * TILE_SCALE;
 export const LABEL_H = 34;
 export const GAP = 6;
+
+/** One tile's size for a layout: the canvas at TILE_SCALE. */
+export const tileSize = (layout: Pick<Layout, "width" | "height"> = LAYOUTS[DEFAULT_LAYOUT]) => ({
+  w: layout.width * TILE_SCALE,
+  h: layout.height * TILE_SCALE,
+});
 
 /** n evenly spaced frames, each in the middle of its slice. */
 export function sheetFrames(total: number, n: number): number[] {
@@ -19,7 +23,8 @@ export function grid(n: number): { cols: number; rows: number } {
   return { cols, rows: Math.ceil(n / cols) };
 }
 
-export const sheetSize = (n: number) => {
+export const sheetSize = (n: number, layout?: Pick<Layout, "width" | "height">) => {
   const { cols, rows } = grid(n);
-  return { width: cols * (TILE_W + GAP) + GAP, height: rows * (TILE_H + LABEL_H + GAP) + GAP };
+  const t = tileSize(layout);
+  return { width: cols * (t.w + GAP) + GAP, height: rows * (t.h + LABEL_H + GAP) + GAP };
 };

@@ -8,6 +8,7 @@ import { useCrumb } from "../../app/Shell.tsx";
 import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
 import { addDays, asDate, dayLabel, money, safeUrl, took, ymd } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
+import { ratioOf } from "../../lib/layout.ts";
 import type { PageProps } from "../index.ts";
 
 const STATUS: Record<DraftItem["status"], string> = {
@@ -161,13 +162,14 @@ function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<v
   const sched = d.postAt ? ` · goes public ${new Date(d.postAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
   const waiting = d.status === "waiting" || d.status === "edit-asked";
   return (
-    <article className={`dcard${playing ? " playing" : ""}`} data-ep={d.episode}>
+    <article className={`dcard${playing ? " playing" : ""} l-${d.layout}`} data-ep={d.episode} data-layout={d.layout}>
       {d.deleted ? (
         <div className="dthumb gone" title={`Deleted ${new Date(d.deleted).toLocaleString("en-GB")}`}>
           <p className="small">Video deleted 1 day after it was {d.status === "rejected" ? "rejected" : "on YouTube"}</p>
         </div>
       ) : playing ? (
-        <video controls autoPlay playsInline src={media(d.mp4)} poster={d.cover ? media(d.cover) : undefined} aria-label={d.title} onEnded={() => setPlaying(false)} />
+        // E22: the player keeps the video's own shape: a phone-shaped frame for 9:16, wide for 16:9.
+        <video controls autoPlay playsInline style={{ aspectRatio: d.layout === "desktop" ? "16 / 9" : "9 / 16" }} src={media(d.mp4)} poster={d.cover ? media(d.cover) : undefined} aria-label={d.title} onEnded={() => setPlaying(false)} />
       ) : (
         <div className="dthumb">
           {d.cover && <img src={media(d.cover)} alt="" loading="lazy" />}
@@ -176,7 +178,10 @@ function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<v
       )}
       <div className="dbody">
         <h3>{d.title}</h3>
-        <p className="meta">{d.episode} · v{d.version}{d.seconds ? ` · ${Math.round(d.seconds)} s` : ""}</p>
+        <p className="meta">
+          {d.episode} · v{d.version}{d.seconds ? ` · ${Math.round(d.seconds)} s` : ""}{" "}
+          <span className="tag lbadge" title={d.layout === "desktop" ? "Desktop 16:9" : "Reel 9:16"}>{ratioOf(d.layout)}</span>
+        </p>
         <dl className="dstats">
           <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>
           <div><dt>Made in</dt><dd title={d.estimated ? "From the run log; newer videos are timed exactly" : undefined}>{took(d.makeMs, d.estimated)}</dd></div>

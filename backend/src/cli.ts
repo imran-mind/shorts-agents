@@ -84,7 +84,7 @@ const LATER = new Map<string, string>();
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
-  run [--new] [--topic "t"]  full pipeline; resumes from the last finished step
+  run [--new] [--topic "t"] [--layout reel|desktop]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   approve <eNN>              approve without Telegram
@@ -105,9 +105,16 @@ function checkDailyLimit(): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic } = parseRunArgs(args);
+  const { fresh, topic, layout } = parseRunArgs(args);
   if (fresh) checkDailyLimit();
   const id = fresh ? newRunId() : currentRunId();
+  if (layout) {
+    // E22: this video's layout; the video step keeps it (a run that already made its video keeps the one it has).
+    const run = store.runState(id);
+    if (run.done.includes("video") && run.layout !== layout) throw new Error(`Run ${id} already made its video: add --new to make one in ${layout}`);
+    run.layout = layout;
+    run.save();
+  }
   if (topic) {
     const run = store.runState(id);
     if (run.done.includes("strategy")) throw new Error(`Run ${id} already picked its topic: add --new to start another run with "${topic}"`);

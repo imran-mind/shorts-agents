@@ -278,6 +278,12 @@ test("generate: the prompt goes to `run --new --topic` as one argument; refused 
   assert.equal(s.spawned.at(-1), "run --new"); // empty prompt: the AI picks
   s.children.at(-1)!.emit("exit", 0);
 
+  // E22: this video's layout goes to `--layout`; an unknown one is refused before anything starts.
+  assert.equal((await send({ prompt: "DNS", layout: "square" })).status, 400);
+  assert.equal((await send({ prompt: "DNS", layout: "desktop" })).status, 202);
+  assert.equal(s.spawned.at(-1), "run --new --topic DNS --layout desktop");
+  s.children.at(-1)!.emit("exit", 0);
+
   // A scheduled autorun in progress also blocks it.
   writeFileSync(join(s.store.dataDir, "autorun.lock"), JSON.stringify({ pid: process.pid, date: "2026-12-04", log: "", started: "" }));
   const auto = await send({ prompt: "x" });
