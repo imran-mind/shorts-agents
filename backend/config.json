@@ -42,6 +42,7 @@
   ],
   "video": {
     "project": "./video",
+    "layout": "reel",
     "engine": "fish",
     "voice": "en-IN-Chirp3-HD-Fenrir",
     "kokoroVoice": "af_heart",

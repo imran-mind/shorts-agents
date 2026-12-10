@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLONE_LANGUAGE_CODES } from "./clonescripts.ts";
+import { DEFAULT_LAYOUT, LAYOUT_IDS } from "./layouts.ts";
 import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_ENGINE_IDS } from "./voices.ts";
 
 // ---------- config.json ----------
@@ -59,6 +60,8 @@ export const configSchema = z.strictObject({
       .default({}),
     /** What builds the MP4 from the scene plan. One today; the dashboard lists them so more can be added. */
     renderer: z.enum(["remotion"]).default("remotion"),
+    /** E22: the layout (aspect ratio) of new videos; a video can override it when it's made. Missing = reel, as before. */
+    layout: z.enum(LAYOUT_IDS).default(DEFAULT_LAYOUT),
     voice: z.string(),
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */

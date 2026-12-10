@@ -1,4 +1,5 @@
 // The data an episode is rendered from: script (scripts/<id>.json), word timing (timing/) and scene plan (plans/).
+import type { LayoutId } from "../../src/lib/layouts.ts";
 import type { ScenePlan } from "../../src/lib/scenes.ts";
 
 export type { SceneEntry, ScenePlan, SceneName } from "../../src/lib/scenes.ts";
@@ -28,6 +29,8 @@ export type ScriptEntry = {
   style: string;
   /** Music file under public/music/, or null for none. */
   music?: string | null;
+  /** E22: the video layout (reel 9:16, desktop 16:9); none = reel, as every video before layouts. */
+  layout?: LayoutId;
 };
 
 export type EpisodeProps = {

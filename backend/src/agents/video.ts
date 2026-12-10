@@ -8,7 +8,7 @@ import { pickTrack, tracksFor } from "../lib/music.ts";
 import { planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
-import { settingsOf } from "../lib/settings.ts";
+import { runLayout, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 
@@ -69,6 +69,9 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   if (!fc?.pass) throw new Error("The script hasn't passed the fact check: run `step factcheck` first");
   const style = typeof state.style === "string" ? state.style : (cfg.styles[0]?.name ?? "box-world");
   const topic = savedTopicSchema.safeParse(state.topic);
+  // E22: the layout chosen for this video (or the user's default), pinned so edits and re-renders keep it.
+  const layout = runLayout(state, cfg);
+  state.layout = layout;
 
   // 1. Episode ID: keep this run's ID on a re-run; otherwise the next one never used anywhere.
   const others = store.allRuns().filter((id) => id !== state.date);
@@ -81,7 +84,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   state.episode = id;
 
   // 2. The script, words exactly as fact-checked.
-  writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null });
+  writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null, layout });
   state.save();
 
   // 3. Voice + word timing.
@@ -119,6 +122,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     episode: id,
     slug: script.slug,
     style,
+    layout,
     mood: plan.mood,
     music,
     duration: voice.duration,
@@ -127,7 +131,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   };
   const types = new Set(plan.scenes.map((s) => s.scene)).size;
   state.note(
-    `video: ${id} planned (${plan.scenes.length} scenes, ${types} types, mood ${plan.mood}, ` +
+    `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${plan.scenes.length} scenes, ${types} types, mood ${plan.mood}, ` +
       `${music ? `music ${music}` : `no music: add tracks to video/public/music/${plan.mood}/`}), contact sheet ${sheet.sheet}`,
   );
 }

@@ -3,7 +3,7 @@ import { interpolate } from "remotion";
 import type { PropsOf } from "../../../src/lib/scenes.ts";
 import type { Theme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { ArtArea, cardStyle, useCue, useEnter, type SceneProps } from "./kit.tsx";
+import { ArtArea, cardStyle, useCue, useEnter, useWide, type SceneProps } from "./kit.tsx";
 
 type Side = PropsOf<"Compare">["left"];
 
@@ -56,14 +56,17 @@ const Card: React.FC<{ side: Side; theme: Theme; state: "win" | "lose" | "even";
 export const Compare: React.FC<SceneProps<"Compare">> = ({ props, theme, cue }) => {
   const enter = useEnter();
   const c = useCue(cue);
+  const wide = useWide(); // E22: on a wide frame "VS" sits between the cards
+  const vs = <div style={{ fontSize: 72, fontWeight: 900, color: theme.accent, textShadow: theme.glow, alignSelf: "center" }}>VS</div>;
   const state = (side: "left" | "right") => (props.winner === "none" ? "even" : props.winner === side ? "win" : "lose");
   return (
     <ArtArea>
-      <div style={{ ...enter, display: "flex", gap: 60, alignItems: "stretch" }}>
+      <div style={{ ...enter, display: "flex", gap: wide ? 90 : 60, alignItems: "stretch" }}>
         <Card side={props.left} theme={theme} state={state("left")} c={c} />
+        {wide && vs}
         <Card side={props.right} theme={theme} state={state("right")} c={c} />
       </div>
-      <div style={{ fontSize: 72, fontWeight: 900, color: theme.accent, textShadow: theme.glow }}>VS</div>
+      {!wide && vs}
     </ArtArea>
   );
 };

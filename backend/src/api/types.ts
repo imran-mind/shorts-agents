@@ -134,6 +134,9 @@ export interface Profile {
   cloneSeconds: { min: number; max: number };
   renderer: string;
   renderers: readonly { id: string; label: string }[];
+  /** E22: the default layout of new videos, and every layout on offer (the settings cards and the per-video toggle). */
+  layout: VideoLayoutId;
+  layouts: readonly VideoLayoutOption[];
   schedule: string;
   slots: string[];
   timezone: string;
@@ -307,6 +310,19 @@ export interface LogChunk {
 
 export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
+/** E22: a video layout (aspect ratio). Keep in step with LAYOUT_IDS in lib/layouts.ts (this file has no imports). */
+export type VideoLayoutId = "reel" | "desktop";
+/** E22: a layout as the dashboard shows it. */
+export interface VideoLayoutOption {
+  id: VideoLayoutId;
+  label: string;
+  ratio: string;
+  width: number;
+  height: number;
+  frame: "phone" | "monitor";
+  platforms: readonly string[];
+}
+
 export interface DraftItem {
   episode: string;
   runId: string;
@@ -324,6 +340,8 @@ export interface DraftItem {
   postAt: string | null;
   /** E15: when the video's files were deleted (one day after it was rejected or reached YouTube); null while kept. */
   deleted: string | null;
+  /** E22: the video's layout (videos made before layouts: "reel"). */
+  layout: VideoLayoutId;
 }
 
 export interface DraftsMonth {
@@ -344,6 +362,8 @@ export interface CommandStarted {
 /** POST /api/generate → 202 ApiMessage (+ queued: the place in the line, E17) · 409 while this user's job runs. */
 export interface GenerateBody {
   prompt?: string;
+  /** E22: this video's layout; omitted = the user's default (Video settings). */
+  layout?: VideoLayoutId;
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {
@@ -381,6 +401,8 @@ export interface SettingsBody {
   sarvamVoice?: string;
   sarvamHinglishVoice?: string;
   renderer?: string;
+  /** E22: the default layout of new videos. */
+  layout?: VideoLayoutId;
   /** E16: which AI does the text steps, and its model. */
   provider?: Provider;
   claudeModel?: string;

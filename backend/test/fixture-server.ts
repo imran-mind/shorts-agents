@@ -107,6 +107,7 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   const older = store.runState("2026-12-02");
   Object.assign(older, {
     episode: "e06",
+    layout: "desktop", // E22: a 16:9 video (the drafts test checks its badge)
     costUsd: 0.82,
     log: ["22:20:06 research: my normal 222 views", "22:33:29 cover: \"Your cache is lying\"", "22:33:35 approval: sent e06 v1"],
     video: { duration: 49.6 },

@@ -4,6 +4,7 @@ import { DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } fr
 import { allowed, blockOf, features, type Features } from "./features.ts";
 import { FISH_MODEL_IDS, isSarvamVoice, VOICE_ENGINE_IDS, type VoiceEngineId } from "./voices.ts";
 import { scriptShape, type ScriptShape } from "./scriptCheck.ts";
+import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "./layouts.ts";
 
 export type Language = Config["language"];
 export const LANGUAGES = ["english", "hinglish"] as const satisfies readonly Language[];
@@ -26,6 +27,21 @@ export const VOICE_ENGINES = [
 /** Video engines (video.renderer). */
 export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
 
+/** E22: the layouts the dashboard offers (settings cards, per-video toggle), from lib/layouts.ts. */
+export const layoutOptions = () =>
+  LAYOUT_IDS.map((id) => {
+    const l = LAYOUTS[id];
+    return { id, label: l.label, ratio: l.ratio, width: l.width, height: l.height, frame: l.frame, platforms: l.platforms };
+  });
+
+/**
+ * E22: the layout a run makes its video in: the one chosen for it when it was started (`run.layout`), else the
+ * user's default. The video step pins it on the run, so later edits and re-renders keep it.
+ */
+export function runLayout(run: RunLike, cfg: Pick<Config, "video">): LayoutId {
+  return isLayoutId(run.layout) ? run.layout : cfg.video.layout;
+}
+
 const oneOf = (list: readonly string[]) => z.string().refine((v) => list.includes(v), { message: `pick one of ${list.join(", ")}` });
 
 /** What the dashboard may change (all optional; at least one). */
@@ -43,6 +59,7 @@ export const settingsInputSchema = z
     sarvamVoice: z.string().refine((v) => isSarvamVoice("english", v), "pick a Sarvam English voice or your cloned voice").optional(),
     sarvamHinglishVoice: z.string().refine((v) => isSarvamVoice("hinglish", v), "pick a Sarvam Hindi voice or your cloned voice").optional(),
     renderer: z.enum(["remotion"]).optional(),
+    layout: z.enum(LAYOUT_IDS).optional(),
     // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
     provider: z.enum(PROVIDERS).optional(),
     claudeModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
@@ -96,6 +113,7 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.sarvamVoice) raw.video = { ...(raw.video as object), sarvamVoice: input.sarvamVoice };
   if (input.sarvamHinglishVoice) raw.video = { ...(raw.video as object), sarvamHinglishVoice: input.sarvamHinglishVoice };
   if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
+  if (input.layout) raw.video = { ...(raw.video as object), layout: input.layout };
   const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
   if (input.provider) raw.llm = { ...llm, provider: input.provider };
   if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };

@@ -9,7 +9,8 @@ import { publishSlot, slotLabel } from "../lib/schedule.ts";
 import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
-import { LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
+import { LAYOUTS } from "../lib/layouts.ts";
+import { layoutOptions, LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
 import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
 import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
@@ -236,7 +237,9 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       audience: cfg.audience,
       format: (() => {
         const shape = scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond[cfg.language]);
-        return `≈${cfg.script.targetSeconds} s explainer Short (${shape.minWords}–${shape.maxWords} words), animated scenes, AI voice`;
+        // E22: a 16:9 video isn't a Short; the reel line stays as it always read.
+        const kind = cfg.video.layout === "reel" ? "explainer Short" : `explainer video, ${LAYOUTS[cfg.video.layout].ratio}`;
+        return `≈${cfg.script.targetSeconds} s ${kind} (${shape.minWords}–${shape.maxWords} words), animated scenes, AI voice`;
       })(),
       language: cfg.language,
       targetSeconds: cfg.script.targetSeconds,
@@ -256,6 +259,8 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at, language: c.language }])),
       renderer: cfg.video.renderer,
       renderers: RENDERERS,
+      layout: cfg.video.layout,
+      layouts: layoutOptions(),
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       slots: cfg.publish.schedule,
       timezone: cfg.publish.timezone,

@@ -1,19 +1,19 @@
-// Canvas and safe areas. Captions live below ART_BOTTOM; art never goes there.
-export const WIDTH = 1080;
-export const HEIGHT = 1920;
-export const FPS = 30;
+// Canvas and safe areas, per layout (E22). The layouts themselves (sizes, safe areas, caption sizes, motion) are
+// defined once in ../../src/lib/layouts.ts; an episode's layout comes from its script (`layout`, none = reel) and
+// reaches every component through LayoutContext. Captions live in the caption band; art never goes there.
+import { createContext, useContext } from "react";
+import { DEFAULT_LAYOUT, LAYOUTS, layoutOf, type Layout } from "../../src/lib/layouts.ts";
 
-/** Art stays above this y so captions are never covered. */
-export const ART_BOTTOM = 1340;
-/** Top of the art area (room for a progress bar or chapter label). */
-export const ART_TOP = 180;
-/** Caption band: below the art, above YouTube's own title overlay. */
-export const CAPTION_TOP = 1400;
-export const CAPTION_BOTTOM = 1640;
-/** Side margin that keeps text clear of YouTube's right-hand buttons. */
-export const MARGIN = 80;
+export { LAYOUTS, layoutOf, type Layout };
+export type { LayoutId } from "../../src/lib/layouts.ts";
+
+export const FPS = 30;
 
 /** Seconds of silence after the last word before the video ends (the loop point). */
 export const TAIL_SECONDS = 0.25;
 
 export const toFrames = (seconds: number) => Math.round(seconds * FPS);
+
+/** The layout an episode renders in; reel unless the episode says otherwise. */
+export const LayoutContext = createContext<Layout>(LAYOUTS[DEFAULT_LAYOUT]);
+export const useLayout = (): Layout => useContext(LayoutContext);

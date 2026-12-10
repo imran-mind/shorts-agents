@@ -2,7 +2,7 @@
 import { AbsoluteFill, Html5Audio, Sequence, staticFile } from "remotion";
 import { Background } from "./Background.tsx";
 import { Captions } from "./Captions.tsx";
-import { toFrames, TAIL_SECONDS } from "./layout.ts";
+import { LayoutContext, layoutOf, toFrames, TAIL_SECONDS } from "./layout.ts";
 import { Music } from "./Music.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { SceneView } from "./scenes/index.tsx";
@@ -25,6 +25,7 @@ export const Episode: React.FC<EpisodeProps> = (props) => {
   const theme = themeFor(props.script.style);
   const end = toFrames(timing.duration + TAIL_SECONDS);
   return (
+    <LayoutContext.Provider value={layoutOf(props.script.layout)}>
     <AbsoluteFill style={{ fontFamily: theme.font, color: theme.fg }}>
       <Background theme={theme} />
       {timing.lines.map((span, i) => {
@@ -45,5 +46,6 @@ export const Episode: React.FC<EpisodeProps> = (props) => {
       {id !== "placeholder" && <Html5Audio src={staticFile(`voice/${id}.wav`)} />}
       {props.script.music && <Music file={props.script.music} timing={timing} />}
     </AbsoluteFill>
+    </LayoutContext.Provider>
   );
 };

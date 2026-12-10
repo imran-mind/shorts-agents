@@ -21,7 +21,7 @@ test("unknown command and bad options fail with a clear message and exit 1", () 
   assert.match(a.err, /Unknown command "frobnicate"/);
   const b = cli("plan", "--fast");
   assert.equal(b.code, 1);
-  assert.match(b.err, /Unknown option "--fast": use --new and --topic/);
+  assert.match(b.err, /Unknown option "--fast": use --new, --topic "<topic>" and --layout/);
   const c = cli("step", "nope");
   assert.equal(c.code, 1);
 });
