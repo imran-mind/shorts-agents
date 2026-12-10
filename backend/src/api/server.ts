@@ -42,6 +42,8 @@ import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 import { busyJobs, type Users } from "../lib/users.ts";
+import { LIMITS, createLimiter } from "../lib/ratelimit.ts";
+import { maskEmail, publicError, secLog } from "../lib/seclog.ts";
 import { audited, limitFor, quotaExceeded, startOf, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
 import type { AdminUser, AdminUsers } from "./types.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
@@ -226,10 +228,22 @@ export function ordinal(n: number): string {
   return `${n}${s}`;
 }
 
-/** The client's address for the per-IP code limit: Cloudflare's header through the tunnel, else the socket. */
-function clientIp(req: IncomingMessage): string {
-  const cf = req.headers["cf-connecting-ip"];
-  return (typeof cf === "string" && cf) || req.socket.remoteAddress || "unknown";
+/**
+ * The client's address for the per-IP limits (#24). A request from a proxy on this machine (Caddy on the VM, Vite,
+ * a tunnel) gets the last X-Forwarded-For entry, the one that proxy added (Caddy replaces any the client sent), or
+ * Cloudflare's header when TRUST_CF_CONNECTING_IP=1 (a Cloudflare tunnel). Anyone else is their socket address: a
+ * header from the internet is never trusted, and the proxy's own 127.0.0.1 is never everyone's address.
+ */
+export function clientIp(req: Pick<IncomingMessage, "headers"> & { socket: { remoteAddress?: string | undefined } }, trustCf = false): string {
+  const sock = req.socket.remoteAddress ?? "";
+  if (LOOPBACK.has(sock)) {
+    const cf = req.headers["cf-connecting-ip"];
+    if (trustCf && typeof cf === "string" && cf.trim()) return cf.trim().slice(0, 64);
+    const xff = req.headers["x-forwarded-for"];
+    const last = (Array.isArray(xff) ? xff.join(",") : (xff ?? "")).split(",").map((s) => s.trim()).filter(Boolean).at(-1);
+    if (last && /^[0-9a-fA-F:.]{2,64}$/.test(last)) return last;
+  }
+  return sock || "unknown";
 }
 
 /** A small JSON body (at most 64 KB); {} when empty. */
@@ -279,8 +293,23 @@ function readAudio(req: IncomingMessage, max: number): Promise<Uint8Array> {
 }
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
+  // #24: an unexpected failure never shows a file path or stack line to the client in production; the log keeps it.
+  if (status === 500 && process.env.NODE_ENV === "production" && body && typeof (body as { error?: unknown }).error === "string") {
+    const error = (body as { error: string }).error;
+    secLog("error", { message: error });
+    body = { ...(body as object), error: publicError(error) };
+  }
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
+};
+
+/** #24: on every API answer (the web server adds the page's CSP; these cover a direct or proxied API call). */
+const SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "cross-origin-resource-policy": "same-site",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
 };
 
 /** The most recently written log in data/logs, when nothing is running and nothing ran since the dashboard started. */
@@ -566,9 +595,16 @@ export function createDashboard(deps: ServerDeps): Server {
     createReadStream(file).pipe(res);
   }
 
+  const trustCf = deps.env.TRUST_CF_CONNECTING_IP === "1";
+  // API_RATE_SCALE multiplies every limit (the e2e fixture's many tests share one address); never below 1.
+  const scale = Math.max(1, Number(deps.env.API_RATE_SCALE) || 1);
+  const limitAll = createLimiter(LIMITS.all.max * scale, LIMITS.all.windowMs);
+  const limitWrites = createLimiter(LIMITS.writes.max * scale, LIMITS.writes.windowMs);
+  const limitAuth = createLimiter(LIMITS.auth.max * scale, LIMITS.auth.windowMs);
   const server = createServer((req, res) => {
     try {
       const port = (req.socket.localPort ?? PORT) as number;
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
       const cors = corsHeaders(req.headers.origin, frontends);
       for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
       // CORS preflight from an allowed frontend: say which methods and headers it may use.
@@ -576,8 +612,21 @@ export function createDashboard(deps: ServerDeps): Server {
         res.writeHead(204);
         return void res.end();
       }
-      if (!allowed(req, port, origins)) return json(res, 403, { error: "forbidden" });
+      const ip = clientIp(req, trustCf);
+      if (!allowed(req, port, origins)) {
+        secLog("forbidden", { ip, method: req.method, path: (req.url ?? "").split("?")[0], origin: req.headers.origin });
+        return json(res, 403, { error: "forbidden" });
+      }
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      // #24: per-address limits: every request, writes, and the sign-in routes (stricter).
+      const write = req.method !== "GET" && req.method !== "HEAD";
+      const signIn = write && url.pathname.startsWith("/api/auth/") && url.pathname !== "/api/auth/logout";
+      const over = !limitAll.hit(ip) ? limitAll : write && !limitWrites.hit(ip) ? limitWrites : signIn && !limitAuth.hit(ip) ? limitAuth : null;
+      if (over) {
+        secLog("rate-limited", { ip, method: req.method, path: url.pathname });
+        res.setHeader("retry-after", String(over.retryAfter(ip)));
+        return json(res, 429, { error: "Too many requests: wait a minute and try again" });
+      }
       const fail = (e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch(fail);
       // Google's redirect after Connect YouTube: a cross-site navigation, so no session cookie; `state` says who.
@@ -612,7 +661,8 @@ export function createDashboard(deps: ServerDeps): Server {
     try {
       if (url.pathname === "/api/auth/request") {
         try {
-          await auth.request(body.email, clientIp(req));
+          await auth.request(body.email, clientIp(req, trustCf));
+          secLog("login.code-requested", { ip: clientIp(req, trustCf), email: maskEmail(body.email) });
         } catch (e) {
           if (e instanceof AuthError) throw e;
           return json(res, 502, { error: `Couldn't send the email: ${e instanceof Error ? e.message : String(e)}` });
@@ -621,6 +671,7 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (url.pathname === "/api/auth/verify") {
         const s = await auth.verify(body.email, body.code, String(req.headers["user-agent"] ?? ""));
+        secLog("login.ok", { ip: clientIp(req, trustCf), email: maskEmail(s.email) });
         res.setHeader("set-cookie", setCookie(s.token, s.maxAgeSeconds, String(req.headers.origin ?? "").startsWith("https://")));
         return json(res, 200, { message: "Signed in", email: s.email });
       }
@@ -630,7 +681,10 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { message: "Logged out" });
       }
     } catch (e) {
-      if (e instanceof AuthError) return json(res, e.status, { error: e.message });
+      if (e instanceof AuthError) {
+        secLog("login.failed", { ip: clientIp(req, trustCf), path: url.pathname, status: e.status, email: maskEmail(body.email), reason: e.message });
+        return json(res, e.status, { error: e.message });
+      }
       throw e;
     }
     return json(res, 404, { error: "not found" });
