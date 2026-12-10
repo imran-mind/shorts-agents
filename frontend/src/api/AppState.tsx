@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppState } from "@contract";
 import { API, get, onWriteEnd, writes } from "./client.ts";
+import { useRoute } from "../app/router.ts";
 
 interface Ctx {
   state: AppState | null;
@@ -17,21 +18,31 @@ export function AppStateProvider({ children, everyMs = 2000 }: { children: React
   const [state, setState] = useState<AppState | null>(null);
   const [offline, setOffline] = useState(false);
   const last = useRef("");
+  // E25: /dashboard/runs?run=<id> shows that video's own workflow; anything else, the latest run.
+  const route = useRoute();
+  const run = route.page === "runs" ? (route.params.get("run") ?? "") : "";
+  const shown = useRef(run);
+  if (shown.current !== run) {
+    // Another video: forget the last one at once, so its data never shows under this one's name.
+    shown.current = run;
+    last.current = "";
+  }
 
   const refresh = useCallback(async () => {
     try {
-      const r = await fetch(`${API}/api/state`, { cache: "no-store" });
+      const r = await fetch(`${API}/api/state${run ? `?date=${encodeURIComponent(run)}` : ""}`, { cache: "no-store" });
       const text = await r.text();
       setOffline(!r.ok);
-      if (!r.ok || text === last.current) return;
+      if (!r.ok || text === last.current || shown.current !== run) return; // an answer for a video no longer shown
       last.current = text;
       setState(JSON.parse(text) as AppState);
     } catch {
       setOffline(true);
     }
-  }, []);
+  }, [run]);
 
   useEffect(() => {
+    if (run) setState((s) => (s?.run?.date === run ? s : null)); // a skeleton until this video's state arrives
     void refresh();
     onWriteEnd(() => void refresh());
     const t = setInterval(() => {

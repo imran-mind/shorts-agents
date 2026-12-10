@@ -302,6 +302,25 @@ test("generate: the prompt goes to `run --new --topic` as one argument; refused 
   assert.equal((await send({ prompt: "x" }, {})).status, 403);
 });
 
+test("videos (E25): each started video with its own state; Retry goes on with that run", async (t) => {
+  const s = await setup(t);
+  const H = { "x-shorts-dashboard": "1" };
+  const failed = s.store.runState("2026-12-04-5");
+  Object.assign(failed, { done: ["research", "hooks"], failed: "strategy", requestedTopic: "DNS" });
+  failed.save();
+  const list = (await (await fetch(`${s.base}/api/videos`)).json()) as { videos: { runId: string; state: string; stage: string }[]; counts: Record<string, number> };
+  const row = list.videos.find((v) => v.runId === "2026-12-04-5");
+  assert.deepEqual([row?.state, row?.stage], ["failed", "Failed at picking the topic"]);
+  assert.equal(list.counts.failed >= 1, true);
+
+  assert.equal((await fetch(`${s.base}/api/retry?run=2026-01-01`, { method: "POST", headers: H })).status, 404);
+  const r = await fetch(`${s.base}/api/retry?run=2026-12-04-5`, { method: "POST", headers: H });
+  assert.equal(r.status, 202);
+  assert.equal(s.spawned.at(-1), "run --run 2026-12-04-5");
+  assert.equal((await fetch(`${s.base}/api/retry?run=2026-12-04-5`, { method: "POST" })).status, 403);
+  s.children.at(-1)!.emit("exit", 0);
+});
+
 test("readLogFrom: from an offset, at most the last 64 KB, and again from 0 when the log got shorter", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "shorts-log-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

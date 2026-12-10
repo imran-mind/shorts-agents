@@ -103,6 +103,10 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   run.timing = { research: { started: "2026-12-04T03:40:00Z", ms: 60_000 }, video: { started: "2026-12-04T03:45:00Z", ms: 720_000 }, cover: { started: "2026-12-04T03:57:00Z", ms: 20_000 }, publish: { started: "x", ms: 5_000 } };
   run.save();
   store.runState("2026-12-01").save(); // an older, empty run for the picker
+  // E25: a video that failed at the strategy step (Video drafts → Your videos → Failed, and its own workflow).
+  const failed = store.runState("2026-12-03");
+  Object.assign(failed, { done: ["research", "hooks"], failed: "strategy", requestedTopic: "Why DNS breaks", startedAt: "2026-12-03T04:00:00Z", log: ["09:30:00 research: 3 outliers", "09:31:00 strategy FAILED: Claude is overloaded"] });
+  failed.save();
   // Video drafts: an older finished video, approved and already private on YouTube.
   const older = store.runState("2026-12-02");
   Object.assign(older, {

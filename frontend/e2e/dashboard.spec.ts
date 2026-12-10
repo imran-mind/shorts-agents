@@ -994,6 +994,47 @@ test("daily video quota (E24): the owner's Admin → Users sets a limit; the use
   await tester.close();
 });
 
+test("your videos (E25): each video with its own state; a card opens that video's workflow; filters stay; Retry", async ({ page }) => {
+  await page.goto("/dashboard/drafts");
+  const list = page.locator("#vlist");
+  await expect(list.locator('[data-filter="failed"]')).toHaveText("Failed (1)");
+  await list.locator('[data-filter="failed"]').click();
+  await expect(page).toHaveURL(/show=failed/);
+  const failed = list.locator('.vrow[data-run="2026-12-03"]');
+  await expect(failed).toContainText("Why DNS breaks");
+  await expect(failed).toContainText("Failed at picking the topic");
+  await expect(list.locator(".vrow")).toHaveCount(1);
+
+  // Its own workflow: that run's log, not the latest run's.
+  await failed.getByRole("link").click();
+  await expect(page).toHaveURL(/\/dashboard\/runs\?run=2026-12-03/);
+  await expect(page.locator("#run-of")).toContainText("Why DNS breaks");
+  await expect(page.locator("#log")).toContainText("strategy FAILED: Claude is overloaded");
+  // Back: the same tab.
+  await page.goBack();
+  await expect(page).toHaveURL(/show=failed/);
+  await expect(page.locator('#vlist [data-filter="failed"]')).toHaveAttribute("aria-selected", "true");
+
+  // Another video's workflow shows only its own data.
+  await page.locator('#vlist [data-filter="completed"]').click();
+  await page.locator('#vlist .vrow[data-run="2026-12-02"]').getByRole("link").click();
+  await expect(page.locator("#run-of")).toContainText("2026-12-02");
+  await expect(page.locator("#log")).toContainText("approval: sent e06 v1");
+  await expect(page.locator("#log")).not.toContainText("strategy FAILED");
+
+  // Retry goes on with that run.
+  await page.goto("/dashboard/drafts?show=failed");
+  let asked = "";
+  await page.route("**/api/retry?*", async (route) => {
+    asked = route.request().url();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Retrying from strategy" }) });
+  });
+  await page.locator('#vlist .vrow[data-run="2026-12-03"]').getByRole("button", { name: "Retry Why DNS breaks" }).click();
+  await expect(page.locator("#vlist-msg")).toHaveText("Retrying from strategy");
+  expect(asked).toContain("run=2026-12-03");
+  await page.unroute("**/api/retry?*");
+});
+
 test("privacy and terms (E17): public pages, linked from the login page, readable signed out", async ({ page, context }) => {
   await context.clearCookies();
   await page.goto("/dashboard");

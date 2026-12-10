@@ -1,5 +1,6 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
 import { parseWriter } from "../lib/args.ts";
+import { videoCounts, videoList } from "./videos.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -700,6 +701,27 @@ export function createDashboard(deps: ServerDeps): Server {
         const latest = items.at(-1)?.date.slice(0, 7);
         const month = asked || (items.some((d) => d.date.startsWith(thisMonth)) || !latest ? thisMonth : latest);
         return json(res, 200, draftsMonth(items, month));
+      }
+      if (get && url.pathname === "/api/videos") {
+        // E25: every video this user started, each with its own progress (one run file each); polled by Video drafts.
+        const mine = jobs.get(c.userId);
+        const active = (!!mine && HEAVY.has(mine.cmd)) || !!liveLock(c.store.dataDir);
+        const at = line.findIndex((w) => w.c.userId === c.userId);
+        const w = line[at];
+        const queued = w && HEAVY.has(w.cmd) ? { place: at + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
+        const videos = videoList(c.store.allRuns().map((id) => c.store.runState(id)), { active, now: now(), queued });
+        return json(res, 200, { videos, counts: videoCounts(videos) });
+      }
+      if (req.method === "POST" && url.pathname === "/api/retry") {
+        // E25: a failed video goes on from the step it stopped at: `run --run <id>` skips its done steps.
+        const id = url.searchParams.get("run") ?? "";
+        if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        const run = c.store.runState(id);
+        if ((run.render as { mp4?: string } | undefined)?.mp4) return json(res, 400, { error: "This video is already made: edit it from its draft instead" });
+        if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+        const r = start(c, "run", ["run", "--run", id]);
+        if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+        return r.ok ? json(res, 202, { message: `Retrying from ${run.failed ?? "where it stopped"}` }) : json(res, 409, { error: r.error });
       }
       if (get && url.pathname === "/api/log") {
         // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.

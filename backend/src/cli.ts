@@ -86,7 +86,7 @@ const LATER = new Map<string, string>();
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
-  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model]  full pipeline; resumes from the last finished step
+  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
@@ -117,8 +117,10 @@ function stampStart(id: string): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer } = parseRunArgs(args);
-  const id = fresh ? newRunId() : currentRunId();
+  const { fresh, topic, layout, writer, run: given } = parseRunArgs(args);
+  if (given && (fresh || !store.allRuns().includes(given))) throw new Error(fresh ? "Use --new or --run, not both" : `There is no run ${given}`);
+  // E25: Retry goes on with that video's own run; its done steps are skipped (and not paid for again).
+  const id = given ?? (fresh ? newRunId() : currentRunId());
   // E24: a run that doesn't exist yet is a new video, with or without --new: it counts, so it's checked first.
   const isNew = fresh || !store.allRuns().includes(id);
   if (isNew) {
