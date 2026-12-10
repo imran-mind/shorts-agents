@@ -69,7 +69,7 @@ test("autorun: the day's ideas in order up to the cap; the rest move to the next
   assert.deepEqual([by["Docker size"]?.status, by["Docker size"]?.runId], ["failed", "2026-12-05-3"]);
   for (const moved of ["DNS", "Vector DBs"]) assert.deepEqual([by[moved]?.status, by[moved]?.date, by[moved]?.movedFrom], ["queued", "2026-12-06", "2026-12-05"]);
   assert.equal(lastAutorun(store.dataDir), "2026-12-05");
-  assert.ok(lines.some((l) => /2 ideas over the limit of 3 moved to the next day/.test(l)));
+  assert.ok(lines.some((l) => /2 ideas over the limit of 3 a day moved to the next day/.test(l)));
   assert.match(lines.at(-1) ?? "", /done, 1 made, 2 failed/);
 });
 
@@ -82,19 +82,30 @@ test("autorun: no ideas for the day, so one video on a topic the AI picks", asyn
   assert.ok(lines.some((l) => /no ideas for 2026-12-05, so the AI picks a topic/.test(l)));
 });
 
-test("autorun (E17): the user's daily video limit caps the day; at the limit nothing is made and the ideas move on", async (t) => {
+test("autorun (E24): ideas past the daily quota are skipped (not moved), with the reason and a message", async (t) => {
   const { store, deps, lines, topics } = setup(t, 3);
+  const told: string[] = [];
   store.ideas.set(addIdeas([], "2026-12-05", "REST APIs\nDNS\nVector DBs", new Date()).list);
-  assert.deepEqual(await autorun("2026-12-05", { ...deps, room: 1 }), { made: 1, failed: 0 });
+  assert.deepEqual(await autorun("2026-12-05", { ...deps, room: 1, notify: async (m) => void told.push(m) }), { made: 1, failed: 0 });
   assert.deepEqual(topics, ["REST APIs"]);
-  assert.ok(lines.some((l) => /2 ideas over the limit of 1 moved to the next day/.test(l)));
+  const skipped = store.ideas.get().filter((i) => i.status === "skipped");
+  assert.deepEqual(skipped.map((i) => [i.text, i.date, i.error]), [["DNS", "2026-12-05", "daily_quota_exceeded"], ["Vector DBs", "2026-12-05", "daily_quota_exceeded"]]);
+  assert.deepEqual(told, ['Your scheduled video "DNS" was skipped because your daily video quota was reached.', 'Your scheduled video "Vector DBs" was skipped because your daily video quota was reached.']);
+  assert.ok(lines.some((l) => /skipped "DNS": the daily video quota is used up/.test(l)));
 
   const none = setup(t, 3);
   none.store.ideas.set(addIdeas([], "2026-12-05", "REST APIs", new Date()).list);
   assert.deepEqual(await autorun("2026-12-05", { ...none.deps, room: 0 }), { made: 0, failed: 0 });
   assert.deepEqual(none.topics, []);
-  assert.equal(none.store.ideas.get()[0]?.date, "2026-12-06");
-  assert.ok(none.lines.some((l) => /today's video limit is reached/.test(l)));
+  assert.deepEqual([none.store.ideas.get()[0]?.date, none.store.ideas.get()[0]?.status], ["2026-12-05", "skipped"]); // no surprise retry tomorrow
+  assert.ok(none.lines.some((l) => /the daily video quota is used up, so no video today/.test(l)));
+
+  // No ideas and no room: no AI-picked video either, and the user is told.
+  const empty = setup(t, 3);
+  const said: string[] = [];
+  assert.deepEqual(await autorun("2026-12-05", { ...empty.deps, room: 0, notify: async (m) => void said.push(m) }), { made: 0, failed: 0 });
+  assert.deepEqual(empty.topics, []);
+  assert.equal(said.length, 1);
 });
 
 test("liveLock: a lock whose process is gone is ignored", (t) => {

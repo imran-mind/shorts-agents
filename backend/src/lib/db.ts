@@ -290,6 +290,11 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
           const ids = (await users.find({}, { projection: { _id: 1 } }).toArray()).map((u) => u._id);
           return [ownerId, ...ids.filter((id) => id !== ownerId)];
         },
+        async accounts() {
+          const rows = await users.find({}, { projection: { _id: 1, email: 1 } }).toArray();
+          const owner = rows.find((u) => u._id === ownerId);
+          return [{ userId: ownerId, email: owner?.email ?? ownerEmail ?? null }, ...rows.filter((u) => u._id !== ownerId).map((u) => ({ userId: u._id, email: u.email ?? null }))];
+        },
         loadConfig: (id) => self.loadConfig(id),
         saveConfig: (id, c) => self.saveConfig(id, c),
         async secrets(userId) {

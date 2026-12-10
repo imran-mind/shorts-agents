@@ -917,7 +917,7 @@ test("the line for the server (E17): a user's video waits behind another's, show
 
   // This user's video waits, 1st in line, with a Cancel on every page.
   await page.goto("/dashboard/create");
-  await expect(page.locator("#gen-daily")).toHaveText("0 of 3 videos today"); // E17: the daily limit (default 3)
+  await expect(page.locator("#gen-daily")).toHaveText("1 of 1 videos left today"); // E24: the daily quota (default 1)
   await page.locator("#gen-prompt").fill("Why queues matter");
   await page.locator("#gen-go").click();
   await expect(page.locator("#gen-msg")).toContainText("Waiting in line (1st)");
@@ -933,6 +933,65 @@ test("the line for the server (E17): a user's video waits behind another's, show
   await expect(page.locator("#waiting")).toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator('.nav a[data-page="runs"] .live')).toBeVisible();
   await owner.close();
+});
+
+test("daily video quota (E24): the owner's Admin → Users sets a limit; the user sees the banner, the counter and disabled buttons", async ({ page, context, browser, baseURL }) => {
+  const H = { "x-shorts-dashboard": "1" };
+  // The owner sees no counter, and has Users in the menu.
+  await page.goto("/dashboard/create");
+  await expect(page.locator("#gen-daily")).toHaveCount(0);
+  await expect(page.locator("#quota-banner")).toHaveCount(0);
+  await expect(page.locator('.nav a[data-page="admin"]')).toBeVisible();
+
+  // A tester signs in once (so the owner can see them), then the owner gives them 0 videos a day.
+  const tester = await browser.newContext({ baseURL });
+  const tp = await tester.newPage();
+  await tp.goto("/dashboard");
+  await tp.locator("#login-email").fill("tester@example.com");
+  await tp.locator("#b-send-code").click();
+  await tp.locator("#login-code").fill("123456");
+  await tp.locator("#b-verify").click();
+  await expect(tp.locator("#who")).toContainText("tester@example.com");
+  await expect(tp.locator('.nav a[data-page="admin"]')).toHaveCount(0); // not the owner
+  const channel = { section: "channel", values: { channel: "Quota Tests", handle: "", niche: "Tech", audience: "Developers", description: "Short explainers for quota tests." } };
+  expect((await tp.request.post("/api/profile", { headers: H, data: channel })).status()).toBe(200);
+  expect((await tp.request.post("/api/connections/keys", { headers: H, data: { values: { ANTHROPIC_API_KEY: "sk-ant-api03-quota-user-abcdefghijklmnop" } } })).status()).toBe(200);
+  expect((await tp.request.get("/api/admin/users")).status()).toBe(403);
+  expect((await tp.request.post("/api/admin/quota/default", { headers: H, data: { defaultDaily: 9 } })).status()).toBe(403);
+
+  await page.goto("/dashboard/admin");
+  const row = page.locator('#admin-users tr[data-user="tester@example.com"]');
+  await expect(row.locator(".limit")).toHaveText("1 a day");
+  await row.getByLabel("Own limit for tester@example.com (empty: the default)").fill("0");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("#admin-msg")).toHaveText("tester@example.com: 0 a day");
+  await expect(row.locator(".limit")).toHaveText("0 a day");
+  await expect(page.locator("#admin-audit li").first()).toContainText("owner@example.com · tester@example.com · daily: default → 0");
+
+  // The tester: a warning banner in English and Hindi, dismissible for the session but always on Create.
+  await tp.goto("/dashboard/runs");
+  await expect(tp.locator("#quota-banner")).toContainText("Your daily video quota is used up. You can create 0 videos per day. Your quota resets at 12:00 AM IST.");
+  await expect(tp.locator('#quota-banner [lang="hi"]')).toContainText("एडमिन");
+  await tp.locator("#quota-dismiss").click();
+  await expect(tp.locator("#quota-banner")).toHaveCount(0);
+  await tp.goto("/dashboard/create");
+  await expect(tp.locator("#quota-banner")).toBeVisible();
+  await expect(tp.locator("#gen-daily")).toHaveText("0 of 0 videos left today");
+  await expect(tp.locator("#gen-go")).toBeDisabled();
+  await expect(tp.locator("#gen-go")).toHaveAttribute("title", /quota is used up/);
+  // The server says no too, with its code (another tab, a race).
+  const refused = await tp.request.post("/api/generate", { headers: H, data: { prompt: "x" } });
+  expect(refused.status()).toBe(429);
+  expect((await refused.json()).code).toBe("DAILY_QUOTA_EXCEEDED");
+
+  // Back to the default: the banner goes.
+  await row.getByLabel("Own limit for tester@example.com (empty: the default)").fill("");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.locator(".limit")).toHaveText("1 a day");
+  await tp.reload();
+  await expect(tp.locator("#gen-daily")).toHaveText("1 of 1 videos left today");
+  await expect(tp.locator("#quota-banner")).toHaveCount(0);
+  await tester.close();
 });
 
 test("privacy and terms (E17): public pages, linked from the login page, readable signed out", async ({ page, context }) => {

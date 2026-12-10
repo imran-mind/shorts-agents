@@ -5,11 +5,11 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { liveLock } from "../autorun.ts";
-import type { Config } from "./schemas.ts";
+import { configSchema, type Config } from "./schemas.ts";
 import { checkSecret, hasSharedYouTube, OWN_ONLY_NAMES, secretBox, SHARED_YT_NAMES, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
 
 import { createStore, type StorageInfo, type Store } from "./store.ts";
-import { dailyVideoLimit } from "./limits.ts";
+import { limitFor, validTimezone } from "./quota.ts";
 import { claudeLoginHere } from "./llm.ts";
 import { CLONE, SARVAM_DEFAULT } from "./voices.ts";
 import { defaultChoices, features, providerKeyNames, savedKeyUsable } from "./features.ts";
@@ -50,6 +50,8 @@ export function newUserConfig(base: Config, userId: string): Config {
     sarvamVoice: c.video.sarvamVoice === CLONE ? SARVAM_DEFAULT.english : c.video.sarvamVoice,
     sarvamHinglishVoice: c.video.sarvamHinglishVoice === CLONE ? SARVAM_DEFAULT.hinglish : c.video.sarvamHinglishVoice,
   };
+  // E24: none of the owner's quota settings (global default, audit, their own limits): a new user starts on the default.
+  c.quota = configSchema.shape.quota.parse(undefined);
   // Archived masters go to the user's own folder inside the archive.
   c.archive = { ...c.archive, root: `${c.archive.root.replace(/[/\\]+$/, "")}/users/${userId}` };
   return c;
@@ -62,6 +64,8 @@ export interface UserDirectory {
   userIdFor(email: string): Promise<string>;
   /** Every user id, the owner's first. */
   userIds(): Promise<string[]>;
+  /** E24: every user with their login email (null before their first login), the owner's first: Admin → Users. */
+  accounts(): Promise<{ userId: string; email: string | null }[]>;
   loadConfig(userId: string): Promise<Config | null>;
   saveConfig(userId: string, config: Config): Promise<void>;
   /** The user's saved keys, still sealed. */
@@ -92,6 +96,7 @@ export function memoryDirectory(ownerId: string, ownerEmail: string, configs: Re
       return id;
     },
     userIds: async () => [ownerId, ...emails.values()],
+    accounts: async () => [{ userId: ownerId, email: ownerEmail || null }, ...[...emails].map(([email, userId]) => ({ userId, email }))],
     loadConfig: async (id) => (cfgs.has(id) ? structuredClone(cfgs.get(id)!) : null),
     saveConfig: async (id, c) => void cfgs.set(id, structuredClone(c)),
     secrets: async (id) => ({ ...(secrets.get(id) ?? {}) }),
@@ -198,8 +203,12 @@ export function createUsers(deps: UsersDeps) {
       env.SHORTS_OWN_KEYS = "1";
       env.SHORTS_OWNER = u.owner ? "1" : "0"; // E17: only the owner's edits may change the shared scene library
       // E17: the user's daily video limit travels with their jobs (the scheduled day and `run --new` check it).
-      const limit = dailyVideoLimit(deps.env, u.owner);
-      env.SHORTS_DAILY_VIDEOS = limit === null ? "0" : String(limit);
+      // E24: the owner's settings hold the global default and the day's timezone; the user's own hold their limit.
+      const global = deps.ownerStore.cfg().quota;
+      const limit = limitFor(u.owner, u.store.cfg().quota, global, deps.env);
+      env.SHORTS_DAILY_VIDEOS = limit === null ? "none" : String(limit);
+      env.SHORTS_QUOTA_TZ = validTimezone(global.timezone);
+      env.SHORTS_QUOTA_REFUND = global.refundFailed ? "1" : "0";
       const saved = await deps.dir.secrets(u.userId);
       const b = Object.keys(saved).length ? sealer() : null;
       // E21: features.yml decides which saved keys count (platform mode: the site's keys; hidden sections: none).
@@ -250,6 +259,7 @@ export function createUsers(deps: UsersDeps) {
       await deps.dir.setSecret(userId, name, b.seal(value));
     },
     userIds: () => deps.dir.userIds(),
+    accounts: () => deps.dir.accounts(),
     /**
      * Once (E16): the owner's personal keys from .env are copied, sealed, into their saved keys, so switching to one rule
      * for everyone stops nothing. importedFromEnv keeps it once: a key the owner later removes is never brought back. Returns

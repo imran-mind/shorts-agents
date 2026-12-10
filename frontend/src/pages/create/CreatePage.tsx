@@ -11,8 +11,9 @@ import { LayoutToggle } from "../../ui/LayoutPick.tsx";
 import type { PageProps } from "../index.ts";
 import { Section, useFeatures } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
 import { writerChoices, writerOfChoice } from "../../lib/features.ts";
+import { quotaBanner, quotaFull, quotaLine } from "../../lib/quota.ts";
 
-type Note = { text: string; cls: "ok" | "err" } | null;
+type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
   <span className={[small ? "small" : "", note?.cls ?? ""].filter(Boolean).join(" ") || undefined} id={id} role="status">
     {note?.text ?? ""}
@@ -46,7 +47,7 @@ function MakeNow({ s }: { s: AppState }) {
   const writers = writerChoices(useFeatures().f.writer);
   const [writer, setWriter] = useState("");
   const daily = s.dailyVideos;
-  const full = daily.limit !== null && daily.made >= daily.limit; // E17: this user's videos today
+  const full = quotaFull(daily); // E24: this user's daily video quota (the banner above says so too)
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
@@ -55,12 +56,13 @@ function MakeNow({ s }: { s: AppState }) {
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
     } catch (x) {
-      setNote({ text: (x as Error).message, cls: "err" });
+      const text = (x as Error).message;
+      setNote({ text, cls: /daily video quota/.test(text) ? "warn" : "err" }); // E24: the quota (a race, another tab) is a warning
     }
   };
   const busyNote: Note = busy
     ? full
-      ? { text: `You've made ${daily.made} videos today (the limit is ${daily.limit}): it resets at midnight.`, cls: "err" }
+      ? { text: quotaBanner(daily.limit ?? 0).en, cls: "warn" }
       : { text: s.autorun ? `The scheduled videos for ${s.autorun.date} are being made.` : s.job ? `${s.job.cmd} is running.` : "Your video is waiting in line.", cls: "ok" }
     : null;
   return (
@@ -70,7 +72,7 @@ function MakeNow({ s }: { s: AppState }) {
       <label htmlFor="gen-prompt" className="small" style={{ display: "block", marginTop: 10 }}>Video prompt (optional)</label>
       {daily.limit !== null && (
         <p className="small" id="gen-daily">
-          {daily.made} of {daily.limit} videos today
+          {quotaLine(daily)}
         </p>
       )}
       <textarea id="gen-prompt" rows={2} maxLength={300} placeholder="What is an AI model, in layman's terms" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
@@ -92,8 +94,8 @@ function MakeNow({ s }: { s: AppState }) {
         </div>
       )}
       <div className="bar" style={{ marginTop: 8 }}>
-        <Button main id="gen-go" disabled={busy} action={() => generate(prompt.trim())}>Generate video</Button>
-        <Button id="gen-ai" disabled={busy} action={() => generate("")}>Let AI pick</Button>
+        <Button main id="gen-go" disabled={busy} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>
+        <Button id="gen-ai" disabled={busy} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate("")}>Let AI pick</Button>
         <Msg id="gen-msg" note={note ?? busyNote} />
       </div>
     </section>
@@ -179,7 +181,7 @@ function RunMode({ s }: { s: AppState }) {
 
 // ---------- Ideas by date ----------
 
-const STATUS: Record<Idea["status"], string> = { queued: "Waiting", making: "Making now", made: "Made", failed: "Failed" };
+const STATUS: Record<Idea["status"], string> = { queued: "Waiting", making: "Making now", made: "Made", failed: "Failed", skipped: "Skipped: daily quota used up" };
 
 function Ideas({ s }: { s: AppState }) {
   const today = s.today;
