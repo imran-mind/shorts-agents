@@ -125,8 +125,8 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.wire.live{animation:none}}
 /* ---- App shell: sidebar, breadcrumb, pages ---- */
-.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
-.sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:20px 14px;border-right:1.5px solid var(--line);background:var(--card)}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;min-height:100dvh}
+.sidebar{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:6px;padding:20px 14px;border-right:1.5px solid var(--line);background:var(--card)}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;font:700 19px 'Space Grotesk',Inter,sans-serif}
 .brand i{width:30px;height:30px;border-radius:9px;background:var(--mint);border:1.5px solid #0b0b0b;display:grid;place-items:center;font-style:normal;color:#0b0b0b;font-size:15px}
 .nav{display:flex;flex-direction:column;gap:4px}
@@ -137,6 +137,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 .nav a .live{margin-left:auto;width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.25);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}
 .main{min-width:0}
+main.main{overflow-x:clip}
 .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:16px max(4vw,16px) 0;font-size:14px;color:var(--soft)}
 .crumbs a{color:var(--soft);text-decoration:none}.crumbs a:hover{color:var(--ink);text-decoration:underline}
 .crumbs b{color:var(--ink);font-weight:600}
@@ -145,16 +146,6 @@ table.vt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 .phead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
 .phead p{margin:6px 0 0;color:var(--soft);max-width:760px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
-@media(max-width:860px){
-  .app{grid-template-columns:1fr}
-  .sidebar{position:sticky;top:0;z-index:5;height:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;border-right:0;border-bottom:1.5px solid var(--line);overflow-x:auto}
-  .brand{padding:0 6px 0 0}.brand span{display:none}
-  .nav{flex-direction:row;gap:4px}
-  .nav a{min-height:40px;padding:0 10px;white-space:nowrap;font-size:14px}
-  .nav a span{display:none}.nav a[aria-current=page] span{display:inline}
-  .sidetoggle{display:none!important}
-  .app.collapsed{grid-template-columns:1fr}.app.collapsed .brand span{display:none}
-}
 
 /* ---- Profile: connections ---- */
 .conn{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -337,7 +328,7 @@ button[aria-busy=true]{display:inline-flex;align-items:center;justify-content:ce
 @media(max-width:420px){.dcard{grid-template-columns:96px minmax(0,1fr)}}
 
 /* ---- Login (E13) ---- */
-.login{min-height:100vh;display:grid;place-items:center}
+.login{min-height:100vh;min-height:100dvh;display:grid;place-items:center}
 .login form{width:min(420px,100%);display:flex;flex-direction:column;gap:10px}
 .login .brand{padding:0 0 6px}
 .login h1{font-size:28px;margin:0}
@@ -351,7 +342,6 @@ button[aria-busy=true]{display:inline-flex;align-items:center;justify-content:ce
 .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app.collapsed .who span{display:none}
 .app.collapsed .who button{padding:0 6px;font-size:12px}
-@media(max-width:860px){.who{margin:0 0 0 auto;padding:0;border:0;flex-direction:row;align-items:center}.who span{display:none}.who button{min-height:40px}}
 
 /* ---- Connect YouTube, Connections (E14) ---- */
 a.btn{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);text-decoration:none;width:max-content}
@@ -535,3 +525,85 @@ details.advanced>summary:focus-visible{outline:2px solid var(--ink);outline-offs
 .tcard:hover .tprev.st-chapters .a,.tdetail .tprev.st-chapters .a{animation:tslide 3s ease-in-out infinite alternate}
 @media(hover:none){.tprev .a{animation:tfloat 2.4s ease-in-out infinite}.tprev .b{animation:tglow 1.6s ease-in-out infinite}}
 @media(prefers-reduced-motion:reduce){.tprev i,.tcard.skel{animation:none!important}}
+
+/* ==== #17: mobile first. One breakpoint system for the dashboard:
+   phone < 768px (bottom tab bar + top app bar), tablet 768–1023px (icon rail), desktop >= 1024px (the full sidebar). */
+.appbar,.tabbar{display:none}
+.appbar .live,.tabbar .live{width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.25);animation:pulse 1.2s ease-in-out infinite}
+body.locked{overflow:hidden}
+/* Tablet: the sidebar is an icon rail (its labels as tooltips), with no toggle. */
+@media(min-width:768px) and (max-width:1023.98px){
+  .app,.app.collapsed{grid-template-columns:72px minmax(0,1fr)}
+  .sidebar{padding:20px 10px;align-items:center}
+  .brand{flex-direction:column;gap:12px;padding:4px 0 16px}
+  .brand span,.nav a span,.sidetoggle{display:none!important}
+  .nav a{justify-content:center;padding:0;width:48px;position:relative}
+  .nav a .live{position:absolute;top:6px;right:6px;margin:0}
+  .who{flex-direction:column;align-items:center;margin-top:auto}.who span{display:none}
+  .who button{padding:0 8px;font-size:13px}
+}
+/* Phone: a sticky top app bar with the page's title, the sections in a bottom tab bar, the rest in a More sheet. */
+@media(max-width:767.98px){
+  .app,.app.collapsed{display:block}
+  .sidebar,.crumbs{display:none}
+  .appbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:20;min-height:52px;padding:6px 14px;padding-top:max(6px,env(safe-area-inset-top));background:var(--card);border-bottom:1.5px solid var(--line);font:700 17px 'Space Grotesk',Inter,sans-serif}
+  .appbar .appmark{width:28px;height:28px;border-radius:8px;background:var(--mint);border:1.5px solid #0b0b0b;display:grid;place-items:center;font-style:normal;color:#0b0b0b;font-size:13px;flex:none}
+  .appbar .appback{display:grid;place-items:center;width:44px;height:44px;margin-left:-10px;border-radius:10px;color:var(--ink)}
+  .appbar .appback svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .appbar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  main.main{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1.5px solid var(--line);padding:4px max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
+  .tabbar a,.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:4px 2px;border:0;border-radius:12px;background:transparent;color:var(--soft);font:600 11.5px Inter,sans-serif;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease}
+  .tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar [aria-current=page]{color:var(--ink);background:var(--bg)}
+  .tabbar [aria-current=page] svg{stroke-width:2.3}
+  .tabbar a:active,.tabbar button:active{background:var(--dot)}
+  .tabbar .live{position:absolute;top:8px;right:calc(50% - 18px)}
+  /* Text a phone can read and inputs iOS won't zoom into. */
+  input,select,textarea{font-size:16px!important}
+  .band{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+}
+/* The More sheet (a bottom sheet). */
+.sheetback{position:fixed;inset:0;z-index:40;background:#0008;display:flex;align-items:flex-end;animation:fadein .18s ease}
+.sheet{width:100%;max-height:85dvh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:18px 18px 0 0;padding:8px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;animation:sheetup .22s cubic-bezier(.2,.8,.2,1)}
+.sheet .grab{align-self:center;width:42px;height:5px;border-radius:3px;background:var(--line);margin:2px 0 8px}
+.sheet nav{display:flex;flex-direction:column;gap:4px}
+.sheet nav a{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 12px;border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600}
+.sheet nav a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sheet nav a[aria-current=page]{background:var(--bg);outline:1.5px solid var(--ink)}
+.sheet nav a:active{background:var(--dot)}
+.sheetwho{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1.5px solid var(--line);margin-top:6px;padding-top:12px;font-size:14px;color:var(--soft)}
+.sheetwho span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheetclose{width:100%;margin-top:6px}
+@keyframes sheetup{from{transform:translateY(100%)}}
+@keyframes fadein{from{opacity:0}}
+@media(min-width:768px){.sheetback{align-items:center;justify-content:center}.sheet{max-width:420px;border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.sheet,.sheetback{animation:none}.tabbar a,.tabbar button{transition:none}}
+/* Touch: every hover has a pressed state. */
+button:active:not(:disabled),a.btn:active{transform:translateY(1px)}
+/* #17: Video generation on a phone: the steps as a list instead of the graph. */
+.msteps{display:none}
+@media(max-width:767.98px){
+  .fig,#reset{display:none}
+  .msteps{display:flex;flex-direction:column;gap:6px;list-style:none;margin:0;padding:0;flex:1 1 100%}
+  .msteps button{width:100%;display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:2px 10px;min-height:52px;padding:8px 12px;text-align:left;font-weight:400;border-color:var(--line)}
+  .msteps button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--mint)}
+  .msteps .mdot{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--soft)}
+  .msteps [data-s=done] .mdot{background:var(--mint);border-color:#0b0b0b}
+  .msteps [data-s=running] .mdot{background:#22c55e;border-color:#22c55e;animation:pulse 1.2s ease-in-out infinite}
+  .msteps [data-s=you] .mdot{background:#f5c542;border-color:#0b0b0b}
+  .msteps [data-s=failed] .mdot{background:var(--bad);border-color:var(--bad)}
+  .msteps .mname{font-weight:600}
+  .msteps .mstate{font-size:13px;color:var(--soft)}
+  .msteps [data-s=failed] .mstate{color:var(--bad)}
+  .msteps .msub{grid-column:2/-1;font-size:13px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side{flex:1 1 100%}
+}
+/* #17: comfortable tap targets on phones (44 px), long names wrap instead of pushing the page sideways. */
+.profcard>summary .pmain{overflow-wrap:anywhere}
+@media(max-width:767.98px){
+  /* The phone's floor for every control, whatever a component sets. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,button{min-height:44px!important}
+  .week .wrow>button{width:44px;height:44px}
+  .dcard .meta,.vmeta{overflow-wrap:anywhere}
+}

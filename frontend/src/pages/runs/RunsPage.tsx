@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
 import { Graph, type GraphHandle } from "./Graph.tsx";
 import { StepPanel } from "./StepPanel.tsx";
+import { StepList } from "./StepList.tsx";
 import { Terminal } from "./Terminal.tsx";
 import { ordinal } from "../../lib/format.ts";
 
@@ -107,6 +108,16 @@ export function RunsPage({ params }: PageProps) {
       </div>
       <div className="wrap">
         <Graph ref={graph} st={st} sub={sub} selected={sel} rewriting={rewriting} onSelect={setSel} />
+        <StepList
+          st={st}
+          sub={sub}
+          selected={sel}
+          onSelect={(id) => {
+            setSel(id);
+            // #17: on a phone the step's details are below the list: bring them into view.
+            requestAnimationFrame(() => document.getElementById("info")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+          }}
+        />
         <div className="side">
           <div className="panel" id="info">
             {sel && S ? (

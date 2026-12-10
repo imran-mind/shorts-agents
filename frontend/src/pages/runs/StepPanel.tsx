@@ -94,7 +94,7 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
       return (
         <>
           <List items={r.framecheck?.rounds} empty="No frame-check rounds.">{(x) => <>Round {x.round}: {x.verdict}</>}</List>
-          {r.render?.mp4 && (<><H>Video</H><video className="player" controls preload="metadata" src={media(r.render.mp4)} /></>)}
+          {r.render?.mp4 && (<><H>Video</H><video className="player" controls playsInline preload="metadata" src={media(r.render.mp4)} /></>)}
         </>
       );
     case "cover": {

@@ -18,6 +18,10 @@ const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
   comments: <path d="M4 5h16v11H9l-5 4z" />,
 };
 const NAV = ["profile", "create", "runs", "drafts", "analytics", "comments"] as const;
+/** #17: the phone's bottom tab bar: the four most-used sections; the rest are under More. */
+const TABS = ["create", "runs", "drafts", "profile"] as const;
+const SHORT: Partial<Record<PageId, string>> = { create: "Create", runs: "Generation", drafts: "Drafts", profile: "Profile" };
+const MORE_ICON = (<><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></>);
 
 // ---- Breadcrumb tail per page (e.g. the chosen day) ----
 const CrumbContext = createContext<(page: PageId, text: string) => void>(() => {});
@@ -82,6 +86,25 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const live = !!(state?.job || state?.autorun);
   const tail = tails[route.page];
   const menu = collapsed ? "Show menu" : "Hide menu";
+  const [more, setMore] = useState(false);
+  const pages = [...NAV, ...(me.owner && me.enabled ? (["admin"] as const) : [])];
+  const extra = pages.filter((id) => !(TABS as readonly string[]).includes(id));
+  // A nested page (one video's workflow) gets a back button in the phone's top bar.
+  const back = route.page === "runs" && route.params.get("run") ? "/dashboard/drafts?show=all" : null;
+
+  // The More sheet: closes on navigation, Escape and a tap outside; the page behind doesn't scroll while it's open.
+  useEffect(() => setMore(false), [route.page, route.params]);
+  useEffect(() => {
+    if (!more) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMore(false);
+    document.addEventListener("keydown", esc);
+    document.body.classList.add("locked");
+    document.getElementById("more-sheet")?.querySelector<HTMLElement>("a,button")?.focus();
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.classList.remove("locked");
+    };
+  }, [more]);
 
   useEffect(() => {
     document.title = `${TITLE[route.page]} · Shorts Agent`;
@@ -100,8 +123,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             </button>
           </div>
           <nav className="nav" id="sidenav">
-            {[...NAV, ...(me.owner && me.enabled ? (["admin"] as const) : [])].map((id) => (
-              <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} aria-label={collapsed ? TITLE[id] : undefined} title={collapsed ? TITLE[id] : undefined}>
+            {pages.map((id) => (
+              <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} aria-label={TITLE[id]} title={TITLE[id]}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
                 <span>{TITLE[id]}</span>
                 {id === "runs" && <i className="live" hidden={!live} title="A video is being made" />}
@@ -117,6 +140,17 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </aside>
         <main className="main">
           <Progress />
+          <header className="appbar" id="appbar">
+            {back ? (
+              <a className="appback" href={back} aria-label="Back to your videos">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+              </a>
+            ) : (
+              <i className="appmark" aria-hidden="true">▶</i>
+            )}
+            <b id="appbar-title">{TITLE[route.page]}</b>
+            {live && <i className="live" title="A video is being made" />}
+          </header>
           <nav className="crumbs" id="crumbs" aria-label="Breadcrumb">
             <a href="/dashboard/runs">Shorts Agent</a>
             <span className="sep" aria-hidden="true">›</span>
@@ -144,6 +178,41 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           )}
           {children}
         </main>
+        <nav className="tabbar" id="tabbar" aria-label="Sections">
+          {TABS.map((id) => (
+            <a key={id} href={`/dashboard/${id}`} data-tab={id} aria-current={route.page === id ? "page" : undefined}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
+              <span>{SHORT[id]}</span>
+              {id === "runs" && live && <i className="live" title="A video is being made" />}
+            </a>
+          ))}
+          <button type="button" id="tab-more" aria-haspopup="dialog" aria-expanded={more} aria-current={extra.includes(route.page as never) ? "page" : undefined} onClick={() => setMore(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{MORE_ICON}</svg>
+            <span>More</span>
+          </button>
+        </nav>
+        {more && (
+          <div className="sheetback" onClick={() => setMore(false)}>
+            <div className="sheet" id="more-sheet" role="dialog" aria-modal="true" aria-label="More" onClick={(e) => e.stopPropagation()}>
+              <i className="grab" aria-hidden="true" />
+              <nav aria-label="More sections">
+                {extra.map((id) => (
+                  <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} onClick={() => setMore(false)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id as Exclude<PageId, "setup">]}</svg>
+                    <span>{TITLE[id]}</span>
+                  </a>
+                ))}
+              </nav>
+              {me.email && (
+                <div className="sheetwho">
+                  <span>{me.email}</span>
+                  <Button id="sheet-logout" action={logout}>Log out</Button>
+                </div>
+              )}
+              <button type="button" className="sheetclose" id="more-close" onClick={() => setMore(false)}>Close</button>
+            </div>
+          </div>
+        )}
       </div>
     </CrumbContext.Provider>
   );
