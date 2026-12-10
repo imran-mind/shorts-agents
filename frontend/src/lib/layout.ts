@@ -16,5 +16,17 @@ export function aspectOf(o: Pick<VideoLayoutOption, "width" | "height">): string
   return `${o.width} / ${o.height}`;
 }
 
+/** S22.7: the other of the two layouts (a draft card's switch). */
+export const otherLayout = (id: VideoLayoutId): VideoLayoutId => (id === "desktop" ? "reel" : "desktop");
+
+/**
+ * S22.7: what switching a draft's layout costs: no AI (same script, voice and scenes) and one render — the contact
+ * sheet, MP4 and cover — which takes roughly twice the video's length plus a minute on the server; at least 2 min.
+ */
+export function relayoutEstimate(seconds: number | null): string {
+  const s = seconds && seconds > 0 ? seconds : 60;
+  return `about ${Math.max(2, Math.ceil((s * 2 + 60) / 60))} min, no AI cost`;
+}
+
 /** "1080 × 1920". */
 export const sizeOf = (o: Pick<VideoLayoutOption, "width" | "height">): string => `${o.width} × ${o.height}`;

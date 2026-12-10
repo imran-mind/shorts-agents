@@ -4,7 +4,7 @@ import type { RunData } from "../lib/schemas.ts";
 import { approvalOf } from "../agents/approval.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 
-export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
+export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "switching" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
 export interface DraftItem {
   episode: string;
@@ -92,6 +92,8 @@ export function statusOf(run: RunData): DraftStatus {
       return "editing";
     case "retry":
       return "retrying";
+    case "relayout":
+      return "switching";
     default:
       return "ready";
   }

@@ -45,7 +45,8 @@ import type { Database } from "./lib/db.ts";
 import { blobFromEnv } from "./lib/blob.ts";
 import { BLOB_TMP, expireRun } from "./lib/videofiles.ts";
 import { mailSettings, sendMail } from "./lib/mail.ts";
-import { approveLocally, processUpdates, recentRuns } from "./tick.ts";
+import { approveLocally, processUpdates, recentRuns, relayoutLocally } from "./tick.ts";
+import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
 
@@ -87,6 +88,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   run [--new] [--topic "t"] [--layout reel|desktop]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
+  relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
   draft <eNN>                upload an approved episode as a private draft (no publish time)
@@ -413,6 +415,14 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
     case "analytics":
       await checkStats();
       return;
+    case "relayout": {
+      // S22.7: a waiting video in the other layout: same script, voice and scenes; a new render, asked again.
+      const [episode, layout] = args;
+      if (!episode || !/^e\d{2,}$/.test(episode) || !isLayoutId(layout)) throw new Error(`Usage: relayout <eNN> <${LAYOUT_IDS.join("|")}>, e.g. relayout e04 desktop`);
+      const run = relayoutLocally(store, episode, layout, new Date());
+      await runPipeline(PIPE, run.date, deps);
+      return;
+    }
     case "approve": {
       const episode = args[0];
       if (!episode || !/^e\d{2,}$/.test(episode)) throw new Error("Usage: approve <eNN>, e.g. approve e01");

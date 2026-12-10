@@ -49,10 +49,11 @@ Status: done (2026-12-10) · Depends on: S22.2
 - [ ] Optional: a safe-area overlay toggle on the 9:16 preview showing where the platform's buttons sit (not built).
 
 ### S22.7 Switch a finished draft to the other layout
-Status: todo · Depends on: S22.3
-- [ ] A finished draft can be switched to the other layout: re-plan the scenes for the new frame and re-render, reusing the script, voice and music (no new script or voice cost).
-- [ ] A confirmation with the estimated render time and cost first.
-- [ ] Optional: "Export both formats" makes a second render linked to the same draft.
+Status: done (2026-12-10) · Depends on: S22.3
+- [x] A video waiting for a decision can be switched to the other layout ("Make it 16:9" / "Make it 9:16" on its draft card; `POST /api/relayout?ep=`; `relayout <eNN> <layout>`): the script, voice, timing, music and scene plan are reused (the scenes lay themselves out for either frame, so there is no re-plan and no AI cost), and the contact sheet, MP4 and cover are rendered again in the new frame. The hashtags follow the layout (#shorts only on a reel). It comes back as the next version for approval, like an edit; a failed render leaves the waiting version as it was.
+- [x] A confirmation with the estimated render time and cost first ("about 3 min, no AI cost": roughly twice the video's length plus a minute).
+- [ ] Optional: "Export both formats" makes a second render linked to the same draft (not built).
+- Only while the video waits for a decision (not while it's being edited, once approved, on YouTube, or deleted); dashboard only, no Telegram button.
 
 ### S22.8 Publishing a 16:9 video as a regular YouTube video
 Status: done (2026-12-10) · Depends on: S22.2

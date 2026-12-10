@@ -571,6 +571,30 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
   await e07.getByRole("button", { name: "Play e07" }).click();
   const tall = await e07.locator("video").boundingBox();
   expect(tall!.height).toBeGreaterThan(tall!.width);
+
+  // S22.7: a waiting video can be made in the other layout: it asks first, with what it costs, then sends the request.
+  await page.goto("/dashboard/drafts?date=2026-11-28");
+  const e08 = page.locator('.dcard[data-ep="e08"]');
+  const sw = e08.getByRole("button", { name: "Make it 16:9" });
+  await expect(sw).toBeVisible();
+  await page.goto("/dashboard/drafts?date=2026-12-02");
+  await expect(page.locator('.dcard[data-ep="e06"]').getByRole("button", { name: /Make it/ })).toHaveCount(0); // not waiting: no switch
+  await page.goto("/dashboard/drafts?date=2026-11-28");
+  let asked = "";
+  page.once("dialog", (d) => void (asked = d.message())); // the suite accepts every dialog
+  let body: unknown = null;
+  await page.route("**/api/relayout*", async (route) => {
+    body = [new URL(route.request().url()).searchParams.get("ep"), route.request().postDataJSON()];
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Making e08 in Desktop 16:9: it comes back for your approval" }) });
+  });
+  await sw.click();
+  await expect(page.locator("#d-msg")).toContainText("Making e08 in Desktop 16:9");
+  expect(asked).toMatch(/^Make e08 in Desktop 16:9\? Same script, voice and scenes, .*about \d+ min, no AI cost\. It comes back as v2/);
+  expect(body).toEqual(["e08", { layout: "desktop" }]);
+  await page.unroute("**/api/relayout*");
+  // The API refuses a video that isn't waiting.
+  const refused = await page.request.post("/api/relayout?ep=e06", { headers: { "x-shorts-dashboard": "1" }, data: { layout: "reel" } });
+  expect(refused.status()).toBe(400);
 });
 
 test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {

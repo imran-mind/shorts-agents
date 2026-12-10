@@ -18,7 +18,7 @@ export const DASHBOARD_HEADER = "x-shorts-dashboard";
 
 export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
-export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "rejected";
+export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "relayout" | "rejected";
 export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
 /** E16: the keys a user saves for themselves (Profile → Connections). */
 export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
@@ -41,7 +41,7 @@ export interface AiView {
   /** Running locally (`npm run dashboard`): Claude uses this computer's Claude login, not an API key. Never on the hosted site. */
   claudeLogin: boolean;
 }
-export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys";
+export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys" | "relayout";
 
 // ---------- GET /api/state ----------
 
@@ -308,7 +308,7 @@ export interface LogChunk {
 
 // ---------- GET /api/drafts?month= ----------
 
-export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
+export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "switching" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
 /** E22: a video layout (aspect ratio). Keep in step with LAYOUT_IDS in lib/layouts.ts (this file has no imports). */
 export type VideoLayoutId = "reel" | "desktop";
@@ -368,6 +368,10 @@ export interface GenerateBody {
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {
   tick: string;
+}
+/** POST /api/relayout?ep=eNN (S22.7) → 202 ApiMessage (+ queued) · 400 when it can't switch now · 409 while a job runs. */
+export interface RelayoutBody {
+  layout: VideoLayoutId;
 }
 /** POST /api/reject?ep= */
 export interface RejectBody {

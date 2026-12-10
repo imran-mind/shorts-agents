@@ -1,4 +1,6 @@
 // tick: read my Telegram decisions, record them on the right run, and resume paused runs.
+import { LAYOUTS, type LayoutId } from "./lib/layouts.ts";
+import { relayoutProblem } from "./agents/relayout.ts";
 import { RETRY_STEPS, approvalOf, type Approval } from "./agents/approval.ts";
 import type { Run, Store } from "./lib/store.ts";
 import type { TgEvent, Telegram } from "./lib/telegram.ts";
@@ -38,6 +40,21 @@ export function approveLocally(store: Pick<Store, "allRuns" | "runState">, episo
   decide(run, a, "approved", now, { by, decidedAt: now.toISOString() });
   run.note(`approval: ${episode} v${a.version} approved (${by})`);
   return `Approved ${episode} v${a.version}. Run \`tick\` (or \`run\`) to continue.`;
+}
+
+/**
+ * S22.7: asks for a waiting video in another layout (dashboard, `relayout <eNN> <layout>`): the approval step
+ * re-renders it and asks again with the next version. Throws a message the owner can act on when it can't switch.
+ */
+export function relayoutLocally(store: Pick<Store, "allRuns" | "runState" | "cfg">, episode: string, layout: LayoutId, now: Date): Run {
+  const run = runForEpisode(store, episode);
+  if (!run) throw new Error(`No run made ${episode}`);
+  const problem = relayoutProblem(run, layout, store.cfg());
+  if (problem) throw new Error(problem);
+  const a = approvalOf(run)!;
+  decide(run, a, "relayout", now, { layoutTo: layout });
+  run.note(`approval: ${episode} v${a.version} to be switched to ${LAYOUTS[layout].label} ${LAYOUTS[layout].ratio}`);
+  return run;
 }
 
 /** Rejects an episode's current version (dashboard): it's never published. */

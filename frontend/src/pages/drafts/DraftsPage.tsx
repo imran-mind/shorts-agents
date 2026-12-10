@@ -1,18 +1,19 @@
 // Video drafts: a week strip (Mon–Sun, ‹ › a week at a time) of finished videos; pick a day to see its videos,
 // play them, approve or reject.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { ApiMessage, DraftItem, DraftsMonth, RejectBody } from "@contract";
+import type { ApiMessage, DraftItem, DraftsMonth, RejectBody, RelayoutBody, VideoLayoutId } from "@contract";
 import { usePolled } from "../../api/AppState.tsx";
 import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
 import { addDays, asDate, dayLabel, money, safeUrl, took, ymd } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
-import { ratioOf } from "../../lib/layout.ts";
+import { otherLayout, ratioOf, relayoutEstimate } from "../../lib/layout.ts";
+import { useFeatures } from "../../app/Features.tsx";
 import type { PageProps } from "../index.ts";
 
 const STATUS: Record<DraftItem["status"], string> = {
-  ready: "Being prepared", waiting: "Waiting for you", "edit-asked": "Edit asked", editing: "Being edited", retrying: "Being remade",
+  ready: "Being prepared", waiting: "Waiting for you", "edit-asked": "Edit asked", editing: "Being edited", retrying: "Being remade", switching: "Switching layout",
   approved: "Approved", rejected: "Rejected", private: "Private on YouTube", scheduled: "Scheduled", "on-youtube": "On YouTube",
 };
 type Note = { text: string; cls: "ok" | "err" } | null;
@@ -128,6 +129,7 @@ export function DraftsPage({ params }: PageProps) {
                   key={d.episode} d={d}
                   onApprove={() => decide(() => post<ApiMessage>(`/api/approve${q({ ep: d.episode })}`))}
                   onReject={(reason) => decide(() => post<ApiMessage>(`/api/reject${q({ ep: d.episode })}`, { reason } satisfies RejectBody))}
+                  onRelayout={(layout) => decide(() => post<ApiMessage>(`/api/relayout${q({ ep: d.episode })}`, { layout } satisfies RelayoutBody))}
                 />
               ))}
             </div>
@@ -156,7 +158,10 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /** One video. Playing is local to the card, so the 5-second refresh never cuts a video off. */
-function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<void>; onReject(reason: string): Promise<void> }) {
+function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(): Promise<void>; onReject(reason: string): Promise<void>; onRelayout(layout: VideoLayoutId): Promise<void> }) {
+  const { visible } = useFeatures();
+  const other = otherLayout(d.layout);
+  const otherName = other === "desktop" ? "Desktop 16:9" : "Reel 9:16";
   const [playing, setPlaying] = useState(false);
   const studio = d.youtubeId ? safeUrl(`https://studio.youtube.com/video/${encodeURIComponent(d.youtubeId)}/edit`) : null;
   const sched = d.postAt ? ` · goes public ${new Date(d.postAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
@@ -199,6 +204,19 @@ function Card({ d, onApprove, onReject }: { d: DraftItem; onApprove(): Promise<v
               >
                 Reject
               </Button>
+              {visible("videoSettings") && !d.deleted && (
+                // S22.7: the same video in the other frame; asks first, with what it costs.
+                <Button
+                  data-relayout={other}
+                  onClick={(e) =>
+                    !confirm(`Make ${d.episode} in ${otherName}? Same script, voice and scenes, re-rendered for the new frame: ${relayoutEstimate(d.seconds)}. It comes back as v${d.version + 1} for your approval.`) &&
+                    e.preventDefault()
+                  }
+                  action={() => onRelayout(other)}
+                >
+                  Make it {ratioOf(other)}
+                </Button>
+              )}
             </>
           )}
           {studio && <a href={studio} target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a>}
