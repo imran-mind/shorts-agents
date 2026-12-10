@@ -71,7 +71,7 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
       model: cfg.models.text,
       label: retry ? "rewriting the script to fit the rules" : "writing the script",
     });
-    state.addCost(usage.usd, usage.ms, "script", usage.provider);
+    state.addCost(usage.usd, usage.ms, "script", usage);
     const script = { ...data, slug: data.slug.trim(), title: data.title.trim(), lines: data.lines.map((l) => l.trim()) };
     failures = checkScript(script, limits);
     if (failures.length === 0) {

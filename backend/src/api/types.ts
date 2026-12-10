@@ -342,6 +342,10 @@ export interface DraftItem {
   deleted: string | null;
   /** E22: the video's layout (videos made before layouts: "reel"). */
   layout: VideoLayoutId;
+  /** E23: each step's cost and the model that did it ("Haiku 5.5"; null on older runs); fallback = another AI answered. */
+  costs: { step: string; usd: number; model: string | null; fallback: boolean }[];
+  /** E23: the AI chosen on Create for this video ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
+  writer: string | null;
 }
 
 export interface DraftsMonth {
@@ -364,6 +368,8 @@ export interface GenerateBody {
   prompt?: string;
   /** E22: this video's layout; omitted = the user's default (Video settings). */
   layout?: VideoLayoutId;
+  /** E23: the AI that writes this video (an enabled writer model, /api/config/public); omitted = the user's AI settings. */
+  writer?: { provider: string; model: string };
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {

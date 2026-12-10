@@ -98,7 +98,7 @@ export async function run(state: Run, deps: HooksDeps = { store: defaultStore, a
     hooksSchema,
     { model: store.cfg().models.text, label: `writing hooks from ${fresh.length} outliers` },
   );
-  state.addCost(usage.usd, usage.ms, "hooks", usage.provider);
+  state.addCost(usage.usd, usage.ms, "hooks", usage);
 
   const today = store.today();
   const { accepted, rejected } = vetHooks(data.hooks, fresh, bank);

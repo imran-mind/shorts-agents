@@ -24,16 +24,45 @@ export interface Usage {
   ms: number;
   /** Who was paid (E16); left out for Claude. */
   provider?: Provider;
+  /** E23: the model that answered (shown next to the step's cost). */
+  model?: string;
+  /** E23: another AI answered because the chosen one failed. */
+  fallback?: boolean;
 }
 
 /** A failed call can still cost money, so the error carries its usage. */
 export class ClaudeError extends Error {
   override name = "ClaudeError";
   readonly usage: Usage;
-  constructor(message: string, usage: Usage) {
+  /** E23: a rate limit, an overloaded or failing server, or a network error: worth trying again or on another AI. */
+  readonly transient: boolean;
+  constructor(message: string, usage: Usage, transient = false) {
     super(message);
     this.usage = usage;
+    this.transient = transient;
   }
+}
+
+/** E23: an error a later try (or another AI) may not hit: rate limits, overload, 5xx, timeouts, network drops. */
+export function isTransient(status: number | undefined, message: string): boolean {
+  if (status !== undefined && (status === 408 || status === 429 || status >= 500)) return true;
+  return /\b(429|500|502|503|504|529)\b|overloaded|rate.?limit|timed? ?out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|temporarily unavailable/i.test(message);
+}
+
+/** E23: waits between tries of one AI (ms); tests set it to zeros. */
+let retryWaits = [2000, 6000];
+export function setRetryWaits(ms: number[]): void {
+  retryWaits = ms;
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * E23: the AI this video was made with (Create → "Write with"), pinned on the run. pipeline.ts sets it around each
+ * step, so every text step of that video, and its later edits, use it instead of the profile's choice.
+ */
+let pinned: { provider: Provider; model: string } | undefined;
+export function pinWriter(w: { provider: Provider; model: string } | undefined): void {
+  pinned = w;
 }
 
 export interface AskOptions {
@@ -51,6 +80,8 @@ export interface AskOptions {
   /** E16: which AI (default the profile's llm setting). */
   llm?: Pick<Config["llm"], "provider" | "openaiModel"> & { geminiModel?: string };
   fetch?: typeof fetch;
+  /** E23: false = no other AI when this one fails (Check my keys, comparisons). Default: features.yml's fallback list. */
+  fallback?: boolean;
 }
 
 export interface WorkOptions {
@@ -106,9 +137,88 @@ export async function ask<T>(
   const env = opts.env ?? process.env;
   const llm = opts.llm ?? cfg().llm;
   // E21: the provider and model come through the feature config: a turned-off one is never called (its default is).
-  const savedModel = llm.provider === "openai" ? llm.openaiModel : llm.provider === "gemini" ? llm.geminiModel : (opts.model ?? cfg().models.text);
-  const writer = pick("writer", llm.provider, savedModel);
-  if (writer.provider !== "claude") return askApi(writer.provider as Exclude<WriterProvider, "claude">, prompt, schema, jsonSchema, writer.model, env, opts);
+  // E23: a video's own choice (pinWriter) wins over the profile's.
+  const provider = pinned?.provider ?? llm.provider;
+  const saved = pinned
+    ? pinned.provider === "claude" ? (opts.model ?? pinned.model) : pinned.model
+    : llm.provider === "openai" ? llm.openaiModel : llm.provider === "gemini" ? llm.geminiModel : (opts.model ?? cfg().models.text);
+  const first = pick("writer", provider, saved);
+  const chain = opts.fallback === false ? [first] : writerChain(first, env, (p) => (p === llm.provider ? saved : savedModelOf(llm, p)));
+  const spent: Usage = { usd: 0, ms: 0 };
+  for (const [i, w] of chain.entries()) {
+    try {
+      const r = await askWith(w.provider as WriterProvider, w.model, prompt, schema, jsonSchema, env, opts);
+      return { data: r.data, usage: { ...r.usage, usd: r.usage.usd + spent.usd, ms: r.usage.ms + spent.ms, ...(i > 0 ? { fallback: true } : {}) } };
+    } catch (e) {
+      if (!(e instanceof ClaudeError)) throw e;
+      spent.usd += e.usage.usd;
+      spent.ms += e.usage.ms;
+      const next = chain[i + 1];
+      if (!next || !e.transient) throw new ClaudeError(e.message, { ...e.usage, usd: spent.usd, ms: spent.ms }, e.transient);
+      live(`↪ ${NAMES[w.provider as Provider]} failed (${e.message.split("\n")[0]!.slice(0, 120)}); trying ${NAMES[next.provider as Provider]} (${next.model})`);
+    }
+  }
+  throw new ClaudeError("no AI to ask", spent);
+}
+
+function savedModelOf(llm: NonNullable<AskOptions["llm"]>, p: string): string | undefined {
+  return p === "openai" ? llm.openaiModel : p === "gemini" ? llm.geminiModel : p === "claude" ? cfg().models.text : undefined;
+}
+
+/**
+ * E23: who to ask, in order: the chosen AI, then features.yml's `ai.writer.fallback` providers that are enabled and
+ * have a key here (each on the user's model for it, else its default). Never the same provider twice.
+ */
+export function writerChain(
+  first: { provider: string; model: string },
+  env: NodeJS.ProcessEnv,
+  modelOf: (provider: string) => string | undefined = () => undefined,
+): { provider: string; model: string }[] {
+  const f = features();
+  const out = [first];
+  for (const p of f.ai.writer.fallback) {
+    if (out.some((w) => w.provider === p) || !f.ai.writer.providers[p]?.enabled || needKey(env, p)) continue;
+    out.push(pick("writer", p, modelOf(p)));
+  }
+  return out;
+}
+
+/** One AI, with retries (E23): a transient failure is tried again after a short wait; anything else stops at once. */
+async function askWith<T>(
+  provider: WriterProvider,
+  model: string,
+  prompt: string,
+  schema: z.ZodType<T>,
+  jsonSchema: Record<string, unknown>,
+  env: NodeJS.ProcessEnv,
+  opts: AskOptions,
+): Promise<{ data: T; usage: Usage }> {
+  const spent: Usage = { usd: 0, ms: 0 };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = provider === "claude" ? await askClaude(model, prompt, schema, jsonSchema, env, opts) : await askApi(provider, prompt, schema, jsonSchema, model, env, opts);
+      return { data: r.data, usage: { ...r.usage, usd: r.usage.usd + spent.usd, ms: r.usage.ms + spent.ms, model } };
+    } catch (e) {
+      if (!(e instanceof ClaudeError)) throw e;
+      spent.usd += e.usage.usd;
+      spent.ms += e.usage.ms;
+      const wait = retryWaits[attempt];
+      const usage = { ...e.usage, usd: spent.usd, ms: spent.ms, model };
+      if (!e.transient || wait === undefined) throw new ClaudeError(e.message, usage, e.transient);
+      live(`⟳ ${NAMES[provider]} busy (${e.message.split("\n")[0]!.slice(0, 120)}); trying again in ${Math.round(wait / 1000)} s`);
+      await sleep(wait);
+    }
+  }
+}
+
+async function askClaude<T>(
+  model: string,
+  prompt: string,
+  schema: z.ZodType<T>,
+  jsonSchema: Record<string, unknown>,
+  env: NodeJS.ProcessEnv,
+  opts: AskOptions,
+): Promise<{ data: T; usage: Usage }> {
   const missing = needKey(env, "claude");
   if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0 });
   const tools = (opts.tools ?? []).join(",");
@@ -116,7 +226,7 @@ export async function ask<T>(
     "-p",
     ...STREAM,
     "--json-schema", JSON.stringify(jsonSchema),
-    "--model", writer.model,
+    "--model", model,
     "--no-session-persistence",
     "--strict-mcp-config",
     "--system-prompt", opts.system ?? DEFAULT_SYSTEM,
@@ -125,7 +235,14 @@ export async function ask<T>(
   if (tools) args.push("--allowedTools", tools);
 
   // Runs outside the repo so this project's CLAUDE.md isn't loaded into every small call.
-  const { reply, usage } = await runClaude(args, prompt, tmpdir(), opts.spawn, opts.label, opts.env);
+  let got: Awaited<ReturnType<typeof runClaude>>;
+  try {
+    got = await runClaude(args, prompt, tmpdir(), opts.spawn, opts.label, opts.env);
+  } catch (e) {
+    if (e instanceof ClaudeError) throw new ClaudeError(e.message, e.usage, isTransient(undefined, e.message));
+    throw e;
+  }
+  const { reply, usage } = got;
   const parsed = schema.safeParse(reply.structured_output);
   if (!parsed.success) {
     const got = JSON.stringify(reply.structured_output) ?? reply.result ?? "nothing";
@@ -142,10 +259,11 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   if (opts.allowedTools.length === 0) throw new Error("work() needs an explicit allowedTools list");
   const missing = needKey(opts.env ?? process.env, "claude");
   if (missing) throw new ClaudeError(`${missing}: video edits and the frame check always use Claude`, { usd: 0, ms: 0 });
+  const model = pick("video", "claude", opts.model ?? cfg().models.video).model;
   const args = [
     "-p",
     ...STREAM,
-    "--model", pick("video", "claude", opts.model ?? cfg().models.video).model, // E21: an enabled video model only
+    "--model", model, // E21: an enabled video model only
     "--strict-mcp-config",
     // E17: no acceptEdits: only the edits allowedTools names (path-scoped) can be made; everything else is refused.
     "--allowedTools", opts.allowedTools.join(","),
@@ -153,7 +271,7 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   ];
   for (const dir of opts.addDirs ?? []) args.push("--add-dir", dir);
   const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label, opts.env);
-  return { text: reply.result ?? "", usage };
+  return { text: reply.result ?? "", usage: { ...usage, model } };
 }
 
 /** The text step on OpenAI or (E21) Gemini: JSON in the step's schema, web search when the step lists WebSearch; one retry on a bad answer. */
@@ -180,8 +298,9 @@ Your last answer didn't match the JSON schema (${problem}). Answer again, exactl
     try {
       r = await call({ prompt: prompt + again, system: opts.system ?? DEFAULT_SYSTEM, jsonSchema, model, web, key: env[keyName(provider)]!.trim(), label: opts.label ?? "thinking", fetch: opts.fetch });
     } catch (e) {
-      const cost = e as { usd?: number; ms?: number };
-      throw new ClaudeError(e instanceof Error ? e.message : String(e), { usd: usage.usd + (cost.usd ?? 0), ms: usage.ms + (cost.ms ?? 0), provider });
+      const cost = e as { usd?: number; ms?: number; status?: number };
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new ClaudeError(msg, { usd: usage.usd + (cost.usd ?? 0), ms: usage.ms + (cost.ms ?? 0), provider }, isTransient(cost.status, msg));
     }
     usage.usd += r.usd;
     usage.ms += r.ms;

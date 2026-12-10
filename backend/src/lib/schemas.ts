@@ -9,6 +9,8 @@ import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_E
 /** E16: the AI that does the text steps. E21: Gemini too; which ones are on comes from config/features.yml. */
 export const PROVIDERS = ["claude", "openai", "gemini"] as const;
 export type Provider = (typeof PROVIDERS)[number];
+/** E23: who answered a call, for its cost line: the provider (left out for Claude), the model, and whether it was a fallback. */
+export type CostWho = { provider?: Provider; model?: string; fallback?: boolean };
 /** Used only when a stored config has no llm block; features.yml decides what actually runs (lib/features.ts resolve). */
 export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -385,7 +387,7 @@ export const runDataSchema = z.looseObject({
   failed: z.string().nullable().default(null),
   log: z.array(z.string()).default([]),
   costUsd: z.number().default(0),
-  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number(), provider: z.enum(PROVIDERS).optional() })).default([]),
+  costs: z.array(z.object({ step: z.string(), usd: z.number(), ms: z.number(), provider: z.enum(PROVIDERS).optional(), model: z.string().optional(), fallback: z.boolean().optional() })).default([]),
 });
 export type RunData = z.infer<typeof runDataSchema>;
 

@@ -9,7 +9,8 @@ import { addDays, relDay } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
 import { LayoutToggle } from "../../ui/LayoutPick.tsx";
 import type { PageProps } from "../index.ts";
-import { Section } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
+import { Section, useFeatures } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
+import { writerChoices, writerOfChoice } from "../../lib/features.ts";
 
 type Note = { text: string; cls: "ok" | "err" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
@@ -41,12 +42,15 @@ function MakeNow({ s }: { s: AppState }) {
   // E22: this video's layout, starting from the default in Video settings (a change there moves it, until one is picked here).
   const [picked, setPicked] = useState<VideoLayoutId | null>(null);
   const layout = picked ?? s.profile.layout;
+  // E23: the AI that writes this video; "" = the one in Profile → AI settings.
+  const writers = writerChoices(useFeatures().f.writer);
+  const [writer, setWriter] = useState("");
   const daily = s.dailyVideos;
   const full = daily.limit !== null && daily.made >= daily.limit; // E17: this user's videos today
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout } satisfies GenerateBody);
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer) } satisfies GenerateBody);
       setPrompt("");
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
@@ -74,6 +78,17 @@ function MakeNow({ s }: { s: AppState }) {
         <div className="bar" style={{ marginTop: 8 }}>
           <span className="small" id="gen-layout-h">Layout</span>
           <LayoutToggle id="gen-layout" label="Layout of this video" options={s.profile.layouts} value={layout} onPick={setPicked} />
+        </div>
+      )}
+      {writers.length > 1 && (
+        <div className="bar" style={{ marginTop: 8 }}>
+          <label className="small" htmlFor="gen-writer">Write with</label>
+          <select id="gen-writer" value={writer} onChange={(e) => setWriter(e.target.value)}>
+            <option value="">My AI settings</option>
+            {writers.map((w) => (
+              <option key={w.value} value={w.value}>{w.text}</option>
+            ))}
+          </select>
         </div>
       )}
       <div className="bar" style={{ marginTop: 8 }}>

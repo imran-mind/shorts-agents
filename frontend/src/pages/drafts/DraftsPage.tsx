@@ -6,7 +6,7 @@ import { usePolled } from "../../api/AppState.tsx";
 import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
-import { addDays, asDate, dayLabel, money, safeUrl, took, ymd } from "../../lib/format.ts";
+import { addDays, asDate, dayLabel, money, safeUrl, stepCostLine, took, ymd } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
 import { otherLayout, ratioOf, relayoutEstimate } from "../../lib/layout.ts";
 import { useFeatures } from "../../app/Features.tsx";
@@ -191,6 +191,17 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
           <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>
           <div><dt>Made in</dt><dd title={d.estimated ? "From the run log; newer videos are timed exactly" : undefined}>{took(d.makeMs, d.estimated)}</dd></div>
         </dl>
+        {d.costs.length > 0 && (
+          // E23: what each step cost, and which AI did it.
+          <details className="dcosts">
+            <summary>Cost by step{d.writer ? ` · written with ${d.writer}` : ""}</summary>
+            <ul>
+              {d.costs.map((c) => (
+                <li key={c.step} className={c.fallback ? "fb" : undefined}>{stepCostLine(c)}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         <span className={`dbadge s-${d.status}`}>{STATUS[d.status] ?? d.status}{sched}</span>
         <div className="dacts">
           {waiting && (

@@ -54,3 +54,14 @@ export function sectionTarget(f: PublicFeatures, sec: string | null): string | n
   const t = sec ? PROFILE_SECTIONS[sec] : undefined;
   return t && visible(f, t.section) ? t.id : null;
 }
+
+/** E23: every enabled writer model, for "Write with" on Create: value "provider:model", text "Claude · Haiku 5.5 (Most affordable)". */
+export function writerChoices(b: PublicBlock): { value: string; text: string }[] {
+  return b.providers.flatMap((p) => p.models.map((m) => ({ value: `${p.id}:${m.id}`, text: `${p.label} · ${optionText(m)}` })));
+}
+
+/** E23: "claude:haiku" back into the body's writer; "" (my AI settings) or anything else is undefined. */
+export function writerOfChoice(v: string): { provider: string; model: string } | undefined {
+  const i = v.indexOf(":");
+  return i > 0 && i < v.length - 1 ? { provider: v.slice(0, i), model: v.slice(i + 1) } : undefined;
+}

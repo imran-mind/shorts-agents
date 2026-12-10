@@ -73,7 +73,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
     }),
     { cwd: videoDir, ...toolsFor(videoDir, id, deps.env ?? process.env), model: cfg.models.video, label: `editing ${id}: ${request.trim().slice(0, 60)}` },
   );
-  state.addCost(usage.usd, usage.ms, "edit", usage.provider);
+  state.addCost(usage.usd, usage.ms, "edit", usage);
   const what = parseChanged(text);
   const changed = changedFiles(snap);
   if (!changed.length) {
@@ -106,7 +106,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
         const topic = savedTopicSchema.safeParse(state.topic);
         const fresh = await planScenes(
           { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
-          { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, provider) => state.addCost(usd, ms, "edit", provider) },
+          { cfg: deps.store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "edit", who) },
         );
         writeJSON(planFile, fresh);
       }

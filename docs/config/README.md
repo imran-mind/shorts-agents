@@ -33,6 +33,7 @@ The rules it checks:
 | `label`, `tag` | The text users see. A tag (e.g. "Most affordable") shows next to the option. |
 | `price` | USD per 1M tokens (`in` / `out`) for the AI writers: used for each run's cost lines. Read from the official pricing pages (2026-12-09). |
 | `ai.writer.webSearch` | USD per web search, for the cost lines. |
+| `ai.writer.fallback` | E23: providers asked, in order, when the chosen AI still fails after two retries (rate limit, outage); skipped when off or without a key. `[]` = none. |
 | `audio.voice.cloneProviders` | Where Clone my voice may record to (only the enabled ones count). |
 | `keys.mode` | `platform`: everyone runs on the site's keys and nobody enters keys. `own`: each user saves their own keys (E16). |
 | `sections.<id>.visible` | `false`: not rendered anywhere, removed from Setup, its links go to the plain Profile page, and its API routes answer 404. |

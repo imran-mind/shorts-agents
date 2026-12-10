@@ -101,7 +101,7 @@ export async function redraftReply(deps: Pick<RepliesDeps, "store" | "ask" | "no
     model: cfg.models.text,
     label: "redrafting a comment reply",
   });
-  run?.addCost(usage.usd, usage.ms, "replies", usage.provider);
+  run?.addCost(usage.usd, usage.ms, "replies", usage);
   run?.save();
   const thread = { ...comment, videoId: d.videoId ?? "", channelId: "", publishedAt: d.at ?? "", repliedBy: [], replyCount: 0 };
   const [fresh] = toDrafts(data, [thread], { episode: d.episode ?? "", keyword: cfg.reply.guideKeyword, guideLink: cfg.reply.guideLink, at: deps.now().toISOString() });
@@ -155,7 +155,7 @@ export async function draftReplies(deps: RepliesDeps): Promise<string[]> {
     if (fresh.length) {
       const run = runForEpisode(store, p.episode);
       const { data, usage } = await deps.ask(replyPrompt(cfg, p, run, fresh), replyBatchSchema, { model: cfg.models.text, label: `drafting replies to ${fresh.length} comments` });
-      run?.addCost(usage.usd, usage.ms, "replies", usage.provider);
+      run?.addCost(usage.usd, usage.ms, "replies", usage);
       run?.save();
       const drafts = toDrafts(data, fresh, { episode: p.episode, keyword: cfg.reply.guideKeyword, guideLink: cfg.reply.guideLink, at: now.toISOString() });
       // No duplicates, even if two ticks overlap.

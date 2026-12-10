@@ -552,6 +552,11 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
   await page.locator("#gen-go").click();
   await expect(page.locator("#gen-msg")).toContainText("Waiting in line");
   expect(sent).toEqual({ prompt: "What is DNS", layout: "reel" });
+  // E23: "Write with" sends the AI picked for this video.
+  await page.locator("#gen-writer").selectOption("gemini:gemini-3.5-flash-lite");
+  await page.locator("#gen-prompt").fill("What is DNS");
+  await page.locator("#gen-go").click();
+  await expect.poll(() => (sent as { writer?: unknown }).writer).toEqual({ provider: "gemini", model: "gemini-3.5-flash-lite" });
   await page.unroute("**/api/generate");
 
   // Back to the reel default, as the other tests expect.
@@ -562,6 +567,11 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
   await page.goto("/dashboard/drafts?date=2026-12-02");
   const e06 = page.locator('.dcard[data-ep="e06"]');
   await expect(e06.locator(".lbadge")).toHaveText("16:9");
+  // E23: what each step cost and which AI did it; a fallback says so.
+  await e06.locator(".dcosts summary").click();
+  await expect(e06.locator(".dcosts summary")).toHaveText("Cost by step · written with Gemini · Gemini 3.5 Flash-Lite");
+  await expect(e06.locator(".dcosts li").nth(1)).toHaveText("Script · $0.004 · Gemini 3.5 Flash-Lite");
+  await expect(e06.locator(".dcosts li.fb")).toHaveText("Fact check · $0.05 · Haiku 5.5 (fallback)");
   await e06.getByRole("button", { name: "Play e06" }).click();
   const box = await e06.locator("video").boundingBox();
   expect(box!.width).toBeGreaterThan(box!.height);

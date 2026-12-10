@@ -54,7 +54,7 @@ test("ask returns validated data and usage, with the prompt on stdin", async () 
   const fake = fakeClaude(reply({ structured_output: { greeting: "héllo" } }));
   const prompt = 'Say "hi" & 100% → ok\nsecond line';
   const r = await ask(prompt, schema, { model: "opus", spawn: fake.spawn });
-  assert.deepEqual(r, { data: { greeting: "héllo" }, usage: { usd: 0.012, ms: 3400 } });
+  assert.deepEqual(r, { data: { greeting: "héllo" }, usage: { usd: 0.012, ms: 3400, model: "opus" } }); // E23: the model that answered
 
   const { command, args, stdin } = fake.call;
   assert.equal(command, "claude");
@@ -90,7 +90,8 @@ test("ask reads the result from verbose (array) output", async () => {
 test("is_error is reported with its cost", async () => {
   const fake = fakeClaude(reply({ is_error: true, result: "Usage limit reached" }), { code: 1 });
   const e = await failure(ask("x", schema, { spawn: fake.spawn }), /Claude reported an error: Usage limit reached/);
-  assert.deepEqual(e.usage, { usd: 0.012, ms: 3400 });
+  assert.deepEqual({ usd: e.usage.usd, ms: e.usage.ms }, { usd: 0.012, ms: 3400 });
+  assert.equal(e.transient, false); // a usage limit isn't worth retrying
 });
 
 test("signed out gives the fix, from JSON or plain text", async () => {
@@ -130,7 +131,8 @@ test("work passes cwd, tools, denied rules and extra folders (no acceptEdits: on
   const r = await work("check it", {
     cwd: "video", allowedTools: ["Read", "Bash(npx tsc:*)"], disallowedTools: ["Read(./**/e03.*)", "Read(./**/e03-*)"], addDirs: ["a b", "c"], spawn: fake.spawn,
   });
-  assert.deepEqual(r, { text: "CLEAN", usage: { usd: 0.012, ms: 3400 } });
+  assert.deepEqual({ ...r, usage: { usd: r.usage.usd, ms: r.usage.ms } }, { text: "CLEAN", usage: { usd: 0.012, ms: 3400 } });
+  assert.ok(r.usage.model, "work() says which model ran (E23)");
   const { args, cwd, stdin } = fake.call;
   assert.equal(cwd, "video");
   assert.equal(stdin, "check it");

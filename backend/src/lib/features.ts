@@ -62,7 +62,12 @@ export const featuresSchema = z.strictObject({
     voice: z.strictObject({ providers, cloneProviders: z.array(z.enum(CLONE_PROVIDERS)).default([]) }),
   }),
   ai: z.strictObject({
-    writer: z.strictObject({ providers, webSearch: z.partialRecord(z.enum(WRITER_PROVIDERS), z.number().nonnegative()).default({}) }),
+    writer: z.strictObject({
+      providers,
+      webSearch: z.partialRecord(z.enum(WRITER_PROVIDERS), z.number().nonnegative()).default({}),
+      /** E23: who writes when the chosen AI keeps failing (rate limits, outages), in order; skipped when off or keyless. */
+      fallback: z.array(z.enum(WRITER_PROVIDERS)).default([]),
+    }),
     video: z.strictObject({ providers }),
   }),
   keys: z.strictObject({ mode: z.enum(["platform", "own"]) }),
@@ -189,6 +194,7 @@ export function openFeatures(f: Features = loadFeatures()): Features {
   o.audio.voice.cloneProviders = ["fish", "sarvam"];
   for (const id of SECTION_IDS) o.sections[id] = { visible: true };
   o.keys = { mode: "own" };
+  o.ai.writer.fallback = []; // E23: one AI per test unless a test sets a chain
   return o;
 }
 
@@ -371,4 +377,17 @@ export function publicFeatures(f: Features = features()): PublicFeatures {
     video: publicBlock(f.ai.video),
     cloneProviders: cloneProvidersOn(f),
   };
+}
+
+/**
+ * E23: a model's name for people ("Haiku 5.5"; with the provider: "Claude · Haiku 5.5"), from the writer and video
+ * blocks; the id itself for a model the config no longer lists.
+ */
+export function modelLabel(provider: string, model: string, withProvider = false, f: Features = features()): string {
+  for (const b of [f.ai.writer, f.ai.video]) {
+    const p = b.providers[provider];
+    const m = p?.models[model];
+    if (p && m) return withProvider ? `${p.label} · ${m.label ?? model}` : (m.label ?? model);
+  }
+  return withProvider ? `${provider} · ${model}` : model;
 }

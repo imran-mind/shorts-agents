@@ -53,7 +53,7 @@ test("layouts: a saved profile without a layout reads as reel (existing users ke
 });
 
 test("layouts: drafts carry the layout, reel for videos made before layouts", () => {
-  const base = { done: [], log: [], costUsd: 0, costs: {}, render: { mp4: "x.mp4" } } as unknown as RunData;
+  const base = { done: [], log: [], costUsd: 0, costs: [], render: { mp4: "x.mp4" } } as unknown as RunData;
   const items = draftsOf([
     { ...base, date: "2026-12-01", episode: "e01" },
     { ...base, date: "2026-12-02", episode: "e02", layout: "desktop" },

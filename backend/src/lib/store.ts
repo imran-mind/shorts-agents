@@ -17,6 +17,7 @@ import {
   runDataSchema,
   telegramOffsetSchema,
   type Config,
+  type CostWho,
   type Provider,
   type RunData,
 } from "./schemas.ts";
@@ -91,8 +92,8 @@ export interface RunMethods {
   /** Adds a timestamped log line, prints it and saves. */
   note(msg: string): void;
   /** Adds one Claude call's cost and duration and saves. */
-  /** provider: who was paid (E16); left out for Claude. */
-  addCost(usd: number, ms: number, step: string, provider?: Provider): void;
+  /** who: who was paid (E16; left out for Claude), and (E23) the model and whether it was a fallback. */
+  addCost(usd: number, ms: number, step: string, who?: CostWho | Provider): void;
 }
 export type Run = RunData & RunMethods;
 
@@ -262,8 +263,16 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
         console.log(`  ${msg}`);
         run.save();
       },
-      addCost(usd, ms, step, provider) {
-        run.costs.push(provider && provider !== "claude" ? { step, usd, ms, provider } : { step, usd, ms });
+      addCost(usd, ms, step, who) {
+        const w = typeof who === "string" ? { provider: who } : (who ?? {});
+        run.costs.push({
+          step,
+          usd,
+          ms,
+          ...(w.provider && w.provider !== "claude" ? { provider: w.provider } : {}),
+          ...(w.model ? { model: w.model } : {}),
+          ...(w.fallback ? { fallback: true } : {}),
+        });
         run.costUsd += usd;
         run.save();
       },

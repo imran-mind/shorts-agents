@@ -55,3 +55,12 @@ export function addDays(d: string, n: number): string {
 /** "Today", "Tomorrow", else "Mon 7 Dec". */
 export const relDay = (d: string, today: string) =>
   d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+const STEP_NAMES: Record<string, string> = { factcheck: "Fact check", framecheck: "Frame check", hooks: "Hooks", hello: "Hello" };
+
+/** E23: one step's cost line on a draft: "Script · $0.02 · GPT-6 Luna", "(fallback)" when another AI answered. */
+export function stepCostLine(c: { step: string; usd: number; model: string | null; fallback: boolean }): string {
+  const name = STEP_NAMES[c.step] ?? c.step.charAt(0).toUpperCase() + c.step.slice(1);
+  const usd = c.usd > 0 && c.usd < 0.01 ? `$${c.usd.toFixed(3)}` : money(c.usd);
+  return [name, usd, c.model ? `${c.model}${c.fallback ? " (fallback)" : ""}` : null].filter(Boolean).join(" · ");
+}

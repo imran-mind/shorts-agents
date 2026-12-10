@@ -109,6 +109,14 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     episode: "e06",
     layout: "desktop", // E22: a 16:9 video (the drafts test checks its badge)
     costUsd: 0.82,
+    // E23: written with Gemini, and the fact check fell back to Claude (the drafts test reads the breakdown).
+    writer: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    costs: [
+      { step: "research", usd: 0.02, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },
+      { step: "script", usd: 0.004, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },
+      { step: "factcheck", usd: 0.05, ms: 1000, model: "haiku", fallback: true },
+      { step: "video", usd: 0.74, ms: 1000, model: "sonnet" },
+    ],
     log: ["22:20:06 research: my normal 222 views", "22:33:29 cover: \"Your cache is lying\"", "22:33:35 approval: sent e06 v1"],
     video: { duration: 49.6 },
     render: { mp4: join(out, "e07-rag-pipeline.mp4") },

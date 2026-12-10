@@ -10,7 +10,7 @@ then `../architecture.md` (how the pieces fit) and `../tech-stack.md` (which too
 npx tsx src/cli.ts status            # what's connected, last run log
 npx tsx src/cli.ts plan              # research → hooks → strategy → script → factcheck (no video)
 npx tsx src/cli.ts run               # full pipeline; resumes from the last finished step
-npx tsx src/cli.ts run --new         # start a fresh run today
+npx tsx src/cli.ts run --new         # start a fresh run today (--writer gemini:gemini-3.5-flash-lite: E23, the AI for this video)
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
 npx tsx src/cli.ts tick              # publish approved, replies, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
@@ -109,6 +109,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
    - `ask<T>(prompt, schema, opts)`: no tools, returns `structured_output` validated against the schema. Flags: `-p --output-format stream-json --verbose --json-schema <schema> --model <model> --no-session-persistence --strict-mcp-config`.
    - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass the episode's rules from `lib/episodefiles.ts` `jobTools()` (E17): path-scoped `--allowedTools` (reads inside `video/src`, edits only to that episode's plan and script, the scene library only for the owner) and `--disallowedTools` for every other episode. Never `acceptEdits` (it would allow any edit in the folder), never a bare `Read`/`Edit` (a bare `Read` reaches `backend/.env`), never `bypassPermissions`. `claude` gets only `claudeEnv()`: the system basics and the Claude key, never `SECRETS_KEY`, `MONGODB_URI` or `SMTP_*`. Each episode's script is `video/src/scripts/<id>.json` (read and write it with `readScript`/`writeScript`).
    - Log `total_cost_usd` and duration for every call into the run file.
+   - E23: `ask()` retries a transient failure (429, 5xx, overloaded, network; `isTransient`) after 2 s and 6 s, then tries the providers in `ai.writer.fallback` (features.yml) that are on and have a key. Pass the whole `usage` to `state.addCost(usd, ms, step, usage)` so the cost line keeps the model and the fallback flag. A video's own writer (`run.writer`, Create → "Write with") is pinned around each step by `pipeline.ts`; never read the profile's writer directly in an agent.
    - Both stream (`stream-json`): every tool call Claude makes shows in Live logs as it happens (`describeTool`), with a start line, a heartbeat while it thinks and a done line with cost. Give each call a short `label` ("writing the script"). Steps narrate their own non-Claude work (YouTube lookups) with `live()` from `lib/live.ts`: terminal only, never the run file's log, which `state.note()` keeps short.
    - Models come from `config.models` (`text: "haiku"`, `video: "sonnet"`) and `config.llm`, always through `pick()` in `lib/features.ts` (E21): a model turned off in `config/features.yml` is never called. Models, prices and defaults live only in that file; don't hard-code model names or prices elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.

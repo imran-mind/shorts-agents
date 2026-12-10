@@ -155,7 +155,7 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
       model: store.cfg().models.text,
       label: retry ? "picking the topic again" : "picking the topic and angle",
     });
-    state.addCost(usage.usd, usage.ms, "strategy", usage.provider);
+    state.addCost(usage.usd, usage.ms, "strategy", usage);
     const requested = typeof state.requestedTopic === "string" ? state.requestedTopic : undefined;
     if (requested) {
       // The owner named the topic: keep their words; the model only chooses the angle and twist.

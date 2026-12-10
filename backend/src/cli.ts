@@ -33,7 +33,7 @@ import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
-import { features, syncSaved } from "./lib/features.ts";
+import { allowed, features, syncSaved } from "./lib/features.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
@@ -85,7 +85,7 @@ const LATER = new Map<string, string>();
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
-  run [--new] [--topic "t"] [--layout reel|desktop]  full pipeline; resumes from the last finished step
+  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
@@ -107,7 +107,7 @@ function checkDailyLimit(): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout } = parseRunArgs(args);
+  const { fresh, topic, layout, writer } = parseRunArgs(args);
   if (fresh) checkDailyLimit();
   const id = fresh ? newRunId() : currentRunId();
   if (layout) {
@@ -115,6 +115,14 @@ function runId(args: string[]): string {
     const run = store.runState(id);
     if (run.done.includes("video") && run.layout !== layout) throw new Error(`Run ${id} already made its video: add --new to make one in ${layout}`);
     run.layout = layout;
+    run.save();
+  }
+  if (writer) {
+    // E23: the AI that writes this video (Create → "Write with"); its steps and edits use it (pipeline.ts pinWriter).
+    if (!allowed("writer", writer.provider, writer.model)) throw new Error(`${writer.provider}:${writer.model} isn't offered: pick a writer from Profile → AI settings`);
+    const run = store.runState(id);
+    if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to write one with ${writer.provider}:${writer.model}`);
+    run.writer = writer;
     run.save();
   }
   if (topic) {
