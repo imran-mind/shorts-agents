@@ -45,5 +45,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E22 · Video layout: 9:16 Reel or 16:9 Desktop](backlog/E22-video-layout.md) | 19 | Creators pick 9:16 (Shorts, Reels, TikTok) or 16:9 (YouTube, web); every part of the video is laid out for the chosen frame | The same script renders as a designed reel and a designed desktop video | 7/8 |
 | [E23 · Multi-LLM: pick the AI per video, retries and fallback](backlog/E23-multi-llm.md) | 20 | Creators choose which AI writes each video; generation keeps working when a provider fails; each cost says which model it paid | A video written with Gemini whose fact check fell back to Claude shows both on its draft | 5/8 |
 | [E24 · Daily video quota for the beta](backlog/E24-daily-video-quota.md) | 21 | Testers get a few videos a day each, which the owner raises or lowers for anyone; the owner has no limit | A tester with limit 1 is stopped on the second video with a clear message, and the owner raises them to 3 from Admin → Users | 5/6 |
+| [E25 · One workflow per video](backlog/E25-per-video-workflow.md) | 22 | Every video a creator starts has its own workflow, listed with its own progress in Video drafts | A failed and a running video each show their own state, and each opens on its own | 3/4 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

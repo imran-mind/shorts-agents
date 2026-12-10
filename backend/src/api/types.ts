@@ -609,3 +609,33 @@ export interface AdminDefaultBody {
   defaultDaily: number | null;
 }
 
+// ---------- E25: one workflow per video (issue #21) ----------
+
+/** One video a user started, with its own progress (its own run file). */
+export interface VideoRow {
+  /** The run id: its workflow is /dashboard/runs?run=<runId>. "" for a video still waiting in line. */
+  runId: string;
+  episode: string | null;
+  title: string;
+  layout: VideoLayoutId;
+  /** ISO time it started. */
+  startedAt: string;
+  state: "queued" | "making" | "completed" | "failed";
+  /** "Writing the script…", "Failed at fact-checking", "Queued (#2)"; null when completed. */
+  stage: string | null;
+  step: string | null;
+  /** 0–100: the making steps done. */
+  progress: number;
+  /** Completed: where its draft is now. */
+  draft: DraftStatus | null;
+  costUsd: number;
+  place?: number;
+  error?: string;
+}
+/** GET /api/videos → every video started in the last 30 days, newest first, with the filter counts. */
+export interface VideoList {
+  videos: VideoRow[];
+  counts: { all: number; making: number; completed: number; failed: number };
+}
+/** POST /api/retry?run=<runId> → 202 ApiMessage: a failed video goes on from the step it stopped at (done steps aren't paid again). */
+

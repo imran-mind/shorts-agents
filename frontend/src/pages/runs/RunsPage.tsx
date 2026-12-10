@@ -17,6 +17,7 @@ const ids = new Set(NODES.map((n) => n.id));
 export function RunsPage({ params }: PageProps) {
   const { state: S } = useAppState();
   const want = params.get("node");
+  const runId = params.get("run"); // E25: this video's own workflow (from a Video drafts card)
   const [sel, setSel] = useState<string | null>(want && ids.has(want) ? want : null);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const graph = useRef<GraphHandle>(null);
@@ -77,7 +78,13 @@ export function RunsPage({ params }: PageProps) {
       <div className="phead">
         <div>
           <h1>Video generation</h1>
-          <p>Every step of a run. Click a step to see what it made.</p>
+          {runId ? (
+            <p id="run-of">
+              The workflow of <b>{S?.run?.date === runId ? (S.run.topic?.topic ?? S.run.requestedTopic ?? runId) : "…"}</b> ({runId}). <a href="/dashboard/drafts?show=making">All your videos</a>
+            </p>
+          ) : (
+            <p>Every step of a run. Click a step to see what it made.</p>
+          )}
         </div>
       </div>
       <div className="bar">

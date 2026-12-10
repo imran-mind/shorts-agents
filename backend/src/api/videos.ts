@@ -1,0 +1,124 @@
+// E25 (issue #21): every video a user started, each with its own progress, for Video drafts' "Your videos" list.
+// One run file = one video, so each video's workflow is its own run file (never one global "current job"): this
+// reads them and says, per video, where it is. Pure; read-only.
+import type { RunData } from "../lib/schemas.ts";
+import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
+import { byRun, statusOf, type DraftStatus } from "./drafts.ts";
+import { startOf } from "../lib/quota.ts";
+
+/** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
+export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover"] as const;
+
+/** What each step is doing, for the card ("Writing the script…"). */
+export const STAGE_TEXT: Record<string, string> = {
+  research: "Researching",
+  hooks: "Collecting hooks",
+  strategy: "Picking the topic",
+  script: "Writing the script",
+  factcheck: "Fact-checking",
+  style: "Picking a style",
+  video: "Building the video",
+  framecheck: "Checking frames and rendering",
+  cover: "Making the cover and caption",
+  approval: "Waiting for you",
+  publish: "Posting",
+};
+
+export type VideoState = "queued" | "making" | "completed" | "failed";
+
+export interface VideoRow {
+  runId: string;
+  episode: string | null;
+  title: string;
+  layout: LayoutId;
+  /** ISO time it was started. */
+  startedAt: string;
+  state: VideoState;
+  /** What it's doing now (making), or the step it stopped at (failed); null when completed or queued. */
+  stage: string | null;
+  /** The step id behind `stage`. */
+  step: string | null;
+  /** 0–100: the making steps done. */
+  progress: number;
+  /** Completed: where the draft is now (waiting for you, approved …). */
+  draft: DraftStatus | null;
+  costUsd: number;
+  /** Queued: the place in the line. */
+  place?: number;
+  error?: string;
+}
+
+/** Where one run is. `making`: a job of this user is making this run now. */
+export function videoRow(run: RunData, making: boolean): VideoRow {
+  const mp4 = (run.render as { mp4?: string } | undefined)?.mp4;
+  const done = new Set(run.done);
+  const made = MAKING.filter((s) => done.has(s)).length;
+  const meta = run.meta as { title?: string } | undefined;
+  const topic = (run.topic as { topic?: string } | undefined)?.topic;
+  const requested = typeof run.requestedTopic === "string" ? run.requestedTopic : undefined;
+  const episode = typeof run.episode === "string" ? run.episode : null;
+  const base = {
+    runId: run.date,
+    episode,
+    title: meta?.title || topic || requested || "A topic the AI picks",
+    layout: isLayoutId(run.layout) ? run.layout : ("reel" as const),
+    startedAt: startOf(run).toISOString(),
+    costUsd: Math.round(run.costUsd * 100) / 100,
+  };
+  if (mp4 && episode) return { ...base, state: "completed", stage: null, step: null, progress: 100, draft: statusOf(run) };
+  const next = MAKING.find((s) => !done.has(s)) ?? null;
+  const progress = Math.round((made / MAKING.length) * 100);
+  if (making) {
+    const step = run.current ?? next;
+    return { ...base, state: "making", step, stage: step ? `${STAGE_TEXT[step] ?? step}…` : "Starting…", progress, draft: null };
+  }
+  // Not being made and no video: it failed (or stopped) at its first unfinished step.
+  const step = run.failed ?? next;
+  const last = run.log.findLast((l) => / FAILED: /.test(l));
+  return {
+    ...base,
+    state: "failed",
+    step,
+    stage: step ? `Failed at ${STAGE_TEXT[step]?.toLowerCase() ?? step}` : "Stopped",
+    progress,
+    draft: null,
+    ...(last ? { error: last.replace(/^\S+ /, "").slice(0, 300) } : {}),
+  };
+}
+
+/** Every video started in the last `days` days, newest first, plus a waiting one (queued) at the top. */
+export function videoList(runs: RunData[], o: { active: boolean; now: Date; days?: number; queued?: { place: number; topic?: string; since: string } | null }): VideoRow[] {
+  const from = new Date(o.now.getTime() - (o.days ?? 30) * 86_400_000).toISOString().slice(0, 10);
+  const sorted = runs.filter((r) => r.date.slice(0, 10) >= from).sort((a, b) => byRun(b.date, a.date));
+  // While this user's pipeline runs, the run it's on is the one with a step in progress, else the newest (between steps).
+  const on = o.active ? (sorted.find((r) => r.current) ?? sorted[0])?.date : undefined;
+  const rows = sorted
+    .filter((r) => r.done.length || r.current || r.failed || r.date === on || (r.render as { mp4?: string } | undefined)?.mp4)
+    .map((r) => videoRow(r, r.date === on && !(r.render as { mp4?: string } | undefined)?.mp4));
+  if (o.queued)
+    rows.unshift({
+      runId: "",
+      episode: null,
+      title: o.queued.topic ?? "A topic the AI picks",
+      layout: "reel",
+      startedAt: o.queued.since,
+      state: "queued",
+      stage: `Queued (#${o.queued.place})`,
+      step: null,
+      progress: 0,
+      draft: null,
+      costUsd: 0,
+      place: o.queued.place,
+    });
+  return rows;
+}
+
+/** The counts for the filter tabs. */
+export function videoCounts(rows: readonly VideoRow[]): Record<"all" | "making" | "completed" | "failed", number> {
+  return {
+    all: rows.length,
+    making: rows.filter((r) => r.state === "making" || r.state === "queued").length,
+    completed: rows.filter((r) => r.state === "completed").length,
+    failed: rows.filter((r) => r.state === "failed").length,
+  };
+}

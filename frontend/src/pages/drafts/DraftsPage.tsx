@@ -10,6 +10,9 @@ import { addDays, asDate, dayLabel, money, safeUrl, stepCostLine, took, ymd } fr
 import { Button } from "../../ui/Button.tsx";
 import { otherLayout, ratioOf, relayoutEstimate } from "../../lib/layout.ts";
 import { useFeatures } from "../../app/Features.tsx";
+import { VideoList } from "./VideoList.tsx";
+import { isFilter, type VideoFilter } from "../../lib/videos.ts";
+import { navigate } from "../../app/router.ts";
 import type { PageProps } from "../index.ts";
 
 const STATUS: Record<DraftItem["status"], string> = {
@@ -21,6 +24,16 @@ type Note = { text: string; cls: "ok" | "err" } | null;
 export function DraftsPage({ params }: PageProps) {
   const wantDate = params.get("date") ?? "";
   const wantEp = params.get("ep") ?? "";
+  // E25: the "Your videos" tab, kept in the address so Back from a video's workflow returns to it.
+  const show = params.get("show");
+  const filter: VideoFilter = isFilter(show) ? show : "all";
+  const pickFilter = (f: VideoFilter) => {
+    const p = new URLSearchParams(params);
+    if (f === "all") p.delete("show");
+    else p.set("show", f);
+    navigate(`/dashboard/drafts${p.size ? `?${p}` : ""}`, true);
+  };
+  const list = <VideoList filter={filter} onFilter={pickFilter} />;
   const [sel, setSel] = useState(""); // the picked day: its videos show below the strip
   const [week, setWeek] = useState(""); // the Monday of the shown week ("" until a day is picked)
   const [focus, setFocus] = useState(""); // the day the keyboard is on
@@ -66,7 +79,7 @@ export function DraftsPage({ params }: PageProps) {
   }, [focus, week]);
   useCrumb("drafts", sel ? dayLabel(sel) : "");
 
-  if (!sel || !week) return <Shell><div className="drafts" id="drafts" /></Shell>;
+  if (!sel || !week) return <Shell top={list}><div className="drafts" id="drafts" /></Shell>;
   const shown = weekDays(week);
   const pickDay = (d: string) => (setSel(d), setFocus(d), setWeek(weekStart(d)), setNote(null));
   // ‹ ›: the week before or after the one on screen, on the picked day's weekday.
@@ -93,7 +106,7 @@ export function DraftsPage({ params }: PageProps) {
   const title = monthTitle(shown.includes(sel) ? sel : shown[3]!);
 
   return (
-    <Shell>
+    <Shell top={list}>
       <div className="drafts" id="drafts">
         <section className="week" aria-label="Pick a day">
           <h2 id="cal-month">{title}</h2>
@@ -143,15 +156,16 @@ export function DraftsPage({ params }: PageProps) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, top }: { children: React.ReactNode; top?: React.ReactNode }) {
   return (
     <section className="page band" data-page="drafts">
       <div className="phead">
         <div>
           <h1>Video drafts</h1>
-          <p>Every finished video by the day it was made: what it cost, how long it took, and where it is now.</p>
+          <p>Every video you started, with its progress; then every finished one by the day it was made: what it cost, how long it took, and where it is now.</p>
         </div>
       </div>
+      {top}
       {children}
     </section>
   );
