@@ -78,6 +78,13 @@ audio:
             label: "Bulbul V4 Flash"
     # Where "Clone my voice" records to. Only providers listed here AND enabled above are offered.
     cloneProviders: [fish, sarvam]
+  transcribe:
+    # E32 (issue #16): Recording Studio turns the creator's own recording into word timings with OpenAI's Whisper
+    # (the model that returns word timestamps), billed per minute of audio. Key: the site's OPENAI_API_KEY (platform)
+    # or the user's own (own keys).
+    model: whisper-1
+    pricePerMinute: 0.006
+    apiKeyEnv: OPENAI_API_KEY
 
 ai:
   writer:
@@ -271,4 +278,8 @@ sections:
   editingStyle:
     # E31 (issue #15): Video settings → Editing style and Captions, AND the pro editing engine itself (punch-ins on the
     # voice's words, the hook's opening punch, kinetic captions). false = every new video renders the classic way.
+    visible: true
+  recordingStudio:
+    # E32 (issue #16): the Recording Studio page (upload your own recording; it is animated over your real voice) and
+    # its API routes. Needs ffmpeg (in the image) and an OpenAI key for the transcription.
     visible: true

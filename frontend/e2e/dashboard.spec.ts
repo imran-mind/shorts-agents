@@ -1347,3 +1347,57 @@ test("monetization safety (E28): angle on Create, review the script, safety badg
   await page.locator("#gen-tpl-cat").selectOption("finance");
   await expect(page.locator("#gen-tpl-care")).toContainText("needs extra care");
 });
+
+test("recording studio (E32): menu entry, how it works, file checks, upload with progress, your recordings", async ({ page }) => {
+  await page.route("**/api/recording/limits", (r) =>
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ maxMb: 1, maxMinutes: 10, types: ["video/mp4", "audio/mpeg", "audio/wav"], ready: true }) }),
+  );
+  await page.goto("/dashboard/runs");
+  await page.locator('nav a[href="/dashboard/studio"]').first().click();
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(page.locator("h1")).toHaveText("Recording Studio");
+  await expect(page.locator("#studio-how li")).toHaveCount(3);
+  await expect(page.locator("#studio-limits")).toContainText("up to 1 MB and 10 minutes");
+  await expect(page.locator("#studio-go")).toBeDisabled();
+
+  // The file check before anything is sent: the type, then the size.
+  await page.locator("#studio-file").setInputFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("x") });
+  await expect(page.locator("#studio-msg")).toContainText("MP4, MOV or WebM");
+  await page.locator("#studio-file").setInputFiles({ name: "big.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(1_200_000) });
+  await expect(page.locator("#studio-msg")).toContainText("the limit is 1 MB");
+  await expect(page.locator("#studio-go")).toBeDisabled();
+
+  let url = "";
+  let type = "";
+  await page.route("**/api/recording/upload?*", async (r) => {
+    url = r.request().url();
+    type = r.request().headers()["content-type"] ?? "";
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: 'Uploaded (0.1 MB). Transcribing "My talk", then animating it' }) });
+  });
+  await page.locator("#studio-file").setInputFiles({ name: "My talk.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(100_000) });
+  await expect(page.locator("#studio-drop")).toContainText("My talk.mp4");
+  await page.locator("#studio-lang").selectOption("hi");
+  await page.locator("#studio-style").selectOption("energetic");
+  await page.locator("#studio-go").click();
+  await expect(page.locator("#studio-msg")).toContainText('Transcribing "My talk"');
+  const sent = new URL(url).searchParams;
+  expect([sent.get("lang"), sent.get("name"), sent.get("style")]).toEqual(["hi", "My talk", "energetic"]);
+  expect(type).toBe("video/mp4");
+
+  // Your recordings: only Recording Studio videos, with their stage.
+  await page.route("**/api/videos", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        videos: [
+          { runId: "2026-12-10-3", episode: null, title: "My talk", layout: "reel", startedAt: "2026-12-10T10:00:00Z", state: "making", stage: "Transcribing your recording…", step: "transcribe", progress: 0, draft: null, costUsd: 0, source: "recording" },
+          { runId: "2026-12-10-2", episode: "e09", title: "A normal video", layout: "reel", startedAt: "2026-12-10T09:00:00Z", state: "completed", stage: null, step: null, progress: 100, draft: "waiting", costUsd: 0.5 },
+        ],
+        counts: { all: 2, making: 1, completed: 1, failed: 0 },
+      }),
+    }),
+  );
+  await page.reload();
+  await expect(page.locator("#studio-list .vrow")).toHaveCount(1);
+  await expect(page.locator('#studio-list .vrow[data-run="2026-12-10-3"]')).toContainText("Transcribing your recording");
+});

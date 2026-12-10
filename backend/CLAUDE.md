@@ -14,6 +14,7 @@ npx tsx src/cli.ts run --new         # start a fresh run today (--writer gemini:
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
 npx tsx src/cli.ts tick              # publish approved, replies, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
+npx tsx src/cli.ts record --upload <id> --lang hi  # E32: a Recording Studio upload (recordings/incoming/<id>/) → a video over that voice
 npx tsx src/cli.ts relayout <eNN> desktop  # S22.7: a waiting video in the other layout (same script and voice; re-rendered, asked again)
 npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private YouTube video (no publish time)
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
@@ -55,7 +56,7 @@ src/
   tick.ts                # the 30-min job: Telegram decisions, publish, replies, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
-    research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts
+    research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts transcribe.ts
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts relayout.ts
     replies.ts analytics.ts feedback.ts edit.ts
   lib/
@@ -80,6 +81,8 @@ src/
     archive.ts           # copy masters + metadata to ../archive/<year>/<slug>/
     schemas.ts           # Zod schemas for every Claude output and every stored file
     settings.ts          # dashboard-editable settings: input schemas + apply functions
+    recording.ts         # E32 (issue #16): Recording Studio: upload limits and types, the media check, the transcript → episode lines + timing
+    transcribe.ts        # E32: the ONLY module that calls a transcription service (OpenAI whisper-1, word timestamps, fetch + FormData)
     editing.ts           # E31 (issue #15): the editing styles (pacing, punch-ins, hook, captions) and caption styles as data (no imports; the video engine reads it too)
     layouts.ts           # E22: the video layouts (reel 9:16, desktop 16:9): size, safe areas, captions, art scale, motion (no imports; the video engine reads it too)
     mail.ts              # SMTP over node:tls (Gmail + app password): sends the login codes
@@ -169,6 +172,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Security (#24)**: the client's address is `clientIp()` (never a raw header); log security events with `secLog()`, never a code, token, key or whole email; a 500 in production shows `publicError()`; every response gets `SECURITY_HEADERS`; a new route is covered by the per-address limits automatically. `docs/security/audit-report.md` is the findings list: add to it when you find or fix one.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 
+- **Recording Studio (E32)**: an upload is streamed to the user's own data folder (`recordings/`), never memory, `/media` or a log; it is a new video (quota) started only through `record` (`runId`), whose steps are `RECORD_PIPE` (use `pipeOf(id)` wherever a run's steps are run); the creator's words are never rewritten or re-timed. Its files are deleted with the video.
 - **Events (#22)**: business and pipeline moments go through `trackEvent()` with a name and attributes from `CATALOG` in `lib/events.ts` (add new ones there and to `docs/observability/events.md`); internal ids only, never emails, prompts, scripts or keys.
 
 ## Code style

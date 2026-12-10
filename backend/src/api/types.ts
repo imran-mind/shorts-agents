@@ -41,7 +41,7 @@ export interface AiView {
   /** Running locally (`npm run dashboard`): Claude uses this computer's Claude login, not an API key. Never on the hosted site. */
   claudeLogin: boolean;
 }
-export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys" | "relayout";
+export type Command = "plan" | "run" | "tick" | "login" | "telegram-id" | "check-keys" | "relayout" | "record";
 
 // ---------- GET /api/state ----------
 
@@ -599,7 +599,7 @@ export interface AuthSignedIn extends ApiMessage {
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
   | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
-  | "editingStyle";
+  | "editingStyle" | "recordingStudio";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {
@@ -715,7 +715,21 @@ export interface VideoRow {
   template?: string | null;
   /** E28: the Monetization Safety verdict, null before the check ran. */
   safety?: SafetyVerdict | null;
+  /** E32: "recording" for a Recording Studio video (animated over the creator's own voice). */
+  source?: "recording";
 }
+/** E32 (issue #16): GET /api/recording/limits → what Recording Studio takes. */
+export interface RecordingLimits {
+  maxMb: number;
+  maxMinutes: number;
+  /** The Content-Types the upload takes. */
+  types: string[];
+  /** False when the transcription key (OpenAI) is missing: the page says so before an upload. */
+  ready: boolean;
+}
+/** E32: POST /api/recording/upload?lang=en|hi|auto&name=&layout=&style= with the raw file as the body → 202 ApiMessage (+ queued). */
+export type RecordingLanguage = "en" | "hi" | "auto";
+
 /** GET /api/videos → every video started in the last 30 days, newest first, with the filter counts. */
 export interface VideoList {
   videos: VideoRow[];

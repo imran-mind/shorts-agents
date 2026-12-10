@@ -52,5 +52,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E29 · Security hardening for the public launch](backlog/E29-security-hardening.md) | 26 | No Critical or High finding open at launch, defence in depth, and CI that stops regressions | `docs/security/audit-report.md` has no open Critical/High; the security job and cross-user tests pass on every pull request | 5/8 |
 | [E30 · Observability with New Relic](backlog/E30-observability.md) | 27 | The pipeline, AI cost and the business are visible in New Relic, with alerts | One video is found by its runId in under a minute; the dashboards fill on prod | 4/9 |
 | [E31 · Pro-editor motion quality](backlog/E31-pro-editing.md) | 28 | Every video feels cut by a skilled editor: smooth motion, a hook in the first second, a change every 2–4 s, kinetic captions | In a side-by-side review the owner prefers the new videos to the classic ones | 5/10 |
+| [E32 · Recording Studio: your recording, animated](backlog/E32-recording-studio.md) | 29 | A creator uploads a recording and gets an animated video over their real voice | An English and a Hindi talking-head recording each become a draft the creator would post | 8/10 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

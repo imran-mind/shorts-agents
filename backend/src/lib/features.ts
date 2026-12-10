@@ -12,7 +12,7 @@ import { FISH_MODEL_IDS, SARVAM_MODEL, VOICE_ENGINE_IDS, CLONE_PROVIDERS, type C
 /** Every settings section with a visibility flag (the file must list all of them). */
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "videoModel", "telegramBot", "channelProfile", "posting",
-  "commentReplies", "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle",
+  "commentReplies", "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */
@@ -60,6 +60,14 @@ const providers = z.record(z.string(), provider);
 export const featuresSchema = z.strictObject({
   audio: z.strictObject({
     voice: z.strictObject({ providers, cloneProviders: z.array(z.enum(CLONE_PROVIDERS)).default([]) }),
+    /** E32 (issue #16): Recording Studio's transcription (word timestamps): OpenAI's model, its price, its key. */
+    transcribe: z
+      .strictObject({
+        model: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/),
+        pricePerMinute: z.number().nonnegative(),
+        apiKeyEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/, "an env var name like OPENAI_API_KEY (never the key itself)"),
+      })
+      .default({ model: "whisper-1", pricePerMinute: 0.006, apiKeyEnv: "OPENAI_API_KEY" }),
   }),
   ai: z.strictObject({
     writer: z.strictObject({
@@ -253,6 +261,8 @@ export function providerKeyNames(f: Features = features()): string[] {
   const names = new Set<string>();
   for (const id of ["voice", "writer", "video"] as const)
     for (const p of Object.values(blockOf(f, id).providers)) if (p.enabled && p.apiKeyEnv) names.add(p.apiKeyEnv);
+  // E32: Recording Studio's transcription key, while the studio is shown.
+  if (f.sections.recordingStudio.visible) names.add(f.audio.transcribe.apiKeyEnv);
   return [...names];
 }
 

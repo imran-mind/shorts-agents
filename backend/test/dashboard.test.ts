@@ -31,7 +31,7 @@ test("allowed: our host only; POSTs need our header and origin", () => {
   assert.ok(!h({ host: "127.0.0.1:4777", "x-shorts-dashboard": "1", origin: "https://evil.example" }, "POST"));
 });
 
-function setup(t: TestContext) {
+function setup(t: TestContext, env: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), "shorts-dash-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(join(ROOT, "config.json"), join(root, "config.json"));
@@ -52,7 +52,7 @@ function setup(t: TestContext) {
     children.push(c);
     return c as unknown as ChildProcess;
   };
-  const server = createDashboard({ store, root, env: {}, spawnCli, now: () => new Date("2026-12-04T10:00:00Z") });
+  const server = createDashboard({ store, root, env, spawnCli, now: () => new Date("2026-12-04T10:00:00Z") });
   return new Promise<{ base: string; children: typeof children; spawned: string[]; store: typeof store; root: string }>((done) =>
     server.listen(0, "127.0.0.1", () => {
       t.after(() => server.close());
@@ -224,6 +224,43 @@ test("settings (E31): the editing style and caption style save, show in state an
   assert.equal(s.store.cfg().video.captionStyle, null);
   assert.equal((await send({ editStyle: "wild" })).status, 400);
   assert.equal((await send({ captionStyle: "comic" })).status, 400);
+});
+
+test("recording studio (E32): limits; the upload streams to the data folder and starts `record` with checked arguments", async (t) => {
+  const s = await setup(t, { OPENAI_API_KEY: "sk-test" });
+  const up = (q: string, body: BodyInit, type = "video/mp4", headers: Record<string, string> = { "x-shorts-dashboard": "1" }) =>
+    fetch(`${s.base}/api/recording/upload${q}`, { method: "POST", headers: { ...headers, "content-type": type }, body });
+  const limits = (await (await fetch(`${s.base}/api/recording/limits`)).json()) as { maxMb: number; maxMinutes: number; types: string[]; ready: boolean };
+  assert.deepEqual([limits.maxMb, limits.maxMinutes, limits.ready], [200, 10, true]);
+  assert.ok(limits.types.includes("video/mp4") && limits.types.includes("audio/mpeg"));
+
+  // Refused before anything is written: the type, the language, the style, the dashboard header.
+  assert.equal((await up("", "x", "application/pdf")).status, 400);
+  assert.equal((await up("?lang=fr", "x")).status, 400);
+  assert.equal((await up("?style=wild", "x")).status, 400);
+  assert.equal((await up("", "x", "video/mp4", {})).status, 403);
+  assert.equal(s.spawned.length, 0);
+
+  const r = await up("?lang=hi&name=" + encodeURIComponent("My talk; rm -rf $(x)") + "&style=energetic&layout=desktop", Buffer.from("fake mp4 bytes"));
+  assert.equal(r.status, 202, await r.clone().text());
+  assert.match(((await r.json()) as { message: string }).message, /^Uploaded \(0 MB\)\. Transcribing "My talk; rm -rf \$\(x\)"/);
+  const m = /^record --upload ([a-f0-9]{16}) --lang hi --name My talk; rm -rf \$\(x\) --layout desktop --style energetic$/.exec(s.spawned.at(-1) ?? "");
+  assert.ok(m, s.spawned.at(-1));
+  const saved = join(s.store.dataDir, "recordings", "incoming", m[1]!, "source.mp4");
+  assert.equal(readFileSync(saved, "utf8"), "fake mp4 bytes");
+  // One job at a time: a second upload while it runs is refused before its body is kept.
+  const busy = await up("", Buffer.from("again"));
+  assert.equal(busy.status, 409);
+  s.children.at(-1)!.emit("exit", 0);
+});
+
+test("recording studio (E32): no transcription key → limits say so and the upload is refused", async (t) => {
+  const s = await setup(t);
+  const limits = (await (await fetch(`${s.base}/api/recording/limits`)).json()) as { ready: boolean };
+  assert.equal(limits.ready, false);
+  const r = await fetch(`${s.base}/api/recording/upload`, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "audio/mpeg" }, body: "x" });
+  assert.equal(r.status, 400);
+  assert.match(((await r.json()) as { error: string }).error, /OpenAI API key/);
 });
 
 test("ideas: add by date, edit and delete waiting ones; state shows them", async (t) => {

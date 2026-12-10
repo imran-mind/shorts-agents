@@ -67,6 +67,41 @@ export async function postAudio<T>(path: string, wav: Uint8Array): Promise<T> {
   return send<T>(path, "audio/wav", new Blob([new Uint8Array(wav)], { type: "audio/wav" }));
 }
 
+/**
+ * E32: a big file (a Recording Studio upload) as the raw body, with upload progress (0–1) and a way to cancel.
+ * XMLHttpRequest, because fetch can't report upload progress. Counts as a write like any other.
+ */
+export function uploadFile<T>(path: string, file: File, onProgress: (done: number) => void, signal?: AbortSignal): Promise<T> {
+  inflight++;
+  emit();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", API + path);
+    xhr.setRequestHeader(DASHBOARD_HEADER, "1");
+    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status === 401 && !path.startsWith("/api/auth/")) unauthorized?.();
+      let body: unknown = {};
+      try {
+        body = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
+      else reject(new ApiFailure((body as Partial<ApiError>).error || `HTTP ${xhr.status}`, xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiFailure("The upload stopped: check your connection and try again", 0));
+    xhr.onabort = () => reject(new ApiFailure("Upload cancelled", 0));
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  }).finally(() => {
+    inflight = Math.max(0, inflight - 1);
+    emit();
+    afterWrite?.();
+  });
+}
+
 /** S18.6: a JSON write whose answer is audio (a voice sample): the audio as a Blob, or the error message thrown. */
 export async function postForAudio(path: string, body: unknown): Promise<Blob> {
   return send<Blob>(path, "application/json", JSON.stringify(body ?? {}), async (r) => {
