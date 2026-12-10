@@ -470,25 +470,66 @@ test("API, the line for the server (E17): a second user's video waits, one per u
   assert.equal((await owner.json()).queued, 1);
 });
 
-test("API, daily video limit (E17): a user's 4th new video today is refused; the owner has none; jobs carry the limit", async (t) => {
+test("API, daily video quota (E24): limit 1 by default, 429 DAILY_QUOTA_EXCEEDED, refunds, the owner has none; jobs carry it", async (t) => {
   const s = await twoUsers(t);
   assert.equal((await s.post("/api/connections/keys", { values: { ANTHROPIC_API_KEY: "sk-ant-api03-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);
   const amy = await s.users.forEmail("amy@example.com");
   await amy.store.updateConfig((raw) => void (raw.channel = "Amy's channel"));
-  const today = amy.store.today();
-  for (const id of [today, `${today}-2`]) amy.store.runState(id).save();
-  const daily = async (cookie: string) => (await (await s.get("/api/state", cookie)).json()).dailyVideos;
-  assert.deepEqual(await daily(s.amy), { made: 2, limit: 3 });
-  assert.deepEqual((await daily(s.boss)).limit, null);
+  const quota = async (cookie: string) => (await (await s.get("/api/state", cookie)).json()).dailyVideos;
+  const q0 = await quota(s.amy);
+  assert.deepEqual([q0.used, q0.limit, q0.remaining, q0.unlimited], [0, 1, 1, false]);
+  assert.ok(Date.parse(q0.resetsAt) > Date.now());
+  assert.deepEqual([(await quota(s.boss)).limit, (await quota(s.boss)).unlimited], [null, true]);
 
   assert.equal((await s.post("/api/generate", {}, s.amy)).status, 202);
-  assert.equal(s.spawned.at(-1)!.env.SHORTS_DAILY_VIDEOS, "3");
-  amy.store.runState(`${today}-3`).save(); // the job made its run
+  assert.deepEqual([s.spawned.at(-1)!.env.SHORTS_DAILY_VIDEOS, s.spawned.at(-1)!.env.SHORTS_QUOTA_TZ], ["1", "Asia/Kolkata"]);
+  const first = amy.store.runState(amy.store.today()); // the job made its run
+  first.startedAt = new Date().toISOString();
+  first.save();
   s.spawned.at(-1)!.child.emit("exit", 0);
   await new Promise((d) => setTimeout(d, 20));
   const refused = await s.post("/api/generate", {}, s.amy);
-  assert.deepEqual([refused.status, (await refused.json()).error], [429, "You've made 3 videos today (the limit is 3): it resets at midnight"]);
-  assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com"))).SHORTS_DAILY_VIDEOS, "0");
+  const body = await refused.json();
+  assert.deepEqual([refused.status, body.code, body.limit, body.used], [429, "DAILY_QUOTA_EXCEEDED", 1, 1]);
+  assert.match(body.error, /you can create 1 video per day\. It resets at 12:00 AM IST/);
+
+  // A video that failed before it was made (an AI or server error) gives the day back.
+  first.failed = "script";
+  first.save();
+  assert.equal((await quota(s.amy)).used, 0);
+  first.failed = null;
+  first.done = ["research", "script", "video"];
+  first.save();
+  assert.equal((await quota(s.amy)).used, 1);
+  assert.equal((await s.users.envFor(await s.users.forEmail("boss@example.com"))).SHORTS_DAILY_VIDEOS, "none");
+
+  // Admin: only the owner; a new limit, a reset and a new default work at once, and each is audited.
+  assert.equal((await s.get("/api/admin/users", s.amy)).status, 403);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, daily: 3 }, s.amy)).status, 403);
+  assert.equal((await s.post("/api/admin/quota/default", { defaultDaily: 5 }, s.amy)).status, 403);
+  const list = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.deepEqual(list.users.map((u: { email: string; used: number; limit: number | null }) => [u.email, u.used, u.limit]), [["boss@example.com", 0, null], ["amy@example.com", 1, 1]]);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, daily: 3 }, s.boss)).status, 200);
+  assert.equal((await quota(s.amy)).limit, 3);
+  assert.equal((await s.post("/api/generate", {}, s.amy)).status, 202);
+  assert.equal(s.spawned.at(-1)!.env.SHORTS_DAILY_VIDEOS, "3"); // the job carries the new limit at once
+  s.spawned.at(-1)!.child.emit("exit", 0);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, reset: true }, s.boss)).status, 200);
+  assert.equal((await quota(s.amy)).used, 0);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, daily: -1 }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/admin/quota", { userId: "nobody", daily: 2 }, s.boss)).status, 404);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, daily: null }, s.boss)).status, 200);
+  assert.equal((await s.post("/api/admin/quota/default", { defaultDaily: 2 }, s.boss)).status, 200);
+  assert.equal((await quota(s.amy)).limit, 2);
+  assert.equal((await s.post("/api/admin/quota", { userId: amy.userId, unlimited: true }, s.boss)).status, 200);
+  assert.equal((await quota(s.amy)).limit, null);
+  const after = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.equal(after.defaultDaily, 2);
+  assert.deepEqual(after.audit.map((a: { by: string; user: string; field: string; from: string; to: string }) => [a.by, a.user, a.field, a.from, a.to]).slice(0, 3), [
+    ["boss@example.com", "amy@example.com", "unlimited", "false", "true"],
+    ["boss@example.com", "everyone", "defaultDaily", "default", "2"],
+    ["boss@example.com", "amy@example.com", "daily", "3", "default"],
+  ]);
 });
 
 test("users: run locally (npm run dashboard), Claude uses this computer's login, not a key; the hosted image never does", async (t) => {

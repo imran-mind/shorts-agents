@@ -15,7 +15,9 @@
     "typecheck": "npm run typecheck --workspaces",
     "e2e": "playwright test -c frontend/playwright.config.ts",
     "dashboard": "node scripts/dashboard.mjs",
-    "cli": "npm run cli -w backend --"
+    "cli": "npm run cli -w backend --",
+    "quota:set": "npm run cli -w backend -- quota set",
+    "quota": "npm run cli -w backend -- quota"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

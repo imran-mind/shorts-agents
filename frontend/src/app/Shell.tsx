@@ -3,11 +3,13 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import { useAppState } from "../api/AppState.tsx";
 import { post, writes } from "../api/client.ts";
 import { ordinal } from "../lib/format.ts";
+import { quotaBanner, quotaFull } from "../lib/quota.ts";
 import { Button } from "../ui/Button.tsx";
 import { useAuth } from "./Auth.tsx";
 import { TITLE, type PageId, type Route } from "./router.ts";
 
 const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
+  admin: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .8 3.2 2.6 3.5 5.5" /></>),
   profile: (<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>),
   create: (<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" /></>),
   runs: (<><circle cx="5" cy="6" r="2.5" /><circle cx="19" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M7.5 6h9M6.5 8l4 8M17.5 8l-4 8" /></>),
@@ -23,6 +25,40 @@ const CrumbContext = createContext<(page: PageId, text: string) => void>(() => {
 export function useCrumb(page: PageId, text: string) {
   const set = useContext(CrumbContext);
   useEffect(() => set(page, text), [set, page, text]);
+}
+
+/**
+ * E24: the daily video quota is used up. A warning, not an error; Dismiss hides it for this browser session, except on
+ * Create, where it always shows. English, then Hindi.
+ */
+function QuotaBanner({ limit, onCreate }: { limit: number; onCreate: boolean }) {
+  const [hidden, setHidden] = useState(() => sessionStorage.getItem("quotaBannerHidden") === "1");
+  if (hidden && !onCreate) return null;
+  const t = quotaBanner(limit);
+  return (
+    <div className="band quota" id="quota-banner" role="status">
+      <div className="qbox">
+        <p>
+          <span aria-hidden="true">⚠️ </span>
+          {t.en}
+        </p>
+        <p lang="hi">{t.hi}</p>
+      </div>
+      {!onCreate && (
+        <button
+          type="button"
+          className="btn"
+          id="quota-dismiss"
+          onClick={() => {
+            sessionStorage.setItem("quotaBannerHidden", "1");
+            setHidden(true);
+          }}
+        >
+          Dismiss
+        </button>
+      )}
+    </div>
+  );
 }
 
 function Progress() {
@@ -64,7 +100,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             </button>
           </div>
           <nav className="nav" id="sidenav">
-            {NAV.map((id) => (
+            {[...NAV, ...(me.owner && me.enabled ? (["admin"] as const) : [])].map((id) => (
               <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} aria-label={collapsed ? TITLE[id] : undefined} title={collapsed ? TITLE[id] : undefined}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
                 <span>{TITLE[id]}</span>
@@ -97,6 +133,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
               The backend isn't answering: is <code>npm run dashboard</code> (or <code>cli dashboard</code>) still running?
             </p>
           )}
+          {state && quotaFull(state.dailyVideos) && <QuotaBanner limit={state.dailyVideos.limit ?? 0} onCreate={route.page === "create"} />}
           {state?.waiting && (
             <p className="band waiting" id="waiting" role="status">
               <span>

@@ -195,7 +195,8 @@ export interface Idea {
   id: string;
   date: string;
   text: string;
-  status: "queued" | "making" | "made" | "failed";
+  /** skipped (E24): its scheduled day came after the daily video quota was used up (error: "daily_quota_exceeded"). */
+  status: "queued" | "making" | "made" | "failed" | "skipped";
   added: string;
   runId?: string;
   episode?: string;
@@ -277,8 +278,8 @@ export interface AppState {
   last: { cmd: string; code: number | null; ended: string; log: string } | null;
   /** E17: this user's video waiting for the server (place 1 = next), or null. */
   waiting: Waiting | null;
-  /** E17: new videos made today, and this user's daily limit (null: no limit). */
-  dailyVideos: { made: number; limit: number | null };
+  /** E17/E24: this user's daily video quota (limit null: unlimited, the owner). */
+  dailyVideos: DailyQuota;
   /** E21: the real YouTube connection (a token refresh, checked at most every 15 minutes) for the Profile badge. */
   youtube: { status: YouTubeStatus };
 }
@@ -552,3 +553,59 @@ export interface PublicFeatures {
   /** Where Clone my voice may record to. */
   cloneProviders: ("fish" | "sarvam")[];
 }
+
+// ---------- E24: the daily video quota (issue #25) ----------
+
+/** A user's quota today. The day ends at midnight in the quota's timezone (Asia/Kolkata). */
+export interface DailyQuota {
+  /** New videos started today that count (failed or cancelled ones are refunded). */
+  used: number;
+  /** null: no limit (the owner, or a user marked unlimited). */
+  limit: number | null;
+  remaining: number | null;
+  /** ISO time of the next reset (midnight IST). */
+  resetsAt: string;
+  unlimited: boolean;
+}
+
+/** 429 from POST /api/generate (and any route that starts a new video) when the quota is used up. */
+export interface QuotaExceeded {
+  error: string;
+  code: "DAILY_QUOTA_EXCEEDED";
+  limit: number;
+  used: number;
+  resetsAt: string;
+}
+
+/** GET /api/admin/users (the owner only; 403 for anyone else). */
+export interface AdminUsers {
+  /** The global default (null: none), and the day's timezone. */
+  defaultDaily: number | null;
+  timezone: string;
+  users: AdminUser[];
+  /** The latest changes, newest first (at most 50). */
+  audit: { at: string; by: string; user: string; field: string; from: string; to: string }[];
+}
+export interface AdminUser {
+  userId: string;
+  email: string | null;
+  owner: boolean;
+  used: number;
+  /** What applies now (null: unlimited). */
+  limit: number | null;
+  /** Their own limit; null = the default. */
+  daily: number | null;
+  unlimited: boolean;
+}
+/** POST /api/admin/quota → 200 ApiMessage: change one user's limit (daily: null = the default), unlimited, or reset today. */
+export interface AdminQuotaBody {
+  userId: string;
+  daily?: number | null;
+  unlimited?: boolean;
+  reset?: true;
+}
+/** POST /api/admin/quota/default → 200 ApiMessage: the global default (null: no limit). */
+export interface AdminDefaultBody {
+  defaultDaily: number | null;
+}
+

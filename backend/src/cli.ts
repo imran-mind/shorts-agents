@@ -24,7 +24,8 @@ import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/
 import { ask, claudeLoginHere } from "./lib/llm.ts";
 import { createAuth, login } from "./lib/oauth.ts";
 import { checkKeys, keyReport } from "./lib/keycheck.ts";
-import { jobVideoLimit, limitReached, videosToday } from "./lib/limits.ts";
+import { jobQuota, quotaExceeded } from "./lib/quota.ts";
+import { quotaCommand } from "./quotacmd.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
@@ -98,18 +99,32 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
   replies | analytics | seed | login | telegram-id | check-keys | dashboard
+  quota list|set|reset|default  E24: the daily video quota per user (Admin → Users from the terminal)
   mail-test <email>          send a test email (SMTP_USER + SMTP_PASS in .env: the dashboard's login codes)`;
 
-/** E17: a user's new video past their daily limit stops here (the dashboard says so first). */
+/** E17/E24: a user's new video past their daily quota stops here (the dashboard checks first; this is the last word). */
 function checkDailyLimit(): void {
-  const over = limitReached(videosToday(store.allRuns(), store.today()), jobVideoLimit(process.env));
-  if (over) throw new Error(over);
+  const over = quotaExceeded(jobQuota(store, process.env, new Date()));
+  if (over) throw new Error(over.error);
+}
+
+/** E24: a new video's run starts now (what the daily quota counts, in its timezone). */
+function stampStart(id: string): void {
+  const run = store.runState(id);
+  if (run.startedAt) return;
+  run.startedAt = new Date().toISOString();
+  run.save();
 }
 
 function runId(args: string[]): string {
   const { fresh, topic, layout, writer } = parseRunArgs(args);
-  if (fresh) checkDailyLimit();
   const id = fresh ? newRunId() : currentRunId();
+  // E24: a run that doesn't exist yet is a new video, with or without --new: it counts, so it's checked first.
+  const isNew = fresh || !store.allRuns().includes(id);
+  if (isNew) {
+    checkDailyLimit();
+    stampStart(id);
+  }
   if (layout) {
     // E22: this video's layout; the video step keeps it (a run that already made its video keeps the one it has).
     const run = store.runState(id);
@@ -141,6 +156,7 @@ async function makeVideo(topic: string | undefined): Promise<Made> {
   for (let tries = 0; ; tries++) {
     const id = newRunId();
     try {
+      stampStart(id);
       if (topic) {
         const run = store.runState(id);
         run.requestedTopic = topic;
@@ -408,9 +424,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (other && other.pid !== process.pid) throw new Error(`autorun is already making ${other.date}'s videos (process ${other.pid})`);
       if (!other) writeJSON(lockFile(store.dataDir), { pid: process.pid, date, log: "", started: new Date().toISOString() });
       try {
-        const limit = jobVideoLimit(process.env);
-        const room = limit === null ? undefined : limit - videosToday(store.allRuns(), store.today());
-        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date(), ...(room === undefined ? {} : { room }) });
+        const q = jobQuota(store, process.env, new Date());
+        const room = q.remaining === null ? undefined : q.remaining;
+        const r = await autorun(date, { store, make: makeVideo, log: (l) => console.log(l), now: () => new Date(), notify: (t) => deps.notify!(t), ...(room === undefined ? {} : { room }) });
         if (r.failed) process.exitCode = 1;
       } finally {
         releaseLock(store.dataDir);
@@ -491,6 +507,12 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (!to) throw new Error("Usage: mail-test <email>");
       await sendMail({ to, subject: "Shorts Agent: test email", text: "This is a test from Shorts Agent. Email works: login codes will arrive like this.\n" }, s);
       console.log(`Sent a test email to ${to} from ${s.user}`);
+      return;
+    }
+    case "quota": {
+      // E24: the owner's backup to Admin → Users (npm run quota -- set --email a@b.c --limit 3).
+      const users = opened?.db && loginFromEnv(process.env, opened.db.auth).auth ? usersOf(opened.db) : null;
+      console.log(await quotaCommand(args, users, store, process.env));
       return;
     }
     case "check-keys": {

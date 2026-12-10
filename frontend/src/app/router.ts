@@ -11,6 +11,7 @@ export const PAGES = [
   ["analytics", "Analytics"],
   ["comments", "Comments"],
   ["setup", "Set up connections"],
+  ["admin", "Users"], // E24: the owner only (in the menu only for them; the server checks the role)
 ] as const;
 export type PageId = (typeof PAGES)[number][0];
 export const TITLE: Record<PageId, string> = Object.fromEntries(PAGES) as Record<PageId, string>;

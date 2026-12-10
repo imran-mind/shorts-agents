@@ -38,7 +38,8 @@ import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 import { busyJobs, type Users } from "../lib/users.ts";
-import { dailyVideoLimit, limitReached, videosToday } from "../lib/limits.ts";
+import { audited, limitFor, quotaExceeded, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
+import type { AdminUser, AdminUsers } from "./types.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
@@ -373,9 +374,36 @@ export function createDashboard(deps: ServerDeps): Server {
     for (const line of await syncSaved(store).catch(() => [] as string[])) console.log(`settings (${userId}): ${line}`);
   }
 
-  /** E17: this user's new videos today and their daily limit (null: none). With login off, the one user is the owner. */
-  function dailyOf(c: Ctx): { made: number; limit: number | null } {
-    return { made: videosToday(c.store.allRuns(), localDate(now())), limit: deps.users ? dailyVideoLimit(deps.env, c.owner) : null };
+  /**
+   * E24: a user's quota today. The global default and the timezone are the owner's settings (deps.store); the user's own
+   * limit is in theirs. With login off, the one user is the owner: no limit.
+   */
+  function quotaOf(u: { owner: boolean; store: Store }): Quota {
+    const global = deps.store.cfg().quota;
+    const limit = deps.users ? limitFor(u.owner, u.store.cfg().quota, global, deps.env) : null;
+    return usageOf(u.store, limit, { tz: validTimezone(global.timezone), now: now(), refundFailed: global.refundFailed });
+  }
+
+  /** E24: Admin → Users: every user's usage and limit, the default and the latest changes. */
+  async function adminUsers(): Promise<AdminUsers> {
+    const global = deps.store.cfg().quota;
+    const users: AdminUser[] = [];
+    for (const a of await deps.users!.accounts()) {
+      const u = await deps.users!.forId(a.userId);
+      const q = quotaOf(u);
+      const mine = u.store.cfg().quota;
+      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited });
+    }
+    return { defaultDaily: global.defaultDaily, timezone: validTimezone(global.timezone), users, audit: [...global.audit].reverse().slice(0, 50) };
+  }
+
+  /** E24: records an admin change in the owner's settings (who, what, old → new, when). */
+  async function audit(c: Ctx, user: string, field: string, from: unknown, to: unknown): Promise<void> {
+    const at = now().toISOString();
+    await deps.store.updateConfig((raw) => {
+      const q = ((raw.quota ??= {}) as { audit?: Parameters<typeof audited>[0] });
+      q.audit = audited(q.audit ?? [], { at, by: c.email ?? c.userId, user, field, from: String(from), to: String(to) });
+    });
   }
 
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
@@ -651,7 +679,7 @@ export function createDashboard(deps: ServerDeps): Server {
         const place = line.findIndex((w) => w.c.userId === c.userId);
         const w = line[place];
         const waiting = w ? { cmd: w.cmd, place: place + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
-        const rest = { ...state, secrets, google, ai, job, last, waiting, dailyVideos: dailyOf(c) };
+        const rest = { ...state, secrets, google, ai, job, last, waiting, dailyVideos: quotaOf(c) };
         return void youtubeStatus(c)
           .catch((): YouTubeStatus => "reconnect")
           .then((status) => json(res, 200, { ...rest, youtube: { status } }));
@@ -763,8 +791,8 @@ export function createDashboard(deps: ServerDeps): Server {
             if (writer && needKey(c.env, writer.provider)) return json(res, 400, { error: needKey(c.env, writer.provider) });
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
-            const over = limitReached(dailyOf(c).made, dailyOf(c).limit);
-            if (over) return json(res, 429, { error: over });
+            const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
+            if (over) return json(res, 429, over);
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
             const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : [])], prompt || undefined);
@@ -774,6 +802,62 @@ export function createDashboard(deps: ServerDeps): Server {
               : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (url.pathname.startsWith("/api/admin/")) {
+        // E24: the owner's admin pages: everyone else gets 403, whatever they send.
+        if (!c.owner || !deps.users) return json(res, 403, { error: "Only the owner can do this" });
+        const users = deps.users;
+        if (get && url.pathname === "/api/admin/users") return void adminUsers().then((a) => json(res, 200, a)).catch((e: unknown) => json(res, 500, { error: String(e) }));
+        if (req.method === "POST" && url.pathname === "/api/admin/quota/default") {
+          return void readBody(req)
+            .then(async (body) => {
+              const v = body.defaultDaily;
+              if (v !== null && !(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1000)) return json(res, 400, { error: "The default is a whole number from 0 to 1000, or none" });
+              const before = deps.store.cfg().quota.defaultDaily;
+              await deps.store.updateConfig((raw) => void (((raw.quota ??= {}) as Record<string, unknown>).defaultDaily = v));
+              await audit(c, "everyone", "defaultDaily", before ?? "default", v ?? "none");
+              envs.clear(); // jobs carry the limit: every user's env is rebuilt on their next request
+              return json(res, 200, { message: v === null ? "Saved: no daily limit by default" : `Saved: ${v} video${v === 1 ? "" : "s"} a day by default` });
+            })
+            .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+        }
+        if (req.method === "POST" && url.pathname === "/api/admin/quota") {
+          return void readBody(req)
+            .then(async (body) => {
+              const userId = typeof body.userId === "string" ? body.userId : "";
+              const known = (await users.accounts()).find((a) => a.userId === userId);
+              if (!known) return json(res, 404, { error: "No such user" });
+              const u = await users.forId(userId);
+              const who = known.email ?? userId;
+              const before = u.store.cfg().quota;
+              const said: string[] = [];
+              if ("daily" in body) {
+                const v = body.daily;
+                if (v !== null && !(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1000)) return json(res, 400, { error: "A limit is a whole number from 0 to 1000, or the default" });
+                await u.store.updateConfig((raw) => void (((raw.quota ??= {}) as Record<string, unknown>).daily = v));
+                await audit(c, who, "daily", before.daily ?? "default", v ?? "default");
+                said.push(v === null ? "uses the default" : `${v} a day`);
+              }
+              if ("unlimited" in body) {
+                if (typeof body.unlimited !== "boolean") return json(res, 400, { error: "unlimited is true or false" });
+                const v = body.unlimited;
+                await u.store.updateConfig((raw) => void (((raw.quota ??= {}) as Record<string, unknown>).unlimited = v));
+                await audit(c, who, "unlimited", before.unlimited, v);
+                said.push(v ? "unlimited" : "limited");
+              }
+              if (body.reset === true) {
+                const at = now().toISOString();
+                await u.store.updateConfig((raw) => void (((raw.quota ??= {}) as Record<string, unknown>).resetAt = at));
+                await audit(c, who, "reset", before.resetAt ?? "never", at);
+                said.push("today's usage reset");
+              }
+              if (!said.length) return json(res, 400, { error: "Send daily, unlimited or reset" });
+              envs.delete(userId); // their next job carries the new limit
+              return json(res, 200, { message: `${who}: ${said.join(", ")}` });
+            })
+            .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+        }
+        return json(res, 404, { error: "not found" });
       }
       if (req.method === "POST" && url.pathname === "/api/approve") {
         const ep = url.searchParams.get("ep") ?? "";

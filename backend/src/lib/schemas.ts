@@ -106,6 +106,26 @@ export const configSchema = z.strictObject({
     .strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string(), geminiModel: z.string().default(DEFAULT_GEMINI_MODEL) })
     .default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, geminiModel: DEFAULT_GEMINI_MODEL }),
   limits: z.strictObject({ dailyUsd: z.number().positive().optional() }).optional(),
+  // E24 (issue #25): the beta's daily video quota (lib/quota.ts). Global fields are read from the OWNER's settings only;
+  // `daily`, `unlimited` and `resetAt` are each user's own, changed only by the owner (Admin → Users, `quota set`).
+  quota: z
+    .strictObject({
+      /** Global: videos a day for anyone without their own limit; null = USER_DAILY_VIDEOS, else 1. */
+      defaultDaily: z.int().min(0).max(1000).nullable().default(null),
+      /** Global: where the day starts and ends (midnight). */
+      timezone: z.string().min(1).max(60).default("Asia/Kolkata"),
+      /** Global: a video that failed before it was made (an AI or server error) doesn't use up the day. */
+      refundFailed: z.boolean().default(true),
+      /** Global: who changed what, newest last (the last 200). */
+      audit: z.array(z.strictObject({ at: z.string(), by: z.string(), user: z.string(), field: z.string(), from: z.string(), to: z.string() })).default([]),
+      /** This user's own limit; null = the default. */
+      daily: z.int().min(0).max(1000).nullable().default(null),
+      /** This user has no limit (besides the owner, who never has one). */
+      unlimited: z.boolean().default(false),
+      /** "Reset today's usage": videos started before this time don't count. */
+      resetAt: z.string().nullable().default(null),
+    })
+    .default({ defaultDaily: null, timezone: "Asia/Kolkata", refundFailed: true, audit: [], daily: null, unlimited: false, resetAt: null }),
   ops: z.strictObject({
     runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     tickMinutes: z.number().int().min(5).max(720),
@@ -229,7 +249,7 @@ export const discoveredChannelsSchema = z.array(
 export type DiscoveredChannels = z.infer<typeof discoveredChannelsSchema>;
 
 // ---------- ideas.json: the owner's video ideas, by date ----------
-export const IDEA_STATUSES = ["queued", "making", "made", "failed"] as const;
+export const IDEA_STATUSES = ["queued", "making", "made", "failed", "skipped"] as const; // skipped: E24, the daily quota was used up
 export const ideasSchema = z.array(
   z.object({
     id: z.string(),

@@ -107,7 +107,13 @@ export interface AutorunDeps {
   now: () => Date;
   /** E17: how many more new videos this user may make today (undefined: no limit). */
   room?: number;
+  /** E24: tells the user (Telegram, when set up) that a scheduled video was skipped. */
+  notify?: (text: string) => Promise<void>;
 }
+
+/** E24: the reason a scheduled video was skipped, kept on its idea (the Create page shows it). */
+export const QUOTA_SKIPPED = "daily_quota_exceeded";
+export const skippedText = (title: string) => `Your scheduled video "${title}" was skipped because your daily video quota was reached.`;
 
 /** Makes the videos for `date`, one after another. A failed idea is marked failed and the next one goes on. */
 export async function autorun(date: string, deps: AutorunDeps): Promise<{ made: number; failed: number }> {
@@ -115,14 +121,22 @@ export async function autorun(date: string, deps: AutorunDeps): Promise<{ made: 
   const ops = store.cfg().ops;
   writeJSON(markerPath(store.dataDir), { date, started: deps.now().toISOString() });
 
-  const cap = Math.min(ops.maxPerDay, deps.room ?? Infinity);
-  const { today, moveOn } = pickForDay(store.ideas.get(), date, Math.max(0, cap));
+  const { today: planned, moveOn } = pickForDay(store.ideas.get(), date, ops.maxPerDay);
   if (moveOn.length) {
     store.ideas.set(moveToNextDay(store.ideas.get(), moveOn.map((i) => i.id)));
-    log(`autorun: ${moveOn.length} idea${moveOn.length === 1 ? "" : "s"} over the limit of ${Math.max(0, cap)} moved to the next day`);
+    log(`autorun: ${moveOn.length} idea${moveOn.length === 1 ? "" : "s"} over the limit of ${ops.maxPerDay} a day moved to the next day`);
   }
-  if (cap <= 0) {
-    log("autorun: today's video limit is reached, so no video today");
+  // E24: ideas past the user's daily quota are skipped, not moved: no surprise videos tomorrow; they can plan them again.
+  const room = Math.max(0, deps.room ?? Infinity);
+  const today = planned.slice(0, room);
+  for (const idea of planned.slice(room)) {
+    store.ideas.set(markIdea(store.ideas.get(), idea.id, { status: "skipped", error: QUOTA_SKIPPED }));
+    log(`autorun: skipped "${idea.text}": the daily video quota is used up`);
+    await deps.notify?.(skippedText(idea.text)).catch(() => {});
+  }
+  if (room <= 0) {
+    log("autorun: the daily video quota is used up, so no video today");
+    if (!planned.length) await deps.notify?.(skippedText("an AI-picked topic")).catch(() => {});
     return { made: 0, failed: 0 };
   }
   if (!today.length) {
