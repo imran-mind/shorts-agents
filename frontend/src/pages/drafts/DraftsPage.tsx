@@ -7,6 +7,7 @@ import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
 import { addDays, asDate, dayLabel, money, safeUrl, stepCostLine, took, ymd } from "../../lib/format.ts";
+import { SafetyCard } from "../../ui/SafetyCard.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { otherLayout, ratioOf, relayoutEstimate } from "../../lib/layout.ts";
 import { useFeatures } from "../../app/Features.tsx";
@@ -202,6 +203,7 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
           <span className="tag lbadge" title={d.layout === "desktop" ? "Desktop 16:9" : "Reel 9:16"}>{ratioOf(d.layout)}</span>
           {d.template && <span className="tag tpl-label" title="The template it was made with">{d.template}</span>}
         </p>
+        {d.safety && <SafetyCard s={d.safety} id={`safety-${d.episode}`} />}
         <dl className="dstats">
           <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>
           <div><dt>Made in</dt><dd title={d.estimated ? "From the run log; newer videos are timed exactly" : undefined}>{took(d.makeMs, d.estimated)}</dd></div>

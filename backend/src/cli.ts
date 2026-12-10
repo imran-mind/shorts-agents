@@ -5,6 +5,8 @@ import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
+import * as review from "./agents/review.ts";
+import * as safety from "./agents/safety.ts";
 import { uploadDraft } from "./agents/draft.ts";
 import * as feedback from "./agents/feedback.ts";
 import * as framecheck from "./agents/framecheck.ts";
@@ -52,7 +54,7 @@ import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
 
-const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "style"];
+const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 
 // Each agent is added here by its own story.
@@ -63,6 +65,8 @@ const agents = new Map<string, Agent>([
   ["strategy", (state) => strategy.run(state)],
   ["script", (state) => script.run(state)],
   ["factcheck", (state) => factcheck.run(state)],
+  ["safety", (state) => safety.run(state)], // E28: Monetization Safety
+  ["review", (state) => review.run(state)], // E28: the creator reviews the script
   ["style", (state) => style.run(state)],
   ["video", (state) => video.run(state)],
   ["framecheck", (state) => framecheck.run(state)],
@@ -87,7 +91,7 @@ const LATER = new Map<string, string>();
 const HELP = `Usage: npx tsx src/cli.ts <command>
   status                     what's connected, last run log
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
-  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--run <id>]  full pipeline; resumes from the last finished step
+  run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--angle "text"] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
   tick                       publish approved, replies, analytics (every 30 min)
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
@@ -121,7 +125,7 @@ function stampStart(id: string, template?: string): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer, run: given, template } = parseRunArgs(args);
+  const { fresh, topic, layout, writer, run: given, template, angle } = parseRunArgs(args);
   if (template) {
     const problem = templateProblem(template);
     if (problem) throw new Error(problem);
@@ -134,6 +138,10 @@ function runId(args: string[]): string {
   if (isNew) {
     checkDailyLimit();
     stampStart(id, template);
+    // E28: a video started here (Create or the CLI) waits for the creator's script review when it's on.
+    const started = store.runState(id);
+    started.reviewScript = store.cfg().review.script;
+    started.save();
   } else if (template) {
     // E23: a run that hasn't written its script yet can still take this video's template.
     const run = store.runState(id);
@@ -154,6 +162,13 @@ function runId(args: string[]): string {
     const run = store.runState(id);
     if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to write one with ${writer.provider}:${writer.model}`);
     run.writer = writer;
+    run.save();
+  }
+  if (angle) {
+    // E28: the creator's own angle (Create → Your angle): the script is built around it.
+    const run = store.runState(id);
+    if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to use your angle`);
+    run.angle = angle;
     run.save();
   }
   if (topic) {

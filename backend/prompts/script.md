@@ -9,6 +9,9 @@ Angle: {{angle}}
 The twist (what most viewers get wrong): {{twist}}
 The takeaway (what the viewer must leave with): {{takeaway}}
 
+The creator's own angle (their opinion, experience or story; build the script around it, in their voice, without
+inventing facts about them): {{creator_angle}}
+
 Open with this hook ({{hook_type}}), adapted to the topic. Fill every [slot] with real words; keep its structure:
 {{hook}}
 

@@ -3,6 +3,8 @@ import { parseWriter } from "../lib/args.ts";
 import { videoCounts, videoList } from "./videos.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { templateProblem, templatesList } from "../lib/templates.ts";
+import { channelHealth, editedPct, rescore, safetyView, type SavedSafety } from "../lib/safety.ts";
+import { reviewOf } from "../agents/review.ts";
 import { relayoutProblem } from "../agents/relayout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -40,7 +42,7 @@ import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
 import { busyJobs, type Users } from "../lib/users.ts";
-import { audited, limitFor, quotaExceeded, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
+import { audited, limitFor, quotaExceeded, startOf, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
 import type { AdminUser, AdminUsers } from "./types.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
@@ -314,7 +316,7 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   const out = new Set<SectionId>();
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (["language", "targetSeconds", "renderer", "layout", "category", "template"].includes(k)) out.add("videoSettings");
+    if (["language", "targetSeconds", "renderer", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
     else if (k === "videoModel") out.add("videoModel");
     else out.add("audioSettings");
@@ -729,6 +731,47 @@ export function createDashboard(deps: ServerDeps): Server {
         if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
         return r.ok ? json(res, 202, { message: `Retrying from ${run.failed ?? "where it stopped"}` }) : json(res, 409, { error: r.error });
       }
+      if (req.method === "POST" && url.pathname === "/api/review") {
+        // E28: the creator approves the script (as written or edited); the video is then made from it. An edited
+        // script is fact-checked and safety-checked again first.
+        const id = url.searchParams.get("run") ?? "";
+        if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        return void readBody(req)
+          .then((body) => {
+            const run = c.store.runState(id);
+            if (reviewOf(run)?.status !== "waiting") return json(res, 400, { error: "This video isn't waiting for a script review" });
+            const script = run.script as { lines?: string[]; words?: number } | undefined;
+            const before = script?.lines ?? [];
+            const lines = body.lines === undefined ? before : body.lines;
+            if (!Array.isArray(lines) || lines.length < 1 || lines.length > 40 || lines.some((l) => typeof l !== "string" || !l.trim() || l.length > 300))
+              return json(res, 400, { error: "Send 1 to 40 lines, none empty or over 300 characters" });
+            const after = (lines as string[]).map((l) => l.trim().replace(/\s+/g, " "));
+            const pct = editedPct(before, after);
+            const changed = pct > 0 || after.length !== before.length;
+            if (changed) {
+              run.script = { ...script, lines: after, words: after.join(" ").split(/\s+/).filter(Boolean).length };
+              run.done = run.done.filter((d) => d !== "factcheck" && d !== "safety"); // checked again on the new words
+            }
+            run.review = { status: "approved", at: now().toISOString(), editedPct: pct };
+            const saved = run.safety as SavedSafety | undefined;
+            if (saved && !changed) run.safety = rescore(saved, { angle: typeof run.angle === "string" && !!run.angle, reviewed: true, editedPct: pct });
+            run.note(`review: approved by you${changed ? ` (${pct}% changed: fact-checking it again)` : ""}`);
+            run.save();
+            const r = start(c, "run", ["run", "--run", id]);
+            if (r.ok && r.queued) return json(res, 202, { message: `Approved. Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: changed ? "Approved with your changes: fact-checking them, then making the video" : "Approved: making the video" }) : json(res, 409, { error: r.error });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (get && url.pathname === "/api/health") {
+        // E28: Channel health, from this user's run files (guidance only).
+        const runs = c.store.allRuns().map((id) => c.store.runState(id));
+        const rows = runs
+          .filter((r) => r.script || r.safety)
+          .map((r) => ({ startedAt: startOf(r), safety: safetyView(r), angle: typeof r.angle === "string" && !!r.angle, reviewed: reviewOf(r)?.status === "approved" }));
+        const cfg = c.store.cfg();
+        return json(res, 200, channelHealth(rows, now(), 30, cfg.ops.mode === "scheduled" ? cfg.ops.maxPerDay : 1));
+      }
       if (get && url.pathname === "/api/log") {
         // The live terminal: the dashboard's job, else the scheduled autorun, else the last thing that ran.
         const auto = job ? null : liveLock(c.store.dataDir);
@@ -821,13 +864,16 @@ export function createDashboard(deps: ServerDeps): Server {
             if (body.template !== undefined && (typeof body.template !== "string" || templateProblem(body.template)))
               return json(res, 400, { error: typeof body.template === "string" ? templateProblem(body.template) : "Pick a template from the list" });
             const template = typeof body.template === "string" ? body.template : undefined;
+            // E28: the creator's own angle; one argv item (no shell).
+            const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";
+            if (angle.length > 600) return json(res, 400, { error: "Keep your angle under 600 characters" });
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
             if (over) return json(res, 429, over);
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })

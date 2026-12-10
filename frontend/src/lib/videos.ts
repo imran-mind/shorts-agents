@@ -12,10 +12,10 @@ export const FILTERS: { id: VideoFilter; label: string }[] = [
 
 export const isFilter = (v: string | null): v is VideoFilter => FILTERS.some((f) => f.id === v);
 
-/** The rows a tab shows (In progress includes the queued one). */
+/** The rows a tab shows (In progress includes the queued one and any waiting for a script review). */
 export function filterRows(rows: readonly VideoRow[], f: VideoFilter): VideoRow[] {
   if (f === "all") return [...rows];
-  if (f === "making") return rows.filter((r) => r.state === "making" || r.state === "queued");
+  if (f === "making") return rows.filter((r) => r.state === "making" || r.state === "queued" || r.state === "review"); // E28: review waits for you
   return rows.filter((r) => r.state === f);
 }
 

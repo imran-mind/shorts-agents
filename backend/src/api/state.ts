@@ -1,4 +1,5 @@
 // The dashboard's view of local data: one JSON object for /api/state. Pure reads, no YouTube calls.
+import { safetyView } from "../lib/safety.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tokenFits } from "../lib/oauth.ts";
@@ -217,6 +218,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
   const runs = store.allRuns();
   const id = date && runs.includes(date) ? date : runs.at(-1);
   const run = id ? JSON.parse(JSON.stringify(store.runState(id))) : null; // plain data, no methods
+  if (run?.safety) run.safety = safetyView(run) ?? undefined; // E28: the checklist, not the classifier's raw notes
   const posted = store.posted.get();
   const conn = connections(store.dataDir, env);
   const channel = store.channelStats.get();
@@ -261,6 +263,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       renderers: RENDERERS,
       layout: cfg.video.layout,
       layouts: layoutOptions(),
+      reviewScript: cfg.review.script,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       slots: cfg.publish.schedule,
       timezone: cfg.publish.timezone,

@@ -5,6 +5,8 @@ import { media } from "../../api/client.ts";
 import { fmt, safeUrl } from "../../lib/format.ts";
 import { NODES, type NodeState } from "../../lib/graph.ts";
 import { Button } from "../../ui/Button.tsx";
+import { SafetyCard } from "../../ui/SafetyCard.tsx";
+import { ReviewEditor } from "./ReviewEditor.tsx";
 
 const by = Object.fromEntries(NODES.map((n) => [n.id, n]));
 const STATE: Record<NodeState, string> = { done: "done", running: "running", you: "your turn", failed: "failed" };
@@ -57,7 +59,16 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
       return r.script ? (
         <>
           <H>{r.script.title || "Script"}</H>
-          <ol className="lines" start={0}>{r.script.lines.map((l, i) => <li key={i}>{shown(l)}</li>)}</ol>
+          {r.angle && <p className="small" id="run-angle">Your angle: {r.angle}</p>}
+          {r.safety && <SafetyCard s={r.safety} id="run-safety" open={r.review?.status === "waiting"} />}
+          {r.review?.status === "waiting" && !r.failed ? (
+            <ReviewEditor key={r.date} runId={r.date} lines={r.script.lines} />
+          ) : (
+            <ol className="lines" start={0}>{r.script.lines.map((l, i) => <li key={i}>{shown(l)}</li>)}</ol>
+          )}
+          {r.review?.status === "approved" && (
+            <p className="small" id="run-reviewed">Reviewed by you{r.review.editedPct ? ` (${r.review.editedPct}% changed)` : ""}.</p>
+          )}
           {r.script.hook && <p className="small">Hook template ({r.script.hookType}): {r.script.hook}</p>}
         </>
       ) : null;

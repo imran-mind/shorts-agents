@@ -706,6 +706,7 @@ test("video drafts: the week strip marks days with videos; a day shows its cards
 
   // A phone: the whole week fits, nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator("#drafts .wday").first().scrollIntoViewIfNeeded();
   await expect(page.locator('#drafts [data-day="2026-11-29"]')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -1246,4 +1247,76 @@ test("video templates (E23): category, gallery, detail, default saved; Create ov
   await page.goto("/dashboard/drafts?show=all");
   await expect(page.locator(".tpl-label").first()).toBeVisible();
   await expect(page.getByText("Dark Cinematic Narration").first()).toBeVisible();
+});
+
+test("monetization safety (E28): angle on Create, review the script, safety badge and checklist, channel health, guide", async ({ page }) => {
+  // Create: your angle goes with the video; many videos a day gets the warning.
+  await page.goto("/dashboard/create");
+  await expect(page.locator("#gen-angle")).toBeVisible();
+  let sent: Record<string, unknown> = {};
+  await page.route("**/api/generate", async (route) => {
+    sent = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Waiting in line (1st)", queued: 1 }) });
+  });
+  await page.locator("#gen-prompt").fill("Why passwords leak");
+  await page.locator("#gen-angle").fill("I reused one password for years");
+  await page.locator("#gen-go").click();
+  await expect(page.locator("#gen-msg")).toContainText("Waiting in line");
+  expect(sent.angle).toBe("I reused one password for years");
+  await page.unroute("**/api/generate");
+
+  // Video settings: the review toggle.
+  await page.goto("/dashboard/profile");
+  await expect(page.locator("#set-review")).toBeChecked();
+
+  // Your videos: the waiting one, with Review script.
+  await page.goto("/dashboard/drafts?show=making");
+  const row = page.locator('#vlist .vrow[data-run="2026-12-03-2"]');
+  await expect(row).toContainText("Waiting for your script review");
+  await expect(row.locator(".tag.safety")).toHaveAttribute("data-verdict", "review");
+  await row.getByRole("link", { name: "Review script" }).click();
+  await expect(page).toHaveURL(/run=2026-12-03-2/);
+  await expect(page.locator("#review")).toBeVisible();
+  await expect(page.locator("#run-angle")).toContainText("I reused one password for years");
+  await expect(page.locator("#run-safety .safety-list")).toContainText("The title may read as clickbait");
+  await expect(page.locator("#run-safety .safety-list")).toContainText("Fix: Make sure the video delivers");
+  await expect(page.locator("#review-approve")).toHaveText("Approve script");
+  await page.locator("#review-text").fill("Why do passwords leak?\nSites store them badly, I learned the hard way.\nSo use a password manager.");
+  await expect(page.locator("#review-approve")).toHaveText("Approve with 1 changed line");
+  let body: unknown = null;
+  await page.route("**/api/review?*", async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Approved with your changes: fact-checking them, then making the video" }) });
+  });
+  await page.locator("#review-approve").click();
+  await expect(page.locator("#review-msg")).toContainText("Approved with your changes");
+  expect((body as { lines: string[] }).lines[1]).toBe("Sites store them badly, I learned the hard way.");
+  await page.unroute("**/api/review?*");
+
+  // Draft card: the badge, and the checklist with the guidance line.
+  await page.goto("/dashboard/drafts?ep=e06");
+  const card = page.locator("#safety-e06");
+  await expect(card.locator(".tag.safety")).toContainText("Safe");
+  await card.getByRole("button", { name: "Checklist" }).click();
+  await expect(card).toContainText("No angle of your own");
+  await expect(card).toContainText("YouTube decides monetization");
+
+  // Analytics: channel health.
+  await page.goto("/dashboard/analytics");
+  await expect(page.locator("#health")).toContainText("Channel health");
+  await expect(page.locator("#h-human")).toBeVisible();
+
+  // The guide, in English and Hindi, with YouTube's own pages.
+  await page.locator('#health a[href="/dashboard/guide"]').click();
+  await expect(page.locator("#guide h1")).toHaveText("Monetization guide");
+  await expect(page.locator("#guide-note")).toContainText("YouTube reviews channels");
+  await page.locator("#guide-hi").click();
+  await expect(page.locator("#guide h1")).toHaveText("मॉनेटाइज़ेशन गाइड");
+  await expect(page.locator('#guide-links a[href*="answer/14328491"]')).toBeVisible();
+
+  // Template gallery: the extra-care tip on a sensitive category.
+  await page.goto("/dashboard/create");
+  await page.locator("#gen-tpl-change").click();
+  await page.locator("#gen-tpl-cat").selectOption("finance");
+  await expect(page.locator("#gen-tpl-care")).toContainText("needs extra care");
 });

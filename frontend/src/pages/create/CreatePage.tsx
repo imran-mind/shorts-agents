@@ -42,6 +42,7 @@ export function CreatePage(_: PageProps) {
 
 function MakeNow({ s }: { s: AppState }) {
   const [prompt, setPrompt] = useState("");
+  const [angle, setAngle] = useState(""); // E28: the creator's own take, the main source of originality
   const [note, setNote] = useState<Note>(null);
   // E22: this video's layout, starting from the default in Video settings (a change there moves it, until one is picked here).
   const [picked, setPicked] = useState<VideoLayoutId | null>(null);
@@ -59,8 +60,9 @@ function MakeNow({ s }: { s: AppState }) {
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}) } satisfies GenerateBody);
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}), ...(angle.trim() ? { angle: angle.trim() } : {}) } satisfies GenerateBody);
       setPrompt("");
+      setAngle("");
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
     } catch (x) {
@@ -84,6 +86,9 @@ function MakeNow({ s }: { s: AppState }) {
         </p>
       )}
       <textarea id="gen-prompt" rows={2} maxLength={300} placeholder="What is an AI model, in layman's terms" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <label htmlFor="gen-angle" className="small" style={{ display: "block", marginTop: 10 }}>Your angle (optional)</label>
+      <textarea id="gen-angle" rows={2} maxLength={600} placeholder="Your opinion, an example from your life, or what most videos get wrong about it" value={angle} onChange={(e) => setAngle(e.target.value)} />
+      <p className="small" id="gen-angle-tip">Your own view makes the video yours: original videos are what YouTube pays for.</p>
       {s.profile.layouts.length > 1 && (
         <div className="bar" style={{ marginTop: 8 }}>
           <span className="small" id="gen-layout-h">Layout</span>
@@ -206,6 +211,9 @@ function RunMode({ s }: { s: AppState }) {
           </select>
         </div>
       </div>
+      {o.maxPerDay >= 3 && (
+        <p className="note warn" id="mode-many" role="status">Posting many similar videos daily can risk monetization. Consider fewer, more varied videos.</p>
+      )}
       <p className="small" style={{ marginTop: 10 }}>
         <span id="mode-next">{next}</span> <Msg id="mode-msg" note={note} small={false} />
       </p>

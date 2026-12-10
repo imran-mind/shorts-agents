@@ -9,6 +9,12 @@ import { money } from "../../lib/format.ts";
 import { ratioOf } from "../../lib/layout.ts";
 import { FILTERS, filterRows, startedText, type VideoFilter } from "../../lib/videos.ts";
 import { Button } from "../../ui/Button.tsx";
+import { VERDICT } from "../../lib/safety.ts";
+
+/** E28: the safety verdict on a row (the full checklist is on the draft card). */
+const SafetyTag = ({ v }: { v: NonNullable<VideoRow["safety"]> }) => (
+  <span className={`tag safety ${VERDICT[v].cls}`} data-verdict={v} title="Monetization safety (guidance only)">{VERDICT[v].icon} {VERDICT[v].text}</span>
+);
 
 export function VideoList({ filter, onFilter }: { filter: VideoFilter; onFilter: (f: VideoFilter) => void }) {
   const v = usePolled<VideoListData>("/api/videos", 3000);
@@ -44,6 +50,9 @@ export function VideoList({ filter, onFilter }: { filter: VideoFilter; onFilter:
               ) : (
                 <div className="vopen"><VideoBody r={r} /></div>
               )}
+              {r.state === "review" && (
+                <a className="btn main" href={`/dashboard/runs?run=${encodeURIComponent(r.runId)}&node=script`} data-review={r.runId}>Review script</a>
+              )}
               {r.state === "failed" && <Button action={() => retry(r)} aria-label={`Retry ${r.title}`}>Retry</Button>}
             </li>
           ))}
@@ -67,7 +76,7 @@ function VideoBody({ r }: { r: VideoRow }) {
         <span className="tag lbadge">{ratioOf(r.layout)}</span> {startedText(r.startedAt)}{r.episode ? ` · ${r.episode}` : ""}{r.costUsd ? ` · ${money(r.costUsd)}` : ""}
         {r.template && <> <span className="tag tpl-label">{r.template}</span></>}
       </span>
-      <span className="vstage">{r.state === "completed" ? "Completed" : r.stage}</span>
+      <span className="vstage">{r.state === "completed" ? "Completed" : r.stage}{r.safety && <> <SafetyTag v={r.safety} /></>}</span>
       {(r.state === "making" || r.state === "failed") && (
         <span className="vbar" role="progressbar" aria-label={`${r.title}: ${r.progress}%`} aria-valuenow={r.progress} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${r.progress}%` }} />

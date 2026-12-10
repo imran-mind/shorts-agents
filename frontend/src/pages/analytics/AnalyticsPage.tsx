@@ -1,8 +1,8 @@
 // Analytics: KPIs, views per Short against your normal, what's working, every Short, and what needs you.
 // Read from saved snapshots; this page (and the API) never calls YouTube.
 import { useEffect, useRef, useState } from "react";
-import type { AppState, Kpis, ShortRow } from "@contract";
-import { useAppState } from "../../api/AppState.tsx";
+import type { AppState, ChannelHealth, Kpis, ShortRow } from "@contract";
+import { useAppState, usePolled } from "../../api/AppState.tsx";
 import { chartLayout } from "../../lib/chart.ts";
 import { fmt, safeUrl } from "../../lib/format.ts";
 import type { PageProps } from "../index.ts";
@@ -29,6 +29,7 @@ export function AnalyticsPage(_: PageProps) {
       {S && (
         <>
           <KpiRow K={S.kpis} />
+          <ChannelHealthPanel />
           <div className="chgrid">
             <div className="panel">
               <h3>Views per Short</h3>
@@ -188,5 +189,43 @@ function Rows({ rows }: { rows: ShortRow[] }) {
         );
       })}
     </>
+  );
+}
+
+/** E28: the channel as YouTube's reviewers see it: how often, how similar, how much is the creator's own (guidance only). */
+function ChannelHealthPanel() {
+  const h = usePolled<ChannelHealth>("/api/health", 60_000).data;
+  if (!h) return null;
+  const tile = (id: string, label: string, value: string, cls = "") => (
+    <div className={`kpi ${cls}`} id={id}><span className="small">{label}</span><b>{value}</b></div>
+  );
+  return (
+    <section className="panel" id="health" aria-labelledby="health-h">
+      <h3 id="health-h">Channel health (last {h.days} days)</h3>
+      {h.videos === 0 ? (
+        <p className="small">No videos in the last {h.days} days yet.</p>
+      ) : (
+        <>
+          <div className="health-tiles">
+            {tile("h-perday", "Videos a day", String(h.perDay), h.perDay >= 3 ? "warn" : "")}
+            {tile("h-sim", "Average similarity", h.avgSimilarity === null ? "—" : `${h.avgSimilarity}/100`, (h.avgSimilarity ?? 0) >= 60 ? "warn" : "")}
+            {tile("h-human", "With your own input", `${h.humanInputPct}%`, h.humanInputPct < 50 ? "warn" : "")}
+            {tile("h-high", "High risk", `${h.highRiskPct}%`, h.highRiskPct > 0 ? "bad" : "")}
+          </div>
+          {h.warnings.length > 0 && (
+            <ul className="health-warn" id="h-warnings">
+              {h.warnings.map((w, i) => <li key={i} className="warn">⚠️ {w}</li>)}
+            </ul>
+          )}
+          {h.topRisks.length > 0 && (
+            <>
+              <h4>Most common issues</h4>
+              <ul id="h-risks">{h.topRisks.map((r) => <li key={r.text}>{r.text} <span className="small">· {r.count}</span></li>)}</ul>
+            </>
+          )}
+        </>
+      )}
+      <p className="small">Guidance only: YouTube decides monetization. <a href="/dashboard/guide">Monetization guide</a></p>
+    </section>
   );
 }

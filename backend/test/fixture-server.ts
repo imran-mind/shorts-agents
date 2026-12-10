@@ -107,6 +107,35 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   const failed = store.runState("2026-12-03");
   Object.assign(failed, { done: ["research", "hooks"], failed: "strategy", requestedTopic: "Why DNS breaks", startedAt: "2026-12-03T04:00:00Z", log: ["09:30:00 research: 3 outliers", "09:31:00 strategy FAILED: Claude is overloaded"] });
   failed.save();
+  // E28: a video waiting for the creator's script review (Your videos → Review script; the e2e test approves it).
+  const waiting = store.runState("2026-12-03-2");
+  Object.assign(waiting, {
+    done: ["research", "hooks", "strategy", "script", "factcheck", "safety"],
+    current: "review",
+    requestedTopic: "Why passwords leak",
+    startedAt: "2026-12-03T06:00:00Z",
+    angle: "I reused one password for years",
+    reviewScript: true,
+    topic: { topic: "Why passwords leak" },
+    script: { slug: "password-leaks", title: "Why passwords leak", lines: ["Why do passwords leak?", "Sites store them badly.", "So use a password manager."], words: 13 },
+    review: { status: "waiting", at: "2026-12-03T06:10:00Z" },
+    safety: {
+      verdict: "review", at: "2026-12-03T06:09:00Z",
+      factors: [
+        { id: "originality", level: "ok", text: "Original: unlike your recent videos (12/100)" },
+        { id: "angle", level: "ok", text: "Built around your own angle" },
+        { id: "review", level: "warn", text: "The script wasn't reviewed before the video", fix: "Keep “Review the script before the video” on in Video settings." },
+        { id: "clickbait", level: "warn", text: "The title may read as clickbait", fix: "Make sure the video delivers exactly what the title promises." },
+        { id: "disclosure", level: "ok", text: "AI disclosure will be applied" },
+      ],
+      similarity: { score: 12, closest: null, similarCount: 0, repeats: [] },
+      disclosure: { required: true, reasons: ["the narration is an AI voice (kokoro)"] },
+      classification: { sensitive: "none", givesAdvice: false, distressing: false, clickbait: true, notes: [] },
+      ai: { voice: "synthetic", voiceEngine: "kokoro", visuals: "animated", music: "library", script: "ai-assisted" },
+    },
+    log: ["11:40:00 safety: Review (similarity 12/100; disclosure on)"],
+  });
+  waiting.save();
   // Video drafts: an older finished video, approved and already private on YouTube.
   const older = store.runState("2026-12-02");
   Object.assign(older, {
@@ -117,6 +146,20 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     writer: { provider: "gemini", model: "gemini-3.5-flash-lite" },
     // E23: made with a template (the draft card shows its name).
     template: { id: "dark-cinematic-narration", version: 1, name: "Dark Cinematic Narration", category: "horror", from: "default", config: {} },
+    // E28: its Monetization Safety check (the draft card's badge and checklist).
+    safety: {
+      verdict: "safe", at: "2026-12-02T10:00:00Z",
+      factors: [
+        { id: "originality", level: "ok", text: "Original: unlike your recent videos (8/100)" },
+        { id: "angle", level: "warn", text: "No angle of your own", fix: "Add “Your angle” on Create: an opinion, experience or story." },
+        { id: "review", level: "ok", text: "You reviewed the script" },
+        { id: "disclosure", level: "ok", text: "AI disclosure will be applied" },
+      ],
+      similarity: { score: 8, closest: null, similarCount: 0, repeats: [] },
+      disclosure: { required: true, reasons: ["the narration is an AI voice (kokoro)"] },
+      classification: null,
+      ai: { voice: "synthetic", voiceEngine: "kokoro", visuals: "animated", music: "library", script: "ai-assisted" },
+    },
     costs: [
       { step: "research", usd: 0.02, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },
       { step: "script", usd: 0.004, ms: 1000, provider: "gemini", model: "gemini-3.5-flash-lite" },

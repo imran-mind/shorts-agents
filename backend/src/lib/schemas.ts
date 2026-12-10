@@ -105,6 +105,8 @@ export const configSchema = z.strictObject({
   llm: z
     .strictObject({ provider: z.enum(PROVIDERS), openaiModel: z.string(), geminiModel: z.string().default(DEFAULT_GEMINI_MODEL) })
     .default({ provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, geminiModel: DEFAULT_GEMINI_MODEL }),
+  // E28 (issue #26): the creator reviews (and may edit) each new video's script before its video is made.
+  review: z.strictObject({ script: z.boolean().default(true) }).default({ script: true }),
   // E23 (issue #23): the channel category and the default video template (config/templates.yml); null = none picked.
   template: z
     .strictObject({ category: z.string().max(41).nullable(), id: z.string().max(41).nullable() })
@@ -368,6 +370,15 @@ export const scriptSchema = z.object({
   lines: z.array(z.string()),
 });
 export type ScriptOutput = z.infer<typeof scriptSchema>;
+
+/** E28 (issue #26): the monetization-safety classifier's answer (prompts/safety.md). */
+export const classificationSchema = z.object({
+  sensitive: z.enum(["none", "medical", "financial", "legal", "other"]),
+  givesAdvice: z.boolean(),
+  distressing: z.boolean(),
+  clickbait: z.boolean(),
+  notes: z.array(z.string()).max(6),
+});
 
 export const factcheckSchema = z.object({
   pass: z.boolean(),

@@ -1,4 +1,5 @@
 // Cover + caption agent: title, description, hashtags, tags, pinned comment and the cover line; then the cover still.
+import { DISCLAIMER } from "../lib/safety.ts";
 import { resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
@@ -116,6 +117,10 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   if (!meta) throw new Error(`The title and caption still break the rules after a retry: ${failures.join("; ")}`);
 
   const still = lastJson<{ cover: string; frame: number }>(await deps.exec(process.execPath, ["scripts/cover.mjs", id, String(meta.coverLine)], videoDir));
+  // E28: a sensitive topic (health, money, law) carries the disclaimer in its description; AI help is credited.
+  const sensitive = (state.safety as { classification?: { sensitive?: string } } | undefined)?.classification?.sensitive;
+  const extra = [sensitive && sensitive !== "none" && !meta.description.includes(DISCLAIMER) ? DISCLAIMER : null].filter(Boolean);
+  if (extra.length) meta = { ...meta, description: [meta.description, ...extra].join("\n") };
   state.meta = { ...meta, cover: still.cover, coverFrame: still.frame };
   state.note(`cover: "${meta.title}", cover from line ${meta.coverLine}, ${meta.tags.length} tags`);
 }

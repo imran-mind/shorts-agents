@@ -16,8 +16,9 @@ const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
   drafts: (<><rect x="5" y="2.5" width="14" height="19" rx="3" /><path d="M10.5 9.5v5l4-2.5z" /></>),
   analytics: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   comments: <path d="M4 5h16v11H9l-5 4z" />,
+  guide: <path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6zM8.5 12l2.5 2.5 4.5-5" />,
 };
-const NAV = ["profile", "create", "runs", "drafts", "analytics", "comments"] as const;
+const NAV = ["profile", "create", "runs", "drafts", "analytics", "comments", "guide"] as const;
 /** #17: the phone's bottom tab bar: the four most-used sections; the rest are under More. */
 const TABS = ["create", "runs", "drafts", "profile"] as const;
 const SHORT: Partial<Record<PageId, string>> = { create: "Create", runs: "Generation", drafts: "Drafts", profile: "Profile" };

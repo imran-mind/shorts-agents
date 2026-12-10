@@ -1,5 +1,6 @@
 // `draft <eNN>`: upload an approved episode as a private YouTube video with no publish time (a draft only I can see).
 // It doesn't schedule anything or touch posted.json; the run's publish step is separate. Safe to repeat.
+import { disclosureOfRun } from "../lib/safety.ts";
 import type { Run, Store } from "../lib/store.ts";
 import type { Uploader } from "../lib/youtube.ts";
 import { fullDescription, type Meta } from "./publish.ts";
@@ -41,7 +42,7 @@ export async function uploadPrivate(run: Run, uploader: Uploader, madeForKids: b
       tags: meta.tags,
       publishAt: null,
       madeForKids,
-      syntheticMedia: true,
+      syntheticMedia: disclosureOfRun(run).required, // E28
     });
     d = { youtubeId, at: now.toISOString(), thumbnail: false };
     run.draft = d; // saved at once: a re-run never uploads twice
