@@ -1,5 +1,6 @@
 // Publish: archive the approved episode, then schedule it on YouTube (after the API audit) or
 // write an upload pack and tell me how to upload it by hand.
+import { trackEvent } from "../lib/events.ts";
 import { disclosureLine, disclosureOfRun, type Disclosure } from "../lib/safety.ts";
 import { statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -189,6 +190,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
     }
   }
   state.publish = result;
+  trackEvent("VideoPublished", { episode: id, mode: "pack", layout: typeof state.layout === "string" ? state.layout : "reel" });
   state.note(`publish: upload pack for ${id} (${label}) in ${dir}`);
   await privateCopy(state, deps, id, uploader ?? deps.uploader());
 }
@@ -284,6 +286,7 @@ async function upload(
     }
   }
   state.publish = result;
+  trackEvent("VideoPublished", { episode: typeof state.episode === "string" ? state.episode : undefined, mode: result.mode, layout: typeof state.layout === "string" ? state.layout : "reel" });
 }
 
 /** Only YouTube is built: every other platform in publish.platforms gets a "post by hand" note, once. */

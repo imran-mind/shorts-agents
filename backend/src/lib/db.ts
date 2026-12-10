@@ -1,6 +1,7 @@
 // MongoDB: users, each user's profile + settings, each user's videos (with their file paths), and the login data
 // (auth_users, auth_codes, auth_sessions: hashes only, E13).
 // The ONLY module that imports the driver. Without MONGODB_URI the backend uses config.json (lib/store.ts) instead.
+import { trackEvent } from "./events.ts";
 import { MongoClient, type Collection } from "mongodb";
 import { IMPORTED_BEFORE_VOICE } from "./secrets.ts";
 import type { AuthStore, AuthUserDoc, CodeDoc, SessionDoc } from "./auth.ts";
@@ -279,6 +280,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
           try {
             const id = newUserId();
             await users.insertOne({ _id: id, email, name: "", handle: "", createdAt: now, updatedAt: now });
+            trackEvent("SignupCompleted", { userId: id }); // #22: a new account (internal id only)
             return id;
           } catch (e) {
             const again = await users.findOne({ email }); // two first logins at once: the other one won

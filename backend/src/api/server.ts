@@ -1,4 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { videoCounts, videoList } from "./videos.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
@@ -437,6 +438,7 @@ export function createDashboard(deps: ServerDeps): Server {
       const q = ((raw.quota ??= {}) as { audit?: Parameters<typeof audited>[0] });
       q.audit = audited(q.audit ?? [], { at, by: c.email ?? c.userId, user, field, from: String(from), to: String(to) });
     });
+    trackEvent("QuotaLimitChanged", { userId: c.userId, targetUserId: user.includes("@") ? undefined : user, field, from: String(from), to: String(to) });
   }
 
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
@@ -672,6 +674,7 @@ export function createDashboard(deps: ServerDeps): Server {
       if (url.pathname === "/api/auth/verify") {
         const s = await auth.verify(body.email, body.code, String(req.headers["user-agent"] ?? ""));
         secLog("login.ok", { ip: clientIp(req, trustCf), email: maskEmail(s.email) });
+        trackEvent("LoginSucceeded", { userId: (await ctxFor(s.email)).userId }); // #22
         res.setHeader("set-cookie", setCookie(s.token, s.maxAgeSeconds, String(req.headers.origin ?? "").startsWith("https://")));
         return json(res, 200, { message: "Signed in", email: s.email });
       }
@@ -807,6 +810,7 @@ export function createDashboard(deps: ServerDeps): Server {
               run.done = run.done.filter((d) => d !== "factcheck" && d !== "safety"); // checked again on the new words
             }
             run.review = { status: "approved", at: now().toISOString(), editedPct: pct };
+            trackEvent("ScriptReviewed", { userId: c.userId, runId: id, editedPct: pct });
             const saved = run.safety as SavedSafety | undefined;
             if (saved && !changed) run.safety = rescore(saved, { angle: typeof run.angle === "string" && !!run.angle, reviewed: true, editedPct: pct });
             run.note(`review: approved by you${changed ? ` (${pct}% changed: fact-checking it again)` : ""}`);
@@ -924,7 +928,10 @@ export function createDashboard(deps: ServerDeps): Server {
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
-            if (over) return json(res, 429, over);
+            if (over) {
+              trackEvent("DailyQuotaExceeded", { userId: c.userId, used: over.used, limit: over.limit, source: "on_demand" });
+              return json(res, 429, over);
+            }
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
             const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : [])], prompt || undefined);
@@ -995,6 +1002,7 @@ export function createDashboard(deps: ServerDeps): Server {
         const ep = url.searchParams.get("ep") ?? "";
         if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
         const message = approveLocally(c.store, ep, "dashboard", now());
+        trackEvent("VideoApproved", { userId: c.userId, episode: ep, channel: "dashboard" });
         // Approving continues the run: the tick publishes it.
         const t = start(c, "tick");
         return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
@@ -1154,6 +1162,7 @@ export function createDashboard(deps: ServerDeps): Server {
               raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { id, at, consentAt: at, language: lang } } };
             });
             if (old && old.id !== id) await deleteVoice(p, old.id, { key, fetch: deps.fetch }).catch(() => undefined); // best effort: the new voice is saved
+            trackEvent("VoiceCloneCreated", { userId: c.userId, provider: p, language: lang });
             return json(res, 200, { message: `Your voice is cloned at ${label}: the next new video speaks with it`, at });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }))
@@ -1247,6 +1256,9 @@ export function createDashboard(deps: ServerDeps): Server {
             const off = disabledChoice(input.data);
             if (off) return json(res, 400, { error: off });
             const cfg = await c.store.updateConfig((raw) => applySettings(raw, input.data));
+            // #22 (E26): the channel category and default template picked in Video templates.
+            if (input.data.template !== undefined || input.data.category !== undefined)
+              trackEvent("TemplateSelected", { userId: c.userId, template: cfg.template.id ?? undefined, category: cfg.template.category ?? undefined, scope: "default" });
             return json(res, 200, { message: "Saved: applies to the next new video", language: cfg.language, targetSeconds: cfg.script.targetSeconds, layout: cfg.video.layout });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));

@@ -4,6 +4,7 @@ import { overLimit, runSummary } from "./lib/costs.ts";
 import { ClaudeError, pinWriter } from "./lib/llm.ts";
 import { PROVIDERS, type Provider } from "./lib/schemas.ts";
 import { withLock } from "./lib/lock.ts";
+import { completedEvent, stageEvent } from "./lib/pipelineEvents.ts";
 import type { Run, Store } from "./lib/store.ts";
 
 export type Agent = (state: Run) => Promise<void>;
@@ -66,6 +67,7 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
   run.failed = null;
   run.save();
   const t0 = Date.now();
+  const costFrom = run.costs.length; // #22: this stage's cost lines start here
   try {
     const agent = deps.agents.get(step);
     if (!agent) throw new Error(`the "${step}" agent isn't built yet (see backlog.md)`);
@@ -79,18 +81,22 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
     run.current = null;
     addTiming(run, step, t0);
     run.mark(step);
+    stageEvent(run, step, "ok", Date.now() - t0, costFrom);
+    if (completedEvent(run)) run.save();
     return true;
   } catch (e) {
     run.current = null;
     if (e instanceof Paused) {
       addTiming(run, step, t0); // an edit's re-render is time spent making the video
       run.note(`${step}: waiting: ${e.message}`);
+      stageEvent(run, step, "paused", Date.now() - t0, costFrom);
       return false;
     }
     run.failed = step;
     // Agents log the cost of calls that succeed; a failed call's cost arrives on the error.
     if (e instanceof ClaudeError) run.addCost(e.usage.usd, e.usage.ms, step, e.usage);
     run.note(`${step} FAILED: ${message(e)}`);
+    stageEvent(run, step, "failed", Date.now() - t0, costFrom, message(e));
     process.exitCode = 1;
     try {
       await deps.notify?.(failureText(step, message(e), run.date));

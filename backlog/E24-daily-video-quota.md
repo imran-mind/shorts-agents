@@ -40,6 +40,6 @@ Status: done (2026-12-10) · Depends on: S24.1
 - [x] The CLI as a backup: `npm run quota -- list`, `npm run quota:set -- --email a@b.c --limit 3|default|unlimited`, `npm run quota -- reset --email …`, `npm run quota -- default 2|none`.
 
 ### S24.6 Observability
-Status: todo · Depends on: issue #22 (New Relic)
-- [ ] `DailyQuotaExceeded` (source: on_demand / scheduled), `QuotaLimitChanged`, and `quotaUsed` / `quotaLimit` on `VideoGenerationStarted`, once New Relic is set up (#22). Until then the audit log and the run logs show it.
+Status: done (2026-12-10) · Depends on: issue #22 (New Relic)
+- [x] `DailyQuotaExceeded` (source: on_demand / scheduled), `QuotaLimitChanged`, and `quotaUsed` / `quotaLimit` on `VideoGenerationStarted` (E30, `lib/events.ts`); sent once the owner sets the New Relic keys.
 - Open: the scheduler page doesn't yet warn ahead of time that a planned day may fall past the quota (the skip and its notice cover it).

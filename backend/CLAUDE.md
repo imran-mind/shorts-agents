@@ -67,6 +67,8 @@ src/
     features.ts          # E21: config/features.yml: load + validate, pick/resolve (never a turned-off model), syncSaved, publicFeatures
     ratelimit.ts         # #24: per-address sliding-window limits (all requests, writes, sign-in); 429 + Retry-After
     seclog.ts            # #24: security events as JSON lines (masked emails; never codes, tokens or keys); publicError()
+    events.ts            # #22: trackEvent() + CATALOG: New Relic custom events by fetch (off without keys; never PII or user content)
+    pipelineEvents.ts    # #22: a run's stage, outcome and cost events
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
@@ -165,6 +167,8 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Login (E13)**: with `deps.auth` set (MongoDB + SMTP), every route except `/api/auth/*` needs a session: a new route goes in `routes()` in `server.ts`, behind the check, never in `authRoutes()` unless it is part of signing in. Never store, log or return a code or session token in plain text (hashes only); never put the SMTP password in an error.
 - **Security (#24)**: the client's address is `clientIp()` (never a raw header); log security events with `secLog()`, never a code, token, key or whole email; a 500 in production shows `publicError()`; every response gets `SECURITY_HEADERS`; a new route is covered by the per-address limits automatically. `docs/security/audit-report.md` is the findings list: add to it when you find or fix one.
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
+
+- **Events (#22)**: business and pipeline moments go through `trackEvent()` with a name and attributes from `CATALOG` in `lib/events.ts` (add new ones there and to `docs/observability/events.md`); internal ids only, never emails, prompts, scripts or keys.
 
 ## Code style
 

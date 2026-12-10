@@ -2,6 +2,7 @@
 // ask()  -> lean call that returns schema-valid data (no tools unless listed)
 // work() -> agentic call with file tools in a working folder
 // Both stream Claude's events (stream-json), so every tool call shows in Live logs as it happens (lib/live.ts).
+import { trackEvent } from "./events.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { basename } from "node:path";
 import { tmpdir } from "node:os";
@@ -148,9 +149,11 @@ export async function ask<T>(
   for (const [i, w] of chain.entries()) {
     try {
       const r = await askWith(w.provider as WriterProvider, w.model, prompt, schema, jsonSchema, env, opts);
+      trackEvent("LlmCall", { provider: w.provider, model: w.model, label: opts.label, durationMs: r.usage.ms, costUsd: r.usage.usd, ok: true, fallback: i > 0 });
       return { data: r.data, usage: { ...r.usage, usd: r.usage.usd + spent.usd, ms: r.usage.ms + spent.ms, ...(i > 0 ? { fallback: true } : {}) } };
     } catch (e) {
       if (!(e instanceof ClaudeError)) throw e;
+      trackEvent("LlmCall", { provider: w.provider, model: w.model, label: opts.label, durationMs: e.usage.ms, costUsd: e.usage.usd, ok: false, fallback: i > 0 });
       spent.usd += e.usage.usd;
       spent.ms += e.usage.ms;
       const next = chain[i + 1];
@@ -200,6 +203,8 @@ async function askWith<T>(
       return { data: r.data, usage: { ...r.usage, usd: r.usage.usd + spent.usd, ms: r.usage.ms + spent.ms, model } };
     } catch (e) {
       if (!(e instanceof ClaudeError)) throw e;
+      // #22: every failed attempt (a retry or a fallback follows, or the step fails).
+      trackEvent("LlmCall", { provider, model, label: opts.label, durationMs: e.usage.ms, costUsd: e.usage.usd, ok: false, fallback: false });
       spent.usd += e.usage.usd;
       spent.ms += e.usage.ms;
       const wait = retryWaits[attempt];
@@ -270,8 +275,14 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
     ...(opts.disallowedTools?.length ? ["--disallowedTools", opts.disallowedTools.join(",")] : []),
   ];
   for (const dir of opts.addDirs ?? []) args.push("--add-dir", dir);
-  const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label, opts.env);
-  return { text: reply.result ?? "", usage: { ...usage, model } };
+  try {
+    const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label, opts.env);
+    trackEvent("LlmCall", { provider: "claude", model, label: opts.label, durationMs: usage.ms, costUsd: usage.usd, ok: true, fallback: false });
+    return { text: reply.result ?? "", usage: { ...usage, model } };
+  } catch (e) {
+    if (e instanceof ClaudeError) trackEvent("LlmCall", { provider: "claude", model, label: opts.label, durationMs: e.usage.ms, costUsd: e.usage.usd, ok: false, fallback: false });
+    throw e;
+  }
 }
 
 /** The text step on OpenAI or (E21) Gemini: JSON in the step's schema, web search when the step lists WebSearch; one retry on a bad answer. */

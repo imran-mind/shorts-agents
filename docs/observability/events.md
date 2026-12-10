@@ -1,0 +1,29 @@
+# Event catalog (#22)
+
+All events come from the **backend** (the source of truth) through `trackEvent()` in `backend/src/lib/events.ts`. Every event carries `eventType`, `timestamp`, `env` (`prod` / `dev`, from `NEW_RELIC_ENV` or `NODE_ENV`), `service` (`NEW_RELIC_SERVICE`, default `gosocial`), `appVersion` (`APP_VERSION`, when set) and `userId`, the **internal** id (`owner`, `u-…`): never an email or a name. Any attribute that isn't listed below is dropped before sending, and strings are cut at 256 characters. Prompts, scripts, titles, topics, angles, emails and keys are never sent.
+
+| Event | Sent from | Attributes |
+|---|---|---|
+| `SignupCompleted` | `lib/db.ts`: the first sign-in of a new email | — |
+| `LoginSucceeded` | `api/server.ts`: `/api/auth/verify` | `newUser` (not set yet) |
+| `VideoGenerationStarted` | `cli.ts`: a new run (Create, CLI or a scheduled day) | `runId`, `firstVideo`, `quotaUsed`, `quotaLimit`, `layout`, `language`, `template`, `category`, `writerProvider`, `writerModel`, `hasAngle`, `reviewScript`, `scheduled` |
+| `VideoStageCompleted` | `pipeline.ts`: every step as it ends | `runId`, `stage`, `status` (`ok` / `failed` / `paused`), `durationMs`, `costUsd`, `provider`, `model`, `fallback` |
+| `VideoGenerationFailed` | `pipeline.ts`: a step failed | `runId`, `stage`, `error` (first line, 200 characters) |
+| `VideoGenerationCompleted` | `pipeline.ts`: once, when the cover step is done (the video is made) | `runId`, `durationMs` (sum of step times), `costUsd`, `layout`, `language`, `template`, `category`, `safety` |
+| `VideoCostRecorded` | with `VideoGenerationCompleted` | `runId`, `totalUsd`, `researchUsd`, `scriptUsd`, `factcheckUsd`, `safetyUsd`, `videoUsd`, `otherUsd`, `calls` |
+| `ScriptReviewed` | `/api/review` (E28) | `runId`, `editedPct` |
+| `VideoApproved` | `/api/approve` | `runId`, `episode`, `channel` |
+| `VideoPublished` | `agents/publish.ts` | `episode`, `mode` (`upload` / `pack`), `layout` |
+| `VoiceCloneCreated` | `/api/voice/clone` | `provider`, `language` |
+| `DailyQuotaExceeded` | `/api/generate` refused by the daily quota, or a scheduled idea skipped (E24) | `used`, `limit`, `source` (`on_demand` / `scheduled`) |
+| `QuotaLimitChanged` | Admin → Users (E24) | `field`, `from`, `to` (`targetUserId` when it is an id, never an email) |
+| `TemplateSelected` | Video templates → Save (E26) | `template`, `category`, `scope` (`default`) |
+| `LlmCall` | `lib/llm.ts`: every AI call and every failed attempt | `provider`, `model`, `label` (the step's short label, e.g. "writing the script"), `durationMs`, `costUsd`, `ok`, `fallback` |
+
+## Adding an event
+
+1. Add its name and allowed attributes to `CATALOG` in `lib/events.ts` (no PII, no user content).
+2. Call `trackEvent("Name", { … })` where it happens. It never throws, and it does nothing when New Relic is off.
+3. Add a row here, and a widget or alert in `deploy/newrelic/` if it needs one.
+
+Not sent yet: `LandingPageView` and `SignupStarted` (browser: they need the Browser agent), `AvatarCreated` (#14), `RecordingUploaded` (#16), and the subscription events (there is no billing yet).
