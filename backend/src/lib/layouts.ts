@@ -19,6 +19,8 @@ export type Layout = {
   height: number;
   /** The settings card's preview frame. */
   frame: "phone" | "monitor";
+  /** YouTube shows it as a Short (vertical): its caption carries #shorts and its links are /shorts/ links. */
+  short: boolean;
   /** Where it fits best (labels on the settings card). */
   platforms: string[];
   /**
@@ -45,6 +47,7 @@ export const LAYOUTS: Record<LayoutId, Layout> = {
     width: 1080,
     height: 1920,
     frame: "phone",
+    short: true,
     platforms: ["YouTube Shorts", "Instagram Reels", "TikTok"],
     // Captions sit in the lower middle: above the Shorts/Reels title and username area, art above them;
     // the side margin keeps text clear of the right-hand action buttons.
@@ -60,6 +63,7 @@ export const LAYOUTS: Record<LayoutId, Layout> = {
     width: 1920,
     height: 1080,
     frame: "monitor",
+    short: false,
     platforms: ["YouTube", "LinkedIn", "Websites"],
     // Captions in the lower third, bottom centre; wider art area above them.
     safe: { artTop: 110, artBottom: 830, captionTop: 860, captionBottom: 1030, margin: 120, overlayTop: 48 },

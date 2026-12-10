@@ -85,3 +85,30 @@ test("cover writes the metadata and renders the cover from the chosen line, with
   const meta = s.state.meta as Meta & { cover: string; coverFrame: number };
   assert.deepEqual([meta.title, meta.cover, meta.coverFrame], [GOOD.title, "C:/video/out/e02-cover.jpg", 333]);
 });
+
+test("S22.8: a 16:9 video is not a Short — no #shorts is required, and none is allowed", () => {
+  const desk = { ...GOOD, hashtags: ["#jwt", "#webdev", "#security"] };
+  assert.deepEqual(checkMeta(desk, LINES, NO_GUIDE, false), []);
+  assert.deepEqual(checkMeta(desk, LINES, NO_GUIDE, true), ["hashtags must include #shorts"]);
+  assert.deepEqual(checkMeta({ ...desk, hashtags: ["#jwt", "#webdev", "#Short"] }, LINES, NO_GUIDE, false), ["this is a 16:9 video, not a Short: no #shorts hashtag"]);
+  // tidyMeta drops it (and a "shorts" search tag) without a retry; a reel keeps it.
+  const t = tidyMeta({ ...GOOD, hashtags: ["#shorts", "#jwt", "#webdev", "#node"], tags: [...GOOD.tags, "Shorts"] }, false);
+  assert.deepEqual(t.hashtags, ["#jwt", "#webdev", "#node"]);
+  assert.ok(!t.tags.includes("shorts"));
+  assert.ok(tidyMeta(GOOD).hashtags.includes("#shorts"));
+});
+
+test("S22.8: the cover step of a 16:9 run asks for a regular video and posts without #shorts", async (t) => {
+  const s = setup(t, [{ ...GOOD, hashtags: ["#shorts", "#jwt", "#webdev", "#node"] }]);
+  s.state.layout = "desktop";
+  await run(s.state, s.deps);
+  assert.equal(s.prompts.length, 1); // #shorts is tidied away, no retry
+  assert.match(s.prompts[0] ?? "", /one regular YouTube video \(horizontal, 16:9; not a Short\)/);
+  assert.match(s.prompts[0] ?? "", /Never #shorts/);
+  assert.deepEqual((s.state.meta as Meta).hashtags, ["#jwt", "#webdev", "#node"]);
+  // A reel run still asks for #shorts.
+  const r = setup(t, [GOOD]);
+  await run(r.state, r.deps);
+  assert.match(r.prompts[0] ?? "", /one YouTube Short \(vertical, 9:16\)/);
+  assert.match(r.prompts[0] ?? "", /one of them #shorts/);
+});

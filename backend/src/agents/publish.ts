@@ -15,6 +15,8 @@ import { uploadPrivate } from "./draft.ts";
 import { markMade } from "./strategy.ts";
 import { blobFromEnv, type BlobStore } from "../lib/blob.ts";
 import { BLOB_TMP, coverOf, mp4Of } from "../lib/videofiles.ts";
+import { LAYOUTS } from "../lib/layouts.ts";
+import { runLayout } from "../lib/settings.ts";
 
 export interface Meta {
   title: string;
@@ -43,7 +45,7 @@ export const fullDescription = (meta: Meta) => [meta.description.trim(), meta.ha
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /** upload-pack.txt: everything to paste into YouTube Studio, in upload order. */
-export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: Date; timezone: string; madeForKids: boolean }): string {
+export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: Date; timezone: string; madeForKids: boolean; short?: boolean }): string {
   return [
     `UPLOAD PACK · ${o.episode}`,
     `Video: ${basename(o.mp4)}`,
@@ -59,7 +61,7 @@ export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: 
     "TAGS (Show more → Tags)",
     o.meta.tags.join(", "),
     "",
-    `THUMBNAIL: ${o.meta.cover ? basename(o.meta.cover) : "(none)"} (only if Studio offers it for Shorts)`,
+    `THUMBNAIL: ${o.meta.cover ? basename(o.meta.cover) : "(none)"}${o.short === false ? "" : " (only if Studio offers it for Shorts)"}`,
     `AUDIENCE: ${o.madeForKids ? "Yes, it's made for kids" : "No, it's not made for kids"}`,
     "ALTERED OR SYNTHETIC CONTENT: Yes (the voice is AI-generated)",
     "",
@@ -167,7 +169,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   if (cfg.publish.auditPassed) state.note("publish: publish.auditPassed is true but there's no YouTube login (run `login`); making an upload pack instead");
 
   const pack = join(dir, "upload-pack.txt");
-  writeFileSync(pack, packText({ episode: id, meta, mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids }));
+  writeFileSync(pack, packText({ episode: id, meta, mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids, short: LAYOUTS[runLayout(state, cfg)].short }));
   const result: PublishState = { mode: "pack", postAt: postAt.toISOString(), archive: dir, pack, youtubeId: mine?.youtubeId, notified: previous?.notified };
   if (!result.notified) {
     const tg = deps.tg();
@@ -217,6 +219,9 @@ export function youtubeIdFrom(input: string): string | null {
   const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/|\/video\/)([\w-]{11})(?![\w-])/.exec(s);
   return m?.[1] ?? null;
 }
+
+/** A video's link: a /shorts/ link for a Short, a watch link for a 16:9 video (S22.8). */
+export const videoLink = (youtubeId: string, short: boolean): string => (short ? `https://youtube.com/shorts/${youtubeId}` : `https://youtube.com/watch?v=${youtubeId}`);
 
 /** The `posted` command: records the YouTube ID of an episode I uploaded by hand. */
 export function recordPosted(store: Pick<Store, "posted">, episode: string, link: string): string {
@@ -270,7 +275,7 @@ async function upload(
     const tg = deps.tg();
     if (tg.configured()) {
       try {
-        await tg.notify(`Scheduled: ${o.meta.title} · ${o.label}\nhttps://youtube.com/shorts/${youtubeId}`);
+        await tg.notify(`Scheduled: ${o.meta.title} · ${o.label}\n${videoLink(youtubeId, LAYOUTS[runLayout(state, cfg)].short)}`);
         result.notified = true;
       } catch (e) {
         state.note(`publish: Telegram send failed (${e instanceof Error ? e.message : e})`);
