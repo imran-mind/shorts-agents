@@ -2,7 +2,8 @@
 import { resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
-import { settingsOf } from "../lib/settings.ts";
+import { runLayout, settingsOf } from "../lib/settings.ts";
+import { LAYOUTS } from "../lib/layouts.ts";
 import { metaSchema, scriptSchema, savedTopicSchema, type Meta } from "../lib/schemas.ts";
 import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -12,8 +13,14 @@ export const MAX_TITLE = 60;
 /** Acronyms allowed in capitals anywhere; the script's own capitalised words are allowed too. */
 const ACRONYMS = new Set(["API", "APIS", "JWT", "SQL", "HTTP", "HTTPS", "CSS", "HTML", "AI", "ML", "URL", "JSON", "DNS", "CPU", "GPU", "RAM", "AWS", "CI", "CD", "UI", "UX", "ID", "OK", "JS", "TS", "SDK", "CLI", "OS", "DB", "REST", "MERN", "TCP", "IP", "SSH", "XSS", "CORS", "OAUTH", "DSA", "FAANG", "IDE"]);
 
-/** Every rule the metadata breaks; empty when it passes. */
-export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string; link: string }): string[] {
+/** #shorts and its spellings: a 16:9 video isn't a Short, so it never carries one (E22). */
+const SHORTS_TAG = /^#shorts?$/i;
+
+/**
+ * Every rule the metadata breaks; empty when it passes. `short`: a vertical Short (must carry #shorts); a 16:9 video
+ * (S22.8) must not, since YouTube doesn't show it as a Short and the tag would mislabel it.
+ */
+export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string; link: string }, short = true): string[] {
   const failures: string[] = [];
   const title = meta.title.trim();
   if (!title) failures.push("title is empty");
@@ -28,7 +35,9 @@ export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string;
   if (meta.hashtags.length < 3 || meta.hashtags.length > 5) failures.push(`${meta.hashtags.length} hashtags; use 3 to 5`);
   const badTags = meta.hashtags.filter((h) => !/^#[\p{L}\p{N}_]+$/u.test(h));
   if (badTags.length) failures.push(`hashtags must be # plus one word: ${badTags.join(", ")}`);
-  if (!meta.hashtags.some((h) => h.toLowerCase() === "#shorts")) failures.push("hashtags must include #shorts");
+  if (short && !meta.hashtags.some((h) => h.toLowerCase() === "#shorts")) failures.push("hashtags must include #shorts");
+  if (!short && meta.hashtags.some((h) => SHORTS_TAG.test(h))) failures.push("this is a 16:9 video, not a Short: no #shorts hashtag");
+  if (!short && meta.tags.some((t) => /^shorts?$/i.test(t))) failures.push('this is a 16:9 video, not a Short: no "shorts" tag');
 
   if (meta.tags.length < 8 || meta.tags.length > 12) failures.push(`${meta.tags.length} tags; use 8 to 12`);
   if (meta.tags.join(",").length > 450) failures.push("tags are too long together (YouTube allows about 500 characters)");
@@ -42,14 +51,16 @@ export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string;
   return failures;
 }
 
-/** Tidies what doesn't need a retry: spaces, tag case, duplicate tags. */
-export function tidyMeta(meta: Meta): Meta {
+/** Tidies what doesn't need a retry: spaces, tag case, duplicate tags; on a 16:9 video (`short` false), #shorts goes. */
+export function tidyMeta(meta: Meta, short = true): Meta {
+  const hashtags = [...new Set(meta.hashtags.map((h) => h.trim().replace(/^#?/, "#")))];
+  const tags = [...new Set(meta.tags.map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean))];
   return {
     ...meta,
     title: meta.title.trim().replace(/\s+/g, " "),
     description: meta.description.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n"),
-    hashtags: [...new Set(meta.hashtags.map((h) => h.trim().replace(/^#?/, "#")))],
-    tags: [...new Set(meta.tags.map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean))],
+    hashtags: short ? hashtags : hashtags.filter((h) => !SHORTS_TAG.test(h)),
+    tags: short ? tags : tags.filter((t) => !/^shorts?$/.test(t)),
     pinnedComment: meta.pinnedComment.trim(),
   };
 }
@@ -71,8 +82,12 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   const guide = { keyword: cfg.reply.guideKeyword, link: cfg.reply.guideLink };
   const past = deps.store.posted.get().slice(-6).map((p) => `- ${p.title}`);
 
+  // S22.8: a 16:9 video is a regular YouTube video, not a Short.
+  const short = LAYOUTS[runLayout(state, cfg)].short;
   const vars = {
     language: settingsOf(state, cfg).language,
+    video_kind: short ? "one YouTube Short (vertical, 9:16)" : "one regular YouTube video (horizontal, 16:9; not a Short)",
+    hashtag_rule: short ? "3 to 5, each starting with #, one of them #shorts." : "3 to 5, each starting with #. Never #shorts or #short: this video is not a Short.",
     script_title: script.title,
     topic: topic.success ? topic.data.topic : script.title,
     twist: topic.success ? topic.data.twist : "(see the script)",
@@ -89,8 +104,8 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { data, usage } = await deps.ask(prompt("caption", { ...vars, retry }), metaSchema, { model: cfg.models.text, label: "writing the title, caption and tags" });
     state.addCost(usage.usd, usage.ms, "cover", usage.provider);
-    const tidy = tidyMeta(data);
-    failures = checkMeta(tidy, script.lines, guide);
+    const tidy = tidyMeta(data, short);
+    failures = checkMeta(tidy, script.lines, guide, short);
     if (!failures.length) {
       meta = tidy;
       break;

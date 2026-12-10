@@ -55,5 +55,7 @@ Status: todo · Depends on: S22.3
 - [ ] Optional: "Export both formats" makes a second render linked to the same draft.
 
 ### S22.8 Publishing a 16:9 video as a regular YouTube video
-Status: todo · Depends on: S22.2
-- [ ] A 16:9 video's title, hashtags and caption don't claim it is a Short (today the caption rules require `#shorts`), and its cover is a 16:9 thumbnail.
+Status: done (2026-12-10) · Depends on: S22.2
+- [x] A 16:9 video's title, hashtags and caption don't claim it is a Short: the caption prompt asks for a regular YouTube video and never #shorts; `checkMeta` refuses #shorts/#short (a reel still must have #shorts) and `tidyMeta` drops it, and a "shorts" search tag, without a retry. Each layout says whether it is a Short (`short` in `lib/layouts.ts`).
+- [x] Its cover is a 16:9 thumbnail (the cover still comes from the episode's own composition).
+- [x] Its links are watch links (`videoLink`), and its upload pack doesn't say "Shorts".

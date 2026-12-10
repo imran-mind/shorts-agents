@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { packText, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
+import { packText, videoLink, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import { markMade } from "../src/agents/strategy.ts";
 import type { Telegram } from "../src/lib/telegram.ts";
@@ -100,6 +100,11 @@ test("youtubeIdFrom understands the usual link shapes", () => {
     assert.equal(youtubeIdFrom(l), "dQw4w9WgXcQ", l);
   assert.equal(youtubeIdFrom("https://youtu.be/short"), null);
   assert.match(packText({ episode: "e01", meta: META, mp4: "x.mp4", postAt: NOW, timezone: "Asia/Kolkata", madeForKids: true }), /Yes, it's made for kids/);
+  // S22.8: a 16:9 video's pack doesn't talk about Shorts; its link is a watch link.
+  assert.match(packText({ episode: "e01", meta: META, mp4: "x.mp4", postAt: NOW, timezone: "Asia/Kolkata", madeForKids: false }), /only if Studio offers it for Shorts/);
+  assert.doesNotMatch(packText({ episode: "e01", meta: META, mp4: "x.mp4", postAt: NOW, timezone: "Asia/Kolkata", madeForKids: false, short: false }), /Shorts/);
+  assert.equal(videoLink("abcDEF12345", true), "https://youtube.com/shorts/abcDEF12345");
+  assert.equal(videoLink("abcDEF12345", false), "https://youtube.com/watch?v=abcDEF12345");
 });
 
 // ---------- After the audit: upload ----------
