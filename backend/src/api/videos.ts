@@ -8,7 +8,7 @@ import { snapshotOf } from "../lib/templates.ts";
 import { startOf } from "../lib/quota.ts";
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
-export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover"] as const;
+export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style", "video", "framecheck", "cover"] as const;
 
 /** What each step is doing, for the card ("Writing the script…"). */
 export const STAGE_TEXT: Record<string, string> = {
@@ -17,6 +17,8 @@ export const STAGE_TEXT: Record<string, string> = {
   strategy: "Picking the topic",
   script: "Writing the script",
   factcheck: "Fact-checking",
+  safety: "Checking monetization safety",
+  review: "Waiting for your script review",
   style: "Picking a style",
   video: "Building the video",
   framecheck: "Checking frames and rendering",
@@ -25,7 +27,7 @@ export const STAGE_TEXT: Record<string, string> = {
   publish: "Posting",
 };
 
-export type VideoState = "queued" | "making" | "completed" | "failed";
+export type VideoState = "queued" | "making" | "review" | "completed" | "failed";
 
 export interface VideoRow {
   runId: string;
@@ -49,6 +51,8 @@ export interface VideoRow {
   error?: string;
   /** E23: the template's name; null before templates. */
   template?: string | null;
+  /** E28: the Monetization Safety verdict, once checked. */
+  safety?: "safe" | "review" | "high" | null;
 }
 
 /** Where one run is. `making`: a job of this user is making this run now. */
@@ -68,6 +72,7 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
     startedAt: startOf(run).toISOString(),
     costUsd: Math.round(run.costUsd * 100) / 100,
     template: snapshotOf(run)?.name ?? null,
+    safety: (run.safety as { verdict?: "safe" | "review" | "high" } | undefined)?.verdict ?? null,
   };
   if (mp4 && episode) return { ...base, state: "completed", stage: null, step: null, progress: 100, draft: statusOf(run) };
   const next = MAKING.find((s) => !done.has(s)) ?? null;
@@ -76,6 +81,9 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
     const step = run.current ?? next;
     return { ...base, state: "making", step, stage: step ? `${STAGE_TEXT[step] ?? step}…` : "Starting…", progress, draft: null };
   }
+  // E28: stopped for the creator's script review (not a failure).
+  if (!run.failed && (run.review as { status?: string } | undefined)?.status === "waiting")
+    return { ...base, state: "review", step: "review", stage: "Waiting for your script review", progress, draft: null };
   // Not being made and no video: it failed (or stopped) at its first unfinished step.
   const step = run.failed ?? next;
   const last = run.log.findLast((l) => / FAILED: /.test(l));
@@ -121,7 +129,7 @@ export function videoList(runs: RunData[], o: { active: boolean; now: Date; days
 export function videoCounts(rows: readonly VideoRow[]): Record<"all" | "making" | "completed" | "failed", number> {
   return {
     all: rows.length,
-    making: rows.filter((r) => r.state === "making" || r.state === "queued").length,
+    making: rows.filter((r) => r.state === "making" || r.state === "queued" || r.state === "review").length,
     completed: rows.filter((r) => r.state === "completed").length,
     failed: rows.filter((r) => r.state === "failed").length,
   };

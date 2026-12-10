@@ -2,6 +2,7 @@
 // cards (an animated style preview, name, description, tags, 9:16/16:9 badges, languages, Popular/New, warnings),
 // and a detail view with what the template controls and "Use this template". Used by Video settings (the default)
 // and Create (one video). The previews are drawn in CSS from the template's scene style: no video files to load.
+import { SENSITIVE_TIP, isSensitiveCategory } from "../lib/safety.ts";
 import { useState } from "react";
 import type { TemplatesList, VideoTemplate } from "@contract";
 import { categoryText, countLine, fitWarnings, galleryOf, ratios, searchCategories } from "../lib/templates.ts";
@@ -48,6 +49,7 @@ export function TemplateGallery({ list, id, category, onCategory, selected, onUs
         </select>
         {cat && <p className="small" id={`${id}-cat-about`}>{cat.description}{cat.own === 0 ? " Styles made for it are coming; the ones for every channel work now." : ""}</p>}
       </div>
+      {isSensitiveCategory(category) && <p className="note warn" id={`${id}-care`}>{SENSITIVE_TIP}</p>}
       <p className="small" id={`${id}-count`}>{countLine(shown.length, cat)}</p>
       {detail && <Detail t={detail} id={id} selected={selected === detail.id} warnings={fitWarnings(detail, layout, language)} onUse={onUse} onClose={() => setOpen(null)} />}
       <ul className="tgrid" id={`${id}-grid`}>

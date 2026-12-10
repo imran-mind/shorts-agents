@@ -1,5 +1,6 @@
 // Publish: archive the approved episode, then schedule it on YouTube (after the API audit) or
 // write an upload pack and tell me how to upload it by hand.
+import { disclosureLine, disclosureOfRun, type Disclosure } from "../lib/safety.ts";
 import { statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { archiveEpisode } from "../lib/archive.ts";
@@ -45,7 +46,7 @@ export const fullDescription = (meta: Meta) => [meta.description.trim(), meta.ha
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /** upload-pack.txt: everything to paste into YouTube Studio, in upload order. */
-export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: Date; timezone: string; madeForKids: boolean; short?: boolean }): string {
+export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: Date; timezone: string; madeForKids: boolean; short?: boolean; disclosure?: Disclosure }): string {
   return [
     `UPLOAD PACK · ${o.episode}`,
     `Video: ${basename(o.mp4)}`,
@@ -63,7 +64,7 @@ export function packText(o: { episode: string; meta: Meta; mp4: string; postAt: 
     "",
     `THUMBNAIL: ${o.meta.cover ? basename(o.meta.cover) : "(none)"}${o.short === false ? "" : " (only if Studio offers it for Shorts)"}`,
     `AUDIENCE: ${o.madeForKids ? "Yes, it's made for kids" : "No, it's not made for kids"}`,
-    "ALTERED OR SYNTHETIC CONTENT: Yes (the voice is AI-generated)",
+    disclosureLine(o.disclosure ?? { required: true, reasons: ["the voice is AI-generated"] }), // E28: this video's own decision
     "",
     "4. SCHEDULE",
     `${slotLabel(o.postAt, o.timezone)} (${o.timezone}) = ${o.postAt.toISOString()}`,
@@ -169,7 +170,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
   if (cfg.publish.auditPassed) state.note("publish: publish.auditPassed is true but there's no YouTube login (run `login`); making an upload pack instead");
 
   const pack = join(dir, "upload-pack.txt");
-  writeFileSync(pack, packText({ episode: id, meta, mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids, short: LAYOUTS[runLayout(state, cfg)].short }));
+  writeFileSync(pack, packText({ episode: id, meta, mp4, postAt, timezone: cfg.publish.timezone, madeForKids: cfg.publish.madeForKids, short: LAYOUTS[runLayout(state, cfg)].short, disclosure: disclosureOfRun(state) }));
   const result: PublishState = { mode: "pack", postAt: postAt.toISOString(), archive: dir, pack, youtubeId: mine?.youtubeId, notified: previous?.notified };
   if (!result.notified) {
     const tg = deps.tg();
@@ -253,7 +254,7 @@ async function upload(
       tags: o.meta.tags,
       publishAt: o.postAt,
       madeForKids: cfg.publish.madeForKids,
-      syntheticMedia: true, // the voice is AI-generated
+      syntheticMedia: disclosureOfRun(state).required, // E28: decided per video by the safety step (old videos: yes)
     });
     // Recorded at once: a crash after this never uploads the episode again.
     const posted = deps.store.posted.get();

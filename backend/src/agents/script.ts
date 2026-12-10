@@ -1,5 +1,7 @@
 // Script agent: writes today's script from the topic and a proven hook, checked in code.
 import { snapshotOf, templateRules } from "../lib/templates.ts";
+import { SIMILAR_AT, similarityNote, similarityTo } from "../lib/safety.ts";
+import { pastVideos } from "./safety.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { scriptSchema, savedTopicSchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
@@ -30,7 +32,8 @@ export const retryNote = (failures: string[], previous: ScriptOutput) =>
   ].join("\n");
 
 export interface ScriptDeps {
-  store: Pick<Store, "cfg" | "hookBank" | "lessons">;
+  /** E28: allRuns/runState (when given) compare the draft with the creator's recent videos. */
+  store: Pick<Store, "cfg" | "hookBank" | "lessons"> & Partial<Pick<Store, "allRuns" | "runState">>;
   ask: typeof ask;
   random?: () => number;
 }
@@ -64,7 +67,12 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
     lessons: lessonLines(store.lessons.get()),
     // E23: the video's template (its snapshot); a video from before E23 has none.
     template_rules: templateRules(snapshotOf(state)),
+    // E28: the creator's own angle (Create → Your angle), the heart of the script when given.
+    creator_angle: typeof state.angle === "string" && state.angle.trim() ? state.angle.trim() : "(none given: use the strategy's angle)",
   };
+  // E28: the creator's recent videos, so a draft that copies one is rewritten once.
+  const past = store.allRuns && store.runState ? pastVideos(store.allRuns().map((id) => store.runState!(id)), state.date) : [];
+  let similarRetried = false;
   const limits = shape;
 
   let retry = "";
@@ -77,6 +85,14 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
     state.addCost(usage.usd, usage.ms, "script", usage);
     const script = { ...data, slug: data.slug.trim(), title: data.title.trim(), lines: data.lines.map((l) => l.trim()) };
     failures = checkScript(script, limits);
+    const similar = similarityTo({ title: script.title, lines: script.lines }, past);
+    if (failures.length === 0 && similar.score >= SIMILAR_AT && !similarRetried) {
+      similarRetried = true;
+      attempt--; // a rewrite for originality doesn't use up a rules retry
+      state.note(`script: too similar to "${similar.closest?.title}" (${similar.score}/100): writing it fresh`);
+      retry = similarityNote(similar);
+      continue;
+    }
     if (failures.length === 0) {
       state.script = { ...script, hook: hook.hook, hookType: hook.type, words: totalWords(script.lines) };
       state.note(`script: "${script.title}", ${script.lines.length} lines, ${totalWords(script.lines)} words (hook: ${hook.type})`);

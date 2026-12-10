@@ -100,7 +100,52 @@ export interface RunView {
   approval?: Approval;
   draft?: { youtubeId: string; at: string; thumbnail: boolean };
   publish?: { mode: "upload" | "pack"; postAt: string; archive: string; pack?: string; youtubeId?: string; thumbnail?: boolean; notified?: boolean };
+  /** E28: the creator's own angle (Create → Your angle). */
+  angle?: string;
+  /** E28: the script review: waiting for the creator, or approved (with how much they changed). */
+  review?: { status: "waiting" | "approved"; at: string; editedPct?: number };
+  /** E28: the Monetization Safety check. */
+  safety?: SafetyView;
   [step: string]: unknown;
+}
+
+// ---------- E28: monetization-safe content (issue #26) ----------
+
+export type SafetyVerdict = "safe" | "review" | "high";
+/** One line of the safety checklist: ok ✅, warn ⚠️ or risk ⛔, with a fix. */
+export interface SafetyFactor {
+  id: string;
+  level: "ok" | "warn" | "risk";
+  text: string;
+  fix?: string;
+}
+export interface SafetyView {
+  verdict: SafetyVerdict;
+  factors: SafetyFactor[];
+  similarity?: { score: number; closest: { runId: string; title: string; score: number } | null; similarCount: number; repeats: string[] };
+  disclosure?: { required: boolean; reasons: string[] };
+  at?: string;
+}
+/** POST /api/review?run=<runId>: approve the script (edited lines optional) → 202 ApiMessage; the video is made. */
+export interface ReviewBody {
+  lines?: string[];
+}
+/** GET /api/health: the channel as YouTube sees it, from the last 30 days of videos (guidance only). */
+export interface ChannelHealth {
+  days: number;
+  videos: number;
+  perDay: number;
+  /** 0–100, the average similarity score of checked videos; null when none was checked. */
+  avgSimilarity: number | null;
+  /** 0–100: videos with the creator's angle or a reviewed script. */
+  humanInputPct: number;
+  /** 0–100: videos rated High risk. */
+  highRiskPct: number;
+  safePct: number;
+  /** Plain warnings ("Posting many similar videos daily can risk monetization…"). */
+  warnings: string[];
+  /** The most common reasons for warnings, most frequent first. */
+  topRisks: { text: string; count: number }[];
 }
 
 export interface Profile {
@@ -137,6 +182,8 @@ export interface Profile {
   /** E22: the default layout of new videos, and every layout on offer (the settings cards and the per-video toggle). */
   layout: VideoLayoutId;
   layouts: readonly VideoLayoutOption[];
+  /** E28: new videos from Create wait for the creator's script review. */
+  reviewScript: boolean;
   schedule: string;
   slots: string[];
   timezone: string;
@@ -345,6 +392,8 @@ export interface DraftItem {
   layout: VideoLayoutId;
   /** E23: the name of the template it was made with; null before templates. */
   template?: string | null;
+  /** E28: the Monetization Safety check (null for videos from before it). */
+  safety?: SafetyView | null;
   /** E23: each step's cost and the model that did it ("Haiku 5.5"; null on older runs); fallback = another AI answered. */
   costs: { step: string; usd: number; model: string | null; fallback: boolean }[];
   /** E23: the AI chosen on Create for this video ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
@@ -375,6 +424,8 @@ export interface GenerateBody {
   writer?: { provider: string; model: string };
   /** E23: this video's template (Create → Template → Change); omitted = the user's default. */
   template?: string;
+  /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
+  angle?: string;
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {
@@ -425,6 +476,8 @@ export interface SettingsBody {
   /** E21: Gemini's model, and the Claude model that builds the video. A turned-off choice → 400. */
   geminiModel?: string;
   videoModel?: string;
+  /** E28: review each new video's script before its video is made. */
+  reviewScript?: boolean;
   /** E23: the channel category and the default template (GET /api/templates); null clears. */
   category?: string | null;
   template?: string | null;
@@ -627,7 +680,8 @@ export interface VideoRow {
   layout: VideoLayoutId;
   /** ISO time it started. */
   startedAt: string;
-  state: "queued" | "making" | "completed" | "failed";
+  /** E28: "review" = waiting for the creator's script review. */
+  state: "queued" | "making" | "review" | "completed" | "failed";
   /** "Writing the script…", "Failed at fact-checking", "Queued (#2)"; null when completed. */
   stage: string | null;
   step: string | null;
@@ -640,6 +694,8 @@ export interface VideoRow {
   error?: string;
   /** E23: the template it was made with (its name), null for a video from before templates. */
   template?: string | null;
+  /** E28: the Monetization Safety verdict, null before the check ran. */
+  safety?: SafetyVerdict | null;
 }
 /** GET /api/videos → every video started in the last 30 days, newest first, with the filter counts. */
 export interface VideoList {

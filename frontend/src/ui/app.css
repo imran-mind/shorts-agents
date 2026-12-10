@@ -607,3 +607,24 @@ button:active:not(:disabled),a.btn:active{transform:translateY(1px)}
   .week .wrow>button{width:44px;height:44px}
   .dcard .meta,.vmeta{overflow-wrap:anywhere}
 }
+
+/* E28 (issue #26): monetization safety, the script review, channel health, the guide */
+.note{margin:10px 0;padding:10px 12px;border-radius:10px;border:1.5px solid currentColor;font-size:14px;line-height:1.45}
+.note.warn{background:#fff8e1;color:#7a5200}
+.tag.safety{border-color:currentColor;margin-left:4px}
+.tag.safety.ok{color:#0a7a3d}.tag.safety.warn{color:#9a6700}.tag.safety.bad{color:#b42318}
+.safety-card{margin:8px 0;padding:8px 10px;border:1.5px dashed var(--soft);border-radius:10px}
+.safety-card .bar{gap:6px;flex-wrap:wrap}
+button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;font-weight:600;cursor:pointer;color:inherit;min-height:0}
+.safety-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;font-size:14px}
+.safety-list li[data-level=risk]{color:#b42318}
+.review textarea{width:100%;font:inherit;font-size:15px;line-height:1.5}
+.health-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:8px 0}
+.health-tiles .kpi.warn b{color:#9a6700}.health-tiles .kpi.bad b{color:#b42318}
+.health-tiles .kpi{font-weight:400}
+.health-warn{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
+#health{margin:14px 0}
+.guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:14px 0}
+.guide-grid ul,#guide-links ul{margin:6px 0 0;padding-left:18px;line-height:1.55}
+#guide .bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#gen-angle{width:100%}

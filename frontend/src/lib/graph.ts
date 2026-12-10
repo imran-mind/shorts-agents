@@ -100,6 +100,8 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
     else if (a.status === "approved") st.approval = "done";
     else if (a.status === "rejected") st.approval = "failed";
   }
+  // E28: the script waits for the creator's review (a "your turn" on the script step).
+  if (r.review?.status === "waiting" && !r.failed) st.script = "you";
   const p = S.stores.posted.find((x) => x.episode === r.episode);
   if (p?.verdict) {
     st.analytics = "done";
@@ -119,6 +121,7 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.hooks) sub.hooks = `${Array.isArray(r.hooks) ? r.hooks.length : 0} hooks`;
   if (r.topic) sub.strategy = r.topic.topic;
   if (r.script?.lines) sub.script = `${r.script.lines.length} lines${r.script.words ? `, ${r.script.words} words` : ""}`;
+  if (r.review?.status === "waiting" && !r.failed) sub.script = "waiting for your review";
   if (r.factcheck) sub.factcheck = r.factcheck.pass ? `passed, ${(r.factcheck.sources ?? []).length} sources` : `${(r.factcheck.flags ?? []).length} flags`;
   if (r.style) sub.style = r.style;
   if (r.video) sub.video = `${r.episode ?? ""} · ${Math.round(r.video.duration ?? 0)} s`;

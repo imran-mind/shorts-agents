@@ -8,7 +8,7 @@ const shot = (name: string) => join(test.info().project.outputDir, "screens", `$
 
 const SESSION = "e2e-fixture-session-token-0123456789abcdef";
 const PUBLIC = ["/", "/login", "/signup", "/privacy", "/terms"];
-const DASH = ["profile", "create", "runs", "drafts", "analytics", "comments", "admin"].map((p) => `/dashboard/${p}`);
+const DASH = ["profile", "create", "runs", "drafts", "analytics", "comments", "guide", "admin"].map((p) => `/dashboard/${p}`);
 const WIDTHS = [360, 375, 390, 430, 768, 1024, 1280];
 
 async function signIn(page: Page, baseURL: string) {
@@ -91,7 +91,7 @@ test("phone: a bottom tab bar and a top bar instead of the sidebar; More opens a
 test("phone: tap targets are at least 44 px and inputs 16 px (no iOS zoom)", async ({ page, baseURL }) => {
   await signIn(page, baseURL!);
   await page.setViewportSize({ width: 375, height: 800 });
-  for (const path of ["/dashboard/create", "/dashboard/profile", "/dashboard/drafts", "/dashboard/runs", "/dashboard/admin", "/dashboard/comments"]) {
+  for (const path of ["/dashboard/create", "/dashboard/profile", "/dashboard/drafts", "/dashboard/runs", "/dashboard/admin", "/dashboard/comments", "/dashboard/guide"]) {
     await page.goto(path);
     await expect(page.locator(".page")).toBeVisible();
     await page.waitForTimeout(300);

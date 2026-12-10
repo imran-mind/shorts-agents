@@ -55,13 +55,14 @@ src/
   tick.ts                # the 30-min job: Telegram decisions, publish, replies, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
-    research.ts hooks.ts strategy.ts script.ts factcheck.ts style.ts
+    research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts relayout.ts
     replies.ts analytics.ts feedback.ts edit.ts
   lib/
     llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)
     openai.ts            # E16: the text steps on the OpenAI Responses API (fetch): JSON schema, web search, cost from tokens
     gemini.ts            # E21: the text steps on Gemini generateContent (fetch): JSON schema, Google Search, cost from tokens
+    safety.ts            # E28 (issue #26): similarity to the creator's videos, the safety verdict + fixes, disclosure, channel health (guidance only)
     templates.ts         # E23 (issue #23): config/templates.yml: categories + versioned video templates, the run snapshot, precedence, the script prompt's style block
     features.ts          # E21: config/features.yml: load + validate, pick/resolve (never a turned-off model), syncSaved, publicFeatures
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)

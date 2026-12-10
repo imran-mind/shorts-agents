@@ -1,0 +1,68 @@
+// E28 (issue #26): the Monetization Safety step, after the fact check. Compares the script with the creator's recent
+// videos (in code), classifies it for sensitive advice, distressing content and clickbait (one cheap AI call),
+// records what AI the video uses and whether YouTube's altered/synthetic disclosure applies, and saves the verdict
+// with its reasons and fixes (run.safety). Guidance only: it never blocks the video.
+import { ask } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import { classificationSchema, scriptSchema, type Config, type RunData } from "../lib/schemas.ts";
+import { shown } from "../lib/scriptCheck.ts";
+import { disclosureFor, safetyOf, similarityTo, type AiUse, type PastVideo } from "../lib/safety.ts";
+import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
+
+/** The creator's other videos that have a script, oldest first. */
+export function pastVideos(runs: readonly RunData[], except: string): PastVideo[] {
+  return runs
+    .filter((r) => r.date !== except)
+    .flatMap((r) => {
+      const s = scriptSchema.safeParse(r.script);
+      if (!s.success) return [];
+      const extra = r.script as { hookType?: string };
+      const video = r.video as { music?: string | null; style?: string } | undefined;
+      return [{ runId: r.date, title: s.data.title, lines: s.data.lines, hookType: extra.hookType, music: video?.music ?? null, style: typeof r.style === "string" ? r.style : undefined }];
+    })
+    .sort((a, b) => a.runId.localeCompare(b.runId, "en", { numeric: true }));
+}
+
+/** What AI a video made with these settings uses. */
+export function aiUseOf(cfg: Pick<Config, "video">): AiUse {
+  const v = cfg.video;
+  const cloned = (v.engine === "fish" && !!v.clones.fish) || (v.engine === "sarvam" && !!v.clones.sarvam && (v.sarvamVoice === "clone" || v.sarvamHinglishVoice === "clone"));
+  return { voice: cloned ? "cloned" : "synthetic", voiceEngine: v.engine, visuals: "animated", music: "library", script: "ai-assisted" };
+}
+
+export interface SafetyDeps {
+  store: Pick<Store, "cfg" | "allRuns" | "runState">;
+  ask: typeof ask;
+}
+
+export async function run(state: Run, deps: SafetyDeps = { store: defaultStore, ask }): Promise<void> {
+  const cfg = deps.store.cfg();
+  const parsed = scriptSchema.safeParse(state.script);
+  if (!parsed.success) throw new Error("No script in this run yet: run `step script` first");
+  const script = parsed.data;
+  const past = pastVideos(deps.store.allRuns().map((id) => deps.store.runState(id)), state.date);
+  const similarity = similarityTo({ title: script.title, lines: script.lines, hookType: (state.script as { hookType?: string }).hookType }, past);
+
+  const { data: classification, usage } = await deps.ask(
+    prompt("safety", { title: script.title, script: script.lines.map((l, i) => `${i}: ${shown(l)}`).join("\n") }),
+    classificationSchema,
+    { model: cfg.models.text, label: "checking monetization safety" },
+  );
+  state.addCost(usage.usd, usage.ms, "safety", usage);
+
+  const ai = aiUseOf(cfg);
+  const disclosure = disclosureFor(ai);
+  const review = state.review as { status?: string; editedPct?: number } | undefined;
+  const { verdict, factors } = safetyOf({
+    similarity,
+    angle: typeof state.angle === "string" && state.angle.trim().length > 0,
+    reviewed: review?.status === "approved",
+    editedPct: review?.editedPct ?? 0,
+    classification,
+    disclosure,
+    aiPersona: true, // every narration today is an AI voice (a cloned one too); the Recording Studio (#16) changes this
+  });
+  state.safety = { verdict, factors, similarity, classification, ai, disclosure, at: new Date().toISOString() };
+  const label = verdict === "safe" ? "Safe" : verdict === "review" ? "Review" : "High risk";
+  state.note(`safety: ${label} (similarity ${similarity.score}/100${classification.sensitive !== "none" ? `, ${classification.sensitive} topic` : ""}; disclosure ${disclosure.required ? "on" : "off"})`);
+}

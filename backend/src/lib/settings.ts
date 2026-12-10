@@ -68,6 +68,8 @@ export const settingsInputSchema = z
     // E21: Gemini, and the model that builds the video (Claude).
     geminiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gemini-3.5-flash-lite").optional(),
     videoModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
+    // E28: review each new video's script before its video is made.
+    reviewScript: z.boolean().optional(),
     // E23: the channel category and the default video template (config/templates.yml); null clears.
     category: z.string().refine((v) => isCategory(v), "pick a category from the list").nullable().optional(),
     template: z.string().refine((v) => templateProblem(v) === null, "pick a template from the list (coming-soon ones can't be picked yet)").nullable().optional(),
@@ -124,6 +126,7 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.geminiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), geminiModel: input.geminiModel };
   if (input.claudeModel) raw.models = { ...(raw.models as object), text: input.claudeModel, research: input.claudeModel };
   if (input.videoModel) raw.models = { ...(raw.models as object), video: input.videoModel };
+  if (input.reviewScript !== undefined) raw.review = { ...(raw.review as object | undefined), script: input.reviewScript };
   const template = { category: null, id: null, ...(raw.template as object | undefined) };
   if (input.category !== undefined) raw.template = { ...template, category: input.category };
   if (input.template !== undefined) raw.template = { ...template, ...(raw.template as object | undefined), id: input.template };

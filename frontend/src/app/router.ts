@@ -10,6 +10,7 @@ export const PAGES = [
   ["drafts", "Video drafts"],
   ["analytics", "Analytics"],
   ["comments", "Comments"],
+  ["guide", "Monetization guide"], // E28 (issue #26)
   ["setup", "Set up connections"],
   ["admin", "Users"], // E24: the owner only (in the menu only for them; the server checks the role)
 ] as const;

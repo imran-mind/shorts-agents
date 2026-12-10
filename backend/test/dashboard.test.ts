@@ -321,6 +321,87 @@ test("videos (E25): each started video with its own state; Retry goes on with th
   s.children.at(-1)!.emit("exit", 0);
 });
 
+test("script review and channel health (E28): approve as written or edited; health from the run files", async (t) => {
+  const s = await setup(t);
+  const H = { "x-shorts-dashboard": "1", "content-type": "application/json" };
+  const review = (id: string, body: unknown, h: Record<string, string> = H) => fetch(`${s.base}/api/review?run=${id}`, { method: "POST", headers: h, body: JSON.stringify(body) });
+  const run = s.store.runState("2026-12-04-5");
+  Object.assign(run, {
+    done: ["research", "hooks", "strategy", "script", "factcheck", "safety"],
+    current: "review",
+    failed: null,
+    angle: "I lost a day to a DNS typo",
+    script: { slug: "dns", title: "DNS", lines: ["What is DNS?", "It's the phone book.", "Now you know DNS."], words: 9 },
+    review: { status: "waiting", at: "2026-12-04T10:00:00Z" },
+    safety: {
+      verdict: "review", at: "x", factors: [{ id: "review", level: "warn", text: "Not reviewed yet" }],
+      similarity: { score: 10, closest: null, similarCount: 0, repeats: [] }, disclosure: { required: true, reasons: ["AI voice"] },
+      classification: { sensitive: "none", givesAdvice: false, distressing: false, clickbait: false, notes: [] },
+      ai: { voice: "synthetic", script: true, visuals: "generated" },
+    },
+  });
+  run.save();
+
+  // The list shows it waiting for you (under In progress).
+  const list = (await (await fetch(`${s.base}/api/videos`)).json()) as { videos: { runId: string; state: string; safety: string | null }[] };
+  assert.deepEqual(list.videos.filter((v) => v.runId === "2026-12-04-5").map((v) => [v.state, v.safety]), [["review", "review"]]);
+
+  assert.equal((await review("2026-01-01", {})).status, 404);
+  // Approved as written: nothing is checked again, and the safety score counts the review.
+  assert.equal((await review("2026-12-04-5", {})).status, 202);
+  assert.equal(s.spawned.at(-1), "run --run 2026-12-04-5");
+  const after = s.store.runState("2026-12-04-5");
+  assert.deepEqual([(after.review as { status: string; editedPct: number }).status, (after.review as { editedPct: number }).editedPct], ["approved", 0]);
+  assert.equal(after.done.includes("safety"), true);
+  const factor = (after.safety as { factors: { id: string; level: string }[] }).factors.find((f) => f.id === "review");
+  assert.equal(factor?.level, "ok");
+  s.children.at(-1)!.emit("exit", 0);
+
+  // Health: one video with the creator's angle and review.
+  const h = (await (await fetch(`${s.base}/api/health`)).json()) as { videos: number; humanInputPct: number };
+  assert.ok(h.videos >= 1);
+  assert.ok(h.humanInputPct > 0);
+});
+
+test("script review (E28): an edited script is checked again; a bad body or a run not waiting is refused", async (t) => {
+  const s = await setup(t);
+  const H = { "x-shorts-dashboard": "1", "content-type": "application/json" };
+  const review = (body: unknown, h: Record<string, string> = H) => fetch(`${s.base}/api/review?run=2026-12-04-5`, { method: "POST", headers: h, body: JSON.stringify(body) });
+  const run = s.store.runState("2026-12-04-5");
+  Object.assign(run, {
+    done: ["research", "hooks", "strategy", "script", "factcheck", "safety"],
+    failed: null,
+    script: { slug: "dns", title: "DNS", lines: ["What is DNS?", "It's the phone book.", "Now you know DNS."], words: 9 },
+    review: { status: "waiting", at: "2026-12-04T10:00:00Z" },
+  });
+  run.save();
+  assert.equal((await review({ lines: [] })).status, 400);
+  assert.equal((await review({ lines: ["ok", ""] })).status, 400);
+  assert.equal((await review({ lines: ["x".repeat(301)] })).status, 400);
+  assert.equal((await review({ lines: ["What is DNS?"] }, { "content-type": "application/json" })).status, 403);
+
+  const r = await review({ lines: ["What is DNS, really?", "It's  the internet's phone book.", "Now you know DNS."] });
+  assert.equal(r.status, 202);
+  assert.equal(s.spawned.at(-1), "run --run 2026-12-04-5");
+  const after = s.store.runState("2026-12-04-5");
+  assert.deepEqual((after.script as { lines: string[] }).lines, ["What is DNS, really?", "It's the internet's phone book.", "Now you know DNS."]);
+  assert.equal((after.review as { status: string }).status, "approved");
+  assert.ok(((after.review as { editedPct: number }).editedPct ?? 0) > 0);
+  assert.deepEqual(after.done, ["research", "hooks", "strategy", "script"]); // fact-checked and safety-checked again
+  s.children.at(-1)!.emit("exit", 0);
+
+  // Not waiting any more: refused.
+  assert.equal((await review({})).status, 400);
+});
+
+test("channel health (E28): GET /api/health counts the last 30 days of checked videos", async (t) => {
+  const s = await setup(t);
+  const h = (await (await fetch(`${s.base}/api/health`)).json()) as { days: number; videos: number; warnings: string[]; humanInputPct: number };
+  assert.equal(h.days, 30);
+  assert.equal(typeof h.videos, "number");
+  assert.ok(Array.isArray(h.warnings));
+});
+
 test("readLogFrom: from an offset, at most the last 64 KB, and again from 0 when the log got shorter", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "shorts-log-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
