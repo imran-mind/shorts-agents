@@ -287,3 +287,8 @@ sections:
     # E34 (issue #46): Download on finished videos: the video, its cover and ready-to-paste YouTube and Instagram
     # text (title, description, tags, caption, hashtags) for creators who upload by hand, and its API routes.
     visible: true
+  linkedin:
+    # E35/E36 (issues #49, #50): the platform picker after sign-in and the LinkedIn posts workspace (profile from the
+    # LinkedIn PDF, calendar, AI drafts, approval email, hand-off) and its API routes. Needs MongoDB. false = sign-in
+    # opens the Shorts studio as before.
+    visible: false

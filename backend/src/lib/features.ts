@@ -13,7 +13,7 @@ import { FISH_MODEL_IDS, SARVAM_MODEL, VOICE_ENGINE_IDS, CLONE_PROVIDERS, type C
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "videoModel", "telegramBot", "channelProfile", "posting",
   "commentReplies", "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
-  "downloadPack",
+  "downloadPack", "linkedin",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */

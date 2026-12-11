@@ -91,7 +91,7 @@ test("routes: signed in, /login goes to the dashboard; old #/ addresses and unkn
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
   await page.goto("/login");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator("#crumbs")).toBeVisible();
+  await expect(page.locator("#picker")).toBeVisible(); // E35: the platform picker
   await page.goto("/#/profile?youtube=connected");
   await expect(page).toHaveURL(/\/dashboard\/profile\?youtube=connected$/);
   await expect(page.locator("#pv")).toBeVisible();

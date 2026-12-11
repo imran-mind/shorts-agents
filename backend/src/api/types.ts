@@ -603,7 +603,7 @@ export interface AuthSignedIn extends ApiMessage {
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
   | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
-  | "editingStyle" | "recordingStudio" | "downloadPack";
+  | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {

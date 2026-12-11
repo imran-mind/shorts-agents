@@ -7,7 +7,7 @@ import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
 import { AuthGate } from "./Auth.tsx";
 import { FeaturesProvider, useFeatures } from "./Features.tsx";
-import { go, navigate, useRoute, type PageId } from "./router.ts";
+import { DEFAULT_PAGE, go, navigate, useRoute, type PageId, type Route } from "./router.ts";
 import { dashboardPath } from "../lib/paths.ts";
 import { PAGE_COMPONENTS } from "../pages/index.ts";
 import "../ui/app.css";
@@ -34,14 +34,18 @@ function FirstVisit() {
 }
 
 function Pages() {
-  const route = useRoute();
+  const routed = useRoute();
   const { visible } = useFeatures();
+  // E35: the platform picker only while the LinkedIn workspace is on; otherwise "/dashboard" is the Shorts studio.
+  const route: Route = routed.page === "home" && !visible("linkedin") ? { ...routed, page: DEFAULT_PAGE } : routed;
   const hidden = route.page === "setup" && !visible("setupPage");
   useEffect(() => {
     if (hidden) navigate(dashboardPath("profile"), true); // replace: Back never returns to the hidden page
   }, [hidden]);
   if (hidden) return null;
   const Page = PAGE_COMPONENTS[route.page];
+  // E35: the picker is a page of its own, outside the studio's sidebar.
+  if (route.page === "home") return <Page params={route.params} />;
   return (
     <Shell route={route}>
       <FirstVisit />
