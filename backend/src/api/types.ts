@@ -413,6 +413,10 @@ export interface DraftItem {
   costs: { step: string; usd: number; model: string | null; fallback: boolean }[];
   /** E23: the AI chosen on Create for this video ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
   writer: string | null;
+  /** E33: how many times it was retried (the cost includes every attempt). */
+  retries?: number;
+  /** E34 (issue #46): when it was first downloaded (the "Downloaded" badge); null when never. */
+  downloaded?: string | null;
 }
 
 export interface DraftsMonth {
@@ -599,7 +603,7 @@ export interface AuthSignedIn extends ApiMessage {
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
   | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
-  | "editingStyle" | "recordingStudio";
+  | "editingStyle" | "recordingStudio" | "downloadPack";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {
@@ -717,6 +721,12 @@ export interface VideoRow {
   safety?: SafetyVerdict | null;
   /** E32: "recording" for a Recording Studio video (animated over the creator's own voice). */
   source?: "recording";
+  /** E33 (issue #45): how many times it was retried; its cost includes every attempt. */
+  retries?: number;
+  /** E33: a failed video: why (plain words), whether a retry may help, and the done steps it may be redone from. */
+  retry?: { reason: string; kind: "retryable" | "permanent"; retries: number; maxRetries: number; redo: string[] };
+  /** E34 (issue #46): downloaded at least once. */
+  downloaded?: boolean;
 }
 /** E32 (issue #16): GET /api/recording/limits → what Recording Studio takes. */
 export interface RecordingLimits {
@@ -735,7 +745,33 @@ export interface VideoList {
   videos: VideoRow[];
   counts: { all: number; making: number; completed: number; failed: number };
 }
-/** POST /api/retry?run=<runId> → 202 ApiMessage: a failed video goes on from the step it stopped at (done steps aren't paid again). */
+/**
+ * E33 (issue #45): restarting a failed video.
+ * GET /api/retry/plan?run=<runId>&mode=resume|from|restart[&step=<step>] → RetryPreview: what is reused and what runs again
+ * (done steps' files checked), with an estimate. POST /api/retry with the same query → 202 ApiMessage: resume (default)
+ * goes on from the failed step reusing every finished one; from = redo from a finished step; restart = start over.
+ * 409 "Already running" while this user's job runs · 429 after RetryPreview.maxRetries retries. Never counts as a new video.
+ */
+export type RetryMode = "resume" | "from" | "restart";
+export interface RetryPreview {
+  mode: RetryMode;
+  /** The step it starts at, and its name ("Video"); null when nothing is left to make. */
+  from: string | null;
+  fromLabel: string | null;
+  /** Finished steps kept ("Reused ✓"), by name. */
+  reused: string[];
+  /** Steps that run (again), by name. */
+  rerun: string[];
+  /** Finished steps whose saved files were missing or changed (they run again), by name. */
+  missing: string[];
+  /** A video from before checkpoints: its finished steps are reused as they are (no files to check). */
+  legacy: boolean;
+  retries: number;
+  maxRetries: number;
+  /** What the steps that run again cost last time (else typical), in USD, and how long (ms). */
+  estimateUsd: number;
+  estimateMs: number;
+}
 
 
 // ---------- E23: video templates by channel category ----------
@@ -779,3 +815,58 @@ export interface TemplatesList {
   /** The user's saved choice. */
   selected: { category: string | null; template: string | null };
 }
+
+// ---------- E34: the manual-upload download pack (issue #46) ----------
+
+export type UploadPlatform = "youtube" | "instagram";
+export type MetaField = "title" | "description" | "tags" | "caption" | "hashtags";
+/** The text to paste on each platform. */
+export interface PlatformMetadata {
+  youtube: { title: string; description: string; tags: string[] };
+  instagram: { caption: string; hashtags: string[] };
+}
+/**
+ * GET /api/download/info?run=<runId> → DownloadInfo (a finished video of this user's; 404 otherwise). The text comes from
+ * the video's own metadata, else it is written once with the cheap default AI and saved.
+ */
+export interface DownloadInfo {
+  runId: string;
+  episode: string;
+  title: string;
+  layout: VideoLayoutId;
+  /** The names the files download as ("why-dns-breaks_9x16.mp4"). */
+  fileName: string;
+  coverFileName: string | null;
+  zipFileName: string;
+  seconds: number | null;
+  width: number;
+  height: number;
+  /** The MP4's size in bytes; null when it can't be read now. */
+  sizeBytes: number | null;
+  metadata: PlatformMetadata;
+  /** draft: from the video's own title and tags; ai: written for the pack; edited: changed by the creator. */
+  source: "draft" | "ai" | "edited";
+  limits: { youtube: { title: number; descriptionBytes: number; tagsChars: number }; instagram: { caption: number; hashtags: number } };
+  /** Tick YouTube's "altered or synthetic content" (the Monetization Safety decision), and why. */
+  disclosure: { required: boolean; reasons: string[] };
+  /** When it was first downloaded; null when never. */
+  downloaded: string | null;
+  /** Show "Connect YouTube to publish in one click" (not connected, and the YouTube card is on). */
+  connectPrompt: boolean;
+}
+/** POST /api/download/meta?run=<runId> with a partial PlatformMetadata → 200 { message, metadata } · 400 over a limit. */
+export interface DownloadMetaResult extends ApiMessage {
+  metadata: PlatformMetadata;
+}
+/** POST /api/download/regenerate?run=<runId>&field=<MetaField> → 200 DownloadMetaResult (one field written again; its cost on the video). */
+/**
+ * POST /api/download/link?run=<runId>&kind=video|cover|zip&platform=youtube|instagram → 200 DownloadLink: a link that works
+ * for 10 minutes, only for the signed-in user who asked (GET /api/download/file?t=…, streamed, Range for the video).
+ * 429 past the per-user limit.
+ */
+export interface DownloadLink {
+  url: string;
+  expiresAt: string;
+  fileName: string;
+}
+/** POST /api/download/copied?run=<runId>&field=<MetaField>&platform=… → 204 (the MetadataCopied event). */

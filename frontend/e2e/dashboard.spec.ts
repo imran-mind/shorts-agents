@@ -729,7 +729,7 @@ test("video drafts: the week strip marks days with videos; a day shows its cards
   await e09.getByRole("button", { name: "Reject" }).click();
   await expect(page.locator("#d-msg")).toContainText("Rejected e09 v1: it won't be published.");
   await expect(e09.locator(".dbadge")).toHaveText("Rejected");
-  await expect(e09.getByRole("button")).toHaveCount(1); // only Play
+  await expect(e09.getByRole("button")).toHaveCount(2); // only Play and Download (E34: a rejected video can still be posted by hand)
 
   // A phone: the whole week fits, nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 800 });
@@ -1054,12 +1054,25 @@ test("your videos (E25): each video with its own state; a card opens that video'
   await page.goto("/dashboard/drafts?show=failed");
   let asked = "";
   await page.route("**/api/retry?*", async (route) => {
+    if (route.request().url().includes("/api/retry/plan")) return route.continue(); // E33: the preview is the real one
     asked = route.request().url();
     await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Retrying from strategy" }) });
   });
-  await page.locator('#vlist .vrow[data-run="2026-12-03"]').getByRole("button", { name: "Retry Why DNS breaks" }).click();
+  // E33: the failed step's reason, "Retry from Topic", and the reuse preview asked before it starts.
+  const failedRow = page.locator('#vlist .vrow[data-run="2026-12-03"]');
+  await expect(failedRow.locator(".vwhy")).toContainText("Topic failed");
+  let question = "";
+  page.on("dialog", (d) => void (question = d.message())); // beforeEach accepts every dialog
+  await failedRow.getByRole("button", { name: "Retry Why DNS breaks" }).click();
   await expect(page.locator("#vlist-msg")).toHaveText("Retrying from strategy");
+  expect(question).toMatch(/Retry "Why DNS breaks" from Topic\?[\s\S]*Reused ✓ \(no new cost\): Research, Hooks/);
   expect(asked).toContain("run=2026-12-03");
+  // ⋯ → Start over asks first (what runs again, no new video from the limit), then starts over.
+  await failedRow.getByLabel("More retry options for Why DNS breaks").click();
+  await failedRow.getByRole("button", { name: "Start over from the beginning" }).click();
+  await expect.poll(() => asked).toContain("mode=restart");
+  expect(question).toMatch(/over from the beginning[\s\S]*no new video from your daily limit/);
+  await page.screenshot({ path: "test-results/screens/retry-failed-video.png" });
   await page.unroute("**/api/retry?*");
 });
 
@@ -1400,4 +1413,53 @@ test("recording studio (E32): menu entry, how it works, file checks, upload with
   await page.reload();
   await expect(page.locator("#studio-list .vrow")).toHaveCount(1);
   await expect(page.locator('#studio-list .vrow[data-run="2026-12-10-3"]')).toContainText("Transcribing your recording");
+});
+
+test("download pack (E34, issue #46): a finished video's file, thumbnail and YouTube/Instagram text, with counters, copy and edits", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ reducedMotion: "reduce" }); // screenshots without the sheet's opening animation
+  await page.goto("/dashboard/drafts?date=2026-12-04");
+  const card = page.locator('.dcard[data-ep="e07"]');
+  await card.getByRole("button", { name: "Download What Is a RAG Pipeline?" }).click();
+  const panel = page.locator("#dl-panel");
+  await expect(panel.getByRole("heading", { name: "Download & Publish Manually" })).toBeVisible();
+  await expect(panel.locator("#dl-file")).toContainText("1080×1920 · 58 s");
+  // YouTube: the video's own text with hashtags at the end of the description, and live counters.
+  await expect(panel.locator("#dl-title")).toHaveValue("What Is a RAG Pipeline?");
+  await expect(panel.locator("#dl-description")).toHaveValue(/Line two\.\n\n#shorts #ai$/);
+  await expect(panel.locator('[data-field="title"] .dlcount')).toHaveText("23 / 100 characters");
+  await panel.getByRole("button", { name: "Copy tags" }).click();
+  await expect(panel.getByRole("button", { name: "Copy tags" })).toHaveText("Copied ✓");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("rag");
+  // Instagram: caption and hashtags (never #shorts).
+  await panel.getByRole("tab", { name: "Instagram" }).click();
+  await expect(panel.locator("#dl-caption")).toHaveValue(/^Your AI bot can't read your docs\. Or can it\?/);
+  await expect(panel.locator("#dl-hashtags")).toHaveValue("#ai");
+  await panel.getByRole("button", { name: "Copy hashtags" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("#ai");
+  // An edit over the limit can't be saved; within it, it's saved for the next download.
+  await panel.getByRole("tab", { name: "YouTube" }).click();
+  await panel.locator("#dl-title").fill("x".repeat(101));
+  await expect(panel.locator('[data-field="title"] .dlcount')).toHaveClass(/over/);
+  await expect(panel.locator("#dl-save")).toBeDisabled();
+  await panel.locator("#dl-title").fill("RAG in one minute");
+  await panel.locator("#dl-save").click();
+  await expect(panel.locator("#dl-msg")).toHaveText("Saved: the next download uses it");
+  // The video downloads named after the video.
+  const [file] = await Promise.all([page.waitForEvent("download"), panel.locator("#dl-video").click()]);
+  expect(file.suggestedFilename()).toBe("what-is-a-rag-pipeline_9x16.mp4");
+  expect((await (await file.createReadStream()).toArray()).reduce((n, c: Buffer) => n + c.length, 0)).toBe(2048);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(card.locator(".dl-badge")).toHaveText("Downloaded");
+  await page.screenshot({ path: "test-results/screens/download-drafts-desktop.png" });
+  // A phone: the panel is a bottom sheet and nothing scrolls sideways.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await card.getByRole("button", { name: "Download What Is a RAG Pipeline?" }).click();
+  await expect(panel.locator("#dl-title")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: "test-results/screens/download-panel-phone.png" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(panel.locator("#dl-title")).toBeVisible();
+  await page.screenshot({ path: "test-results/screens/download-panel-desktop.png" });
 });

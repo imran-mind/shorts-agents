@@ -12,6 +12,8 @@ import { Button } from "../../ui/Button.tsx";
 import { otherLayout, ratioOf, relayoutEstimate } from "../../lib/layout.ts";
 import { useFeatures } from "../../app/Features.tsx";
 import { VideoList } from "./VideoList.tsx";
+import { DownloadButton } from "../../ui/DownloadPanel.tsx";
+import { retriesNote } from "../../lib/videos.ts";
 import { isFilter, type VideoFilter } from "../../lib/videos.ts";
 import { navigate } from "../../app/router.ts";
 import type { PageProps } from "../index.ts";
@@ -205,7 +207,7 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
         </p>
         {d.safety && <SafetyCard s={d.safety} id={`safety-${d.episode}`} />}
         <dl className="dstats">
-          <div><dt>Cost</dt><dd>{money(d.costUsd)}</dd></div>
+          <div><dt>Cost</dt><dd>{money(d.costUsd)}{retriesNote(d.retries)}</dd></div>
           <div><dt>Made in</dt><dd title={d.estimated ? "From the run log; newer videos are timed exactly" : undefined}>{took(d.makeMs, d.estimated)}</dd></div>
         </dl>
         {d.costs.length > 0 && (
@@ -247,6 +249,7 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
               )}
             </>
           )}
+          {visible("downloadPack") && !d.deleted && <DownloadButton runId={d.runId} title={d.title} downloaded={!!d.downloaded} />}
           {studio && <a href={studio} target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a>}
         </div>
       </div>

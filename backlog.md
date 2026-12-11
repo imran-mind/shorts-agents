@@ -53,5 +53,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E30 · Observability with New Relic](backlog/E30-observability.md) | 27 | The pipeline, AI cost and the business are visible in New Relic, with alerts | One video is found by its runId in under a minute; the dashboards fill on prod | 4/9 |
 | [E31 · Pro-editor motion quality](backlog/E31-pro-editing.md) | 28 | Every video feels cut by a skilled editor: smooth motion, a hook in the first second, a change every 2–4 s, kinetic captions | In a side-by-side review the owner prefers the new videos to the classic ones | 5/10 |
 | [E32 · Recording Studio: your recording, animated](backlog/E32-recording-studio.md) | 29 | A creator uploads a recording and gets an animated video over their real voice | An English and a Hindi talking-head recording each become a draft the creator would post | 8/10 |
+| [E33 · Resume a failed video from its last successful step](backlog/E33-workflow-resume.md) | 30 | Retry goes on from the failed step, reusing every finished one (same script and voice, no new cost); start over or redo from a step | A video that failed at Video retries only Video, Render and Cover | 5/7 |
+| [E34 · Download pack for manual uploads](backlog/E34-download-pack.md) | 31 | A finished video downloads with its thumbnail and ready-to-paste YouTube and Instagram text | An English and a Hindi video download as a ZIP with readable metadata.txt; another user can't download them | 6/6 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

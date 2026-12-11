@@ -644,3 +644,37 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .upbar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
 .upbar i{display:block;height:100%;background:var(--ink);transition:width .2s}
 #studio-list{margin-top:18px}
+/* E33 (issue #45): a failed video's reason and retry options. */
+.vwhy{font-size:13px;color:var(--soft)}
+.vwhy.k-permanent{color:var(--bad)}
+.vretry{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.vmore{position:relative}
+.vmore>summary{list-style:none;cursor:pointer;min-width:38px;min-height:38px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:10px;font-weight:700}
+.vmore>summary::-webkit-details-marker{display:none}
+.vmenu{position:absolute;z-index:5;right:0;top:calc(100% + 4px);display:flex;flex-direction:column;gap:4px;min-width:230px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 24px #0002}
+.vmenu button{justify-content:flex-start;text-align:left}
+.vsupport{display:block}
+/* E34 (issue #46): the download pack. */
+.tag.dl-badge{border-color:currentColor;color:#0a7a3d;margin-left:4px}
+.sheet.dlsheet{gap:10px}
+@media(min-width:768px){.sheet.dlsheet{max-width:640px;max-height:88dvh}}
+.dlhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.dlhead h2{margin:0;font-size:18px}
+.dlfile{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--soft)}
+.dlbtns{display:flex;flex-wrap:wrap;gap:8px}
+.dltabs{display:flex;gap:6px;border-bottom:1.5px solid var(--line)}
+.dltabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;min-height:44px;padding:0 14px;font-weight:600}
+.dltabs button[aria-selected=true]{border-bottom-color:var(--ink)}
+.dlfield{display:flex;flex-direction:column;gap:4px}
+.dlfield .dlrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dlfield label{font-weight:600;font-size:14px}
+.dlfield textarea,.dlfield input{width:100%;box-sizing:border-box}
+.dlcount{font-size:12px;color:var(--soft)}
+.dlcount.over{color:var(--bad);font-weight:700}
+.dlfield .dlacts{display:flex;gap:6px}
+.dlfield .dlacts button{min-height:34px;padding:0 10px;font-size:13px}
+.dlnote{border:1.5px solid #9a6700;color:#6b4a00;background:#fff8e6;border-radius:10px;padding:8px 10px;font-size:14px}
+.dlguide summary{cursor:pointer;font-weight:600}
+.dlguide ol{margin:6px 0 0;padding-left:20px;font-size:14px}
+.dl-open{display:inline-flex;align-items:center;gap:4px}
+.vdl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

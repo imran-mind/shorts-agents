@@ -376,6 +376,65 @@ test("videos (E25): each started video with its own state; Retry goes on with th
   s.children.at(-1)!.emit("exit", 0);
 });
 
+test("retry (E33, issue #45): preview, resume reuses finished steps, redo from a step, start over, lock and cap", async (t) => {
+  const s = await setup(t);
+  const H = { "x-shorts-dashboard": "1" };
+  const id = "2026-12-04-5";
+  const run = s.store.runState(id);
+  const voiceFile = join(s.store.dataDir, "voice-check.bin");
+  writeFileSync(voiceFile, "voice");
+  Object.assign(run, {
+    done: ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"],
+    failed: "video",
+    costs: [{ step: "video", usd: 0.2, ms: 1000 }],
+    checkpoints: { style: { status: "ok", attempts: 1, startedAt: "x", finishedAt: "x", ms: 1, costUsd: 0, fingerprint: "f", files: [{ path: voiceFile, size: 5, sha256: "" }] } },
+  });
+  run.save();
+  const plan = async (q: string) => (await (await fetch(`${s.base}/api/retry/plan?run=${id}${q}`)).json()) as Record<string, unknown>;
+  const p = await plan("");
+  assert.deepEqual([p.from, p.fromLabel, p.legacy], ["video", "Video", false]);
+  assert.deepEqual(p.reused, ["Research", "Hooks", "Topic", "Script", "Fact check", "Safety check", "Script review", "Style"]);
+  assert.deepEqual(p.rerun, ["Video", "Render", "Cover"]);
+  assert.equal(p.estimateUsd as number >= 0.2, true);
+
+  // A finished step's saved file is gone: the retry starts there instead.
+  rmSync(voiceFile);
+  const q = await plan("");
+  assert.deepEqual([q.from, q.missing], ["style", ["Style"]]);
+
+  // Redo from a finished step; a step that isn't finished can't be picked.
+  assert.equal((await fetch(`${s.base}/api/retry/plan?run=${id}&mode=from&step=cover`)).status, 400);
+  assert.deepEqual((await plan("&mode=from&step=script")).rerun, ["Script", "Fact check", "Safety check", "Script review", "Style", "Video", "Render", "Cover"]);
+  assert.equal((await plan("&mode=restart")).from, "research");
+
+  const r = await fetch(`${s.base}/api/retry?run=${id}&mode=from&step=script`, { method: "POST", headers: H });
+  assert.equal(r.status, 202);
+  assert.match(((await r.json()) as { message: string }).message, /Retrying from Script/);
+  assert.equal(s.spawned.at(-1), `run --run ${id}`);
+  const after = s.store.runState(id);
+  assert.deepEqual([after.done, after.failed, after.retries], [["research", "hooks", "strategy"], null, 1]);
+  // A second click while it runs: one run only.
+  assert.equal((await fetch(`${s.base}/api/retry?run=${id}`, { method: "POST", headers: H })).status, 409);
+  s.children.at(-1)!.emit("exit", 1);
+
+  // Start over keeps the video (no new run, no quota) and clears what the steps made.
+  const before = s.store.allRuns().length;
+  const o = await fetch(`${s.base}/api/retry?run=${id}&mode=restart`, { method: "POST", headers: H });
+  assert.equal(o.status, 202);
+  assert.equal(s.store.allRuns().length, before);
+  assert.deepEqual([s.store.runState(id).done, s.store.runState(id).retries], [[], 2]);
+  s.children.at(-1)!.emit("exit", 1);
+
+  // The cap: after MAX_RETRIES the user is told to start a new video or contact support.
+  const capped = s.store.runState(id);
+  capped.retries = 5;
+  capped.save();
+  const c = await fetch(`${s.base}/api/retry?run=${id}`, { method: "POST", headers: H });
+  assert.equal(c.status, 429);
+  assert.match(((await c.json()) as { error: string }).error, /contact support/);
+  assert.equal((await fetch(`${s.base}/api/retry?run=${id}&mode=sideways`, { method: "POST", headers: H })).status, 400);
+});
+
 test("script review and channel health (E28): approve as written or edited; health from the run files", async (t) => {
   const s = await setup(t);
   const H = { "x-shorts-dashboard": "1", "content-type": "application/json" };

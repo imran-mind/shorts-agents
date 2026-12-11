@@ -5,7 +5,10 @@ import { ClaudeError, pinWriter } from "./lib/llm.ts";
 import { PROVIDERS, type Provider } from "./lib/schemas.ts";
 import { withLock } from "./lib/lock.ts";
 import { completedEvent, stageEvent } from "./lib/pipelineEvents.ts";
-import type { Run, Store } from "./lib/store.ts";
+import { ROOT, type Run, type Store } from "./lib/store.ts";
+import { resolve } from "node:path";
+import { changedKeys, checkpointsOf, classify, digestOf, fingerprintOf, measure, stepFiles, valueHashes, type StepCheckpoint } from "./lib/checkpoint.ts";
+import { trackEvent } from "./lib/events.ts";
 
 export type Agent = (state: Run) => Promise<void>;
 
@@ -14,6 +17,10 @@ export interface PipelineDeps {
   agents: ReadonlyMap<string, Agent>;
   /** Tells the owner about a failure. No-op until Telegram exists (S5.4). */
   notify?: (text: string) => Promise<void>;
+  /** E33: the order of this run's steps (for input fingerprints); default: the steps runPipeline was given. */
+  pipe?: readonly string[];
+  /** E33: the wait before a retryable failure (timeout, rate limit, outage) is tried once more; default 5 s. */
+  retryDelayMs?: number;
 }
 
 /** Thrown by a step that must wait (e.g. for approval): the run stops without failing; `tick` resumes it. */
@@ -45,7 +52,7 @@ export function addTiming(run: Run, step: string, t0: number, end = Date.now()):
   run.timing = timing;
 }
 
-async function execute(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
+async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
   if (step === "video") {
     // limits.dailyUsd: the video step is the expensive one, so the daily cap is checked before it.
     const store = deps.store;
@@ -107,6 +114,63 @@ async function execute(run: Run, step: string, deps: PipelineDeps): Promise<bool
   }
 }
 
+/** E33: the video project folder (where the voice, timing, plan and render files are). */
+const videoDirOf = (store: Store) => resolve(ROOT, store.cfg().video.project ?? "video");
+
+/**
+ * E33 (issue #45): runs one step and leaves its checkpoint: attempts, times, cost, the input fingerprint, what it
+ * wrote and the files it made (with checksums), or the error with its kind. A retryable failure (timeout, rate
+ * limit, outage) is tried once more after a pause before the step is marked failed.
+ */
+async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonly string[]): Promise<boolean> {
+  const cps = checkpointsOf(run);
+  const prev = cps[step];
+  const before = valueHashes(run);
+  const costFrom = run.costs.length;
+  const startedAt = new Date().toISOString();
+  const t0 = Date.now();
+  let ok = await executeOnce(run, step, deps);
+  let attempts = (prev && !prev.replacedAt ? prev.attempts : 0) + 1;
+  if (!ok && run.failed === step) {
+    const why = classify(run.log.findLast((l) => l.includes(`${step} FAILED: `)) ?? "");
+    if (why.kind === "retryable") {
+      run.note(`${step}: ${why.reason}; trying once more`);
+      trackEvent("NodeRetried", { runId: run.date, node: step, attempt: attempts + 1, auto: true });
+      await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 5000));
+      attempts++;
+      ok = await executeOnce(run, step, deps);
+    }
+  }
+  if (!ok && run.failed !== step) return false; // paused (waiting for approval or review), or not started (cost cap)
+  const cp: StepCheckpoint = {
+    status: ok ? "ok" : "failed",
+    attempts,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    ms: Date.now() - t0,
+    costUsd: Math.round(((prev && !prev.replacedAt ? prev.costUsd : 0) + run.costs.slice(costFrom).reduce((a, c) => a + c.usd, 0)) * 10000) / 10000,
+    fingerprint: fingerprintOf(cps, pipe, step, run.done),
+  };
+  if (ok) {
+    const keys = changedKeys(before, valueHashes(run));
+    const kept = prev?.keys?.filter((k) => k in run) ?? [];
+    cp.keys = [...new Set([...kept, ...keys])].sort();
+    cp.digest = digestOf(run, cp.keys);
+    try {
+      cp.files = await measure(stepFiles(run, step, { dataDir: deps.store.dataDir, videoDir: videoDirOf(deps.store) }));
+    } catch {
+      cp.files = [];
+    }
+  } else {
+    const line = run.log.findLast((l) => l.includes(`${step} FAILED: `)) ?? "";
+    const message = line.replace(/^.*? FAILED: /, "").slice(0, 300);
+    cp.error = { message, ...classify(message) };
+  }
+  run.checkpoints = { ...cps, [step]: cp };
+  run.save();
+  return ok;
+}
+
 /** Runs the steps that aren't done yet, in order, and stops at the first failure. */
 export function runPipeline(steps: readonly string[], id: string, deps: PipelineDeps): Promise<Run> {
   return withLock(lockPath(deps.store), async () => {
@@ -115,7 +179,7 @@ export function runPipeline(steps: readonly string[], id: string, deps: Pipeline
     console.log(`Run ${id}${last ? ` (resuming after ${last})` : ""}`);
     for (const step of steps) {
       if (run.done.includes(step)) continue;
-      if (!(await execute(run, step, deps))) return run;
+      if (!(await execute(run, step, deps, deps.pipe ?? steps))) return run;
     }
     const summary = runSummary(run);
     if (run.log.at(-1)?.endsWith(summary) !== true) {
@@ -132,7 +196,7 @@ export function runStep(step: string, id: string, deps: PipelineDeps): Promise<R
   return withLock(lockPath(deps.store), async () => {
     const run = deps.store.runState(id);
     run.done = run.done.filter((s) => s !== step);
-    await execute(run, step, deps);
+    await execute(run, step, deps, deps.pipe ?? [step]);
     return run;
   });
 }

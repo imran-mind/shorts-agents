@@ -676,6 +676,22 @@ test("#24 IDOR: another user's run, video or admin data is never reachable by it
   assert.notEqual(me.userId, "owner");
 });
 
+test("E34 (issue #46): only the owner of a video can download it; a link made for one user never works for another", async (t) => {
+  const s = await twoUsers(t);
+  const runFile = join(s.r, "data", "runs", "2026-12-04.json");
+  const run = JSON.parse(readFileSync(runFile, "utf8"));
+  Object.assign(run, { render: { mp4: join(s.r, "video", "out", "e05-owners-video.mp4") }, meta: { title: "Owner's video", description: "d", hashtags: ["#x"], tags: ["x"] } });
+  writeFileSync(runFile, JSON.stringify(run));
+  // Amy names the owner's video directly: not found.
+  assert.equal((await s.get("/api/download/info?run=2026-12-04", s.amy)).status, 404);
+  assert.equal((await s.post("/api/download/link?run=2026-12-04&kind=video", {}, s.amy)).status, 404);
+  // The owner's own link works for the owner only.
+  const link = (await (await s.post("/api/download/link?run=2026-12-04&kind=video", {}, s.boss)).json()) as { url: string };
+  assert.equal(await (await s.get(link.url, s.boss)).text(), "owner's");
+  assert.equal((await s.get(link.url, s.amy)).status, 404);
+  assert.equal((await fetch(s.base + link.url)).status, 401); // and never without a session
+});
+
 test("#24 the per-address sign-in limit uses the proxy's X-Forwarded-For, so one visitor can't block everyone", async (t) => {
   const s = await twoUsers(t);
   const ask = (ip: string, n: number) =>
