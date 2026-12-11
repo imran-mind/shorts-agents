@@ -9,3 +9,10 @@ test("linkedin: the profile PDF is checked before it uploads (S36.1)", () => {
   assert.match(pdfProblem({ name: "Profile.pdf", type: "application/pdf", size: 0 })!, /empty/);
   assert.match(pdfProblem({ name: "Profile.pdf", type: "application/pdf", size: 6 * 1024 * 1024 })!, /5 MB/);
 });
+
+test("linkedin: expertise chips are added once, trimmed (S36.2)", async () => {
+  const { addChip } = await import("./linkedin.ts");
+  assert.deepEqual(addChip(["Go"], " Rust "), ["Go", "Rust"]);
+  assert.deepEqual(addChip(["Go"], "go"), ["Go"]);
+  assert.deepEqual(addChip(["Go"], "   "), ["Go"]);
+});

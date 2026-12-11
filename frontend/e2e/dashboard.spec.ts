@@ -1529,3 +1529,23 @@ test("LinkedIn setup (S36.1): a few typed lines work instead of the PDF", async 
   await page.locator("#li-typed-go").click();
   await expect(page).toHaveURL(/\/dashboard\/li-profile\?setup=1$/);
 });
+
+test("LinkedIn review (S36.2): what the AI captured is editable; expertise, pillars and voice save and setup moves on", async ({ page }) => {
+  await page.goto("/dashboard/li-setup");
+  await page.locator("#li-pdf").setInputFiles({ name: "Profile.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n") });
+  await expect(page.locator("#li-steps [aria-current=step]")).toContainText("Review");
+  await expect(page.locator("#li-company")).toHaveValue("Go-Social");
+  await page.locator("#li-role").fill("CTO");
+  await page.locator('#li-expertise button[aria-label="Remove Node.js"]').click();
+  await page.locator("#li-chip").fill("Hiring");
+  await page.locator("#li-chip-add").click();
+  await expect(page.locator("#li-expertise li")).toHaveText(["System design×", "AI agents×", "Hiring×"]);
+  await page.locator("#li-pillar-add").click();
+  await page.locator("#li-pillar-3").fill("Founder diaries");
+  await page.getByLabel("Hinglish").check();
+  await page.locator("#li-audience").fill("Founders in India");
+  await page.locator("#li-save").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-rhythm\?setup=1$/);
+  const p = await (await page.request.get("/api/linkedin/profile")).json();
+  expect([p.step, p.captured.role, p.expertise, p.pillars.length, p.voice.language, p.voice.audience]).toEqual(["types", "CTO", ["System design", "AI agents", "Hiring"], 4, "hinglish", "Founders in India"]);
+});

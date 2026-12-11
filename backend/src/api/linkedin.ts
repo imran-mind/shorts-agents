@@ -6,7 +6,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { z } from "zod";
 import type { Config } from "../lib/schemas.ts";
 import type { LinkedInProfile } from "./types.ts";
 
@@ -98,6 +99,18 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     } finally {
       rmSync(file, { force: true });
     }
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/profile") {
+    // S36.2: the review page / Profile & voice.
+    const parsed = profileInputSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? z.prettifyError(parsed.error));
+      return true;
+    }
+    const next = applyReview(await profileOf(c), parsed.data, c.now());
+    await c.store.saveProfile(c.userId, next);
+    c.json(res, 200, next);
     return true;
   }
   if (post && url.pathname === "/api/linkedin/profile/typed") {

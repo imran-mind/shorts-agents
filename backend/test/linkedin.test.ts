@@ -117,3 +117,19 @@ test("linkedin API: without a store (no MongoDB) the routes are off and the sect
   assert.equal((await fetch(`${base}/api/linkedin/profile`)).status, 404);
   assert.equal((await (await fetch(`${base}/api/config/public`)).json()).sections.linkedin, false);
 });
+
+test("linkedin API: the reviewed profile saves (S36.2), moves setup on to post types, and bad input is refused", async (t) => {
+  const s = await twoUsers(t, () => CAPTURE);
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  const input = { captured: { ...p.captured, role: "Principal Engineer", highlights: ["A", "A", "B"] }, expertise: ["Go", " Go ", "Rust"], pillars: [{ title: "Career advice", note: "" }], voice: { language: "hinglish", tone: "Story-teller", audience: "Founders in India", avoid: "Politics" } };
+  const saved = await s.post("/api/linkedin/profile", input, s.amy);
+  assert.equal(saved.status, 200);
+  const v = await saved.json();
+  assert.deepEqual([v.step, v.captured.role, v.captured.highlights, v.expertise, v.voice.language], ["types", "Principal Engineer", ["A", "B"], ["Go", "Rust"], "hinglish"]);
+  const noPillar = await s.post("/api/linkedin/profile", { ...input, pillars: [] }, s.amy);
+  assert.equal(noPillar.status, 400);
+  assert.match((await noPillar.json()).error, /at least one content pillar/);
+  assert.equal((await s.post("/api/linkedin/profile", { ...input, voice: { ...input.voice, language: "fr" } }, s.amy)).status, 400);
+  assert.equal((await (await s.get("/api/linkedin/profile", s.boss)).json()).captured.role, ""); // only Amy's
+});

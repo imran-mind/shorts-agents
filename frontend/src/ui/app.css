@@ -730,3 +730,27 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .lihelp summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center}
 .lifoot{color:var(--soft);margin-top:18px;max-width:70ch}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* E36 (S36.2): review / Profile & voice */
+.page[data-page^=li-] input:not([type=radio]):not([type=checkbox]):not([type=file]),.page[data-page^=li-] textarea,.page[data-page^=li-] select{font:16px/1.4 Inter,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);width:100%}
+.lirev{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;align-items:start}
+.licol{display:flex;flex-direction:column;gap:18px}
+.lihead{display:flex;gap:12px;align-items:center}
+.lihead i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#0a66c2;color:#fff;font:700 22px 'Space Grotesk',Inter,sans-serif;font-style:normal;flex:none}
+.lihead div{display:flex;flex-direction:column}
+.lihead span{color:var(--soft);font-size:14px}
+.lilong{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft);margin-top:8px}
+#li-expertise{list-style:none;padding:0;margin:4px 0 0}
+#li-expertise li{display:inline-flex;align-items:center;gap:2px;padding:0 0 0 12px;border-radius:999px;border:1.5px solid var(--ink);font-size:14px;font-weight:600}
+#li-expertise li button{min-height:36px;padding:0 10px;border:0;background:transparent;border-radius:999px}
+.chipadd{display:flex;gap:8px}
+.chipadd button{flex:none}
+.pillars{display:flex;flex-direction:column;gap:10px}
+.pillar{display:grid;grid-template-columns:1fr auto;gap:6px}
+.pillar .note{grid-column:1}
+.pillar button{grid-row:1/span 2;grid-column:2;align-self:center}
+.seg{border:0;padding:0;margin:6px 0;display:flex;flex-wrap:wrap;gap:8px}
+.seg legend{font-size:13px;color:var(--soft);margin-bottom:6px;padding:0}
+.seg label{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1.5px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;cursor:pointer}
+.seg label:has(input:checked){background:var(--mint);border-color:var(--ink);color:#0b0b0b}
+.seg input{accent-color:#0b0b0b}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:600}
