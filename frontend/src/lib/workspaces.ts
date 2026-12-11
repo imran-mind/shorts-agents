@@ -18,3 +18,15 @@ export function greeting(email: string | undefined): string {
   if (local.length < 2 || local.length > 20) return "Namaste";
   return `Namaste, ${local[0]!.toUpperCase()}${local.slice(1).toLowerCase()}`;
 }
+
+type Kv = Pick<Storage, "getItem" | "setItem">;
+const wsKey = (email: string | undefined) => `workspace:${email ?? "local"}`;
+
+/** E35: the workspace this user last worked in (this browser), so the next sign-in opens it. */
+export function rememberWorkspace(kv: Kv, email: string | undefined, ws: "shorts" | "linkedin"): void {
+  kv.setItem(wsKey(email), ws);
+}
+export function lastWorkspace(kv: Kv, email: string | undefined): "shorts" | "linkedin" | null {
+  const v = kv.getItem(wsKey(email));
+  return v === "shorts" || v === "linkedin" ? v : null;
+}

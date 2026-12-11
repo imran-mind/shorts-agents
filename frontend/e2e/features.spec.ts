@@ -101,3 +101,12 @@ test("phone width: the Profile never scrolls sideways", async ({ page }) => {
   await profile(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test("LinkedIn off (E35, the real file until it launches): /dashboard is the studio and LinkedIn pages go there too", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page.locator("#picker")).toHaveCount(0);
+  await expect(page.locator("#crumbs")).toContainText("Shorts Agent");
+  await page.goto("/dashboard/li-calendar");
+  await expect(page.locator("#crumbs")).toContainText("Video generation");
+  await expect(page.locator("#ws-switch")).toHaveCount(0);
+});

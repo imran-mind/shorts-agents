@@ -702,3 +702,12 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .pickstats{font-size:14px;font-weight:600;margin-top:auto;padding-top:8px}
 .pickgo{font-weight:700;margin-top:4px}
 .pickfoot{color:var(--soft);font-size:14px;margin-top:28px;text-align:center}
+/* E35 (issue #52): the workspace name and switch in the shell */
+.wsname{display:flex;flex-direction:column;line-height:1.15}
+.wsname a{color:inherit;text-decoration:none}
+.wsname small{font:600 12px Inter,sans-serif;color:var(--soft)}
+.wsswitch{display:grid;place-items:center;width:36px;height:36px;margin-left:auto;border-radius:10px;border:1.5px solid var(--line);color:var(--ink)}
+.wsswitch svg,.tabbar #tab-switch svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wsswitch:hover{border-color:var(--ink)}
+.appbar .wsswitch{width:44px;height:44px}
+.app.collapsed .wsname{display:none}

@@ -1468,7 +1468,7 @@ test("download pack (E34, issue #46): a finished video's file, thumbnail and You
 });
 
 test("platform picker (E35): /dashboard asks where to grow; Shorts opens the studio; the logo comes back", async ({ page }) => {
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/home"); // (the studio opened in beforeEach, so "/dashboard" would reopen it)
   await expect(page.locator("#picker h1")).toHaveText("Where do you want to grow today?");
   await expect(page.locator("#pick-shorts")).toContainText("Shorts & Reels");
   await expect(page.locator("#pick-shorts-stats")).toContainText("this month");
@@ -1478,6 +1478,35 @@ test("platform picker (E35): /dashboard asks where to grow; Shorts opens the stu
   await expect(page).toHaveURL(/\/dashboard\/runs$/);
   await expect(page.locator("#crumbs")).toBeVisible();
   await page.locator("#to-home").click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard\/home$/);
+  await expect(page.locator("#picker")).toBeVisible();
+});
+
+test("LinkedIn workspace (E35): its own menu and name, the switch goes to the picker, and /dashboard reopens it", async ({ page }) => {
+  await page.goto("/dashboard/home");
+  await page.locator("#pick-linkedin").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-setup$/);
+  await page.goto("/dashboard/li-calendar");
+  await expect(page.locator("#ws-name")).toHaveText("LinkedIn");
+  await expect(page.locator("#sidenav a")).toHaveText(["Content calendar", "Drafts", "Profile & voice", "Post types & rhythm"]);
+  await expect(page.locator("#crumbs")).toContainText("LinkedIn");
+  await expect(page).toHaveTitle(/Content calendar · LinkedIn/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard\/li-calendar$/); // the last workspace
+  await page.locator("#ws-switch").click();
+  await expect(page.locator("#picker")).toBeVisible();
+  await page.locator("#pick-shorts").click();
+  await expect(page.locator("#ws-name")).toHaveText("Shorts & Reels");
+  await expect(page.locator("#sidenav")).toContainText("Create videos");
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
+});
+
+test("LinkedIn workspace on a phone (E35): four tabs and Switch", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto("/dashboard/li-drafts");
+  await expect(page.locator("#tabbar a[data-tab]")).toHaveText(["Calendar", "Drafts", "Profile", "Rhythm"]);
+  await expect(page.locator('#tabbar [data-tab="li-drafts"]')).toHaveAttribute("aria-current", "page");
+  await page.locator("#tab-switch").click();
   await expect(page.locator("#picker")).toBeVisible();
 });

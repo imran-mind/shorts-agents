@@ -14,8 +14,8 @@ Status: done (2026-12-11)
 - [x] Real buttons/links, ≥ 44 px targets, no sideways scroll at 360 px (added to `e2e/mobile.spec.ts`).
 
 ### S35.2 Workspace switcher and the LinkedIn menu (#52)
-Status: todo · Depends on: S35.1
-- [ ] The top-left of the shell shows the current workspace with a ⇄ switch (Shorts & Reels ↔ LinkedIn ↔ all workspaces); phones get it in the top app bar.
-- [ ] Inside LinkedIn the menu is its own: Calendar, Drafts (with the count waiting), Profile & voice, Post types & rhythm. The Shorts menu is unchanged.
-- [ ] `sections.linkedin` in `config/features.yml` turns the whole workspace off (card hidden, routes 404, links go to the Shorts studio).
-- [ ] The last workspace is remembered per user (saved with their settings), so the next sign-in after the first opens it directly; the picker stays one click away.
+Status: done (2026-12-11) · Depends on: S35.1
+- [x] The top-left of the shell shows the current workspace with a ⇄ switch to the picker (`/dashboard/home`); phones get it in the top app bar, and the LinkedIn tab bar ends with Switch.
+- [x] Inside LinkedIn the menu is its own: Calendar, Drafts, Profile & voice, Post types & rhythm (the Drafts count comes with S36.7). The Shorts menu is unchanged.
+- [x] `sections.linkedin` in `config/features.yml` turns the whole workspace off (card hidden, routes 404, links go to the Shorts studio).
+- [x] The last workspace is remembered per user in this browser, so `/dashboard` (and signing in) opens it directly; the picker stays one click away.

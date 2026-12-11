@@ -11,6 +11,7 @@ export function HomePage(_: PageProps) {
   const { me, logout } = useAuth();
   const videos = usePolled<VideoList>("/api/videos", 30_000);
   const shorts = shortsStats(videos.data?.videos ?? null);
+
   return (
     <div className="picker page" id="picker" data-page="home">
       <header className="pickbar">
