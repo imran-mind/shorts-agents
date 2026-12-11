@@ -195,7 +195,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     }
     const recent = (await c.store.posts(c.userId)).filter((x) => x.status !== "idea").slice(-10);
     try {
-      const next = await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent);
+      // The user is here and sees it now: no "ready for your approval" email for it (S36.9), only the reminder.
+      const next = { ...(await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent)), emailedAt: c.now().toISOString() };
       await c.store.savePost(c.userId, next);
       c.json(res, 200, next);
     } catch (e) {

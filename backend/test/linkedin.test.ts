@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createDashboard } from "../src/api/server.ts";
 import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
-import { applyCapture, emptyProfile, isPdf, memoryLinkedIn, type Capture } from "../src/lib/linkedin.ts";
+import { applyCapture, emptyProfile, isPdf, memoryLinkedIn, newIdea, type Capture } from "../src/lib/linkedin.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { createUsers, memoryDirectory } from "../src/lib/users.ts";
 
@@ -256,4 +256,53 @@ test("linkedin API: review a draft: edit, refine with thoughts, versions, restor
   assert.deepEqual([moved.status, moved.day], ["approved", "2026-12-16"]);
   const retyped = await (await s.post("/api/linkedin/posts/edit", { id: idea.id, type: "poll" }, s.amy)).json();
   assert.equal(retyped.status, "review");
+});
+
+test("linkedin: approval emails: one per draft, one reminder at its time, never with email off; links carry only the post id (S36.9)", async () => {
+  const { approvalMail, linkedinNotify, reminderAt } = await import("../src/lib/linkedinMail.ts");
+  const tz = "Asia/Kolkata";
+  const store = memoryLinkedIn();
+  const prof = { ...emptyProfile(NOW), step: "done" as const };
+  prof.rhythm = { ...prof.rhythm, remind: "evening", notify: { email: true, telegram: false } };
+  await store.saveProfile("amy", prof);
+  const v = { n: 1, by: "ai" as const, text: "We moved our whole AI video pipeline to one VM.\n\nNo Kubernetes.", note: "", at: NOW.toISOString() };
+  const draft = { ...newIdea({ day: "2026-12-14", type: "text", about: "One VM", thoughts: "" }, NOW), status: "review" as const, versions: [v] };
+  const other = { ...draft, id: "00000000000000ff", day: "2026-12-16" };
+  await store.savePost("amy", draft);
+  await store.savePost("amy", other);
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const mailer = async (m: { to: string; subject: string; text: string }) => void sent.push(m);
+  const users = [{ id: "amy", email: "amy@example.com", tz }];
+  // 13:00 IST: both drafts emailed once.
+  const at1 = new Date("2026-12-13T07:30:00Z");
+  assert.equal((await linkedinNotify(store, users, mailer, "https://lets-gosocial.com/", at1)).length, 2);
+  const m = sent.find((x) => x.subject.includes("14 December"))!;
+  assert.equal(m.subject, "Your LinkedIn post for Monday 14 December is ready for your approval");
+  assert.match(m.text, /Text post · One VM/);
+  assert.match(m.text, /Review & approve: https:\/\/lets-gosocial\.com\/dashboard\/li-review\?post=[0-9a-f]{16}\n/);
+  assert.match(m.text, /Refine with my thoughts: .*&refine=1/);
+  assert.match(m.text, /Approve by 09:00 on Monday 14 December/);
+  assert.match(m.text, /1 more draft is waiting/);
+  assert.match(m.text, /Notification settings: https:\/\/lets-gosocial\.com\/dashboard\/li-rhythm/);
+  assert.doesNotMatch(m.text, /session|token/i);
+  // Again before 18:00: nothing. At 18:00 IST: one reminder each, then never again.
+  assert.equal((await linkedinNotify(store, users, mailer, "https://x", new Date("2026-12-13T12:29:00Z"))).length, 0);
+  assert.deepEqual(reminderAt(prof, at1.toISOString(), tz), new Date("2026-12-13T12:30:00Z"));
+  assert.equal((await linkedinNotify(store, users, mailer, "https://x", new Date("2026-12-13T12:30:00Z"))).length, 2);
+  assert.match(sent.at(-1)!.subject, /^Reminder: /);
+  assert.equal((await linkedinNotify(store, users, mailer, "https://x", new Date("2026-12-14T12:30:00Z"))).length, 0);
+  // Morning reminders: 08:00 the next day; an evening email after 18:00 waits for the next evening.
+  assert.deepEqual(reminderAt({ ...prof, rhythm: { ...prof.rhythm, remind: "morning" } }, at1.toISOString(), tz), new Date("2026-12-14T02:30:00Z"));
+  assert.deepEqual(reminderAt(prof, "2026-12-13T14:00:00Z", tz), new Date("2026-12-14T12:30:00Z"));
+  assert.equal(reminderAt({ ...prof, rhythm: { ...prof.rhythm, remind: "never" } }, at1.toISOString(), tz), null);
+  // Email off: a new draft gets nothing.
+  await store.saveProfile("amy", { ...prof, rhythm: { ...prof.rhythm, notify: { email: false, telegram: false } } });
+  await store.savePost("amy", { ...draft, id: "00000000000000aa", day: "2026-12-18" });
+  assert.equal((await linkedinNotify(store, users, mailer, "https://x", new Date("2026-12-15T12:30:00Z"))).length, 0);
+  // A failing mailer is reported and retried next time (not recorded as sent).
+  await store.saveProfile("amy", prof);
+  const lines = await linkedinNotify(store, users, async () => { throw new Error("SMTP down"); }, "https://x", new Date("2026-12-15T12:30:00Z"));
+  assert.deepEqual(lines, ["linkedin amy: the email about 2026-12-18 failed: SMTP down"]);
+  assert.equal((await store.post("amy", "00000000000000aa"))!.emailedAt, null);
+  assert.equal(approvalMail("a@b.co", draft, [draft], "https://x", true).subject, "Reminder: your LinkedIn post for Monday 14 December is ready for your approval");
 });

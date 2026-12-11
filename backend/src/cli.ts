@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { linkedinNotify } from "./lib/linkedinMail.ts";
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,7 +52,7 @@ import { spawnSync } from "node:child_process";
 import type { Database } from "./lib/db.ts";
 import { blobFromEnv } from "./lib/blob.ts";
 import { BLOB_TMP, expireRun } from "./lib/videofiles.ts";
-import { mailSettings, sendMail } from "./lib/mail.ts";
+import { mailSettings, sendMail, smtpMailer } from "./lib/mail.ts";
 import { approveLocally, processUpdates, recentRuns, relayoutLocally } from "./tick.ts";
 import { EDIT_STYLE_IDS, isEditStyleId } from "./lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
@@ -348,6 +349,14 @@ async function tickAll(db: Database): Promise<void> {
       li.push({ id, tz: cfgOf().publish.timezone || "Asia/Kolkata", writer: { root: ROOT, cfg: cfgOf, now: () => new Date(), ask: (p, s, o) => ask(p, s, { ...o, env, llm: cfgOf().llm }) } });
     }
     for (const line of await linkedinTick(db.linkedin, li, new Date())) console.log(line);
+    // S36.9: the approval emails and reminders (only with email set up, and a site address for the links).
+    const mail = mailSettings(process.env);
+    const base = (process.env.DASHBOARD_ORIGINS ?? process.env.DASHBOARD_ORIGIN ?? "").split(",")[0]?.trim() || "http://127.0.0.1:4789";
+    if (mail) {
+      const emails = new Map((await users.accounts()).map((a) => [a.userId, a.email]));
+      const who = li.map((u) => ({ id: u.id, email: emails.get(u.id) ?? null, tz: u.tz }));
+      for (const line of await linkedinNotify(db.linkedin, who, smtpMailer(mail), base, new Date())) console.log(line);
+    }
   }
   for (const id of await users.userIds()) {
     const u = await users.forId(id);

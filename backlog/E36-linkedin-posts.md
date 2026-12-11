@@ -67,10 +67,11 @@ Status: done (2026-12-11) · Depends on: S36.7
 - [x] Change type, Move to another day, **Approve post** (status Approved, time saved) and Delete draft; nobody sees the post until it's approved and handed off.
 
 ### S36.9 Approval email (#61)
-Status: todo · Depends on: S36.6
-- [ ] When a draft is ready and the user has "Email" on, they get "Your LinkedIn post for <day> is ready for your approval" (Gmail SMTP, `lib/mail.ts`): the type, the first lines, **Review & approve** and **Refine with my thoughts**, "Approve by <time> to have it ready", other drafts waiting, and the footer with Notification settings.
-- [ ] The buttons open the app on that draft: signed in, the review page opens directly; signed out, sign-in first and then the draft. Links carry the post id only, never a session.
-- [ ] One email per draft; the reminder from the rhythm sends one more if it's still waiting; turning email off stops both.
+Status: done (2026-12-11) · Depends on: S36.6
+- [x] When a draft is ready and the user has "Email" on, they get "Your LinkedIn post for <day> is ready for your approval" (Gmail SMTP, `lib/mail.ts`): the type, the first lines, **Review & approve** and **Refine with my thoughts**, "Approve by <time> to have it ready", other drafts waiting, and the footer with Notification settings.
+- [x] The buttons open the app on that draft: signed in, the review page opens directly; signed out, sign-in first and then the draft. Links carry the post id only, never a session.
+- [x] One email per draft; the reminder from the rhythm sends one more if it's still waiting; turning email off stops both.
+- Notes: the tick sends them (`lib/linkedinMail.ts`) when SMTP is set; links use the first of `DASHBOARD_ORIGINS`. "Approve by" is 09:00 on the posting day (an assumption until the owner picks a posting time). A post drafted with Draft it now gets no first email (the user is looking at it), only the reminder.
 
 ### S36.10 Approved: hand off to LinkedIn (#62)
 Status: todo · Depends on: S36.8

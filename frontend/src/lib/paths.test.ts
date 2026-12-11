@@ -39,3 +39,9 @@ test("paths: after sign-in, only a dashboard path is followed", () => {
   assert.equal(loginFor("/dashboard/profile", "?youtube=connected"), "/login?next=%2Fdashboard%2Fprofile%3Fyoutube%3Dconnected");
   assert.equal(loginFor("/dashboard", ""), "/login");
 });
+
+test("S36.9: the approval email's link survives sign-in", () => {
+  const login = loginFor("/dashboard/li-review", "?post=0123456789abcdef&refine=1");
+  assert.equal(login, "/login?next=%2Fdashboard%2Fli-review%3Fpost%3D0123456789abcdef%26refine%3D1");
+  assert.equal(safeNext(new URLSearchParams(login.split("?")[1]).get("next")), "/dashboard/li-review?post=0123456789abcdef&refine=1");
+});
