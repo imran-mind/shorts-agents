@@ -5,10 +5,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { Connections } from "@contract";
 import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
-import { AuthGate } from "./Auth.tsx";
+import { AuthGate, useAuth } from "./Auth.tsx";
 import { FeaturesProvider, useFeatures } from "./Features.tsx";
-import { DEFAULT_PAGE, go, navigate, useRoute, type PageId, type Route } from "./router.ts";
-import { dashboardPath } from "../lib/paths.ts";
+import { DEFAULT_PAGE, go, navigate, useRoute, workspaceOf, WORKSPACE_HOME, type PageId, type Route } from "./router.ts";
+import { lastWorkspace } from "../lib/workspaces.ts";
+import { dashboardPageOf, dashboardPath } from "../lib/paths.ts";
 import { PAGE_COMPONENTS } from "../pages/index.ts";
 import "../ui/app.css";
 
@@ -37,7 +38,14 @@ function Pages() {
   const routed = useRoute();
   const { visible } = useFeatures();
   // E35: the platform picker only while the LinkedIn workspace is on; otherwise "/dashboard" is the Shorts studio.
-  const route: Route = routed.page === "home" && !visible("linkedin") ? { ...routed, page: DEFAULT_PAGE } : routed;
+  const { me } = useAuth();
+  const off = !visible("linkedin") && (routed.page === "home" || workspaceOf(routed.page) === "linkedin");
+  // E35: "/dashboard" alone opens the workspace this user was last in; "/dashboard/home" (the ⇄ switch) always asks.
+  const last = !off && routed.page === "home" && !dashboardPageOf(location.pathname) ? lastWorkspace(localStorage, me.email) : null;
+  const route: Route = off ? { ...routed, page: DEFAULT_PAGE } : last ? { ...routed, page: WORKSPACE_HOME[last] } : routed;
+  useEffect(() => {
+    if (last) navigate(dashboardPath(WORKSPACE_HOME[last]), true);
+  }, [last]);
   const hidden = route.page === "setup" && !visible("setupPage");
   useEffect(() => {
     if (hidden) navigate(dashboardPath("profile"), true); // replace: Back never returns to the hidden page

@@ -19,3 +19,15 @@ test("picker: the greeting takes a name from the email when it looks like one (E
   assert.equal(greeting("a1@x.com"), "Namaste");
   assert.equal(greeting(undefined), "Namaste");
 });
+
+test("picker: the last workspace is remembered per email (E35)", async () => {
+  const { lastWorkspace, rememberWorkspace } = await import("./workspaces.ts");
+  const m = new Map<string, string>();
+  const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  assert.equal(lastWorkspace(kv, "a@x.com"), null);
+  rememberWorkspace(kv, "a@x.com", "linkedin");
+  assert.equal(lastWorkspace(kv, "a@x.com"), "linkedin");
+  assert.equal(lastWorkspace(kv, "b@x.com"), null);
+  m.set("workspace:b@x.com", "nonsense");
+  assert.equal(lastWorkspace(kv, "b@x.com"), null);
+});

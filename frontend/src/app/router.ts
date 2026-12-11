@@ -15,6 +15,14 @@ export const PAGES = [
   ["guide", "Monetization guide"], // E28 (issue #26)
   ["setup", "Set up connections"],
   ["admin", "Users"], // E24: the owner only (in the menu only for them; the server checks the role)
+  // E35/E36: the LinkedIn workspace (pages starting "li-")
+  ["li-setup", "Set up LinkedIn"],
+  ["li-calendar", "Content calendar"],
+  ["li-drafts", "Drafts"],
+  ["li-profile", "Profile & voice"],
+  ["li-rhythm", "Post types & rhythm"],
+  ["li-review", "Review a draft"],
+  ["li-handoff", "Hand off to LinkedIn"],
 ] as const;
 export type PageId = (typeof PAGES)[number][0];
 export const TITLE: Record<PageId, string> = Object.fromEntries(PAGES) as Record<PageId, string>;
@@ -93,3 +101,9 @@ export function interceptLinks(): () => void {
   document.addEventListener("click", on);
   return () => document.removeEventListener("click", on);
 }
+
+/** E35: which workspace a page belongs to. */
+export type Workspace = "shorts" | "linkedin";
+export const workspaceOf = (page: PageId): Workspace => (page.startsWith("li-") ? "linkedin" : "shorts");
+/** E35: where each workspace opens. */
+export const WORKSPACE_HOME: Record<Workspace, PageId> = { shorts: "runs", linkedin: "li-calendar" };
