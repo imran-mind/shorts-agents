@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pdfProblem } from "./linkedin.ts";
+import { firstLines, inTab, nextFreeDay, pdfProblem, tabCounts } from "./linkedin.ts";
 
 test("linkedin: the profile PDF is checked before it uploads (S36.1)", () => {
   assert.equal(pdfProblem({ name: "Profile.pdf", type: "application/pdf", size: 120_000 }), null);
@@ -33,4 +33,24 @@ test("linkedin calendar: Monday-first month weeks, weekdays, months on and day l
   assert.deepEqual([weekdayOf("2026-12-14"), weekdayOf("2026-12-13")], [0, 6]);
   assert.deepEqual([addMonths("2026-12-31", 1), addMonths("2026-01-15", -1)], ["2027-01-01", "2025-12-01"]);
   assert.equal(dayLabel("2026-12-14"), "Mon 14 Dec");
+});
+
+test("S36.7: drafts tabs, counts, first lines and the next free posting day", () => {
+  const v = (text: string) => [{ text }];
+  const posts = [
+    { day: "2026-12-16", status: "review" as const, versions: v("Hook line\n\nSecond line\nThird"), current: 0, about: "B" },
+    { day: "2026-12-14", status: "review" as const, versions: v("Earlier"), current: 0, about: "A" },
+    { day: "2026-12-10", status: "posted" as const, versions: v("Old"), current: 0, about: "C" },
+    { day: "2026-12-12", status: "posted" as const, versions: v("Newer"), current: 0, about: "D" },
+    { day: "2026-12-18", status: "idea" as const, versions: [], current: 0, about: "Just an idea" },
+  ];
+  assert.deepEqual(inTab(posts, "review").map((p) => p.about), ["A", "B"]);
+  assert.deepEqual(inTab(posts, "posted").map((p) => p.about), ["D", "C"]);
+  assert.deepEqual(tabCounts(posts), { review: 2, approved: 0, posted: 2, all: 5 });
+  assert.equal(firstLines(posts[0]!), "Hook line Second line");
+  assert.equal(firstLines(posts[4]!), "Just an idea");
+  assert.equal(firstLines({ ...posts[1]!, versions: v("x".repeat(300)) }).length, 160);
+  // Mon 14 Dec is taken; Wed 16 too; Fri 18 has an idea: the next free Mon/Wed/Fri is Mon 21.
+  assert.equal(nextFreeDay("2026-12-14", [0, 2, 4], posts), "2026-12-21");
+  assert.equal(nextFreeDay("2026-12-15", [], posts), "2026-12-15");
 });

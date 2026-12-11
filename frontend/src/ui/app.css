@@ -794,3 +794,11 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .liform h2{font-size:18px}
 .liform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft)}
 @media(max-width:767px){.lical{border-spacing:2px}.lical td{height:64px;padding:2px}.lipost{font-size:0;min-height:10px;padding:0;margin-top:2px}.lical.week .lipost{font-size:11px;min-height:24px;padding:2px 4px}}
+/* S36.7 LinkedIn drafts */
+.lihead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lidrafts{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.lidmeta{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lipill{font-size:13px;padding:2px 10px;border:1.5px solid var(--ink);border-radius:999px}
+.licard p.lidtext{color:var(--ink);overflow-wrap:anywhere}
+.navcount{margin-left:auto;min-width:22px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--card);font-size:12px;font-style:normal;text-align:center;line-height:20px}
+.btnlink.main{background:var(--mint)}
