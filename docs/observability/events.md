@@ -19,6 +19,14 @@ All events come from the **backend** (the source of truth) through `trackEvent()
 | `QuotaLimitChanged` | Admin → Users (E24) | `field`, `from`, `to` (`targetUserId` when it is an id, never an email) |
 | `TemplateSelected` | Video templates → Save (E26) | `template`, `category`, `scope` (`default`) |
 | `LlmCall` | `lib/llm.ts`: every AI call and every failed attempt | `provider`, `model`, `label` (the step's short label, e.g. "writing the script"), `durationMs`, `costUsd`, `ok`, `fallback` |
+| `WorkflowResumed` | `/api/retry` (E33, issue #45) | `runId`, `fromNode`, `reusedNodes` (count), `attempt`, `mode` (`resume` / `from` / `restart`), `legacy` |
+| `NodeRetried` | `pipeline.ts`: a retryable failure tried once more | `runId`, `node`, `attempt`, `auto` |
+| `NodeReused` | `agents/video.ts`: the voice or scene plan reused on a retry | `runId`, `node` (`video.voice` / `video.plan`) |
+| `CheckpointMissing` | `/api/retry`: a done step's file is missing or changed, so it runs again | `runId`, `node` |
+| `VideoDownloaded` | `/api/download/file` (E34, issue #46) | `runId`, `layout`, `platform`, `kind` (`video` / `cover`) |
+| `DownloadAllZip` | `/api/download/file` with the ZIP | `runId`, `layout`, `platform` |
+| `MetadataCopied` | `/api/download/copied` | `runId`, `field`, `platform` |
+| `MetadataRegenerated` | `/api/download/regenerate` | `runId`, `field`, `platform`, `costUsd` |
 
 ## Adding an event
 

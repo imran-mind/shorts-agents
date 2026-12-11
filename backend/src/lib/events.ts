@@ -26,6 +26,16 @@ export const CATALOG = {
   DailyQuotaExceeded: ["used", "limit", "source"],
   QuotaLimitChanged: ["targetUserId", "field", "from", "to"],
   TemplateSelected: ["template", "category", "scope"],
+  // E33 (issue #45): retries and checkpoints
+  WorkflowResumed: ["runId", "fromNode", "reusedNodes", "attempt", "mode", "legacy"],
+  NodeRetried: ["runId", "node", "attempt", "auto"],
+  NodeReused: ["runId", "node"],
+  CheckpointMissing: ["runId", "node"],
+  // E34 (issue #46): the manual-upload download pack
+  VideoDownloaded: ["runId", "layout", "platform", "kind"],
+  MetadataCopied: ["runId", "field", "platform"],
+  DownloadAllZip: ["runId", "layout", "platform"],
+  MetadataRegenerated: ["runId", "field", "platform", "costUsd"],
   // AI calls (metadata only: never prompts or outputs)
   LlmCall: ["provider", "model", "label", "durationMs", "costUsd", "ok", "fallback"],
 } as const satisfies Record<string, readonly string[]>;

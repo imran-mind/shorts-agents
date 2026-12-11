@@ -283,3 +283,7 @@ sections:
     # E32 (issue #16): the Recording Studio page (upload your own recording; it is animated over your real voice) and
     # its API routes. Needs ffmpeg (in the image) and an OpenAI key for the transcription.
     visible: true
+  downloadPack:
+    # E34 (issue #46): Download on finished videos: the video, its cover and ready-to-paste YouTube and Instagram
+    # text (title, description, tags, caption, hashtags) for creators who upload by hand, and its API routes.
+    visible: true

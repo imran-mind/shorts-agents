@@ -70,6 +70,8 @@ src/
     seclog.ts            # #24: security events as JSON lines (masked emails; never codes, tokens or keys); publicError()
     events.ts            # #22: trackEvent() + CATALOG: New Relic custom events by fetch (off without keys; never PII or user content)
     pipelineEvents.ts    # #22: a run's stage, outcome and cost events
+    checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry
+    downloadpack.ts      # E34 (issue #46): platform limits, upload text from the video's metadata, file names, signed links, metadata.txt, a streaming ZIP
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
@@ -173,6 +175,8 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **API server** binds to `127.0.0.1` only; writes need the `x-shorts-dashboard` header and an allowed Origin; full keys only for a loopback client with no proxy/tunnel headers.
 
 - **Recording Studio (E32)**: an upload is streamed to the user's own data folder (`recordings/`), never memory, `/media` or a log; it is a new video (quota) started only through `record` (`runId`), whose steps are `RECORD_PIPE` (use `pipeOf(id)` wherever a run's steps are run); the creator's words are never rewritten or re-timed. Its files are deleted with the video.
+- **Retries (E33)**: a retry reuses the run (never a new video): `/api/retry` checks finished steps' files with `resumePlan()`, applies it with `applyRetry()` and starts `run --run`; one run per video (409), at most `MAX_RETRIES`. A step that makes files lists them in `stepFiles()` so a retry can check them; the video step keeps `run.videoParts` so a retry reuses the voice and plan.
+- **Download pack (E34)**: files are served only through `/api/download/file` with a link from `/api/download/link` (HMAC, 10 min, bound to the user, read from the user's own store); never put a file path in a link. Upload text lives in `run.downloadMeta`; AI text goes through `prompts/downloadmeta.md` and `fitMeta()` (the limits in `LIMITS`).
 - **Events (#22)**: business and pipeline moments go through `trackEvent()` with a name and attributes from `CATALOG` in `lib/events.ts` (add new ones there and to `docs/observability/events.md`); internal ids only, never emails, prompts, scripts or keys.
 
 ## Code style

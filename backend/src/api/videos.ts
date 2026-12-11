@@ -6,6 +6,16 @@ import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 import { byRun, statusOf, type DraftStatus } from "./drafts.ts";
 import { snapshotOf } from "../lib/templates.ts";
 import { startOf } from "../lib/quota.ts";
+import { checkpointsOf, classify, MAX_RETRIES, retriesOf } from "../lib/checkpoint.ts";
+
+/** E33 (issue #45): each making step as a short name, for "Retry from Video" and the reuse preview. */
+export const STEP_LABEL: Record<string, string> = {
+  transcribe: "Transcription", research: "Research", hooks: "Hooks", strategy: "Topic", script: "Script", factcheck: "Fact check",
+  safety: "Safety check", review: "Script review", style: "Style", video: "Video", framecheck: "Render", cover: "Cover",
+};
+
+/** The steps that make this run's video, in order. */
+export const makingOf = (run: object): readonly string[] => ((run as { recording?: unknown }).recording ? RECORD_MAKING : MAKING);
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
 export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style", "video", "framecheck", "cover"] as const;
@@ -58,6 +68,12 @@ export interface VideoRow {
   safety?: "safe" | "review" | "high" | null;
   /** E32: "recording" for a Recording Studio video (the creator's own voice). */
   source?: "recording";
+  /** E33: how many times it was retried (its cost includes every attempt). */
+  retries?: number;
+  /** E33: a failed video: why in plain words, whether trying again may help, and the steps it may be redone from. */
+  retry?: { reason: string; kind: "retryable" | "permanent"; retries: number; maxRetries: number; redo: string[] };
+  /** E34: downloaded at least once (the manual-upload pack). */
+  downloaded?: boolean;
 }
 
 /** Where one run is. `making`: a job of this user is making this run now. */
@@ -81,6 +97,8 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
     template: snapshotOf(run)?.name ?? null,
     safety: (run.safety as { verdict?: "safe" | "review" | "high" } | undefined)?.verdict ?? null,
     ...(rec ? { source: "recording" as const } : {}),
+    ...(retriesOf(run) ? { retries: retriesOf(run) } : {}),
+    ...((run.downloads as { first?: string } | undefined)?.first ? { downloaded: true } : {}),
   };
   if (mp4 && episode) return { ...base, state: "completed", stage: null, step: null, progress: 100, draft: statusOf(run) };
   const next = steps.find((s) => !done.has(s)) ?? null;
@@ -103,6 +121,21 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
     progress,
     draft: null,
     ...(last ? { error: last.replace(/^\S+ /, "").slice(0, 300) } : {}),
+    retry: retryInfo(run, step, last),
+  };
+}
+
+/** E33: a failed run's reason, kind and the done steps it may be redone from. */
+function retryInfo(run: RunData, step: string | null, lastLog: string | undefined): NonNullable<VideoRow["retry"]> {
+  const cp = step ? checkpointsOf(run)[step] : undefined;
+  const why = cp?.error ?? (lastLog ? classify(lastLog) : { kind: "retryable" as const, reason: "it stopped before it finished" });
+  const label = step ? (STEP_LABEL[step] ?? step) : "It";
+  return {
+    reason: `${label} failed: ${why.reason}`,
+    kind: why.kind,
+    retries: retriesOf(run),
+    maxRetries: MAX_RETRIES,
+    redo: makingOf(run).filter((s) => run.done.includes(s)),
   };
 }
 

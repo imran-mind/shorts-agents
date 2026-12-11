@@ -14,6 +14,21 @@ import { sectionVisible } from "../lib/features.ts";
 import { runEditing, runLayout, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
+import { createHash } from "node:crypto";
+import { stable } from "../lib/checkpoint.ts";
+import { trackEvent } from "../lib/events.ts";
+
+/** E33 (issue #45): what the voice and the scene plan were made from, so a retry reuses them when nothing changed. */
+export interface VideoParts {
+  voice?: { key: string; duration: number; words: number; fallbackLines: number[] };
+  plan?: { key: string };
+}
+const partKey = (v: unknown) => createHash("sha256").update(stable(v)).digest("hex").slice(0, 32);
+
+/** The saved part when its key still matches and its files exist; else null (made again). */
+export function reusable<T extends { key: string }>(saved: T | undefined, key: string, files: readonly string[]): T | null {
+  return saved && saved.key === key && files.every((f) => existsSync(f)) ? saved : null;
+}
 
 export type ScriptsFile = Record<string, ScriptEntry>;
 
@@ -105,6 +120,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
 
   // 3. Voice + word timing: E32, a recording's own voice and the transcript's timing; else a generated voice.
   const { language } = settingsOf(state, cfg);
+  const parts: VideoParts = { ...((state.videoParts as VideoParts | undefined) ?? {}) };
   const recorded = recordedVoice(state, store.dataDir);
   let voice: { duration: number; words: number; fallbackLines: number[] };
   if (recorded) {
@@ -119,7 +135,19 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
       throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
     const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
     if (say.note) state.note(`video: ${say.note}`);
-    voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
+    // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
+    const key = partKey({ lines: script.lines, args: say.args });
+    const saved = reusable(parts.voice, key, [join(videoDir, "public", "voice", `${id}.wav`), join(videoDir, "src", "timing", `${id}.json`)]);
+    if (saved) {
+      voice = { duration: saved.duration, words: saved.words, fallbackLines: saved.fallbackLines };
+      state.note(`video: reused the voice from the last attempt (${voice.duration.toFixed(1)} s)`);
+      trackEvent("NodeReused", { runId: state.date, node: "video.voice" });
+    } else {
+      voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
+      parts.voice = { key, ...voice };
+      state.videoParts = parts;
+      state.save();
+    }
     state.note(
       `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
         (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),
@@ -127,11 +155,23 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   }
 
   // 4. Scene plan.
-  const plan = await planScenes(
-    { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
-    { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) },
-  );
-  writeJSON(join(videoDir, "src", "plans", `${id}.json`), plan);
+  const planInput = { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language };
+  const planFile = join(videoDir, "src", "plans", `${id}.json`);
+  // E33: a retry reuses the scene plan made from the same words, layout and timing.
+  const planKey = partKey({ ...planInput, layout, duration: voice.duration });
+  const oldPlan = reusable(parts.plan, planKey, [planFile]) ? (readJSON(planFile) as Awaited<ReturnType<typeof planScenes>> | null) : null;
+  const plan = oldPlan?.scenes?.length
+    ? oldPlan
+    : await planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) });
+  if (oldPlan?.scenes?.length) {
+    state.note(`video: reused the scene plan from the last attempt (${plan.scenes.length} scenes)`);
+    trackEvent("NodeReused", { runId: state.date, node: "video.plan" });
+  } else {
+    writeJSON(planFile, plan);
+    parts.plan = { key: planKey };
+    state.videoParts = parts;
+    state.save();
+  }
 
   // 5. Music: a track for the mood, not one of the last 3 used.
   const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);

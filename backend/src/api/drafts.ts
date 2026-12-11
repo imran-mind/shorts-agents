@@ -41,6 +41,10 @@ export interface DraftItem {
   template: string | null;
   /** E28: the Monetization Safety check; null for videos from before it. */
   safety: SafetyView | null;
+  /** E33: how many times it was retried. */
+  retries?: number;
+  /** E34: when it was first downloaded; null when never. */
+  downloaded: string | null;
 }
 
 export interface StepCost {
@@ -168,6 +172,8 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       status,
       youtubeId: publish?.youtubeId ?? (run.draft as { youtubeId?: string } | undefined)?.youtubeId ?? null,
       postAt: status === "scheduled" ? (publish?.postAt ?? null) : null,
+      ...(typeof run.retries === "number" && run.retries > 0 ? { retries: run.retries } : {}),
+      downloaded: (run.downloads as { first?: string } | undefined)?.first ?? null,
     });
   }
   return out;

@@ -1,7 +1,20 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
-import { videoCounts, videoList } from "./videos.ts";
+import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
+import { applyRetry, badFiles, checkpointsOf, resumePlan, type ResumePlan } from "../lib/checkpoint.ts";
+import type { RetryMode, RetryPreview } from "./types.ts";
+import { platformMetaSchema, type RunData } from "../lib/schemas.ts";
+import {
+  attachment, fileNameFor, fitMeta, FIELDS, fromDraft, LIMITS as PACK_LIMITS, LINK_TTL_MS, metaLanguage, metadataJson, metadataText, parseEdit, readLink, signLink,
+  withField, writeZip, type DownloadKind, type MetaField, type PlatformMeta, type ZipEntry,
+} from "../lib/downloadpack.ts";
+import { createPrompts } from "../lib/prompts.ts";
+import { disclosureOfRun } from "../lib/safety.ts";
+import { shown } from "../lib/scriptCheck.ts";
+import { settingsOf } from "../lib/settings.ts";
+import { snapshotOf } from "../lib/templates.ts";
+import type { DownloadInfo } from "./types.ts";
 import { isEditStyleId } from "../lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { projectName, RECORDING_LANGUAGES, RECORDING_TYPES, recordingLimits } from "../lib/recording.ts";
@@ -375,6 +388,7 @@ export function routeSection(method: string | undefined, pathname: string, param
   if (pathname === "/api/voice/preview") return "voiceSamples";
   if (pathname === "/api/schedule") return "runMode";
   if (pathname.startsWith("/api/recording/")) return "recordingStudio"; // E32
+  if (pathname.startsWith("/api/download/")) return "downloadPack"; // E34
   if (pathname === "/api/ideas" && method === "POST") return "ideas";
   return null;
 }
@@ -590,6 +604,261 @@ export function createDashboard(deps: ServerDeps): Server {
     episodes.set(c.userId, { at: Date.now(), ids });
     return ids;
   }
+
+  // ---------- E34 (issue #46): the download pack ----------
+  /** Signs this server's download links (a fresh key each start: links live 10 minutes anyway). */
+  const linkKey = randomBytes(32);
+  /** Per user: download links and regenerations (a stolen session can't hammer the storage or the AI). */
+  const limitLinks = createLimiter(30, 10 * 60_000);
+  const limitRegen = createLimiter(10, 10 * 60_000);
+
+  /** A finished video of this user's that still has its files; else why not. */
+  function packRun(c: Ctx, id: string): { run: ReturnType<Store["runState"]> } | { status: number; error: string } {
+    if (!id || !c.store.allRuns().includes(id)) return { status: 404, error: "No such video" };
+    const run = c.store.runState(id);
+    if (typeof run.episode !== "string" || !(run.render as { mp4?: string } | undefined)?.mp4) return { status: 400, error: "Available when the video is ready" };
+    if (run.expired) return { status: 410, error: "This video's files were deleted 1 day after it was done" };
+    return { run };
+  }
+  /** Where the video and cover are: a gs:// copy in Cloud Storage, else the local file. */
+  function packFiles(run: RunData): { mp4: string; cover: string | null } {
+    const blob = run.blob as { mp4?: string; cover?: string } | undefined;
+    const mp4 = blob?.mp4 ?? (run.render as { mp4: string }).mp4;
+    const cover = blob?.cover ?? (run.meta as { cover?: string } | undefined)?.cover ?? null;
+    return { mp4, cover };
+  }
+  const packTitle = (run: RunData) => (run.meta as { title?: string } | undefined)?.title || (run.script as { title?: string } | undefined)?.title || String(run.episode);
+  const packLayout = (run: RunData) => (isLayoutId(run.layout) ? run.layout : "reel");
+  const packInfoOf = (run: RunData) => ({ title: packTitle(run), episode: String(run.episode), layout: packLayout(run), seconds: (run.video as { duration?: number } | undefined)?.duration ?? null, disclosure: disclosureOfRun(run) });
+
+  /** The upload text with the AI (the user's AI on the cheap default text model): the whole set, or one field again. */
+  async function writeMeta(c: Ctx, run: ReturnType<Store["runState"]>, field?: MetaField): Promise<PlatformMeta> {
+    const lines = ((run.script as { lines?: string[] } | undefined)?.lines ?? []).map((l) => shown(l));
+    const pinned = settingsOf(run, c.store.cfg()).language;
+    const lang = metaLanguage(`${packTitle(run)} ${lines.join(" ")}`, pinned);
+    const tpl = snapshotOf(run);
+    const promptFor = createPrompts(join(deps.root, "prompts"), () => c.store.cfg());
+    const text = promptFor("downloadmeta", {
+      language: pinned,
+      meta_language: lang === "hindi" ? "Hindi (Devanagari)" : lang === "hinglish" ? "Hinglish (Roman script)" : "English",
+      template: tpl ? `${tpl.name}${tpl.category ? ` (${tpl.category})` : ""}` : "none",
+      video_kind: packLayout(run) === "desktop" ? "a 16:9 video for YouTube's main feed" : "a 9:16 Short / Reel",
+      title: packTitle(run),
+      script: lines.map((l, i) => `${i}: ${l}`).join("\n"),
+      shorts_rule: packLayout(run) === "desktop" ? "Never #shorts (it isn't a Short)." : "Include #shorts among the hashtags.",
+      focus: field ? `Focus on a fresh, better \`${FIELDS[field]}.${field}\`; the other fields may stay close to the video's current text.` : "",
+    });
+    const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
+    const { data, usage } = await ask(text, platformMetaSchema, { model: c.store.cfg().models.text, label: field ? `rewriting the ${field}` : "writing the upload text" });
+    run.addCost(usage.usd, usage.ms, "download", usage);
+    return fitMeta(data);
+  }
+
+  /** The saved upload text; on first open made from the video's own metadata, else written by the AI, then saved. */
+  async function packMeta(c: Ctx, run: ReturnType<Store["runState"]>): Promise<{ meta: PlatformMeta; source: DownloadInfo["source"] }> {
+    const saved = run.downloadMeta as { metadata?: unknown; source?: DownloadInfo["source"] } | undefined;
+    const ok = platformMetaSchema.safeParse(saved?.metadata);
+    if (ok.success) return { meta: ok.data, source: saved?.source ?? "draft" };
+    const m = run.meta as { title?: string; description?: string; hashtags?: string[]; tags?: string[] } | undefined;
+    const lines = ((run.script as { lines?: string[] } | undefined)?.lines ?? []).map((l) => shown(l));
+    let meta: PlatformMeta;
+    let source: DownloadInfo["source"];
+    if (m?.title && typeof m.description === "string") {
+      const lang = metaLanguage(`${m.title} ${lines.join(" ")}`, settingsOf(run, c.store.cfg()).language);
+      meta = fromDraft({ title: m.title, description: m.description, hashtags: m.hashtags ?? [], tags: m.tags ?? [] }, lines[0] ?? m.title, lang, packLayout(run) !== "desktop");
+      source = "draft";
+    } else {
+      meta = await writeMeta(c, run);
+      source = "ai";
+    }
+    run.downloadMeta = { metadata: meta, source, at: now().toISOString() };
+    run.save();
+    return { meta, source };
+  }
+
+  /** The MP4's size: the local file's, or Cloud Storage's (one byte asked for, the total read from Content-Range). */
+  async function packSize(c: Ctx, path: string): Promise<number | null> {
+    if (!isGs(path)) return existsSync(path) ? statSync(path).size : null;
+    const blob = blobFromEnv(c.env, deps.fetch ?? fetch);
+    if (!blob || !blobAllowed(path, blob.bucket, c.userId)) return null;
+    const r = await blob.open(path, "bytes=0-0").catch(() => null);
+    void r?.body?.cancel();
+    const total = /\/(\d+)$/.exec(r?.headers.get("content-range") ?? "")?.[1];
+    return total ? Number(total) : null;
+  }
+
+  /** A file of the pack as chunks: a local file (only this user's) or a Cloud Storage object (only under their folder). */
+  async function packStream(c: Ctx, path: string, range?: string): Promise<{ body: AsyncIterable<Uint8Array>; status: number; headers: Record<string, string> } | null> {
+    if (isGs(path)) {
+      const blob = blobFromEnv(c.env, deps.fetch ?? fetch);
+      if (!blob || !blobAllowed(path, blob.bucket, c.userId)) return null;
+      const r = await blob.open(path, range).catch(() => null);
+      if (!r?.body) return null;
+      const headers: Record<string, string> = {};
+      for (const h of ["content-length", "content-range"]) {
+        const v = r.headers.get(h);
+        if (v) headers[h] = v;
+      }
+      return { body: Readable.fromWeb(r.body as import("node:stream/web").ReadableStream), status: r.status === 206 ? 206 : 200, headers };
+    }
+    const file = isAbsolute(path) ? path : resolve(deps.root, path);
+    if (!existsSync(file) || !statSync(file).isFile() || !mediaAllowed(c, file)) return null;
+    const size = statSync(file).size;
+    const r = range ? parseRange(range, size) : null;
+    if (range && !r) return { body: (async function* () {})(), status: 416, headers: { "content-range": `bytes */${size}` } };
+    return r
+      ? { body: createReadStream(file, r), status: 206, headers: { "content-length": String(r.end - r.start + 1), "content-range": `bytes ${r.start}-${r.end}/${size}` } }
+      : { body: createReadStream(file), status: 200, headers: { "content-length": String(size) } };
+  }
+
+  /** The "Downloaded" badge: when it was first downloaded, and how often. */
+  function markDownloaded(c: Ctx, id: string): void {
+    const run = c.store.runState(id);
+    const d = (run.downloads as { first?: string; count?: number } | undefined) ?? {};
+    run.downloads = { first: d.first ?? now().toISOString(), count: (d.count ?? 0) + 1, last: now().toISOString() };
+    run.save();
+  }
+
+  async function downloadRoutes(c: Ctx, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const get = req.method === "GET" || req.method === "HEAD";
+    const post = req.method === "POST";
+    const platform = url.searchParams.get("platform") === "instagram" ? "instagram" : "youtube";
+    if (get && url.pathname === "/api/download/file") {
+      // The link must be this server's, unexpired and made for the signed-in user: anyone else gets 404 (#46: ownership).
+      const claims = readLink(url.searchParams.get("t") ?? "", linkKey, now().getTime());
+      if (!claims || claims.u !== c.userId) {
+        if (claims) secLog("forbidden", { ip: "-", method: req.method, path: url.pathname, origin: "download link of another user" });
+        return json(res, 404, { error: "This download link is invalid or expired: open Download again" });
+      }
+      const got = packRun(c, claims.r);
+      if ("error" in got) return json(res, got.status, { error: got.error });
+      const { run } = got;
+      const files = packFiles(run);
+      const info = packInfoOf(run);
+      const layout = packLayout(run);
+      if (claims.k === "zip") {
+        const { meta } = await packMeta(c, run);
+        const video = await packStream(c, files.mp4);
+        if (!video) return json(res, 404, { error: "The video file is gone" });
+        const cover = files.cover ? await packStream(c, files.cover) : null;
+        const entries: ZipEntry[] = [
+          { name: fileNameFor("video", info.title, run.date, layout), data: video.body },
+          ...(cover && files.cover ? [{ name: fileNameFor("cover", info.title, run.date, layout, extname(files.cover) || ".jpg"), data: cover.body }] : []),
+          { name: "metadata.txt", data: Buffer.from(metadataText(meta, info), "utf8") },
+          { name: "metadata.json", data: Buffer.from(metadataJson(meta, info), "utf8") },
+        ];
+        res.writeHead(200, { "content-type": "application/zip", "content-disposition": attachment(fileNameFor("zip", info.title, run.date, layout)), "cache-control": "no-store" });
+        markDownloaded(c, run.date);
+        trackEvent("DownloadAllZip", { userId: c.userId, runId: run.date, layout, platform: claims.p });
+        await writeZip(res, entries, now());
+        return void res.end();
+      }
+      const path = claims.k === "cover" ? files.cover : files.mp4;
+      if (!path) return json(res, 404, { error: "This video has no thumbnail" });
+      const range = claims.k === "video" && typeof req.headers.range === "string" ? req.headers.range : undefined;
+      const s = await packStream(c, path, range);
+      if (!s) return json(res, 404, { error: "The file is gone" });
+      const name = claims.k === "cover" ? fileNameFor("cover", info.title, run.date, layout, extname(path) || ".jpg") : fileNameFor("video", info.title, run.date, layout);
+      res.writeHead(s.status, { ...s.headers, "content-type": claims.k === "cover" ? (TYPES[extname(path).toLowerCase()] ?? "image/jpeg") : "video/mp4", "content-disposition": attachment(name), "accept-ranges": "bytes", "cache-control": "no-store" });
+      if (s.status === 416) return void res.end();
+      if (!range || /^bytes=0-/.test(range)) {
+        markDownloaded(c, run.date);
+        trackEvent("VideoDownloaded", { userId: c.userId, runId: run.date, layout, platform: claims.p, kind: claims.k });
+      }
+      return void Readable.from(s.body).on("error", () => res.destroy()).pipe(res);
+    }
+    const got = packRun(c, url.searchParams.get("run") ?? "");
+    if ("error" in got) return json(res, got.status, { error: got.error });
+    const { run } = got;
+    if (get && url.pathname === "/api/download/info") {
+      const files = packFiles(run);
+      const info = packInfoOf(run);
+      const layout = packLayout(run);
+      const { meta, source } = await packMeta(c, run);
+      const body: DownloadInfo = {
+        runId: run.date,
+        episode: info.episode,
+        title: info.title,
+        layout,
+        fileName: fileNameFor("video", info.title, run.date, layout),
+        coverFileName: files.cover ? fileNameFor("cover", info.title, run.date, layout, extname(files.cover) || ".jpg") : null,
+        zipFileName: fileNameFor("zip", info.title, run.date, layout),
+        seconds: info.seconds,
+        width: LAYOUTS[layout].width,
+        height: LAYOUTS[layout].height,
+        sizeBytes: await packSize(c, files.mp4),
+        metadata: meta,
+        source,
+        limits: PACK_LIMITS,
+        disclosure: info.disclosure,
+        downloaded: (run.downloads as { first?: string } | undefined)?.first ?? null,
+        connectPrompt: sectionVisible("youtubeStatusBadge") && !hasToken(c.store.dataDir, c.env),
+      };
+      return json(res, 200, body);
+    }
+    if (post && url.pathname === "/api/download/meta") {
+      const body = await readBody(req);
+      const { meta } = await packMeta(c, run);
+      const edit = parseEdit(body, meta);
+      if ("error" in edit) return json(res, 400, { error: edit.error });
+      const fresh = c.store.runState(run.date);
+      fresh.downloadMeta = { metadata: edit.meta, source: "edited", at: now().toISOString() };
+      fresh.save();
+      return json(res, 200, { message: "Saved: the next download uses it", metadata: edit.meta });
+    }
+    if (post && url.pathname === "/api/download/regenerate") {
+      const field = url.searchParams.get("field") as MetaField;
+      if (!(field in FIELDS)) return json(res, 400, { error: `field is one of ${Object.keys(FIELDS).join(", ")}` });
+      if (!limitRegen.hit(c.userId)) return json(res, 429, { error: "Too many rewrites: wait a few minutes" });
+      if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+      const { meta } = await packMeta(c, run);
+      const costs = run.costs.length;
+      const next = withField(meta, await writeMeta(c, run, field), field);
+      run.downloadMeta = { metadata: next, source: "edited", at: now().toISOString() };
+      run.save();
+      const usd = run.costs.slice(costs).reduce((a, x) => a + x.usd, 0);
+      trackEvent("MetadataRegenerated", { userId: c.userId, runId: run.date, field, platform: FIELDS[field], costUsd: usd });
+      return json(res, 200, { message: `New ${field} written ($${usd.toFixed(4)})`, metadata: next });
+    }
+    if (post && url.pathname === "/api/download/link") {
+      const kind = url.searchParams.get("kind") as DownloadKind;
+      if (!["video", "cover", "zip"].includes(kind)) return json(res, 400, { error: "kind is video, cover or zip" });
+      if (kind === "cover" && !packFiles(run).cover) return json(res, 404, { error: "This video has no thumbnail" });
+      if (!limitLinks.hit(c.userId)) {
+        res.setHeader("retry-after", String(limitLinks.retryAfter(c.userId)));
+        return json(res, 429, { error: "Too many downloads in a short time: wait a few minutes" });
+      }
+      const expires = now().getTime() + LINK_TTL_MS;
+      const t = signLink({ u: c.userId, r: run.date, k: kind, p: platform, e: expires }, linkKey);
+      const info = packInfoOf(run);
+      const files = packFiles(run);
+      const fileName = fileNameFor(kind, info.title, run.date, packLayout(run), files.cover ? extname(files.cover) || ".jpg" : ".jpg");
+      return json(res, 200, { url: `/api/download/file?t=${encodeURIComponent(t)}`, expiresAt: new Date(expires).toISOString(), fileName });
+    }
+    if (post && url.pathname === "/api/download/copied") {
+      const field = url.searchParams.get("field") as MetaField;
+      if (!(field in FIELDS)) return json(res, 400, { error: "unknown field" });
+      trackEvent("MetadataCopied", { userId: c.userId, runId: run.date, field, platform: FIELDS[field] });
+      res.writeHead(204);
+      return void res.end();
+    }
+    return json(res, 404, { error: "not found" });
+  }
+
+  /** E33: where a retry starts, with every finished step's saved files checked (a stored gs:// copy counts as there). */
+  async function retryPlan(c: Ctx, run: RunData, making: readonly string[], mode: RetryMode, step?: string): Promise<ResumePlan> {
+    const cps = checkpointsOf(run);
+    const blob = run.blob as Record<string, string> | undefined;
+    const stored = (path: string) => !!blob && Object.values(blob).some((v) => typeof v === "string" && isGs(v) && basename(v).endsWith(basename(path)));
+    const missing: string[] = [];
+    if (mode === "resume") for (const s of making) if (run.done.includes(s) && (await badFiles(cps[s]?.files, stored)).length) missing.push(s);
+    return resumePlan(run, making, { mode, ...(step ? { step } : {}), missing });
+  }
+  function previewOf(p: ResumePlan, mode: RetryMode): RetryPreview {
+    const name = (s: string) => STEP_LABEL[s] ?? s;
+    return { mode, from: p.from, fromLabel: p.from ? name(p.from) : null, reused: p.reused.map(name), rerun: p.rerun.map(name), missing: p.missing.map(name), legacy: p.legacy, retries: p.retries, maxRetries: p.maxRetries, estimateUsd: p.estimateUsd, estimateMs: p.estimateMs };
+  }
+  const fail500 = (res: ServerResponse) => (e: unknown) => (res.headersSent ? res.destroy() : json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
 
   /** A file this user may see: their own data folder and archive, and their own episodes in the shared video/out. */
   function mediaAllowed(c: Ctx, file: string): boolean {
@@ -822,16 +1091,42 @@ export function createDashboard(deps: ServerDeps): Server {
         const videos = videoList(c.store.allRuns().map((id) => c.store.runState(id)), { active, now: now(), queued });
         return json(res, 200, { videos, counts: videoCounts(videos) });
       }
-      if (req.method === "POST" && url.pathname === "/api/retry") {
-        // E25: a failed video goes on from the step it stopped at: `run --run <id>` skips its done steps.
+      if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
+      if ((get && url.pathname === "/api/retry/plan") || (req.method === "POST" && url.pathname === "/api/retry")) {
+        // E33 (issue #45): a failed video goes on from the step it stopped at, reusing every finished step whose
+        // saved files are still there (checked); or redo from a finished step; or start over. Never a new video (quota).
         const id = url.searchParams.get("run") ?? "";
         if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        const mode = (url.searchParams.get("mode") ?? "resume") as RetryMode;
+        if (!["resume", "from", "restart"].includes(mode)) return json(res, 400, { error: "mode is resume, from or restart" });
         const run = c.store.runState(id);
+        const making = makingOf(run);
+        const step = url.searchParams.get("step") ?? undefined;
+        if (mode === "from" && (!step || !making.includes(step) || !run.done.includes(step)))
+          return json(res, 400, { error: `Pick a finished step to redo from: ${making.filter((s) => run.done.includes(s)).join(", ") || "none yet"}` });
         if ((run.render as { mp4?: string } | undefined)?.mp4) return json(res, 400, { error: "This video is already made: edit it from its draft instead" });
-        if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
-        const r = start(c, "run", ["run", "--run", id]);
-        if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
-        return r.ok ? json(res, 202, { message: `Retrying from ${run.failed ?? "where it stopped"}` }) : json(res, 409, { error: r.error });
+        return void retryPlan(c, run, making, mode, step)
+          .then((plan) => {
+            const preview = previewOf(plan, mode);
+            if (get) return json(res, 200, preview);
+            if (jobs.get(c.userId) || line.some((w) => w.c.userId === c.userId) || liveLock(c.store.dataDir)) return json(res, 409, { error: "Already running: wait for your current video to finish" });
+            if (plan.retries >= plan.maxRetries)
+              return json(res, 429, { error: `This video was retried ${plan.retries} times already. Start a new video, or contact support if it keeps failing at ${preview.fromLabel ?? "the same step"}.` });
+            if (!plan.from) return json(res, 400, { error: "Nothing is left to make for this video" });
+            if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            const fresh = c.store.runState(id);
+            applyRetry(fresh, plan, mode, now().toISOString());
+            const what =
+              mode === "restart" ? "Starting over from the beginning" : `Retrying from ${preview.fromLabel}${preview.reused.length ? ` (reusing ${preview.reused.join(", ")})` : ""}`;
+            fresh.note(`retry: ${what.toLowerCase()}${preview.missing.length ? `; redoing ${preview.missing.join(", ")}: its saved files were missing` : ""}${plan.legacy && mode === "resume" ? "; made before checkpoints, so its finished steps are reused as they are" : ""}`);
+            fresh.save();
+            for (const s of plan.missing) trackEvent("CheckpointMissing", { userId: c.userId, runId: id, node: s });
+            trackEvent("WorkflowResumed", { userId: c.userId, runId: id, fromNode: plan.from, reusedNodes: plan.reused.length, attempt: plan.retries + 1, mode, legacy: plan.legacy });
+            const r = start(c, "run", ["run", "--run", id]);
+            if (r.ok && r.queued) return json(res, 202, { message: `${what}. Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: what }) : json(res, 409, { error: r.error });
+          })
+          .catch(fail500(res));
       }
       if (req.method === "POST" && url.pathname === "/api/review") {
         // E28: the creator approves the script (as written or edited); the video is then made from it. An edited

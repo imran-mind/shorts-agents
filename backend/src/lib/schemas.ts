@@ -410,6 +410,12 @@ export const metaSchema = z.object({
 });
 export type Meta = z.infer<typeof metaSchema>;
 
+/** E34 (issue #46): the manual-upload text for YouTube and Instagram (prompts/downloadmeta.md). */
+export const platformMetaSchema = z.object({
+  youtube: z.object({ title: z.string(), description: z.string(), tags: z.array(z.string()) }),
+  instagram: z.object({ caption: z.string(), hashtags: z.array(z.string()) }),
+});
+
 export const revisionSchema = z.object({
   lines: z.array(z.object({ line: z.int(), text: z.string() })),
 });

@@ -69,6 +69,7 @@ Severity follows OWASP-style likelihood × impact. Status is current as of this 
 | SEC-12 | No MFA for the owner | Auth | Low | login | Sign-in is an email code (possession of the mailbox); a compromised Gmail means a compromised owner. | Protect the owner's Gmail with 2-step verification (manual action 2); TOTP for the owner later. | M | Accepted (manual action) |
 | SEC-13 | Large final image with build tools | Container | Low | `Dockerfile` | `node:22-bookworm` carries compilers that an attacker inside the container could use. | A slimmer runtime stage once Remotion's and Kokoro's native needs are pinned; an image scan in CI. | M | Accepted for launch |
 | SEC-14 | The site's CSP allows inline styles | Headers | Low | Caddyfile | `style-src 'unsafe-inline'` (React style attributes) weakens CSS-injection defence; scripts are `'self'` only. | Move inline styles to classes over time. | M | Accepted |
+| SEC-15 | Download links could leak to another user | IDOR | Medium | `/api/download/*` (E34, #46) | A file link copied into another account, or a run id named directly, could fetch someone else's video. | Links are HMAC-signed with a per-start key, expire in 10 minutes and name the user they were made for; the file route also needs that user's session and reads the run from their own store (two-user test in `test/users.test.ts`); 30 links per user per 10 minutes. | S | Fixed |
 
 **Open Critical or High: none.**
 

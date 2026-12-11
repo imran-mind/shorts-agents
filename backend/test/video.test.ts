@@ -126,3 +126,26 @@ test("video: without the voice key the run notes the Kokoro fallback", async (t)
   assert.equal(s.calls[0], `python tts/voice.py e01 --voice ${cfg().video.kokoroVoice}`);
   assert.ok(s.state.log.some((l) => /no Fish Audio key/.test(l))); // E21: config.json's voice is Fish (the cheapest)
 });
+
+test("video (E33, issue #45): a retry reuses the voice and scene plan made from the same words (no new cost, same audio)", async (t) => {
+  const s = setup(t);
+  await run(s.state, s.deps);
+  const ep = s.state.episode as string;
+  // The voice step's files, as voice.py leaves them.
+  mkdirSync(join(s.videoDir, "public", "voice"), { recursive: true });
+  mkdirSync(join(s.videoDir, "src", "timing"), { recursive: true });
+  writeFileSync(join(s.videoDir, "public", "voice", `${ep}.wav`), "wav");
+  writeFileSync(join(s.videoDir, "src", "timing", `${ep}.json`), "{}");
+  const costs = s.state.costs.length;
+  s.calls.length = 0;
+  await run(s.state, s.deps);
+  assert.deepEqual(s.calls, [`node scripts/sheet.mjs ${ep}`]); // no voice made again
+  assert.equal(s.state.costs.length, costs); // no new scene plan paid for
+  assert.match(s.state.log.join("\n"), /reused the voice[\s\S]*reused the scene plan/);
+  // New words: both are made again.
+  (s.state.script as { lines: string[] }).lines = [...LINES.slice(0, 2), "and that's how I knew it."];
+  s.calls.length = 0;
+  await run(s.state, s.deps);
+  assert.equal(s.calls[0]?.startsWith("python"), true);
+  assert.equal(s.state.costs.length, costs + 1);
+});
