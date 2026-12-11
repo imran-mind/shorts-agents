@@ -2,7 +2,8 @@
 // defaults and rules, and the store they live in (MongoDB in lib/db.ts, memory in tests). No AI calls here: the API
 // builds the prompts from prompts/linkedin-*.md and calls ask() with the schemas below.
 import { z } from "zod";
-import type { LinkedInProfile, LiCaptured, LiPostType } from "../api/types.ts";
+import { randomBytes } from "node:crypto";
+import type { LinkedInPost, LinkedInProfile, LiCaptured, LiPostType } from "../api/types.ts";
 
 export const LI_POST_TYPES = ["text", "image", "carousel", "multi-image", "poll"] as const satisfies readonly LiPostType[];
 export const LI_LANGUAGES = ["en", "hi", "hinglish"] as const;
@@ -116,18 +117,56 @@ export function applySettings(p: LinkedInProfile, input: SettingsInput, now: Dat
   };
 }
 
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** S36.5: an idea on the calendar (a new one, or the fields of one that change). */
+export const ideaInputSchema = z.object({
+  day: z.string().regex(DAY, "Pick a day"),
+  type: z.enum([...LI_POST_TYPES, "auto"]),
+  about: z.string().trim().min(3, "Say what the post is about").max(300),
+  thoughts: z.string().trim().max(2000).default(""),
+});
+export const ideaEditSchema = ideaInputSchema.partial().extend({ id: z.string().regex(/^[0-9a-f]{16}$/) });
+
+/** S36.5: a new idea for a day. */
+export function newIdea(input: z.infer<typeof ideaInputSchema>, now: Date): LinkedInPost {
+  const at = now.toISOString();
+  return { id: randomBytes(8).toString("hex"), day: input.day, type: input.type, about: input.about, thoughts: input.thoughts, status: "idea", source: "calendar", versions: [], current: 0, approvedAt: null, postedAt: null, link: null, emailedAt: null, remindedAt: null, costUsd: 0, createdAt: at, updatedAt: at };
+}
+
 /** Where LinkedIn profiles and posts are kept, per user. Every call is scoped to one userId. */
 export interface LinkedInStore {
   profile(userId: string): Promise<LinkedInProfile | null>;
   saveProfile(userId: string, profile: LinkedInProfile): Promise<void>;
+  /** This user's posts with from <= day <= to (both "YYYY-MM-DD", either may be omitted), by day. */
+  posts(userId: string, from?: string, to?: string): Promise<LinkedInPost[]>;
+  post(userId: string, id: string): Promise<LinkedInPost | null>;
+  savePost(userId: string, post: LinkedInPost): Promise<void>;
+  deletePost(userId: string, id: string): Promise<boolean>;
 }
 
 /** Tests and the e2e fixture: the same store in memory. */
 export function memoryLinkedIn(): LinkedInStore {
   const profiles = new Map<string, LinkedInProfile>();
+  const posts = new Map<string, LinkedInPost & { userId: string }>();
   const copy = <T>(x: T): T => structuredClone(x);
+  const strip = ({ userId: _, ...p }: LinkedInPost & { userId: string }): LinkedInPost => copy(p);
   return {
     profile: async (u) => (profiles.has(u) ? copy(profiles.get(u)!) : null),
     saveProfile: async (u, p) => void profiles.set(u, copy(p)),
+    posts: async (u, from, to) =>
+      [...posts.values()]
+        .filter((p) => p.userId === u && (!from || p.day >= from) && (!to || p.day <= to))
+        .sort((a, b) => a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt))
+        .map(strip),
+    post: async (u, id) => {
+      const p = posts.get(id);
+      return p && p.userId === u ? strip(p) : null;
+    },
+    savePost: async (u, p) => {
+      const had = posts.get(p.id);
+      if (had && had.userId !== u) throw new Error("not this user's post");
+      posts.set(p.id, { ...copy(p), userId: u });
+    },
+    deletePost: async (u, id) => posts.get(id)?.userId === u && posts.delete(id),
   };
 }

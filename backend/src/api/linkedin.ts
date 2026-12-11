@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, applyReview, applySettings, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
 import type { Config } from "../lib/schemas.ts";
 import type { LinkedInProfile } from "./types.ts";
@@ -128,6 +128,56 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const next = applySettings(p, parsed.data, c.now());
     await c.store.saveProfile(c.userId, next);
     c.json(res, 200, next);
+    return true;
+  }
+  // ---- S36.5: the content calendar ----
+  if (get && url.pathname === "/api/linkedin/posts") {
+    const from = url.searchParams.get("from") ?? undefined;
+    const to = url.searchParams.get("to") ?? undefined;
+    if ([from, to].some((d) => d !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(d))) {
+      fail(400, "from and to look like 2026-12-14");
+      return true;
+    }
+    c.json(res, 200, { posts: await c.store.posts(c.userId, from, to) });
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts") {
+    const parsed = ideaInputSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? "Check the idea");
+      return true;
+    }
+    const idea = newIdea(parsed.data, c.now());
+    await c.store.savePost(c.userId, idea);
+    c.json(res, 200, idea);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/edit") {
+    const parsed = ideaEditSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? "Check the idea");
+      return true;
+    }
+    const { id, ...change } = parsed.data;
+    const p = await c.store.post(c.userId, id);
+    if (!p) {
+      fail(404, "That post is gone");
+      return true;
+    }
+    if (p.status === "posted" && change.day) {
+      fail(409, "It's already on LinkedIn");
+      return true;
+    }
+    const next = { ...p, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)), updatedAt: c.now().toISOString() };
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/delete") {
+    const body = await c.readBody(req);
+    const ok = typeof body.id === "string" && (await c.store.deletePost(c.userId, body.id));
+    if (!ok) fail(404, "That post is gone");
+    else c.json(res, 200, { message: "Deleted" });
     return true;
   }
   if (post && url.pathname === "/api/linkedin/profile/typed") {

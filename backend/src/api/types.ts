@@ -931,3 +931,55 @@ export interface LinkedInProfile {
 export interface LiTypedInput {
   text: string;
 }
+/** E36: where a post is: an idea on the calendar → a draft waiting for review → approved → on LinkedIn. */
+export type LiPostStatus = "idea" | "review" | "approved" | "posted";
+/** One version of a post's text (S36.8: v1 by the AI, then the user's thoughts or their own edit). */
+export interface LiVersion {
+  n: number;
+  by: "ai" | "thoughts" | "edit";
+  text: string;
+  /** What changed: the user's thoughts for a refine, "" otherwise. */
+  note: string;
+  at: string;
+  /** Image + text / multi-image: what the picture should show. */
+  imageBrief?: string;
+  /** PDF carousel: one line per slide. */
+  slides?: string[];
+  poll?: { question: string; options: string[] };
+}
+/** A LinkedIn post (MongoDB `linkedin_posts`), from an idea on the calendar to the post on LinkedIn. */
+export interface LinkedInPost {
+  id: string;
+  /** "YYYY-MM-DD": the day it goes out. */
+  day: string;
+  /** "auto" = the AI picks from the user's post types when it drafts. */
+  type: LiPostType | "auto";
+  about: string;
+  thoughts: string;
+  status: LiPostStatus;
+  /** calendar = the user's idea; pillar = the AI picked a topic from a content pillar (S36.6). */
+  source: "calendar" | "pillar";
+  versions: LiVersion[];
+  /** Index into versions of the text shown and approved. */
+  current: number;
+  approvedAt: string | null;
+  postedAt: string | null;
+  /** S36.10: the post's link on LinkedIn once the user marks it posted. */
+  link: string | null;
+  emailedAt: string | null;
+  remindedAt: string | null;
+  costUsd: number;
+  createdAt: string;
+  updatedAt: string;
+}
+/** GET /api/linkedin/posts?from=&to= */
+export interface LinkedInPosts {
+  posts: LinkedInPost[];
+}
+/** POST /api/linkedin/posts (a new idea) and /api/linkedin/posts/edit (id + the fields that change). */
+export interface LiIdeaInput {
+  day: string;
+  type: LiPostType | "auto";
+  about: string;
+  thoughts?: string;
+}

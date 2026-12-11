@@ -1565,3 +1565,32 @@ test("LinkedIn post types and rhythm (S36.4): types, days, times and how to be t
   const p = await (await page.request.get("/api/linkedin/profile")).json();
   expect([p.step, p.postTypes, p.rhythm.days, p.rhythm.draftBy, p.rhythm.askAt, p.rhythm.remind, p.rhythm.notify.email]).toEqual(["done", ["text", "poll"], [0, 1, 2, 4], "21:00", "09:00", "morning", true]);
 });
+
+test("LinkedIn calendar (S36.5): add an idea on a day, see it in month and week view, edit, move and delete it", async ({ page }) => {
+  await page.goto("/dashboard/li-calendar");
+  await expect(page.locator("#li-month")).toHaveText("December 2026");
+  await page.locator('td[data-day="2026-12-14"] .liday').click();
+  await expect(page.locator("#li-idea h2")).toHaveText("Add a post for Mon 14 Dec");
+  await page.locator("#li-idea-type").selectOption("text");
+  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
+  await page.locator("#li-idea-thoughts").fill("Rendering memory was the hard part");
+  await page.locator("#li-idea-save").click();
+  const chip = page.locator('td[data-day="2026-12-14"] .lipost');
+  await expect(chip).toHaveText("Idea: Why we moved our video pipeline to one VM");
+  await expect(chip).toHaveClass(/st-idea/);
+  await page.locator("#li-view-week").click();
+  await expect(page.locator("#li-cal tbody tr")).toHaveCount(1);
+  await page.locator("#li-view-month").click();
+  await page.locator("#li-next").click();
+  await expect(page.locator("#li-month")).toHaveText("January 2027");
+  await page.locator("#li-prev").click();
+  await chip.click();
+  await page.locator("#li-idea-about").fill("One VM, every job");
+  await page.locator("#li-idea-day").fill("2026-12-16");
+  await page.locator("#li-idea-save").click();
+  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toContainText("One VM, every job");
+  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveCount(0);
+  await page.locator('td[data-day="2026-12-16"] .lipost').click();
+  await page.locator("#li-idea-delete").click();
+  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveCount(0);
+});

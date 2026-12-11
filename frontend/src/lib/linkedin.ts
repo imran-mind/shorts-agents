@@ -1,4 +1,6 @@
 // E36 (issue #50): the LinkedIn workspace's pure helpers (checks before an upload, words), with node:test files.
+import { addDays } from "./format.ts";
+import { weekDays, weekStart } from "./calendar.ts";
 
 export const PDF_MAX_MB = 5;
 
@@ -48,3 +50,29 @@ export function rhythmLine(days: number): string {
   const n = `${days} ${days === 1 ? "post" : "posts"} a week.`;
   return days > 5 ? `${n} That's a lot: 3 to 5 keeps the quality up.` : `${n} 3 to 5 is a good start.`;
 }
+
+/** S36.5: Monday-first weeks covering the month of `day` (each week 7 "YYYY-MM-DD"). */
+export function monthWeeks(day: string): string[][] {
+  const first = `${day.slice(0, 7)}-01`;
+  const [y, m] = first.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const weeks: string[][] = [];
+  for (let d = weekStart(first); d <= last; d = addDays(d, 7)) weeks.push(weekDays(d));
+  return weeks;
+}
+
+/** Monday 0 … Sunday 6 for a "YYYY-MM-DD". */
+export const weekdayOf = (day: string): number => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/** The same day one month on (or back), clamped to the month's length. */
+export function addMonths(day: string, n: number): string {
+  const [y, m] = day.split("-").map(Number) as [number, number];
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  return t.toISOString().slice(0, 10);
+}
+
+/** S36.5: the calendar's status names and their order in the legend. */
+export const STATUS = { idea: "Idea", review: "Needs your review", approved: "Approved", posted: "On LinkedIn" } as const;
+
+/** "Mon 14 Dec" */
+export const dayLabel = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
