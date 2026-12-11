@@ -26,10 +26,17 @@ mkdir -p $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S
 [ -s $S/scripts.json ] || echo '{}' > $S/scripts.json
 chown -R 1000:1000 $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/scripts.json
 
+# Free disk before pulling: every image no container uses (the running ones stay), stopped containers and the
+# build cache. Each deploy adds ~2 GB of images; deleting only week-old ones filled the disk (ENOSPC on start-up).
+docker container prune -f >/dev/null || true
+docker image prune -af >/dev/null || true
+docker builder prune -af >/dev/null 2>&1 || true
+df -h / | tail -1 | awk '{print "disk before pull: " $4 " free of " $2}'
+
 gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1
 docker compose -f /opt/shorts/compose.yml pull --quiet
 docker compose -f /opt/shorts/compose.yml up -d --remove-orphans
-docker image prune -af --filter "until=168h" >/dev/null || true
+docker image prune -af >/dev/null || true
 
 for i in $(seq 1 30); do
   if curl -fsS -H "Host: 127.0.0.1:4788" http://127.0.0.1:4788/api/auth/me >/dev/null; then
