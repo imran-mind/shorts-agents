@@ -6,6 +6,7 @@ import { AnalyticsPage } from "./analytics/AnalyticsPage.tsx";
 import { CommentsPage } from "./comments/CommentsPage.tsx";
 import { CreatePage } from "./create/CreatePage.tsx";
 import { DraftsPage } from "./drafts/DraftsPage.tsx";
+import { HomePage } from "./home/HomePage.tsx";
 import { GuidePage } from "./guide/GuidePage.tsx";
 import { StudioPage } from "./studio/StudioPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
@@ -17,6 +18,7 @@ export interface PageProps {
 }
 
 export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
+  home: HomePage,
   profile: ProfilePage,
   setup: SetupPage,
   create: CreatePage,

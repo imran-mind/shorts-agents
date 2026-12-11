@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { dashboardPageOf, dashboardPath, legacyHashTarget } from "../lib/paths.ts";
 
 export const PAGES = [
+  ["home", "Pick a workspace"], // E35 (issue #51): the platform picker at /dashboard
   ["profile", "Profile & settings"],
   ["create", "Create videos"],
   ["runs", "Video generation"],
@@ -29,7 +30,8 @@ export interface Route {
 /** "/dashboard/drafts" + "?ep=e04" → the dashboard route; an unknown page is the default one. */
 export function parsePath(pathname: string, search: string): Route {
   const id = dashboardPageOf(pathname);
-  const page = id in TITLE ? (id as PageId) : DEFAULT_PAGE;
+  // E35: "/dashboard" alone is the platform picker (App shows the Shorts studio instead when LinkedIn is off).
+  const page = !id ? "home" : id in TITLE ? (id as PageId) : DEFAULT_PAGE;
   return { page, params: new URLSearchParams(search), bare: (!id || id === "runs") && !search };
 }
 

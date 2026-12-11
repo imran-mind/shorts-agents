@@ -9,7 +9,7 @@ import { useAuth } from "./Auth.tsx";
 import { useFeatures } from "./Features.tsx";
 import { TITLE, type PageId, type Route } from "./router.ts";
 
-const ICONS: Record<Exclude<PageId, "setup">, ReactNode> = {
+const ICONS: Record<Exclude<PageId, "setup" | "home">, ReactNode> = {
   admin: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .8 3.2 2.6 3.5 5.5" /></>),
   profile: (<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>),
   create: (<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" /></>),
@@ -122,7 +122,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <aside className="sidebar" aria-label="Sections">
           <div className="brand">
             <i aria-hidden="true">▶</i>
-            <span>Shorts Agent</span>
+            {visible("linkedin") ? (
+              <a href="/dashboard" id="to-home" title="All workspaces">Shorts Agent</a>
+            ) : (
+              <span>Shorts Agent</span>
+            )}
             <button type="button" className="sidetoggle" id="sidetoggle" aria-controls="sidenav" aria-expanded={!collapsed} aria-label={menu} title={menu} onClick={toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
             </button>
@@ -203,7 +207,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
               <nav aria-label="More sections">
                 {extra.map((id) => (
                   <a key={id} href={`/dashboard/${id}`} data-page={id} aria-current={route.page === id ? "page" : undefined} onClick={() => setMore(false)}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id as Exclude<PageId, "setup">]}</svg>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id as Exclude<PageId, "setup" | "home">]}</svg>
                     <span>{TITLE[id]}</span>
                   </a>
                 ))}

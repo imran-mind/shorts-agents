@@ -7,11 +7,11 @@
 **Mockups:** https://claude.ai/artifact/8VN3nWiU4wstKAdQSjFM8f (artboard Main: "Pick a platform"). One login, one plan: the profile and voice are shared across both workspaces.
 
 ### S35.1 Platform picker after sign-in (#51)
-Status: todo
-- [ ] `/dashboard/home` shows "Where do you want to grow today?" with two big cards: **YouTube & Instagram · Shorts & Reels** (opens the existing studio, Video generation) and **LinkedIn · Posts** (opens LinkedIn setup until the profile is done, then its calendar).
-- [ ] Each card shows a live line: Shorts = videos this month and drafts waiting; LinkedIn = "Setup in 3 minutes" before setup, then drafts waiting for approval.
-- [ ] Signing in, and opening `/dashboard` with no page, land on the picker; the logo goes back to it.
-- [ ] Real buttons/links, ≥ 44 px targets, no sideways scroll at 360 px (added to `e2e/mobile.spec.ts`).
+Status: done (2026-12-11)
+- [x] `/dashboard/home` shows "Where do you want to grow today?" with two big cards: **YouTube & Instagram · Shorts & Reels** (opens the existing studio, Video generation) and **LinkedIn · Posts** (opens LinkedIn setup until the profile is done, then its calendar).
+- [x] Each card shows a live line: Shorts = videos this month and drafts waiting; LinkedIn = "Setup in 3 minutes" before setup, then drafts waiting for approval.
+- [x] Signing in, and opening `/dashboard` with no page, land on the picker; the logo goes back to it.
+- [x] Real buttons/links, ≥ 44 px targets, no sideways scroll at 360 px (added to `e2e/mobile.spec.ts`).
 
 ### S35.2 Workspace switcher and the LinkedIn menu (#52)
 Status: todo · Depends on: S35.1

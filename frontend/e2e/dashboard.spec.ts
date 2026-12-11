@@ -14,7 +14,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("e2e-fresh")) localStorage.setItem("setupDone", "1");
   });
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await expect(page.locator("#crumbs")).toBeVisible();
 });
 
@@ -484,7 +484,7 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
     sessionStorage.setItem("e2e-fresh", "1");
     localStorage.removeItem("setupDone");
   });
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await expect(page).toHaveURL(/\/dashboard\/setup$/);
   await expect(page.locator(".page:not([hidden]) h1")).toHaveText("Connect your accounts");
   await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
@@ -505,7 +505,7 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
   await expect(page.locator("#out-check-keys")).toContainText("1 to fix");
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/dashboard\/profile$/);
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await expect(page).toHaveURL(/\/dashboard(\/runs)?$/);
   await expect(page.locator("#n-research")).toBeVisible();
 });
@@ -762,9 +762,12 @@ test("login: signed out shows the login page; a wrong code is refused; the right
   await expect(page.locator("#login-code")).toHaveValue("123456");
   await page.locator("#b-verify").click();
 
-  await expect(page.locator("#crumbs")).toBeVisible();
-  await expect(page.locator("#who")).toContainText("new@example.com");
+  // E35: signing in lands on the platform picker.
+  await expect(page.locator("#picker")).toBeVisible();
+  await expect(page.locator("#picker")).toContainText("new@example.com");
   await page.reload();
+  await expect(page.locator("#picker")).toContainText("new@example.com");
+  await page.locator("#pick-shorts").click();
   await expect(page.locator("#who")).toContainText("new@example.com");
 
   await page.locator("#b-logout").click();
@@ -781,7 +784,7 @@ test("login: a session that ends while the dashboard is open goes back to the lo
 
 test("a second user: their own empty profile with Connect YouTube and their own connections; the owner's data stays hidden", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await page.locator("#login-email").fill("second@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
@@ -818,7 +821,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
 
 test("a user's own keys in Profile → Connections: YouTube app, AI choice and key, removed again (E16)", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await page.locator("#login-email").fill("third@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
@@ -927,7 +930,7 @@ test("the line for the server (E17): a user's video waits behind another's, show
   const H = { "x-shorts-dashboard": "1" };
   // A new user, ready to make videos: a channel name and their own Claude key.
   await context.clearCookies();
-  await page.goto("/dashboard");
+  await page.goto("/dashboard/runs");
   await page.locator("#login-email").fill("queue@example.com");
   await page.locator("#b-send-code").click();
   await page.locator("#login-code").fill("123456");
@@ -974,7 +977,7 @@ test("daily video quota (E24): the owner's Admin → Users sets a limit; the use
   // A tester signs in once (so the owner can see them), then the owner gives them 0 videos a day.
   const tester = await browser.newContext({ baseURL });
   const tp = await tester.newPage();
-  await tp.goto("/dashboard");
+  await tp.goto("/dashboard/runs");
   await tp.locator("#login-email").fill("tester@example.com");
   await tp.locator("#b-send-code").click();
   await tp.locator("#login-code").fill("123456");
@@ -1462,4 +1465,19 @@ test("download pack (E34, issue #46): a finished video's file, thumbnail and You
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(panel.locator("#dl-title")).toBeVisible();
   await page.screenshot({ path: "test-results/screens/download-panel-desktop.png" });
+});
+
+test("platform picker (E35): /dashboard asks where to grow; Shorts opens the studio; the logo comes back", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page.locator("#picker h1")).toHaveText("Where do you want to grow today?");
+  await expect(page.locator("#pick-shorts")).toContainText("Shorts & Reels");
+  await expect(page.locator("#pick-shorts-stats")).toContainText("this month");
+  await expect(page.locator("#pick-linkedin")).toContainText("Set up LinkedIn");
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  await page.locator("#pick-shorts").click();
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
+  await expect(page.locator("#crumbs")).toBeVisible();
+  await page.locator("#to-home").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#picker")).toBeVisible();
 });
