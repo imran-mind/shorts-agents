@@ -23,10 +23,10 @@ Status: done (2026-12-11) · Depends on: S35.2
 - [x] Another user can never read or overwrite it (tested with two users).
 
 ### S36.2 Review what we captured (Profile & voice) (#54)
-Status: todo · Depends on: S36.1
-- [ ] Setup step 2 shows the captured profile with every field editable, the expertise chips (× to remove, + Add), the content pillars (edit, add, remove) and Voice & audience: language (English, Hindi, Hinglish), tone, who should read the posts, and "Never post about".
-- [ ] "Upload a newer PDF" re-reads it and keeps the user's own edits to voice and pillars.
-- [ ] The same page is **Profile & voice** in the LinkedIn menu; "Looks right, next →" saves and goes to step 3.
+Status: done (2026-12-11) · Depends on: S36.1
+- [x] Setup step 2 shows the captured profile with every field editable, the expertise chips (× to remove, + Add), the content pillars (edit, add, remove) and Voice & audience: language (English, Hindi, Hinglish), tone, who should read the posts, and "Never post about".
+- [x] "Upload a newer PDF" re-reads it and keeps the user's own edits to voice and pillars.
+- [x] The same page is **Profile & voice** in the LinkedIn menu; "Looks right, next →" saves and goes to step 3.
 
 ### S36.3 Connect with LinkedIn (#55)
 Status: todo · Depends on: S36.1
