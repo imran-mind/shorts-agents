@@ -136,6 +136,27 @@ the server, the frontend client and the API tests together.
   video document in the background (a failed write is logged, never fails the run). `cli db sync` backfills;
   `cli db export` writes the profile back to `config.json`. Without `MONGODB_URI` nothing of this runs.
 
+## LinkedIn workspace (E35, E36)
+
+- **Workspaces.** `/dashboard/home` is the platform picker; `/dashboard/<page>` pages belong to the Shorts studio,
+  `/dashboard/li-<page>` to LinkedIn (calendar, drafts, profile, rhythm, setup, review, handoff). The shell shows the
+  menu of the current workspace; `settings.workspace` remembers the last one. `sections.linkedin` in features.yml turns
+  the workspace off (its routes 404).
+- **Data (MongoDB only).** `linkedin_profiles` (one per user: source pdf/linkedin/typed, captured profile, expertise,
+  pillars, voice, post types, rhythm, notifications, setup step) and `linkedin_posts` (one per post: user, day, type,
+  idea and thoughts, status idea → review → approved → posted, versions with who made each, approval time, post link,
+  email sent). Every query is filtered by the signed-in user's id. Without MongoDB the workspace is hidden.
+- **API.** `/api/linkedin/*` in `api/linkedin.ts`: profile (GET, save, PDF upload), settings, posts (list, add idea,
+  edit, move, delete), draft now, refine, restore a version, approve, mark posted. Contract types in `api/types.ts`.
+- **AI.** `lib/linkedin.ts` builds the prompts (`prompts/linkedin-profile.md`, `linkedin-post.md`,
+  `linkedin-refine.md`) and schemas; every call goes through `ask()` on the user's writer, cost on the user's spend.
+  The profile PDF is read by Claude with a Read tool scoped to that one file, then deleted.
+- **Schedule.** The 30-minute tick drafts each user's next posting day by its "draft ready by" time the day before,
+  then emails the approval request (`lib/mail.ts`) and the reminder. The email's links open
+  `/dashboard/li-review?post=<id>`; the login page returns there after sign-in.
+- **Hand-off, no posting.** The API never calls LinkedIn's Posts API in this phase; approved posts are copied and
+  opened in the LinkedIn composer by the user. Connect with LinkedIn (OpenID Connect) is only for name, photo, email.
+
 ## Security
 
 - Both servers bind to **127.0.0.1**. Remote access is the owner's tunnel, pointed at the frontend port.

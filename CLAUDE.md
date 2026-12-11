@@ -17,6 +17,7 @@ Each package has its own CLAUDE.md with its commands, layout and rules: **read t
 | `frontend/CLAUDE.md` | the React dashboard: commands, layout, rules |
 
 - Mockups (8 screens): https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1
+- LinkedIn workspace + platform picker mockups (E35, E36): https://claude.ai/artifact/8VN3nWiU4wstKAdQSjFM8f (product: `prod-vision.md` section 14)
 - Dashboard prototype: https://claude.ai/artifact/J7TTGgdkMxHC9UCjXg8MZL
 - Build plan: https://claude.ai/artifact/5JiurSyMGqHj4FCsbG7896
 - Reference implementation (read for ideas, don't copy blindly): https://github.com/Amanshakya-code/BitsLogicReelAutomation
