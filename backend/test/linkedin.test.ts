@@ -220,3 +220,40 @@ test("linkedin API: Draft it now writes the idea (S36.6) once; setup must be don
   assert.deepEqual([v.status, v.type, v.about, v.versions[0].text.slice(0, 9)], ["review", "poll", "Monolith or microservices?", "We moved "]);
   assert.equal((await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy)).status, 409);
 });
+
+test("linkedin API: review a draft: edit, refine with thoughts, versions, restore, approve; changes undo the approval (S36.8)", async (t) => {
+  const SHORT = { ...DRAFT, text: "Shorter now: one VM ran our whole AI video pipeline for a month. What would you do?" };
+  let asked = "";
+  const s = await twoUsers(t, (p) => (p.includes("You rewrite one LinkedIn post") ? ((asked = p), SHORT as never) : p.includes("You write one LinkedIn post") ? (DRAFT as never) : CAPTURE));
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["text"], rhythm: p.rhythm }, s.amy);
+  const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "text", about: "One VM" }, s.amy)).json();
+  assert.equal((await s.post("/api/linkedin/posts/approve", { id: idea.id }, s.amy)).status, 409); // not drafted
+  await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy);
+  // The user's own edit is v2.
+  assert.equal((await s.post("/api/linkedin/posts/text", { id: idea.id, text: "" }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/linkedin/posts/text", { id: idea.id, text: "Mine" }, s.boss)).status, 404);
+  const e = await (await s.post("/api/linkedin/posts/text", { id: idea.id, text: "  My own words about one VM.  " }, s.amy)).json();
+  assert.deepEqual([e.current, e.versions[1].by, e.versions[1].text], [1, "edit", "My own words about one VM."]);
+  // Approve, then refine with thoughts: v3, back to review.
+  const a = await (await s.post("/api/linkedin/posts/approve", { id: idea.id }, s.amy)).json();
+  assert.deepEqual([a.status, a.approvedAt], ["approved", NOW.toISOString()]);
+  const r = await s.post("/api/linkedin/posts/refine", { id: idea.id, thoughts: "Make it shorter" }, s.amy);
+  assert.equal(r.status, 200);
+  const rv = await r.json();
+  assert.deepEqual([rv.status, rv.approvedAt, rv.current, rv.versions[2].by, rv.versions[2].note], ["review", null, 2, "thoughts", "Make it shorter"]);
+  assert.match(asked, /My own words about one VM\./); // it rewrites the current version
+  assert.match(asked, /Make it shorter/);
+  // Restore v1.
+  assert.equal((await s.post("/api/linkedin/posts/restore", { id: idea.id, n: 9 }, s.amy)).status, 404);
+  const back = await (await s.post("/api/linkedin/posts/restore", { id: idea.id, n: 1 }, s.amy)).json();
+  assert.deepEqual([back.current, back.versions.length], [0, 3]);
+  // Approve; a new type sends it back to review; a move keeps it approved.
+  await s.post("/api/linkedin/posts/approve", { id: idea.id }, s.amy);
+  const moved = await (await s.post("/api/linkedin/posts/edit", { id: idea.id, day: "2026-12-16" }, s.amy)).json();
+  assert.deepEqual([moved.status, moved.day], ["approved", "2026-12-16"]);
+  const retyped = await (await s.post("/api/linkedin/posts/edit", { id: idea.id, type: "poll" }, s.amy)).json();
+  assert.equal(retyped.status, "review");
+});

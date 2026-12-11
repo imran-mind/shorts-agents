@@ -250,7 +250,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     return child as unknown as ChildProcess;
   };
   // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls, else a comment reply).
-  const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT };
+  const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT, "refining your LinkedIn post": { ...LI_DRAFT, text: "Shorter: one VM runs our whole video pipeline. Costs fell by half. Would you do it?" } };
   const ask = (async (_p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => ({
     data: schema.parse(answers[o?.label ?? ""] ?? { replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },

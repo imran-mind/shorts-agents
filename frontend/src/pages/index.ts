@@ -12,6 +12,7 @@ import { SetupPage as LinkedInSetupPage } from "./linkedin/SetupPage.tsx";
 import { ProfilePage as LinkedInProfilePage } from "./linkedin/ProfilePage.tsx";
 import { RhythmPage } from "./linkedin/RhythmPage.tsx";
 import { DraftsPage as LiDraftsPage } from "./linkedin/DraftsPage.tsx";
+import { ReviewPage } from "./linkedin/ReviewPage.tsx";
 import { CalendarPage } from "./linkedin/CalendarPage.tsx";
 import { GuidePage } from "./guide/GuidePage.tsx";
 import { StudioPage } from "./studio/StudioPage.tsx";
@@ -41,6 +42,6 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   "li-drafts": LiDraftsPage,
   "li-profile": LinkedInProfilePage,
   "li-rhythm": RhythmPage,
-  "li-review": stub("li-review"),
+  "li-review": ReviewPage,
   "li-handoff": stub("li-handoff"),
 };

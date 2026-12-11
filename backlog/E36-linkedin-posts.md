@@ -61,10 +61,10 @@ Status: done (2026-12-11) · Depends on: S36.6
 - [x] The menu's Drafts count is the number waiting for review.
 
 ### S36.8 Review a draft: edit, refine with your thoughts, approve (#60)
-Status: todo · Depends on: S36.7
-- [ ] "Review your post for <day>" shows a preview as it will look on LinkedIn (name, headline, text with "…see more", the image brief or slides), and "Edit the text" in place.
-- [ ] "Refine with your thoughts": the user tells the AI what to change or add (with quick chips: shorter, more personal, add a question); it writes a new version; Versions lists each one (v1 AI, v2 with your thoughts, your edit) and any can be restored.
-- [ ] Change type, Move to another day, **Approve post** (status Approved, time saved) and Delete draft; nobody sees the post until it's approved and handed off.
+Status: done (2026-12-11) · Depends on: S36.7
+- [x] "Review your post for <day>" shows a preview as it will look on LinkedIn (name, headline, text with "…see more", the image brief or slides), and "Edit the text" in place.
+- [x] "Refine with your thoughts": the user tells the AI what to change or add (with quick chips: shorter, more personal, add a question); it writes a new version; Versions lists each one (v1 AI, v2 with your thoughts, your edit) and any can be restored.
+- [x] Change type, Move to another day, **Approve post** (status Approved, time saved) and Delete draft; nobody sees the post until it's approved and handed off.
 
 ### S36.9 Approval email (#61)
 Status: todo · Depends on: S36.6

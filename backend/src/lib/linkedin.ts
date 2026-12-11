@@ -127,6 +127,18 @@ export const ideaInputSchema = z.object({
 });
 export const ideaEditSchema = ideaInputSchema.partial().extend({ id: z.string().regex(/^[0-9a-f]{16}$/) });
 
+const POST_ID = z.string().regex(/^[0-9a-f]{16}$/);
+/** S36.8: the review page's actions. */
+export const refineSchema = z.object({ id: POST_ID, thoughts: z.string().trim().min(3, "Say what to change").max(1000) });
+export const textEditSchema = z.object({
+  id: POST_ID,
+  text: z.string().trim().min(1, "The post is empty").max(3000, "LinkedIn allows 3,000 characters"),
+  imageBrief: z.string().trim().max(400).optional(),
+  slides: z.array(z.string().trim().max(200)).max(10).optional(),
+  poll: z.object({ question: z.string().trim().min(1).max(140), options: z.array(z.string().trim().min(1).max(30)).min(2).max(4) }).optional(),
+});
+export const restoreSchema = z.object({ id: POST_ID, n: z.number().int().min(1) });
+
 /** S36.5: a new idea for a day. */
 export function newIdea(input: z.infer<typeof ideaInputSchema>, now: Date): LinkedInPost {
   const at = now.toISOString();

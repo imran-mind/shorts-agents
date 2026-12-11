@@ -976,6 +976,24 @@ export interface LinkedInPost {
 export interface LinkedInPosts {
   posts: LinkedInPost[];
 }
+/** S36.8, each answers the post: POST /api/linkedin/posts/text (the user's edit, a new version), /posts/refine
+ * (the AI rewrites with the user's thoughts), /posts/restore (make version n current), /posts/approve. Any change
+ * to an approved post's text or type sends it back to review. */
+export interface LiTextEdit {
+  id: string;
+  text: string;
+  imageBrief?: string;
+  slides?: string[];
+  poll?: { question: string; options: string[] };
+}
+export interface LiRefine {
+  id: string;
+  thoughts: string;
+}
+export interface LiRestore {
+  id: string;
+  n: number;
+}
 /** POST /api/linkedin/posts (a new idea) and /api/linkedin/posts/edit (id + the fields that change). */
 export interface LiIdeaInput {
   day: string;
