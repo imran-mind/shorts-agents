@@ -102,7 +102,14 @@ test("phone width: the Profile never scrolls sideways", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("LinkedIn off (E35, the real file until it launches): /dashboard is the studio and LinkedIn pages go there too", async ({ page }) => {
+test("LinkedIn on (E35/E36, launched): /dashboard/home is the platform picker", async ({ page }) => {
+  await page.goto("/dashboard/home");
+  await expect(page.locator("#pick-linkedin")).toBeVisible();
+  await expect(page.locator("#pick-shorts")).toBeVisible();
+});
+
+test("LinkedIn off (sections.linkedin: false): /dashboard is the studio and LinkedIn pages go there too", async ({ page, request }) => {
+  await features(request, "real", ["linkedin"]);
   await page.goto("/dashboard");
   await expect(page.locator("#picker")).toHaveCount(0);
   await expect(page.locator("#crumbs")).toContainText("Shorts Agent");

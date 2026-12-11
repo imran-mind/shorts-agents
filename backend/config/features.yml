@@ -290,5 +290,5 @@ sections:
   linkedin:
     # E35/E36 (issues #49, #50): the platform picker after sign-in and the LinkedIn posts workspace (profile from the
     # LinkedIn PDF, calendar, AI drafts, approval email, hand-off) and its API routes. Needs MongoDB. false = sign-in
-    # opens the Shorts studio as before.
-    visible: false
+    # opens the Shorts studio as before. Launched 2026-12-11 (S36.1–S36.10).
+    visible: true
