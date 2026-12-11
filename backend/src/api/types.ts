@@ -990,6 +990,11 @@ export interface LiRefine {
   id: string;
   thoughts: string;
 }
+/** S36.10: POST /api/linkedin/posts/posted → the post, On LinkedIn (an approved post and its linkedin.com link). */
+export interface LiPosted {
+  id: string;
+  link: string;
+}
 export interface LiRestore {
   id: string;
   n: number;

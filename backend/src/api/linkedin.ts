@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, refineSchema, restoreSchema, textEditSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, refineSchema, restoreSchema, textEditSchema, postedSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
 import { editDraft, refineDraft, writeDraft } from "../lib/linkedinWriter.ts";
 import type { Config } from "../lib/schemas.ts";
@@ -267,6 +267,28 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     if (!p) return true;
     const at = c.now().toISOString();
     const next = p.status === "approved" ? p : { ...p, status: "approved" as const, approvedAt: at, updatedAt: at };
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/posted") {
+    // S36.10: the user posted it themselves and pastes its link: the post is On LinkedIn. Only an approved post.
+    const parsed = postedSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? "Paste the post's linkedin.com link");
+      return true;
+    }
+    const p = await c.store.post(c.userId, parsed.data.id);
+    if (!p) {
+      fail(404, "That post is gone");
+      return true;
+    }
+    if (p.status !== "approved" && p.status !== "posted") {
+      fail(409, "Approve it first");
+      return true;
+    }
+    const at = c.now().toISOString();
+    const next = { ...p, status: "posted" as const, link: parsed.data.link, postedAt: p.postedAt ?? at, updatedAt: at };
     await c.store.savePost(c.userId, next);
     c.json(res, 200, next);
     return true;

@@ -306,3 +306,27 @@ test("linkedin: approval emails: one per draft, one reminder at its time, never 
   assert.equal((await store.post("amy", "00000000000000aa"))!.emailedAt, null);
   assert.equal(approvalMail("a@b.co", draft, [draft], "https://x", true).subject, "Reminder: your LinkedIn post for Monday 14 December is ready for your approval");
 });
+
+test("linkedin API: mark as posted needs approval and a real linkedin.com link (S36.10)", async (t) => {
+  const { linkedinUrl } = await import("../src/lib/linkedin.ts");
+  assert.equal(linkedinUrl("https://www.linkedin.com/posts/amy_one-vm-activity-1"), "https://www.linkedin.com/posts/amy_one-vm-activity-1");
+  assert.equal(linkedinUrl(" https://linkedin.com/feed/update/urn:li:activity:1 "), "https://linkedin.com/feed/update/urn:li:activity:1");
+  for (const bad of ["http://www.linkedin.com/posts/x", "https://evil-linkedin.com/posts/x", "https://linkedin.com.evil.io/x", "https://www.linkedin.com/", "https://u:p@www.linkedin.com/x", "javascript:alert(1)", "linkedin.com/posts/x"]) assert.equal(linkedinUrl(bad), null, bad);
+  const s = await twoUsers(t, (p) => (p.includes("You write one LinkedIn post") ? (DRAFT as never) : CAPTURE));
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["text"], rhythm: p.rhythm }, s.amy);
+  const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "text", about: "One VM" }, s.amy)).json();
+  await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy);
+  const link = "https://www.linkedin.com/posts/amy_one-vm-activity-1";
+  assert.equal((await s.post("/api/linkedin/posts/posted", { id: idea.id, link }, s.amy)).status, 409); // not approved
+  await s.post("/api/linkedin/posts/approve", { id: idea.id }, s.amy);
+  assert.equal((await s.post("/api/linkedin/posts/posted", { id: idea.id, link: "https://example.com/x" }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/linkedin/posts/posted", { id: idea.id, link }, s.boss)).status, 404);
+  const done = await (await s.post("/api/linkedin/posts/posted", { id: idea.id, link }, s.amy)).json();
+  assert.deepEqual([done.status, done.link, done.postedAt], ["posted", link, NOW.toISOString()]);
+  // On LinkedIn: no more edits, refines or moves.
+  assert.equal((await s.post("/api/linkedin/posts/text", { id: idea.id, text: "x" }, s.amy)).status, 409);
+  assert.equal((await s.post("/api/linkedin/posts/edit", { id: idea.id, day: "2026-12-20" }, s.amy)).status, 409);
+});

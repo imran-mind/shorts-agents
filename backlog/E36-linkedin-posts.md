@@ -74,10 +74,11 @@ Status: done (2026-12-11) · Depends on: S36.6
 - Notes: the tick sends them (`lib/linkedinMail.ts`) when SMTP is set; links use the first of `DASHBOARD_ORIGINS`. "Approve by" is 09:00 on the posting day (an assumption until the owner picks a posting time). A post drafted with Draft it now gets no first email (the user is looking at it), only the reminder.
 
 ### S36.10 Approved: hand off to LinkedIn (#62)
-Status: todo · Depends on: S36.8
-- [ ] After approval, "Approved. Now put it on LinkedIn.": **Copy & open LinkedIn ↗** copies the text and opens the LinkedIn composer (web or app), with the three steps explained; "Download image" or the PDF when the post has one.
-- [ ] "Posted it?": paste the post link (a `linkedin.com` URL, checked) and **Mark as posted** → status On LinkedIn.
-- [ ] The next phase's "Post it for me" is shown as coming, disabled.
+Status: done (2026-12-11) · Depends on: S36.8
+- [x] After approval, "Approved. Now put it on LinkedIn.": **Copy & open LinkedIn ↗** copies the text and opens the LinkedIn composer (web or app), with the three steps explained; "Download image" or the PDF when the post has one.
+- [x] "Posted it?": paste the post link (a `linkedin.com` URL, checked) and **Mark as posted** → status On LinkedIn.
+- [x] The next phase's "Post it for me" is shown as coming, disabled.
+- Notes: the composer is `https://www.linkedin.com/feed/?shareActive=true` (LinkedIn has no documented way to prefill the text, so it is copied and pasted). "Download image / the PDF" shows as coming until S36.11 makes them.
 
 ### S36.11 AI images and PDF carousels (#63)
 Status: todo · Depends on: S36.8
