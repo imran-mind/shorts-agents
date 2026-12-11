@@ -193,7 +193,7 @@ export function ReviewPage({ params }: PageProps) {
                     </button>
                   ))}
                 </div>
-                <textarea id="li-thoughts" rows={3} maxLength={1000} value={thoughts} placeholder="Add that we cut costs by half, and end with a question" onChange={(e) => setThoughts(e.target.value)} />
+                <textarea id="li-thoughts" autoFocus={params.get("refine") === "1"} rows={3} maxLength={1000} value={thoughts} placeholder="Add that we cut costs by half, and end with a question" onChange={(e) => setThoughts(e.target.value)} />
                 <div className="bar">
                   <Button
                     id="li-refine"
