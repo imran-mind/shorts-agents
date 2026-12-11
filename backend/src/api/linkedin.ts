@@ -1,0 +1,122 @@
+// E36 (issue #50): the LinkedIn workspace's API routes, /api/linkedin/*. Every route is for the signed-in user only:
+// each store call carries their userId. server.ts calls linkedinRoutes() behind the session check and the section flag.
+import { createWriteStream, mkdirSync, rmSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
+import type { ask as realAsk } from "../lib/llm.ts";
+import { createPrompts } from "../lib/prompts.ts";
+import { applyCapture, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, type LinkedInStore } from "../lib/linkedin.ts";
+import type { Config } from "../lib/schemas.ts";
+import type { LinkedInProfile } from "./types.ts";
+
+export interface LinkedInCtx {
+  userId: string;
+  dataDir: string;
+  cfg: () => Config;
+  store: LinkedInStore;
+  ask: typeof realAsk;
+  root: string;
+  now: () => Date;
+  json: (res: ServerResponse, status: number, body: unknown) => void;
+  readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
+}
+
+/** The user's profile, a fresh one when they have none yet. */
+async function profileOf(c: LinkedInCtx): Promise<LinkedInProfile> {
+  return (await c.store.profile(c.userId)) ?? emptyProfile(c.now());
+}
+
+/** S36.1: the PDF streamed to a private temp file (checked as a PDF, at most 5 MB); the caller removes it. */
+function savePdf(req: IncomingMessage, file: string): Promise<void> {
+  return new Promise((done, fail) => {
+    const tooBig = () => Object.assign(new Error("The PDF is too big: the limit is 5 MB"), { status: 413 });
+    if (Number(req.headers["content-length"] ?? 0) > PDF_MAX_BYTES) return fail(tooBig());
+    const out = createWriteStream(file, { flags: "wx", mode: 0o600 });
+    let size = 0;
+    let head = Buffer.alloc(0);
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (head.length < 5) head = Buffer.concat([head, c]).subarray(0, 5);
+      if (size > PDF_MAX_BYTES) {
+        req.unpipe(out);
+        out.destroy();
+        req.destroy();
+        fail(tooBig());
+      }
+    });
+    req.pipe(out);
+    out.on("finish", () => (size === 0 ? fail(new Error("The upload was empty")) : isPdf(head) ? done() : fail(new Error("That file isn't a PDF: on LinkedIn use Resources → Save to PDF"))));
+    out.on("error", fail);
+    req.on("error", fail);
+  });
+}
+
+async function capture(c: LinkedInCtx, source: "pdf" | "typed", input: { file?: string; text?: string }): Promise<LinkedInProfile> {
+  const prompts = createPrompts(join(c.root, "prompts"), c.cfg);
+  const text = prompts("linkedin-profile", {
+    source: input.file
+      ? `Read the file ${input.file} with the Read tool: it is the profile PDF LinkedIn exported for this person.`
+      : `This is what the person wrote about their work:\n<their-words>\n${input.text}\n</their-words>`,
+  });
+  const { data } = await c.ask(text, captureSchema, {
+    label: "reading your LinkedIn profile",
+    system: "You read professional profiles carefully and capture only what they say.",
+    ...(input.file ? { readFiles: [input.file] } : {}),
+  });
+  if (!data.isProfile) throw Object.assign(new Error(source === "pdf" ? "That PDF doesn't look like a LinkedIn profile: export yours with Resources → Save to PDF" : "Tell us a little more about your work: your role, what you do and what you've built"), { status: 422 });
+  const next = applyCapture(await profileOf(c), data, source, c.now());
+  await c.store.saveProfile(c.userId, next);
+  return next;
+}
+
+/** Answers /api/linkedin/* for the signed-in user. Returns false when the path isn't one of these routes. */
+export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  const get = req.method === "GET" || req.method === "HEAD";
+  const post = req.method === "POST";
+  const fail = (status: number, error: string) => c.json(res, status, { error });
+  if (get && url.pathname === "/api/linkedin/profile") {
+    c.json(res, 200, await profileOf(c));
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/profile/pdf") {
+    // S36.1: the raw PDF as the body. Read once by Claude, then deleted: only what it captured is kept.
+    const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+    if (type !== "application/pdf") {
+      req.resume();
+      fail(400, "Upload your profile as a PDF");
+      return true;
+    }
+    const dir = join(c.dataDir, "linkedin", "incoming");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, `${randomBytes(8).toString("hex")}.pdf`);
+    try {
+      await savePdf(req, file);
+      c.json(res, 200, await capture(c, "pdf", { file }));
+    } catch (e) {
+      if (!res.headersSent) fail((e as { status?: number }).status ?? 400, e instanceof Error ? e.message : String(e));
+    } finally {
+      rmSync(file, { force: true });
+    }
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/profile/typed") {
+    const body = await c.readBody(req);
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (text.length < 40) {
+      fail(400, "Write at least a couple of sentences about your work");
+      return true;
+    }
+    if (text.length > 4000) {
+      fail(400, "Keep it under 4,000 characters");
+      return true;
+    }
+    try {
+      c.json(res, 200, await capture(c, "typed", { text }));
+    } catch (e) {
+      fail((e as { status?: number }).status ?? 400, e instanceof Error ? e.message : String(e));
+    }
+    return true;
+  }
+  return false;
+}

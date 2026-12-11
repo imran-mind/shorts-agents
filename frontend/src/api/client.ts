@@ -62,6 +62,11 @@ export async function post<T>(path: string, body: unknown = {}): Promise<T> {
   return send<T>(path, "application/json", JSON.stringify(body ?? {}));
 }
 
+/** E36: the LinkedIn profile PDF as the raw body, as a write like any other. */
+export async function postPdf<T>(path: string, file: Blob): Promise<T> {
+  return send<T>(path, "application/pdf", file);
+}
+
 /** E18: a recording (audio/wav) for voice cloning, as a write like any other. */
 export async function postAudio<T>(path: string, wav: Uint8Array): Promise<T> {
   return send<T>(path, "audio/wav", new Blob([new Uint8Array(wav)], { type: "audio/wav" }));

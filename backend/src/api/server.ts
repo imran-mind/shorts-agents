@@ -74,6 +74,8 @@ import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECOND
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
 import { previewVoice } from "../lib/voicepreview.ts";
 import { readWav } from "../lib/wav.ts";
+import type { LinkedInStore } from "../lib/linkedin.ts";
+import { linkedinRoutes } from "./linkedin.ts";
 
 export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id", "check-keys"] as const;
@@ -186,6 +188,8 @@ export interface ServerDeps {
   connect?: Connect;
   /** E15: fetch for Cloud Storage (tests pass a fake); default the global fetch. */
   fetch?: typeof fetch;
+  /** E36: each user's LinkedIn profile and posts (MongoDB). Unset = the LinkedIn workspace is off. */
+  linkedin?: LinkedInStore;
 }
 
 /** Who a request is for: their store (profile, settings, runs) and the environment their jobs run with. */
@@ -389,6 +393,7 @@ export function routeSection(method: string | undefined, pathname: string, param
   if (pathname === "/api/schedule") return "runMode";
   if (pathname.startsWith("/api/recording/")) return "recordingStudio"; // E32
   if (pathname.startsWith("/api/download/")) return "downloadPack"; // E34
+  if (pathname.startsWith("/api/linkedin/")) return "linkedin"; // E36
   if (pathname === "/api/ideas" && method === "POST") return "ideas";
   return null;
 }
@@ -1039,7 +1044,11 @@ export function createDashboard(deps: ServerDeps): Server {
       // E21: a hidden section's routes answer 404, so a modified page can't use them either.
       const section = routeSection(req.method, url.pathname, url.searchParams);
       if (section && !sectionVisible(section)) return json(res, 404, TURNED_OFF);
-      if (get && url.pathname === "/api/config/public") return json(res, 200, publicFeatures());
+      if (get && url.pathname === "/api/config/public") {
+        // E36: without its store (MongoDB) the LinkedIn workspace is off whatever the file says.
+        const pf = publicFeatures();
+        return json(res, 200, deps.linkedin ? pf : { ...pf, sections: { ...pf.sections, linkedin: false } });
+      }
       if (get && url.pathname === "/api/state") {
         if (!deps.users) void syncOnce(c.userId, c.store);
         const state = dashboardState(c.store, c.env, now(), url.searchParams.get("date") ?? undefined);
@@ -1092,6 +1101,16 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { videos, counts: videoCounts(videos) });
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
+      if (url.pathname.startsWith("/api/linkedin/")) {
+        // E36: the LinkedIn workspace, only with its store (MongoDB).
+        const li = deps.linkedin;
+        if (!li) return void (req.resume(), json(res, 404, TURNED_OFF));
+        const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
+        const lc = { userId: c.userId, dataDir: c.store.dataDir, cfg: () => c.store.cfg(), store: li, ask, root: deps.root, now, json, readBody };
+        return void linkedinRoutes(lc, req, res, url)
+          .then((done) => done || json(res, 404, { error: "not found" }))
+          .catch(fail500(res));
+      }
       if ((get && url.pathname === "/api/retry/plan") || (req.method === "POST" && url.pathname === "/api/retry")) {
         // E33 (issue #45): a failed video goes on from the step it stopped at, reusing every finished step whose
         // saved files are still there (checked); or redo from a finished step; or start over. Never a new video (quota).

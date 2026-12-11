@@ -870,3 +870,64 @@ export interface DownloadLink {
   fileName: string;
 }
 /** POST /api/download/copied?run=<runId>&field=<MetaField>&platform=… → 204 (the MetadataCopied event). */
+
+// ---------- E36 · LinkedIn posts (issues #50, #53–#64) ----------
+
+/** The post types a LinkedIn post can be. Keep in step with LI_POST_TYPES in lib/linkedin.ts. */
+export type LiPostType = "text" | "image" | "carousel" | "multi-image" | "poll";
+export type LiLanguage = "en" | "hi" | "hinglish";
+/** What the AI read from the profile PDF (or the user typed); every field editable on the review page. */
+export interface LiCaptured {
+  name: string;
+  headline: string;
+  role: string;
+  company: string;
+  /** Years of experience, null when unknown. */
+  years: number | null;
+  location: string;
+  industry: string;
+  /** Career highlights the posts draw stories from. */
+  highlights: string[];
+  /** A short summary of the About section, in the user's words. */
+  about: string;
+}
+export interface LiPillar {
+  title: string;
+  note: string;
+}
+export interface LiVoice {
+  language: LiLanguage;
+  tone: string;
+  audience: string;
+  /** "Never post about". */
+  avoid: string;
+}
+export interface LiRhythm {
+  /** Posting days, 0 = Monday … 6 = Sunday. */
+  days: number[];
+  /** "HH:MM" (the user's time zone) the day before a posting day, when the draft should be ready. */
+  draftBy: string;
+  /** "HH:MM" to ask for today's thought, or null for never. */
+  askAt: string | null;
+  /** Not approved yet: remind again in the evening (6 PM), the next morning, or never. */
+  remind: "evening" | "morning" | "never";
+  notify: { email: boolean; telegram: boolean };
+}
+/** GET /api/linkedin/profile → the user's LinkedIn profile (one per user, MongoDB `linkedin_profiles`). */
+export interface LinkedInProfile {
+  /** Where the profile came from; null before setup step 1. */
+  source: "pdf" | "linkedin" | "typed" | null;
+  /** The setup step the user is on; "done" once the first week is planned. */
+  step: "profile" | "review" | "types" | "done";
+  captured: LiCaptured;
+  expertise: string[];
+  pillars: LiPillar[];
+  voice: LiVoice;
+  postTypes: LiPostType[];
+  rhythm: LiRhythm;
+  updatedAt: string;
+}
+/** POST /api/linkedin/profile/typed: a few lines about the user's work instead of the PDF. */
+export interface LiTypedInput {
+  text: string;
+}

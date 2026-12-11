@@ -1510,3 +1510,22 @@ test("LinkedIn workspace on a phone (E35): four tabs and Switch", async ({ page 
   await page.locator("#tab-switch").click();
   await expect(page.locator("#picker")).toBeVisible();
 });
+
+test("LinkedIn setup (S36.1): the profile PDF is read and the next step opens; a wrong file is refused first", async ({ page }) => {
+  await page.goto("/dashboard/li-setup");
+  await expect(page.locator("#li-steps [aria-current=step]")).toContainText("Your profile");
+  await page.locator("#li-pdf").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") });
+  await expect(page.locator("#li-msg")).toHaveText("Choose the PDF LinkedIn made (Profile.pdf)");
+  await page.locator("#li-pdf").setInputFiles({ name: "Profile.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n%fake profile\n") });
+  await expect(page).toHaveURL(/\/dashboard\/li-profile\?setup=1$/);
+  const profile = await (await page.request.get("/api/linkedin/profile")).json();
+  expect([profile.source, profile.step, profile.captured.company]).toEqual(["pdf", "review", "Go-Social"]);
+});
+
+test("LinkedIn setup (S36.1): a few typed lines work instead of the PDF", async ({ page }) => {
+  await page.goto("/dashboard/li-setup");
+  await expect(page.locator("#li-typed-go")).toBeDisabled();
+  await page.locator("#li-typed").fill("I'm an engineering lead in Pune. I build AI video tools and moved our pipeline to one VM.");
+  await page.locator("#li-typed-go").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-profile\?setup=1$/);
+});

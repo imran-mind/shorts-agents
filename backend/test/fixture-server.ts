@@ -6,6 +6,15 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDashboard } from "../src/api/server.ts";
+import { memoryLinkedIn } from "../src/lib/linkedin.ts";
+
+/** E36: what the fake AI "reads" from any LinkedIn profile PDF. */
+const LI_CAPTURE = {
+  isProfile: true,
+  captured: { name: "Imran Shaikh", headline: "Engineering lead · building AI video tools", role: "Engineering Lead", company: "Go-Social", years: 9, location: "Pune, India", industry: "Software", highlights: ["Moved the video pipeline to one VM", "Led a team of 6 engineers"], about: "Builds AI products for Indian creators." },
+  expertise: ["System design", "AI agents", "Node.js"],
+  pillars: [{ title: "Lessons from the job", note: "Stories from my roles" }, { title: "AI & tech explained", note: "New tools in plain words" }, { title: "Career advice", note: "For juniors growing into senior roles" }],
+};
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { createAuth, memoryAuthStore, sha256, type Auth } from "../src/lib/auth.ts";
 import { createUsers, memoryDirectory } from "../src/lib/users.ts";
@@ -232,8 +241,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     } else setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
     return child as unknown as ChildProcess;
   };
-  const ask = (async (_p: string, schema: { parse(v: unknown): unknown }) => ({
-    data: schema.parse({ replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
+  // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls, else a comment reply).
+  const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE };
+  const ask = (async (_p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => ({
+    data: schema.parse(answers[o?.label ?? ""] ?? { replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },
   })) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
@@ -253,7 +264,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
   }) as unknown as typeof fetch;
   setFeatures(fixtureFeatures("open", []));
-  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
   server.removeAllListeners("request");
   server.on("request", (req, res) => {
