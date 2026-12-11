@@ -11,6 +11,7 @@ import { stub } from "./linkedin/Stub.tsx";
 import { SetupPage as LinkedInSetupPage } from "./linkedin/SetupPage.tsx";
 import { ProfilePage as LinkedInProfilePage } from "./linkedin/ProfilePage.tsx";
 import { RhythmPage } from "./linkedin/RhythmPage.tsx";
+import { CalendarPage } from "./linkedin/CalendarPage.tsx";
 import { GuidePage } from "./guide/GuidePage.tsx";
 import { StudioPage } from "./studio/StudioPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
@@ -35,7 +36,7 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   admin: AdminPage,
   // E36: the LinkedIn workspace
   "li-setup": LinkedInSetupPage,
-  "li-calendar": stub("li-calendar"),
+  "li-calendar": CalendarPage,
   "li-drafts": stub("li-drafts"),
   "li-profile": LinkedInProfilePage,
   "li-rhythm": RhythmPage,

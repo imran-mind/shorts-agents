@@ -42,10 +42,10 @@ Status: done (2026-12-11) · Depends on: S36.2
 - [x] "Plan my first week →" saves, marks setup done and opens the calendar; the same settings are **Post types & rhythm** in the menu.
 
 ### S36.5 Content calendar (#57)
-Status: todo · Depends on: S36.4
-- [ ] Month and week views from today, ‹ › to move, each post on its day colored by status: Idea, Needs your review, Approved, On LinkedIn; the posting days from the rhythm are marked.
-- [ ] Clicking a day opens "Add a post for <day>": post type (or Let AI choose), "What's it about?", "Your thoughts (optional)"; Save idea.
-- [ ] Ideas can be edited, moved to another day or deleted; keyboard reachable; works on phones.
+Status: done (2026-12-11) · Depends on: S36.4
+- [x] Month and week views from today, ‹ › to move, each post on its day colored by status: Idea, Needs your review, Approved, On LinkedIn; the posting days from the rhythm are marked.
+- [x] Clicking a day opens "Add a post for <day>": post type (or Let AI choose), "What's it about?", "Your thoughts (optional)"; Save idea.
+- [x] Ideas can be edited, moved to another day or deleted; keyboard reachable; works on phones.
 
 ### S36.6 AI drafts a post (#58)
 Status: todo · Depends on: S36.5

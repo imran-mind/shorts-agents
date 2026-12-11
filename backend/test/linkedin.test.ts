@@ -147,3 +147,25 @@ test("linkedin API: post types and rhythm save (S36.4), finish setup, and need a
   assert.equal((await s.post("/api/linkedin/settings", { ...input, rhythm: { ...input.rhythm, days: [] } }, s.amy)).status, 400);
   assert.equal((await s.post("/api/linkedin/settings", { ...input, rhythm: { ...input.rhythm, draftBy: "25:00" } }, s.amy)).status, 400);
 });
+
+test("linkedin API: calendar ideas (S36.5): add, list by range, edit, move, delete; another user can't touch them", async (t) => {
+  const s = await twoUsers(t, () => CAPTURE);
+  const add = await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "image", about: "Why we moved our video pipeline to one VM", thoughts: "Memory was the hard part" }, s.amy);
+  assert.equal(add.status, 200);
+  const idea = await add.json();
+  assert.match(idea.id, /^[0-9a-f]{16}$/);
+  assert.deepEqual([idea.status, idea.source, idea.versions], ["idea", "calendar", []]);
+  await s.post("/api/linkedin/posts", { day: "2026-12-20", type: "auto", about: "Hiring juniors" }, s.amy);
+  assert.equal((await s.post("/api/linkedin/posts", { day: "2026-13-01", type: "text", about: "x y z" }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "video", about: "x y z" }, s.amy)).status, 400);
+  const week = await (await s.get("/api/linkedin/posts?from=2026-12-14&to=2026-12-15", s.amy)).json();
+  assert.deepEqual(week.posts.map((p: { about: string }) => p.about), ["Why we moved our video pipeline to one VM"]);
+  const moved = await (await s.post("/api/linkedin/posts/edit", { id: idea.id, day: "2026-12-16", type: "text" }, s.amy)).json();
+  assert.deepEqual([moved.day, moved.type, moved.about], ["2026-12-16", "text", "Why we moved our video pipeline to one VM"]);
+  // Boss sees none of Amy's posts and can neither edit nor delete them.
+  assert.deepEqual((await (await s.get("/api/linkedin/posts", s.boss)).json()).posts, []);
+  assert.equal((await s.post("/api/linkedin/posts/edit", { id: idea.id, about: "hijack" }, s.boss)).status, 404);
+  assert.equal((await s.post("/api/linkedin/posts/delete", { id: idea.id }, s.boss)).status, 404);
+  assert.equal((await s.post("/api/linkedin/posts/delete", { id: idea.id }, s.amy)).status, 200);
+  assert.equal((await (await s.get("/api/linkedin/posts", s.amy)).json()).posts.length, 1);
+});

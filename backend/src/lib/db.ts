@@ -9,7 +9,7 @@ import { newUserId, type UserDirectory } from "./users.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import type { StorageInfo } from "./store.ts";
 import type { LinkedInStore } from "./linkedin.ts";
-import type { LinkedInProfile } from "../api/types.ts";
+import type { LinkedInPost, LinkedInProfile } from "../api/types.ts";
 
 export interface DbEnv {
   MONGODB_URI?: string;
@@ -204,11 +204,23 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   const userSecrets: Collection<SecretsDoc> = db.collection("user_secrets");
   // E36: one LinkedIn profile per user (posts come with S36.5).
   const liProfiles: Collection<{ userId: string; profile: LinkedInProfile; updatedAt: Date }> = db.collection("linkedin_profiles");
-  await liProfiles.createIndex({ userId: 1 }, { unique: true });
+  const liPosts: Collection<LinkedInPost & { userId: string }> = db.collection("linkedin_posts");
+  await Promise.all([liProfiles.createIndex({ userId: 1 }, { unique: true }), liPosts.createIndex({ userId: 1, id: 1 }, { unique: true }), liPosts.createIndex({ userId: 1, day: 1 })]);
+  const postView = { projection: { _id: 0, userId: 0 } } as const;
   const linkedin: LinkedInStore = {
     profile: async (userId) => (await liProfiles.findOne({ userId }))?.profile ?? null,
     saveProfile: async (userId, profile) =>
       void (await liProfiles.updateOne({ userId }, { $set: { profile, updatedAt: new Date() }, $setOnInsert: { userId } }, { upsert: true })),
+    posts: (userId, from, to) => {
+      const day: Record<string, string> = {};
+      if (from) day.$gte = from;
+      if (to) day.$lte = to;
+      return liPosts.find({ userId, ...(from || to ? { day } : {}) }, postView).sort({ day: 1, createdAt: 1 }).toArray() as Promise<LinkedInPost[]>;
+    },
+    post: (userId, id) => liPosts.findOne({ userId, id }, postView) as Promise<LinkedInPost | null>,
+    // Keyed by userId + id: a post id from another user can never overwrite theirs (the unique index refuses it).
+    savePost: async (userId, post) => void (await liPosts.replaceOne({ userId, id: post.id }, { ...post, userId }, { upsert: true })),
+    deletePost: async (userId, id) => (await liPosts.deleteOne({ userId, id })).deletedCount === 1,
   };
   await migrateUserSecrets(db.collection("user_secrets"));
   await Promise.all([
