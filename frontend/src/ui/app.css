@@ -802,3 +802,17 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .licard p.lidtext{color:var(--ink);overflow-wrap:anywhere}
 .navcount{margin-left:auto;min-width:22px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--card);font-size:12px;font-style:normal;text-align:center;line-height:20px}
 .btnlink.main{background:var(--mint)}
+/* S36.8 LinkedIn review */
+.lireview{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;margin-top:18px}
+@media (max-width:900px){.lireview{grid-template-columns:1fr}}
+.lireviewmain,.lireviewside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.lipvhead{display:flex;gap:10px;align-items:center}
+.lipvhead>span:last-child{display:flex;flex-direction:column}
+.lipvavatar{width:44px;height:44px;border-radius:50%;background:var(--mint);border:1.5px solid var(--ink);display:grid;place-items:center;font-weight:700}
+.licard p.lipvtext{white-space:pre-wrap;color:var(--ink);overflow-wrap:anywhere}
+.linklike{border:0;background:none;padding:0 0 0 4px;color:var(--soft);font:inherit;cursor:pointer;min-height:0}
+.lipvmedia{border:1.5px dashed var(--line);border-radius:12px;padding:12px;margin:0}
+.liversions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.liversions li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-radius:10px;border:1.5px solid var(--line)}
+.liversions li[aria-current]{border-color:var(--ink)}
+#li-refine-chips .chip{min-height:44px}

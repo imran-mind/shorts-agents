@@ -2,7 +2,7 @@
 // pillar topic), and the tick decides which posts are due. ask() is passed in (the API's and the tick's, per user).
 import { join } from "node:path";
 import { z } from "zod";
-import type { LinkedInPost, LinkedInProfile, LiPostType } from "../api/types.ts";
+import type { LinkedInPost, LinkedInProfile, LiPostType, LiVersion } from "../api/types.ts";
 import type { ask as realAsk } from "./llm.ts";
 import { LI_POST_TYPES } from "./linkedin.ts";
 import { createPrompts } from "./prompts.ts";
@@ -42,11 +42,10 @@ export const pillarFor = (p: LinkedInProfile, pillarPosts: number): string => {
   return x ? `${x.title}${x.note ? `: ${x.note}` : ""}` : "their expertise";
 };
 
-/** S36.6: writes the post as a new AI version; the post goes to "Needs your review". */
-export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: LinkedInPost, recent: LinkedInPost[], pillar?: string): Promise<LinkedInPost> {
+/** The prompt variables that describe the person (shared by drafting and refining). */
+function personVars(profile: LinkedInProfile): Record<string, string> {
   const c = profile.captured;
-  const types = post.type === "auto" ? profile.postTypes : [post.type];
-  const text = createPrompts(join(d.root, "prompts"), d.cfg)("linkedin-post", {
+  return {
     who: [c.name, c.headline, [c.role, c.company].filter(Boolean).join(" at "), c.years !== null ? `${c.years} years of experience` : "", c.location, c.industry, c.about].filter(Boolean).join(" · ") || "a professional",
     expertise: profile.expertise.join(", ") || "not given",
     highlights: c.highlights.map((h) => `- ${h}`).join("\n") || "- none given",
@@ -55,6 +54,17 @@ export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: 
     tone: profile.voice.tone,
     audience: profile.voice.audience || "people in their field",
     avoid: profile.voice.avoid || "nothing in particular",
+  };
+}
+
+const SYSTEM = "You ghost-write LinkedIn posts that sound like the person, never like an AI.";
+const round = (usd: number) => Math.round(usd * 1e4) / 1e4;
+
+/** S36.6: writes the post as a new AI version; the post goes to "Needs your review". */
+export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: LinkedInPost, recent: LinkedInPost[], pillar?: string): Promise<LinkedInPost> {
+  const types = post.type === "auto" ? profile.postTypes : [post.type];
+  const text = createPrompts(join(d.root, "prompts"), d.cfg)("linkedin-post", {
+    ...personVars(profile),
     day: post.day,
     type_rule: post.type === "auto" ? `pick the best fit for the topic from: ${types.map((t) => TYPE_RULE[t]).join("; ")}` : TYPE_RULE[post.type],
     types: types.join(", "),
@@ -62,7 +72,7 @@ export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: 
     thoughts: post.thoughts || "none: write from their profile",
     recent: recent.map((r) => `"${r.about}"`).slice(-10).join(", ") || "none yet",
   });
-  const { data, usage } = await d.ask(text, draftSchema, { label: "drafting your LinkedIn post", system: "You ghost-write LinkedIn posts that sound like the person, never like an AI." });
+  const { data, usage } = await d.ask(text, draftSchema, { label: "drafting your LinkedIn post", system: SYSTEM });
   const at = d.now().toISOString();
   const type = types.includes(data.type) ? data.type : types[0]!;
   return {
@@ -72,7 +82,60 @@ export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: 
     status: "review",
     versions: [...post.versions, { n: post.versions.length + 1, by: "ai", text: data.text.trim(), note: "", at, ...extras({ ...data, type }) }],
     current: post.versions.length,
-    costUsd: Math.round((post.costUsd + usage.usd) * 1e4) / 1e4,
+    costUsd: round(post.costUsd + usage.usd),
+    updatedAt: at,
+  };
+}
+
+/** What a version carries besides its text, as lines for a prompt. */
+function extrasText(v: LiVersion | undefined): string {
+  if (!v) return "";
+  if (v.imageBrief) return `Image brief: ${v.imageBrief}`;
+  if (v.slides?.length) return `Slides:\n${v.slides.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
+  if (v.poll) return `Poll: ${v.poll.question} (${v.poll.options.join(" / ")})`;
+  return "";
+}
+
+/** S36.8: "Refine with your thoughts": the AI rewrites the current version with the user's change, as a new version. */
+export async function refineDraft(d: WriterDeps, profile: LinkedInProfile, post: LinkedInPost, thoughts: string): Promise<LinkedInPost> {
+  const now = post.versions[post.current];
+  const types: LiPostType[] = post.type === "auto" ? profile.postTypes : [post.type];
+  const text = createPrompts(join(d.root, "prompts"), d.cfg)("linkedin-refine", {
+    ...personVars(profile),
+    type_rule: types.map((t) => TYPE_RULE[t]).join(" or "),
+    types: types.join(", "),
+    topic: post.about,
+    current: now?.text ?? "(not written yet)",
+    current_extras: extrasText(now),
+    thoughts,
+  });
+  const { data, usage } = await d.ask(text, draftSchema, { label: "refining your LinkedIn post", system: SYSTEM });
+  const at = d.now().toISOString();
+  const type = types.includes(data.type) ? data.type : types[0]!;
+  return {
+    ...post,
+    type,
+    status: "review",
+    approvedAt: null,
+    versions: [...post.versions, { n: post.versions.length + 1, by: "thoughts", text: data.text.trim(), note: thoughts, at, ...extras({ ...data, type }) }],
+    current: post.versions.length,
+    costUsd: round(post.costUsd + usage.usd),
+    updatedAt: at,
+  };
+}
+
+/** S36.8: the user's own edit of the text (and the extras) as a new version; an approved post goes back to review. */
+export function editDraft(post: LinkedInPost, edit: { text: string; imageBrief?: string; slides?: string[]; poll?: LiVersion["poll"] }, now: Date): LinkedInPost {
+  const at = now.toISOString();
+  const was = post.versions[post.current];
+  const type = post.type === "auto" ? "text" : post.type;
+  const more = extras({ type, imageBrief: edit.imageBrief ?? was?.imageBrief ?? "", slides: edit.slides ?? was?.slides ?? [], poll: edit.poll ?? was?.poll ?? null });
+  return {
+    ...post,
+    status: "review",
+    approvedAt: null,
+    versions: [...post.versions, { n: post.versions.length + 1, by: "edit", text: edit.text.trim(), note: "", at, ...more }],
+    current: post.versions.length,
     updatedAt: at,
   };
 }

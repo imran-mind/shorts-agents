@@ -1631,3 +1631,46 @@ test("LinkedIn drafts (S36.7): tabs with counts, the menu count, edit and new id
   await expect(page.locator("#li-empty")).toBeVisible();
   await expect(page.locator("#li-drafts-count")).toHaveCount(0);
 });
+
+test("LinkedIn review (S36.8): the preview folds, edit and refine add versions, restore, move, approve, delete", async ({ page }) => {
+  await page.goto("/dashboard/li-calendar");
+  await page.locator('td[data-day="2026-12-14"] .liday').click();
+  await page.locator("#li-idea-type").selectOption("text");
+  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
+  await page.locator("#li-idea-save").click();
+  await page.locator('td[data-day="2026-12-14"] .lipost').click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveClass(/st-review/);
+  await page.locator('td[data-day="2026-12-14"] .lipost').click();
+  await page.getByRole("link", { name: /Review the draft/ }).click();
+  await expect(page.locator("#li-review-h")).toHaveText("Review your post for Mon 14 Dec");
+  await expect(page.locator("#li-status")).toHaveText("Needs your review");
+  await expect(page.locator("#li-preview-text")).toContainText("We moved our whole video pipeline to one VM");
+  await expect(page.locator("#li-versions li")).toHaveText([/v1 · AI.*Shown now/]);
+  // Edit the text: v2.
+  await page.locator("#li-edit").click();
+  await page.locator("#li-edit-text").fill("My own words.\nLine two\nLine three\nLine four is folded");
+  await page.locator("#li-edit-save").click();
+  await expect(page.locator("#li-preview-text")).toHaveText("My own words.\nLine two\nLine three…see more");
+  await page.locator("#li-seemore").click();
+  await expect(page.locator("#li-preview-text")).toContainText("Line four is folded");
+  // Refine with a chip: v3.
+  await page.locator("#li-refine-chips button", { hasText: "Make it shorter" }).click();
+  await expect(page.locator("#li-thoughts")).toHaveValue("Make it shorter");
+  await page.locator("#li-refine").click();
+  await expect(page.locator("#li-preview-text")).toContainText("Shorter: one VM runs our whole video pipeline");
+  await expect(page.locator("#li-versions li")).toHaveText([/v3 · With your thoughts.*Make it shorter.*Shown now/, /v2 · Your edit/, /v1 · AI/]);
+  await page.getByRole("button", { name: "Restore v1" }).click();
+  await expect(page.locator('#li-versions li[data-n="1"]')).toContainText("Shown now");
+  // Move, approve.
+  await page.locator("#li-day").fill("2026-12-16");
+  await page.locator("#li-move").click();
+  await expect(page.locator("#li-review-h")).toHaveText("Review your post for Wed 16 Dec");
+  await page.locator("#li-approve").click();
+  await expect(page.locator("#li-status")).toHaveText("Approved");
+  await expect(page.locator("#li-to-handoff")).toHaveAttribute("href", /li-handoff\?post=/);
+  await page.locator("#li-delete").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-drafts$/);
+  await page.locator('[data-tab="all"]').click();
+  await expect(page.locator("#li-empty")).toBeVisible();
+});

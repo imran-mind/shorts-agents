@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstLines, inTab, nextFreeDay, pdfProblem, tabCounts } from "./linkedin.ts";
+import { firstLines, foldAt, inTab, nextFreeDay, pdfProblem, tabCounts, versionName } from "./linkedin.ts";
 
 test("linkedin: the profile PDF is checked before it uploads (S36.1)", () => {
   assert.equal(pdfProblem({ name: "Profile.pdf", type: "application/pdf", size: 120_000 }), null);
@@ -53,4 +53,13 @@ test("S36.7: drafts tabs, counts, first lines and the next free posting day", ()
   // Mon 14 Dec is taken; Wed 16 too; Fri 18 has an idea: the next free Mon/Wed/Fri is Mon 21.
   assert.equal(nextFreeDay("2026-12-14", [0, 2, 4], posts), "2026-12-21");
   assert.equal(nextFreeDay("2026-12-15", [], posts), "2026-12-15");
+});
+
+test("S36.8: the preview folds like LinkedIn; versions are named", () => {
+  assert.deepEqual(foldAt("One\nTwo"), { head: "One\nTwo", more: false });
+  assert.deepEqual(foldAt("One\nTwo\nThree\nFour"), { head: "One\nTwo\nThree", more: true });
+  const long = foldAt(`${"word ".repeat(60)}end`);
+  assert.ok(long.more && long.head.length <= 210 && !long.head.endsWith(" "));
+  assert.equal(versionName({ n: 2, by: "thoughts" }), "v2 · With your thoughts");
+  assert.equal(versionName({ n: 3, by: "edit" }), "v3 · Your edit");
 });

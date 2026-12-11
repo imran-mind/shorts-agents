@@ -6,9 +6,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, refineSchema, restoreSchema, textEditSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
-import { writeDraft } from "../lib/linkedinWriter.ts";
+import { editDraft, refineDraft, writeDraft } from "../lib/linkedinWriter.ts";
 import type { Config } from "../lib/schemas.ts";
 import type { LinkedInProfile } from "./types.ts";
 
@@ -170,6 +170,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
       return true;
     }
     const next = { ...p, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)), updatedAt: c.now().toISOString() };
+    // S36.8: approval covers what was approved; a new type needs a fresh look.
+    if (p.status === "approved" && change.type && change.type !== p.type) Object.assign(next, { status: "review", approvedAt: null });
     await c.store.savePost(c.userId, next);
     c.json(res, 200, next);
     return true;
@@ -199,6 +201,73 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     } catch (e) {
       fail(502, `The AI couldn't write it this time: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
     }
+    return true;
+  }
+  // S36.8: the review page. Each action needs a drafted post that isn't on LinkedIn yet.
+  const drafted = async (id: string) => {
+    const p = await c.store.post(c.userId, id);
+    if (!p) fail(404, "That post is gone");
+    else if (p.status === "idea") fail(409, "It isn't drafted yet: use Draft it now first");
+    else if (p.status === "posted") fail(409, "It's already on LinkedIn");
+    else return p;
+    return null;
+  };
+  if (post && url.pathname === "/api/linkedin/posts/text") {
+    const parsed = textEditSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? "Check the text");
+      return true;
+    }
+    const p = await drafted(parsed.data.id);
+    if (!p) return true;
+    const next = editDraft(p, parsed.data, c.now());
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/refine") {
+    const parsed = refineSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? "Say what to change");
+      return true;
+    }
+    const p = await drafted(parsed.data.id);
+    if (!p) return true;
+    try {
+      const next = await refineDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, await profileOf(c), p, parsed.data.thoughts);
+      await c.store.savePost(c.userId, next);
+      c.json(res, 200, next);
+    } catch (e) {
+      fail(502, `The AI couldn't rewrite it this time: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+    }
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/restore") {
+    const parsed = restoreSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, "Pick a version");
+      return true;
+    }
+    const p = await drafted(parsed.data.id);
+    if (!p) return true;
+    const i = p.versions.findIndex((v) => v.n === parsed.data.n);
+    if (i < 0) {
+      fail(404, "That version is gone");
+      return true;
+    }
+    const next = { ...p, current: i, ...(i !== p.current ? { status: "review" as const, approvedAt: null } : {}), updatedAt: c.now().toISOString() };
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/approve") {
+    const body = await c.readBody(req);
+    const p = typeof body.id === "string" ? await drafted(body.id) : (fail(404, "That post is gone"), null);
+    if (!p) return true;
+    const at = c.now().toISOString();
+    const next = p.status === "approved" ? p : { ...p, status: "approved" as const, approvedAt: at, updatedAt: at };
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
     return true;
   }
   if (post && url.pathname === "/api/linkedin/posts/delete") {

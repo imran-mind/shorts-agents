@@ -113,3 +113,17 @@ export function nextFreeDay(today: string, postingDays: number[], posts: { day: 
   }
   return today;
 }
+
+/** S36.8: LinkedIn folds a post after about 210 characters or 3 lines; the rest is behind "…see more". */
+export function foldAt(text: string, max = 210): { head: string; more: boolean } {
+  const lines = text.split("\n");
+  let head = lines.slice(0, 3).join("\n");
+  if (head.length > max) head = head.slice(0, max).replace(/\s+\S*$/, "");
+  return { head, more: head.length < text.trimEnd().length };
+}
+
+/** "v1 · AI", "v2 · With your thoughts", "v3 · Your edit" */
+export const versionName = (v: { n: number; by: "ai" | "thoughts" | "edit" }): string => `v${v.n} · ${v.by === "ai" ? "AI" : v.by === "thoughts" ? "With your thoughts" : "Your edit"}`;
+
+/** S36.8: the quick refine chips. */
+export const REFINE_CHIPS = ["Make it shorter", "More personal", "Add a question at the end", "Simpler words"] as const;
