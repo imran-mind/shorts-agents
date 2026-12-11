@@ -1,7 +1,8 @@
 // The app shell: sidebar (collapsible to an icon rail), breadcrumb, top progress bar, and the current page.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
-import { post, writes } from "../api/client.ts";
+import { get, post, writes } from "../api/client.ts";
+import type { LinkedInPosts } from "@contract";
 import { ordinal } from "../lib/format.ts";
 import { quotaBanner, quotaFull } from "../lib/quota.ts";
 import { Button } from "../ui/Button.tsx";
@@ -105,6 +106,15 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const { visible } = useFeatures();
   // E35: the workspace this page belongs to decides the menu; the switch shows while LinkedIn is on.
   const ws = workspaceOf(route.page);
+  // S36.7: the LinkedIn menu's Drafts count = posts waiting for review; read again after every save.
+  const saving = useSyncExternalStore(writes.subscribe, writes.count);
+  const [toReview, setToReview] = useState(0);
+  useEffect(() => {
+    if (ws !== "linkedin" || saving > 0) return;
+    let live = true;
+    get<LinkedInPosts>("/api/linkedin/posts").then((d) => live && setToReview(d.posts.filter((p) => p.status === "review").length), () => undefined);
+    return () => void (live = false);
+  }, [ws, saving, route.page]);
   const switchable = visible("linkedin");
   useEffect(() => {
     if (switchable) rememberWorkspace(localStorage, me.email, ws);
@@ -166,6 +176,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
                 <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
                 <span>{TITLE[id]}</span>
                 {id === "runs" && <i className="live" hidden={!live} title="A video is being made" />}
+                {id === "li-drafts" && toReview > 0 && (
+                  <i className="navcount" id="li-drafts-count" title={`${toReview} waiting for your review`}>
+                    {toReview}
+                  </i>
+                )}
               </a>
             ))}
           </nav>

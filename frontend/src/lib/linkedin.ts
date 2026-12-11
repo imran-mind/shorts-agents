@@ -76,3 +76,40 @@ export const STATUS = { idea: "Idea", review: "Needs your review", approved: "Ap
 
 /** "Mon 14 Dec" */
 export const dayLabel = (day: string): string => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** S36.7: the Drafts page's tabs, and which statuses each one shows. */
+export const DRAFT_TABS = [
+  ["review", "Needs review"],
+  ["approved", "Approved"],
+  ["posted", "On LinkedIn"],
+  ["all", "All"],
+] as const;
+export type DraftTab = (typeof DRAFT_TABS)[number][0];
+
+type PostLike = { day: string; status: keyof typeof STATUS; versions: { text: string }[]; current: number; about: string };
+
+export function inTab<P extends PostLike>(posts: P[], tab: DraftTab): P[] {
+  const list = tab === "all" ? posts : posts.filter((p) => p.status === tab);
+  // Waiting work soonest first; what's posted newest first.
+  return [...list].sort((a, b) => (tab === "posted" ? b.day.localeCompare(a.day) : a.day.localeCompare(b.day)));
+}
+
+export function tabCounts(posts: PostLike[]): Record<DraftTab, number> {
+  return { review: inTab(posts, "review").length, approved: inTab(posts, "approved").length, posted: inTab(posts, "posted").length, all: posts.length };
+}
+
+/** The post's first lines (its current version, else the idea), cut at about 160 characters. */
+export function firstLines(p: PostLike, max = 160): string {
+  const text = (p.versions[p.current]?.text ?? p.about).trim().split("\n").filter((l) => l.trim()).slice(0, 2).join(" ");
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** The next posting day from today on (today included) that has no post yet; else the next free day of any kind. */
+export function nextFreeDay(today: string, postingDays: number[], posts: { day: string }[]): string {
+  const taken = new Set(posts.map((p) => p.day));
+  for (let i = 0; i < 60; i++) {
+    const d = addDays(today, i);
+    if (!taken.has(d) && (postingDays.length === 0 || postingDays.includes(weekdayOf(d)))) return d;
+  }
+  return today;
+}

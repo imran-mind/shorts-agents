@@ -110,19 +110,31 @@ function IdeaForm({ day, edit, types, onDone }: { day: string; edit: LinkedInPos
   );
 }
 
-export function CalendarPage(_: PageProps) {
+export function CalendarPage({ params }: PageProps) {
   const { state } = useAppState();
   const today = state?.today ?? new Date().toISOString().slice(0, 10);
-  const [cursor, setCursor] = useState<string | null>(null);
+  // From Drafts (S36.7): ?add=<day> opens the add form, ?post=<id>&day=<day> opens that post.
+  const isDay = (d: string | null): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const openDay = isDay(params.get("add")) ? params.get("add") : isDay(params.get("day")) ? params.get("day") : null;
+  const openPost = params.get("post");
+  const [cursor, setCursor] = useState<string | null>(openDay);
   const at = cursor ?? today;
   const [view, setView] = useState<"month" | "week">("month");
-  const [sel, setSel] = useState<{ day: string; post: LinkedInPost | null } | null>(null);
+  const [sel, setSel] = useState<{ day: string; post: LinkedInPost | null } | null>(openDay && !openPost ? { day: openDay, post: null } : null);
   const [profile, setProfile] = useState<LinkedInProfile | null>(null);
   useEffect(() => void get<LinkedInProfile>("/api/linkedin/profile").then(setProfile, () => undefined), []);
   const weeks = view === "month" ? monthWeeks(at) : [weekDays(weekStart(at))];
   const from = weeks[0]![0]!;
   const to = weeks.at(-1)!.at(-1)!;
   const data = usePolled<LinkedInPosts>(`/api/linkedin/posts?from=${from}&to=${to}`, 30_000);
+  const wanted = openPost ? data.data?.posts.find((p) => p.id === openPost) : undefined;
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (wanted && !opened) {
+      setOpened(true);
+      setSel({ day: wanted.day, post: wanted });
+    }
+  }, [wanted, opened]);
   const byDay = new Map<string, LinkedInPost[]>();
   for (const p of data.data?.posts ?? []) byDay.set(p.day, [...(byDay.get(p.day) ?? []), p]);
   const postDays = new Set(profile?.rhythm.days ?? []);

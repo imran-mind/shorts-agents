@@ -55,10 +55,10 @@ Status: done (2026-12-11) · Depends on: S36.5
 - Note: the cost is kept on the post (`costUsd`, the AI and its tokens per call); the Spend page does not add LinkedIn posts yet.
 
 ### S36.7 Drafts (#59)
-Status: todo · Depends on: S36.6
-- [ ] The Drafts page lists every post with tabs (Needs review, Approved, On LinkedIn, All) and counts: day, status, type, the first lines, where it came from (calendar idea or pillar), Review, Edit and Delete (with a confirm).
-- [ ] "+ New post idea" opens the calendar's add form for the next free posting day; empty state "Nothing here. New drafts appear each morning."
-- [ ] The menu's Drafts count is the number waiting for review.
+Status: done (2026-12-11) · Depends on: S36.6
+- [x] The Drafts page lists every post with tabs (Needs review, Approved, On LinkedIn, All) and counts: day, status, type, the first lines, where it came from (calendar idea or pillar), Review, Edit and Delete (with a confirm).
+- [x] "+ New post idea" opens the calendar's add form for the next free posting day; empty state "Nothing here. New drafts appear each morning."
+- [x] The menu's Drafts count is the number waiting for review.
 
 ### S36.8 Review a draft: edit, refine with your thoughts, approve (#60)
 Status: todo · Depends on: S36.7

@@ -1598,3 +1598,36 @@ test("LinkedIn calendar (S36.5): add an idea on a day, see it in month and week 
   await page.locator("#li-idea-delete").click();
   await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveCount(0);
 });
+
+test("LinkedIn drafts (S36.7): tabs with counts, the menu count, edit and new idea open the calendar, delete empties it", async ({ page }) => {
+  await page.goto("/dashboard/li-calendar");
+  await page.locator('td[data-day="2026-12-14"] .liday').click();
+  await page.locator("#li-idea-type").selectOption("text");
+  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
+  await page.locator("#li-idea-save").click();
+  await page.locator('td[data-day="2026-12-14"] .lipost').click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveClass(/st-review/);
+  await expect(page.locator("#li-drafts-count")).toHaveText("1");
+  await page.locator('#sidenav a[data-page="li-drafts"]').click();
+  await expect(page.locator("#li-tabs [role=tab]")).toHaveText(["Needs review (1)", "Approved (0)", "On LinkedIn (0)", "All (1)"]);
+  const card = page.locator("#li-list .licard");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("Mon 14 Dec");
+  await expect(card).toContainText("Needs your review");
+  await expect(card).toContainText("Your calendar idea");
+  await expect(card.locator(".lidtext")).toContainText("We moved our whole video pipeline to one VM");
+  await expect(card.getByRole("link", { name: "Review the post for Mon 14 Dec" })).toHaveAttribute("href", /li-review\?post=/);
+  await page.locator('[data-tab="approved"]').click();
+  await expect(page.locator("#li-empty")).toHaveText("Nothing here. New drafts appear each morning.");
+  await page.locator('[data-tab="review"]').click();
+  await card.getByRole("link", { name: "Edit the post for Mon 14 Dec" }).click();
+  await expect(page.locator("#li-idea h2")).toHaveText("Edit the post for Mon 14 Dec");
+  await page.goto("/dashboard/li-drafts");
+  await page.locator("#li-new").click();
+  await expect(page.locator("#li-idea h2")).toContainText("Add a post for");
+  await page.goto("/dashboard/li-drafts");
+  await card.getByRole("button", { name: "Delete the post for Mon 14 Dec" }).click();
+  await expect(page.locator("#li-empty")).toBeVisible();
+  await expect(page.locator("#li-drafts-count")).toHaveCount(0);
+});
