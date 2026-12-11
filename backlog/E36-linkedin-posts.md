@@ -16,11 +16,11 @@
 2. **The PDF is the real profile source.** Sign In with LinkedIn (OpenID Connect) shares only name, photo and email. Full experience, skills and About come from the profile PDF LinkedIn exports (Profile → Resources → Save to PDF), or from a few lines the user types.
 
 ### S36.1 Read my profile from the LinkedIn PDF (#53)
-Status: todo · Depends on: S35.2
-- [ ] Setup step 1 "Tell us who you are on LinkedIn": drop or choose `Profile.pdf` (PDF only, up to 5 MB, checked by type and magic bytes), with "How do I get this PDF?" help.
-- [ ] The AI reads the PDF once (Claude reads the file directly; no PDF library) into a schema-checked profile: name, headline, current role and company, years of experience, location, industry, career highlights, skills/expertise, and 3 suggested content pillars.
-- [ ] Saved to `linkedin_profiles` for that user; the PDF itself is deleted after reading. "Or write a few lines about your work" is the fallback when there is no PDF.
-- [ ] Another user can never read or overwrite it (tested with two users).
+Status: done (2026-12-11) · Depends on: S35.2
+- [x] Setup step 1 "Tell us who you are on LinkedIn": drop or choose `Profile.pdf` (PDF only, up to 5 MB, checked by type and magic bytes), with "How do I get this PDF?" help.
+- [x] The AI reads the PDF once (Claude reads the file directly; no PDF library) into a schema-checked profile: name, headline, current role and company, years of experience, location, industry, career highlights, skills/expertise, and 3 suggested content pillars.
+- [x] Saved to `linkedin_profiles` for that user; the PDF itself is deleted after reading. "Or write a few lines about your work" is the fallback when there is no PDF.
+- [x] Another user can never read or overwrite it (tested with two users).
 
 ### S36.2 Review what we captured (Profile & voice) (#54)
 Status: todo · Depends on: S36.1

@@ -711,3 +711,22 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .wsswitch:hover{border-color:var(--ink)}
 .appbar .wsswitch{width:44px;height:44px}
 .app.collapsed .wsname{display:none}
+/* E36 (S36.1): LinkedIn setup */
+.listeps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 18px}
+.listeps li{padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);font-size:13px;font-weight:600;color:var(--soft)}
+.listeps li.now{border-color:var(--ink);color:var(--ink)}
+.listeps li.done{background:var(--mint);border-color:var(--ink);color:#0b0b0b}
+.lisub{color:var(--soft);max-width:65ch;margin:10px 0 22px}
+.licards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.licard{display:flex;flex-direction:column;gap:10px;padding:20px;border:1.5px solid var(--line);border-radius:16px;background:var(--card)}
+.licard.main{border-color:var(--ink)}
+.licard h2{font-size:20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.licard p{margin:0;color:var(--soft);font-size:15px}
+.licard textarea{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);resize:vertical}
+.lidrop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:150px;padding:18px;border:2px dashed var(--soft);border-radius:14px;text-align:center;cursor:pointer}
+.lidrop.over,.lidrop:focus-within{border-color:var(--ink);background:var(--dot)}
+.lidrop span{font-size:14px;color:var(--soft)}
+.lidrop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.lihelp summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center}
+.lifoot{color:var(--soft);margin-top:18px;max-width:70ch}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

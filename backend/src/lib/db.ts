@@ -8,6 +8,8 @@ import type { AuthStore, AuthUserDoc, CodeDoc, SessionDoc } from "./auth.ts";
 import { newUserId, type UserDirectory } from "./users.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import type { StorageInfo } from "./store.ts";
+import type { LinkedInStore } from "./linkedin.ts";
+import type { LinkedInProfile } from "../api/types.ts";
 
 export interface DbEnv {
   MONGODB_URI?: string;
@@ -123,6 +125,8 @@ export interface Database {
   auth: AuthStore;
   /** Every user's profile, settings, keys and videos, by login email (E14). */
   directory(ownerId: string, ownerEmail: string | undefined): UserDirectory;
+  /** E36: each user's LinkedIn profile and posts. */
+  linkedin: LinkedInStore;
   /** Drops the whole database (tests only). */
   dropDatabase(): Promise<void>;
   close(): Promise<void>;
@@ -198,6 +202,14 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   const sessions: Collection<SessionDoc> = db.collection("auth_sessions");
   const counts: Collection<{ _id: string; n: number; expiresAt: Date }> = db.collection("auth_counts");
   const userSecrets: Collection<SecretsDoc> = db.collection("user_secrets");
+  // E36: one LinkedIn profile per user (posts come with S36.5).
+  const liProfiles: Collection<{ userId: string; profile: LinkedInProfile; updatedAt: Date }> = db.collection("linkedin_profiles");
+  await liProfiles.createIndex({ userId: 1 }, { unique: true });
+  const linkedin: LinkedInStore = {
+    profile: async (userId) => (await liProfiles.findOne({ userId }))?.profile ?? null,
+    saveProfile: async (userId, profile) =>
+      void (await liProfiles.updateOne({ userId }, { $set: { profile, updatedAt: new Date() }, $setOnInsert: { userId } }, { upsert: true })),
+  };
   await migrateUserSecrets(db.collection("user_secrets"));
   await Promise.all([
     users.createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } }),
@@ -320,6 +332,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
         deleteVideo: (userId, episode) => self.deleteVideo(userId, episode),
       };
     },
+    linkedin,
     dropDatabase: async () => void (await db.dropDatabase()),
     close: () => client.close(),
   };

@@ -1,0 +1,84 @@
+// E36 (issue #50): the LinkedIn posts workspace's domain: the profile (one per user) and its posts, their schemas,
+// defaults and rules, and the store they live in (MongoDB in lib/db.ts, memory in tests). No AI calls here: the API
+// builds the prompts from prompts/linkedin-*.md and calls ask() with the schemas below.
+import { z } from "zod";
+import type { LinkedInProfile, LiCaptured, LiPostType } from "../api/types.ts";
+
+export const LI_POST_TYPES = ["text", "image", "carousel", "multi-image", "poll"] as const satisfies readonly LiPostType[];
+export const LI_LANGUAGES = ["en", "hi", "hinglish"] as const;
+/** S36.1: the profile PDF LinkedIn exports (Profile → Resources → Save to PDF) is well under this. */
+export const PDF_MAX_BYTES = 5 * 1024 * 1024;
+
+/** True when the bytes start like a PDF (the content type alone is the browser's guess). */
+export const isPdf = (head: Uint8Array): boolean => Buffer.from(head.subarray(0, 5)).toString("latin1") === "%PDF-";
+
+const line = (max: number) => z.string().max(max);
+
+/** What the AI captures from the PDF or the typed lines (S36.1). Strings may be empty when the source doesn't say. */
+export const capturedSchema = z.object({
+  name: line(80),
+  headline: line(220),
+  role: line(120),
+  company: line(120),
+  years: z.number().int().min(0).max(60).nullable(),
+  location: line(120),
+  industry: line(120),
+  highlights: z.array(line(240)).max(6),
+  about: line(600),
+});
+export const captureSchema = z.object({
+  captured: capturedSchema,
+  expertise: z.array(line(60)).max(15),
+  pillars: z.array(z.object({ title: line(60), note: line(160) })).max(3),
+  /** False when the file or text isn't someone's profile (a menu, a blank page). */
+  isProfile: z.boolean(),
+});
+export type Capture = z.infer<typeof captureSchema>;
+
+const EMPTY: LiCaptured = { name: "", headline: "", role: "", company: "", years: null, location: "", industry: "", highlights: [], about: "" };
+
+/** A new user's LinkedIn profile: nothing captured yet, sensible rhythm (Mon, Wed, Fri; draft ready 8 PM the day before). */
+export function emptyProfile(now: Date): LinkedInProfile {
+  return {
+    source: null,
+    step: "profile",
+    captured: { ...EMPTY },
+    expertise: [],
+    pillars: [],
+    voice: { language: "en", tone: "Friendly expert", audience: "", avoid: "" },
+    postTypes: ["text", "image"],
+    rhythm: { days: [0, 2, 4], draftBy: "20:00", askAt: null, remind: "evening", notify: { email: true, telegram: false } },
+    updatedAt: now.toISOString(),
+  };
+}
+
+/** S36.1: what the AI captured goes into the profile; the user's own voice and settings stay as they were. */
+export function applyCapture(p: LinkedInProfile, c: Capture, source: "pdf" | "typed", now: Date): LinkedInProfile {
+  const clean = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+  return {
+    ...p,
+    source,
+    step: p.step === "profile" ? "review" : p.step,
+    captured: { ...c.captured, highlights: clean(c.captured.highlights) },
+    expertise: clean(c.expertise),
+    // A newer PDF keeps the pillars the user already has; the first one takes the AI's suggestions.
+    pillars: p.pillars.length ? p.pillars : c.pillars.filter((x) => x.title.trim()),
+    updatedAt: now.toISOString(),
+  };
+}
+
+/** Where LinkedIn profiles and posts are kept, per user. Every call is scoped to one userId. */
+export interface LinkedInStore {
+  profile(userId: string): Promise<LinkedInProfile | null>;
+  saveProfile(userId: string, profile: LinkedInProfile): Promise<void>;
+}
+
+/** Tests and the e2e fixture: the same store in memory. */
+export function memoryLinkedIn(): LinkedInStore {
+  const profiles = new Map<string, LinkedInProfile>();
+  const copy = <T>(x: T): T => structuredClone(x);
+  return {
+    profile: async (u) => (profiles.has(u) ? copy(profiles.get(u)!) : null),
+    saveProfile: async (u, p) => void profiles.set(u, copy(p)),
+  };
+}

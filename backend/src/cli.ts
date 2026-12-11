@@ -578,7 +578,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       // Login (E13): on with MongoDB + SMTP, else off (the line says why). With login, each email is its own user (E14).
       const login = loginFromEnv(process.env, opened?.db?.auth ?? null);
       const users = login.auth && opened?.db ? usersOf(opened.db) : undefined;
-      await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}) }, port);
+      await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);
       if (eventsConfig(process.env)) {

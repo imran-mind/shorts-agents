@@ -83,6 +83,11 @@ export interface AskOptions {
   fetch?: typeof fetch;
   /** E23: false = no other AI when this one fails (Check my keys, comparisons). Default: features.yml's fallback list. */
   fallback?: boolean;
+  /**
+   * E36 (S36.1): absolute paths of files Claude reads for this call (a LinkedIn profile PDF). Always Claude (its Read
+   * tool reads PDFs), with Read allowed for exactly these files and nothing else.
+   */
+  readFiles?: string[];
 }
 
 export interface WorkOptions {
@@ -143,6 +148,13 @@ export async function ask<T>(
   const saved = pinned
     ? pinned.provider === "claude" ? (opts.model ?? pinned.model) : pinned.model
     : llm.provider === "openai" ? llm.openaiModel : llm.provider === "gemini" ? llm.geminiModel : (opts.model ?? cfg().models.text);
+  if (opts.readFiles?.length) {
+    const claude = pick("writer", "claude", opts.model ?? cfg().models.text);
+    if (claude.provider !== "claude") throw new ClaudeError("Reading files needs Claude, and Claude is turned off in features.yml", { usd: 0, ms: 0 });
+    const r = await askWith("claude", claude.model, prompt, schema, jsonSchema, env, opts);
+    trackEvent("LlmCall", { provider: "claude", model: claude.model, label: opts.label, durationMs: r.usage.ms, costUsd: r.usage.usd, ok: true, fallback: false });
+    return r;
+  }
   const first = pick("writer", provider, saved);
   const chain = opts.fallback === false ? [first] : writerChain(first, env, (p) => (p === llm.provider ? saved : savedModelOf(llm, p)));
   const spent: Usage = { usd: 0, ms: 0 };
@@ -226,7 +238,10 @@ async function askClaude<T>(
 ): Promise<{ data: T; usage: Usage }> {
   const missing = needKey(env, "claude");
   if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0 });
-  const tools = (opts.tools ?? []).join(",");
+  const files = opts.readFiles ?? [];
+  const tools = [...(opts.tools ?? []), ...(files.length ? ["Read"] : [])].join(",");
+  // Path-scoped: "Read(//abs/path)" allows that one file; a bare "Read" would reach any file (backend/.env too).
+  const allow = [...(opts.tools ?? []), ...files.map((f) => `Read(/${f.startsWith("/") ? f : `/${f}`})`)].join(",");
   const args = [
     "-p",
     ...STREAM,
@@ -237,7 +252,7 @@ async function askClaude<T>(
     "--system-prompt", opts.system ?? DEFAULT_SYSTEM,
     "--tools", tools,
   ];
-  if (tools) args.push("--allowedTools", tools);
+  if (allow) args.push("--allowedTools", allow);
 
   // Runs outside the repo so this project's CLAUDE.md isn't loaded into every small call.
   let got: Awaited<ReturnType<typeof runClaude>>;
