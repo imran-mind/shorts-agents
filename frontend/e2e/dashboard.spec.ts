@@ -1591,6 +1591,10 @@ test("LinkedIn calendar (S36.5): add an idea on a day, see it in month and week 
   await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toContainText("One VM, every job");
   await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveCount(0);
   await page.locator('td[data-day="2026-12-16"] .lipost').click();
+  await page.locator("#li-idea-draft").click(); // S36.6: the AI drafts the idea now
+  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveClass(/st-review/);
+  await page.locator('td[data-day="2026-12-16"] .lipost').click();
+  await expect(page.locator("#li-idea-draft")).toHaveCount(0);
   await page.locator("#li-idea-delete").click();
   await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveCount(0);
 });

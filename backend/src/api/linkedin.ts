@@ -8,6 +8,7 @@ import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
 import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
+import { writeDraft } from "../lib/linkedinWriter.ts";
 import type { Config } from "../lib/schemas.ts";
 import type { LinkedInProfile } from "./types.ts";
 
@@ -171,6 +172,33 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const next = { ...p, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)), updatedAt: c.now().toISOString() };
     await c.store.savePost(c.userId, next);
     c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/draft") {
+    // S36.6: "Draft it now" on an idea: the AI writes it at once instead of the evening before.
+    const body = await c.readBody(req);
+    const p = typeof body.id === "string" ? await c.store.post(c.userId, body.id) : null;
+    if (!p) {
+      fail(404, "That post is gone");
+      return true;
+    }
+    if (p.status !== "idea") {
+      fail(409, "It's already drafted: refine it on its review page");
+      return true;
+    }
+    const profile = await profileOf(c);
+    if (profile.step !== "done") {
+      fail(400, "Finish setting up your LinkedIn profile first");
+      return true;
+    }
+    const recent = (await c.store.posts(c.userId)).filter((x) => x.status !== "idea").slice(-10);
+    try {
+      const next = await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent);
+      await c.store.savePost(c.userId, next);
+      c.json(res, 200, next);
+    } catch (e) {
+      fail(502, `The AI couldn't write it this time: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+    }
     return true;
   }
   if (post && url.pathname === "/api/linkedin/posts/delete") {

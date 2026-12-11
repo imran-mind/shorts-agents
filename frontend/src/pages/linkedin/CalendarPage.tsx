@@ -75,6 +75,24 @@ function IdeaForm({ day, edit, types, onDone }: { day: string; edit: LinkedInPos
         <Button main id="li-idea-save" type="submit" disabled={about.trim().length < 3} action={save}>
           {edit ? "Save" : "Save idea"}
         </Button>
+        {edit?.status === "idea" && (
+          <Button
+            id="li-idea-draft"
+            disabled={about.trim().length < 3}
+            action={async () => {
+              setMsg("");
+              try {
+                await post("/api/linkedin/posts/edit", { id: edit.id, day: when, type, about, thoughts });
+                await post("/api/linkedin/posts/draft", { id: edit.id });
+                await onDone();
+              } catch (e) {
+                setMsg(errText(e));
+              }
+            }}
+          >
+            Draft it now
+          </Button>
+        )}
         {edit && (
           <Button
             id="li-idea-delete"
