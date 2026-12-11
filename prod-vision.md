@@ -188,6 +188,7 @@ Timeline board: https://claude.ai/artifact/5JiurSyMGqHj4FCsbG7896
 - Post time that suits my audience (test 2–3 slots)?
 - Free guide content for the comment keyword?
 - When to add Instagram Reels / TikTok (needs separate APIs and audits)?
+- LinkedIn workspace: see section 14 for its assumptions and open questions.
 
 ## 13. Glossary
 
@@ -200,3 +201,34 @@ Timeline board: https://claude.ai/artifact/5JiurSyMGqHj4FCsbG7896
 - **Run file**: `backend/data/runs/<date>.json`, the state of one daily run; powers resume and the dashboard.
 - **Tick**: the 30-minute job that publishes, replies and runs analytics.
 - **Upload pack**: MP4 + paste-ready title/description/tags/pinned comment + schedule time, used until the API audit passes.
+
+## 14. Workspaces: Shorts & Reels and LinkedIn posts (Dec 2026)
+
+Mockups (9 screens, clickable): https://claude.ai/artifact/8VN3nWiU4wstKAdQSjFM8f · Build: `backlog/E35-pick-a-workspace.md`, `backlog/E36-linkedin-posts.md`
+
+**Pick a platform.** After sign-in the creator sees "Where do you want to grow today?" with two workspaces. Each has its own planner, drafts and approvals; one login, one plan, and the profile and voice are shared. The top-left menu switches between them.
+
+| Workspace | What it is |
+|---|---|
+| YouTube & Instagram · Shorts & Reels | Everything in sections 1–13: research, script, voice, video, approval, publish. Unchanged. |
+| LinkedIn · Posts (new) | A daily LinkedIn post in the creator's voice, from their own experience: planned on a calendar, drafted by AI, approved by the creator. |
+
+**LinkedIn journey.**
+1. **Profile** (once): upload the LinkedIn profile PDF (recommended: full experience, skills, education, About) or Connect with LinkedIn. The AI reads it once and captures headline, role, years, location, industry, career highlights, expertise and suggested content pillars, stored in MongoDB per user.
+2. **Review what we captured**: fix anything, edit expertise and pillars, set voice and audience (language, tone, readers, never post about). Every post is written from this page.
+3. **Post types and rhythm**: Text only, Image + text, PDF carousel, Multi-image, Poll; days to post (3–5 a week is a good start), draft-ready time, a daily "ask me for today's thought" time, reminders, and how to be told a draft is ready (email, Telegram).
+4. **Content calendar**: add what to say on a day (type, topic, own thoughts). Empty posting days use the content pillars.
+5. **Drafts**: the AI drafts each post the morning before; everything lands in Drafts first. Review, edit, refine with own thoughts (new version), change type, move, delete.
+6. **Approval email**: "Your LinkedIn post for Mon 14 Dec is ready for your approval" with Review & approve and Refine with my thoughts; the buttons open the signed-in app on that draft.
+7. **Approve and hand off**: approving hands the post to LinkedIn for the creator to publish: copy the text, download the image or PDF, open the LinkedIn composer, paste and post. Paste the post link back to mark it done.
+
+**Rules.** No auto-posting in this phase: nothing reaches LinkedIn without the creator's approval and their own tap. Posts come from the creator's real experience and thoughts, never generic filler; the creator can edit or delete their profile any time.
+
+**Success for this phase.** A creator sets up in about 3 minutes, approves a draft in under 2 minutes, and posts 3+ times a week for a month.
+
+**Assumptions (to confirm with the owner).**
+- LinkedIn's Posts API can only create published posts, not drafts inside the member's LinkedIn account. So this phase hands off with copy + open composer; one-tap "Publish to LinkedIn" through the API (`w_member_social`, Connect with LinkedIn) is the next phase.
+- Sign In with LinkedIn (OpenID Connect) shares only name, photo and email, so the PDF upload (or a few typed lines) is the real profile source.
+
+**Open questions.** AI images and PDF carousel design (S36.11) vs. the creator's own media first; Telegram approvals for LinkedIn; pricing of the LinkedIn workspace within the credit plans.
+
