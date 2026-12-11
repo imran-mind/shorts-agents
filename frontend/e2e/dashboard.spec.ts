@@ -1549,3 +1549,19 @@ test("LinkedIn review (S36.2): what the AI captured is editable; expertise, pill
   const p = await (await page.request.get("/api/linkedin/profile")).json();
   expect([p.step, p.captured.role, p.expertise, p.pillars.length, p.voice.language, p.voice.audience]).toEqual(["types", "CTO", ["System design", "AI agents", "Hiring"], 4, "hinglish", "Founders in India"]);
 });
+
+test("LinkedIn post types and rhythm (S36.4): types, days, times and how to be told save, and setup ends on the calendar", async ({ page }) => {
+  await page.goto("/dashboard/li-rhythm?setup=1");
+  await expect(page.locator("#li-steps [aria-current=step]")).toContainText("Post types");
+  await page.locator('[data-type="poll"] input').check();
+  await page.locator('[data-type="image"] input').uncheck();
+  await page.locator("#li-days").getByLabel("Tue").check();
+  await expect(page.locator("#li-daycount")).toHaveText("4 posts a week. 3 to 5 is a good start.");
+  await page.locator("#li-draftby").fill("21:00");
+  await page.locator("#li-ask-on").check();
+  await page.locator("#li-remind").getByLabel("Next morning").check();
+  await page.locator("#li-save").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-calendar$/);
+  const p = await (await page.request.get("/api/linkedin/profile")).json();
+  expect([p.step, p.postTypes, p.rhythm.days, p.rhythm.draftBy, p.rhythm.askAt, p.rhythm.remind, p.rhythm.notify.email]).toEqual(["done", ["text", "poll"], [0, 1, 2, 4], "21:00", "09:00", "morning", true]);
+});

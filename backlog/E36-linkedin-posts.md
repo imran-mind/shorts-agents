@@ -35,11 +35,11 @@ Status: todo · Depends on: S36.1
 - [ ] **[Owner]** create the LinkedIn developer app with "Sign In with LinkedIn using OpenID Connect" and the redirect `https://lets-gosocial.com/api/linkedin/callback`.
 
 ### S36.4 Post types and posting rhythm (#56)
-Status: todo · Depends on: S36.2
-- [ ] Setup step 3: pick the post types that fit (Text only, Image + text, PDF carousel, Multi-image, Poll), at least one.
-- [ ] Rhythm: days to post (with "N posts a week. 3 to 5 is a good start."), "Have the draft ready by" time, "Ask me for today's thought at" time, and a reminder when not approved (again at 6 PM, next morning, or never).
-- [ ] "When a draft is ready for my approval, tell me by": Email (on by default) and Telegram (when connected).
-- [ ] "Plan my first week →" saves, marks setup done and opens the calendar; the same settings are **Post types & rhythm** in the menu.
+Status: done (2026-12-11) · Depends on: S36.2
+- [x] Setup step 3: pick the post types that fit (Text only, Image + text, PDF carousel, Multi-image, Poll), at least one.
+- [x] Rhythm: days to post (with "N posts a week. 3 to 5 is a good start."), "Have the draft ready by" time, "Ask me for today's thought at" time, and a reminder when not approved (again at 6 PM, next morning, or never).
+- [x] "When a draft is ready for my approval, tell me by": Email (on by default) and Telegram (saved now; Telegram messages for LinkedIn drafts come later, email first in S36.9).
+- [x] "Plan my first week →" saves, marks setup done and opens the calendar; the same settings are **Post types & rhythm** in the menu.
 
 ### S36.5 Content calendar (#57)
 Status: todo · Depends on: S36.4

@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, applyReview, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, applySettings, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
 import type { Config } from "../lib/schemas.ts";
 import type { LinkedInProfile } from "./types.ts";
@@ -109,6 +109,23 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
       return true;
     }
     const next = applyReview(await profileOf(c), parsed.data, c.now());
+    await c.store.saveProfile(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/settings") {
+    // S36.4: post types and rhythm (setup step 3, and Post types & rhythm in the menu).
+    const parsed = settingsInputSchema.safeParse(await c.readBody(req));
+    if (!parsed.success) {
+      fail(400, parsed.error.issues[0]?.message ?? z.prettifyError(parsed.error));
+      return true;
+    }
+    const p = await profileOf(c);
+    if (p.source === null) {
+      fail(400, "Set up your profile first");
+      return true;
+    }
+    const next = applySettings(p, parsed.data, c.now());
     await c.store.saveProfile(c.userId, next);
     c.json(res, 200, next);
     return true;

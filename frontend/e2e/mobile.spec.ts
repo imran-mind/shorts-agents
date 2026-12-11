@@ -8,7 +8,7 @@ const shot = (name: string) => join(test.info().project.outputDir, "screens", `$
 
 const SESSION = "e2e-fixture-session-token-0123456789abcdef";
 const PUBLIC = ["/", "/login", "/signup", "/privacy", "/terms"];
-const DASH = ["home", "li-setup", "li-profile", "profile", "create", "studio", "runs", "drafts", "analytics", "comments", "guide", "admin"].map((p) => `/dashboard/${p}`);
+const DASH = ["home", "li-setup", "li-profile", "li-rhythm", "profile", "create", "studio", "runs", "drafts", "analytics", "comments", "guide", "admin"].map((p) => `/dashboard/${p}`);
 const WIDTHS = [360, 375, 390, 430, 768, 1024, 1280];
 
 async function signIn(page: Page, baseURL: string) {
