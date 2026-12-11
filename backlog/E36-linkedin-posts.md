@@ -48,10 +48,11 @@ Status: done (2026-12-11) · Depends on: S36.4
 - [x] Ideas can be edited, moved to another day or deleted; keyboard reachable; works on phones.
 
 ### S36.6 AI drafts a post (#58)
-Status: todo · Depends on: S36.5
-- [ ] "Draft it now" (on an idea) writes the post with the user's writer from their profile, pillars, voice, the idea and their thoughts (`prompts/linkedin-post.md`): text with a hook in the first two lines, within LinkedIn's 3,000 characters, no hashtag stuffing; for Image + text an image brief, for a PDF carousel the slide outline, for a poll the question and 2–4 options.
-- [ ] The tick drafts each posting day's post by its "draft ready by" time the day before: the day's idea if there is one, else a new one from the content pillars (never repeating a recent topic). Each user's drafts at most once per day.
-- [ ] The draft is saved as version 1 with status "Needs your review", and its cost on the user's spend.
+Status: done (2026-12-11) · Depends on: S36.5
+- [x] "Draft it now" (on an idea) writes the post with the user's writer from their profile, pillars, voice, the idea and their thoughts (`prompts/linkedin-post.md`): text with a hook in the first two lines, within LinkedIn's 3,000 characters, no hashtag stuffing; for Image + text an image brief, for a PDF carousel the slide outline, for a poll the question and 2–4 options.
+- [x] The tick drafts each posting day's post by its "draft ready by" time the day before: the day's idea if there is one, else a new one from the content pillars (never repeating a recent topic). Each user's drafts at most once per day.
+- [x] The draft is saved as version 1 with status "Needs your review", and its cost on the user's spend.
+- Note: the cost is kept on the post (`costUsd`, the AI and its tokens per call); the Spend page does not add LinkedIn posts yet.
 
 ### S36.7 Drafts (#59)
 Status: todo · Depends on: S36.6

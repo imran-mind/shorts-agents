@@ -9,6 +9,14 @@ import { createDashboard } from "../src/api/server.ts";
 import { memoryLinkedIn } from "../src/lib/linkedin.ts";
 
 /** E36: what the fake AI "reads" from any LinkedIn profile PDF. */
+const LI_DRAFT = {
+  type: "text",
+  about: "Why we moved our video pipeline to one VM",
+  text: "We moved our whole video pipeline to one VM last month. Costs fell by half, and nobody noticed the difference.",
+  imageBrief: "",
+  slides: [],
+  poll: null,
+};
 const LI_CAPTURE = {
   isProfile: true,
   captured: { name: "Imran Shaikh", headline: "Engineering lead · building AI video tools", role: "Engineering Lead", company: "Go-Social", years: 9, location: "Pune, India", industry: "Software", highlights: ["Moved the video pipeline to one VM", "Led a team of 6 engineers"], about: "Builds AI products for Indian creators." },
@@ -242,7 +250,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     return child as unknown as ChildProcess;
   };
   // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls, else a comment reply).
-  const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE };
+  const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT };
   const ask = (async (_p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => ({
     data: schema.parse(answers[o?.label ?? ""] ?? { replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
     usage: { usd: 0, ms: 1 },

@@ -1,4 +1,5 @@
 // Command router; owns the pipeline order.
+import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,7 +40,7 @@ import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
-import { allowed, features, syncSaved } from "./lib/features.ts";
+import { allowed, features, sectionVisible, syncSaved } from "./lib/features.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
@@ -337,6 +338,17 @@ async function ownerKeys(): Promise<void> {
 /** `tick` with MongoDB: one tick per user, one after another, each with that user's folder and keys. */
 async function tickAll(db: Database): Promise<void> {
   const users = usersOf(db);
+  // E36: LinkedIn drafts first, in this process, for every user (YouTube or not), each on their own keys and AI.
+  if (sectionVisible("linkedin")) {
+    const li: TickUser[] = [];
+    for (const id of await users.userIds()) {
+      const u = await users.forId(id);
+      const env = await users.envFor(u);
+      const cfgOf = () => u.store.cfg();
+      li.push({ id, tz: cfgOf().publish.timezone || "Asia/Kolkata", writer: { root: ROOT, cfg: cfgOf, now: () => new Date(), ask: (p, s, o) => ask(p, s, { ...o, env, llm: cfgOf().llm }) } });
+    }
+    for (const line of await linkedinTick(db.linkedin, li, new Date())) console.log(line);
+  }
   for (const id of await users.userIds()) {
     const u = await users.forId(id);
     if (!u.owner && !u.store.cfg().channel.trim()) {

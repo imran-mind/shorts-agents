@@ -169,3 +169,54 @@ test("linkedin API: calendar ideas (S36.5): add, list by range, edit, move, dele
   assert.equal((await s.post("/api/linkedin/posts/delete", { id: idea.id }, s.amy)).status, 200);
   assert.equal((await (await s.get("/api/linkedin/posts", s.amy)).json()).posts.length, 1);
 });
+
+const DRAFT = { type: "text", about: "One VM, every job", text: "We moved our whole AI video pipeline to one virtual machine.\n\nNo Kubernetes. One box.\n\nWhat would you have done?", imageBrief: "", slides: [], poll: null };
+
+test("linkedin: due drafts: the posting day after its time the day before, an idea on any day, never twice (S36.6)", async () => {
+  const { dueDrafts } = await import("../src/lib/linkedinWriter.ts");
+  const p = { ...emptyProfile(NOW), step: "done" as const, rhythm: { ...emptyProfile(NOW).rhythm, days: [0], draftBy: "20:00" } };
+  const tz = "Asia/Kolkata";
+  // Sunday 13 Dec 2026, 19:59 IST: Monday's draft isn't due yet; at 20:00 it is.
+  assert.deepEqual(dueDrafts(p, [], new Date("2026-12-13T14:29:00Z"), tz), []);
+  assert.deepEqual(dueDrafts(p, [], new Date("2026-12-13T14:30:00Z"), tz), [{ day: "2026-12-14", idea: null }]);
+  // An idea on Tuesday (not a posting day) is drafted the evening before too.
+  const idea = { ...(await import("../src/lib/linkedin.ts")).newIdea({ day: "2026-12-15", type: "text", about: "Hiring", thoughts: "" }, NOW) };
+  assert.deepEqual(dueDrafts(p, [idea], new Date("2026-12-14T15:00:00Z"), tz).map((d) => [d.day, d.idea?.about]), [["2026-12-14", undefined], ["2026-12-15", "Hiring"]]);
+  // Once Monday has a draft, never again; setup not done: nothing.
+  const drafted = { ...idea, day: "2026-12-14", status: "review" as const };
+  assert.deepEqual(dueDrafts(p, [drafted], new Date("2026-12-13T15:00:00Z"), tz), []);
+  assert.deepEqual(dueDrafts({ ...p, step: "types" }, [], new Date("2026-12-13T15:00:00Z"), tz), []);
+});
+
+test("linkedin tick: drafts the due day from a pillar (or the idea), once, as v1 by the AI (S36.6)", async () => {
+  const { linkedinTick } = await import("../src/lib/linkedinTick.ts");
+  const store = memoryLinkedIn();
+  const prof = { ...applyCapture(emptyProfile(NOW), CAPTURE, "pdf", NOW), step: "done" as const };
+  prof.rhythm = { ...prof.rhythm, days: [0], draftBy: "20:00" };
+  await store.saveProfile("amy", prof);
+  let prompt = "";
+  const writer = { root: ROOT, cfg: () => createStore(ROOT).cfg(), now: () => NOW, ask: (async (p: string, s: { parse(v: unknown): unknown }) => ((prompt = p), { data: s.parse(DRAFT), usage: { usd: 0.002, ms: 1 } })) as never };
+  const at = new Date("2026-12-13T15:00:00Z");
+  const lines = await linkedinTick(store, [{ id: "amy", tz: "Asia/Kolkata", writer }], at);
+  assert.deepEqual(lines, ["linkedin amy: drafted 2026-12-14 (text): One VM, every job"]);
+  assert.match(prompt, /pick a fresh, specific topic from this pillar: Lessons from the job/);
+  const [post] = await store.posts("amy");
+  assert.deepEqual([post!.status, post!.source, post!.versions.length, post!.versions[0]!.by, post!.costUsd], ["review", "pillar", 1, "ai", 0.002]);
+  assert.deepEqual(await linkedinTick(store, [{ id: "amy", tz: "Asia/Kolkata", writer }], at), []); // never twice
+});
+
+test("linkedin API: Draft it now writes the idea (S36.6) once; setup must be done", async (t) => {
+  const s = await twoUsers(t, (p) => (p.includes("You write one LinkedIn post") ? (DRAFT as never) : CAPTURE));
+  const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "poll", about: "Monolith or microservices?" }, s.amy)).json();
+  assert.equal((await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy)).status, 400); // no setup yet
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["text", "poll"], rhythm: p.rhythm }, s.amy);
+  assert.equal((await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.boss)).status, 404);
+  const d = await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy);
+  assert.equal(d.status, 200);
+  const v = await d.json();
+  assert.deepEqual([v.status, v.type, v.about, v.versions[0].text.slice(0, 9)], ["review", "poll", "Monolith or microservices?", "We moved "]);
+  assert.equal((await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy)).status, 409);
+});
