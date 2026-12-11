@@ -754,3 +754,13 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .seg label:has(input:checked){background:var(--mint);border-color:var(--ink);color:#0b0b0b}
 .seg input{accent-color:#0b0b0b}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:600}
+/* E36 (S36.4): post types and rhythm */
+.litypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-bottom:18px}
+.litype{position:relative;display:flex;flex-direction:column;gap:4px;padding:16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}
+.litype:has(input:checked){border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.litype input{position:absolute;top:14px;right:14px;width:20px;height:20px;accent-color:#0b0b0b}
+.litype b{font-family:'Space Grotesk',Inter,sans-serif;font-size:17px;padding-right:28px}
+.litype span{font-size:14px;color:var(--soft)}
+.lirhythm{gap:8px}
+.liask{display:flex;gap:10px;align-items:center}
+.liask>span{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;color:var(--ink);font-weight:600}

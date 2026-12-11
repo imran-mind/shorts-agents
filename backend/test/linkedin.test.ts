@@ -133,3 +133,17 @@ test("linkedin API: the reviewed profile saves (S36.2), moves setup on to post t
   assert.equal((await s.post("/api/linkedin/profile", { ...input, voice: { ...input.voice, language: "fr" } }, s.amy)).status, 400);
   assert.equal((await (await s.get("/api/linkedin/profile", s.boss)).json()).captured.role, ""); // only Amy's
 });
+
+test("linkedin API: post types and rhythm save (S36.4), finish setup, and need a profile, a type and a day", async (t) => {
+  const s = await twoUsers(t, () => CAPTURE);
+  const input = { postTypes: ["poll", "text"], rhythm: { days: [4, 0, 2, 2], draftBy: "20:30", askAt: "09:00", remind: "morning", notify: { email: true, telegram: false } } };
+  assert.equal((await s.post("/api/linkedin/settings", input, s.amy)).status, 400); // no profile yet
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  const saved = await (await s.post("/api/linkedin/settings", input, s.amy)).json();
+  assert.deepEqual([saved.step, saved.postTypes, saved.rhythm.days, saved.rhythm.remind], ["done", ["text", "poll"], [0, 2, 4], "morning"]);
+  assert.equal((await s.post("/api/linkedin/settings", { ...input, postTypes: [] }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/linkedin/settings", { ...input, rhythm: { ...input.rhythm, days: [] } }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/linkedin/settings", { ...input, rhythm: { ...input.rhythm, draftBy: "25:00" } }, s.amy)).status, 400);
+});

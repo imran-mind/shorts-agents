@@ -32,3 +32,19 @@ export function addChip(list: string[], raw: string): string[] {
   if (!v || list.some((x) => x.toLowerCase() === v.toLowerCase())) return list;
   return [...list, v];
 }
+
+/** S36.4: the post types, as the cards show them. */
+export const POST_TYPES = [
+  ["text", "Text only", "A story or lesson in a few short paragraphs."],
+  ["image", "Image + text", "A post with one picture: a photo, chart or quote card."],
+  ["carousel", "PDF carousel", "A swipeable document: 5–8 slides that teach one thing."],
+  ["multi-image", "Multi-image", "Two to four pictures that tell one story."],
+  ["poll", "Poll", "A question with 2–4 options to start a conversation."],
+] as const;
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** "3 posts a week. 3 to 5 is a good start." under the day picker. */
+export function rhythmLine(days: number): string {
+  const n = `${days} ${days === 1 ? "post" : "posts"} a week.`;
+  return days > 5 ? `${n} That's a lot: 3 to 5 keeps the quality up.` : `${n} 3 to 5 is a good start.`;
+}

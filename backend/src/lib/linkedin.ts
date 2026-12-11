@@ -91,6 +91,31 @@ export function applyReview(p: LinkedInProfile, input: ProfileInput, now: Date):
   };
 }
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** S36.4: post types and the posting rhythm, with how to be told a draft is ready. */
+export const settingsInputSchema = z.object({
+  postTypes: z.array(z.enum(LI_POST_TYPES)).min(1, "Pick at least one post type").max(LI_POST_TYPES.length),
+  rhythm: z.object({
+    days: z.array(z.number().int().min(0).max(6)).min(1, "Pick at least one day to post").max(7),
+    draftBy: z.string().regex(HHMM, "Pick a time for the draft"),
+    askAt: z.string().regex(HHMM).nullable(),
+    remind: z.enum(["evening", "morning", "never"]),
+    notify: z.object({ email: z.boolean(), telegram: z.boolean() }),
+  }),
+});
+export type SettingsInput = z.infer<typeof settingsInputSchema>;
+
+/** S36.4: saving post types and rhythm finishes setup (the calendar opens next). */
+export function applySettings(p: LinkedInProfile, input: SettingsInput, now: Date): LinkedInProfile {
+  return {
+    ...p,
+    step: p.step === "types" ? "done" : p.step,
+    postTypes: LI_POST_TYPES.filter((t) => input.postTypes.includes(t)),
+    rhythm: { ...input.rhythm, days: [...new Set(input.rhythm.days)].sort() },
+    updatedAt: now.toISOString(),
+  };
+}
+
 /** Where LinkedIn profiles and posts are kept, per user. Every call is scoped to one userId. */
 export interface LinkedInStore {
   profile(userId: string): Promise<LinkedInProfile | null>;
