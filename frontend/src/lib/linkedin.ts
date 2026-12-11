@@ -17,3 +17,18 @@ export const SETUP_STEPS = [
   ["review", "Review"],
   ["types", "Post types"],
 ] as const;
+
+/** S36.2: the voice choices on Profile & voice. */
+export const LANGUAGES = [
+  ["en", "English"],
+  ["hi", "Hindi"],
+  ["hinglish", "Hinglish"],
+] as const;
+export const TONES = ["Friendly expert", "Story-teller", "Straight to the point", "Thoughtful"] as const;
+
+/** S36.2: a skill typed into "+ Add": trimmed, at most 60 characters, never twice (any case). */
+export function addChip(list: string[], raw: string): string[] {
+  const v = raw.trim().slice(0, 60);
+  if (!v || list.some((x) => x.toLowerCase() === v.toLowerCase())) return list;
+  return [...list, v];
+}

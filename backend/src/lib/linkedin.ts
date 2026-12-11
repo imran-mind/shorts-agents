@@ -67,6 +67,30 @@ export function applyCapture(p: LinkedInProfile, c: Capture, source: "pdf" | "ty
   };
 }
 
+/** S36.2: what the review page (Profile & voice) saves. Everything the user sees there, checked. */
+export const profileInputSchema = z.object({
+  captured: capturedSchema.extend({ highlights: z.array(line(240)).max(8) }),
+  expertise: z.array(z.string().trim().min(1).max(60)).max(20),
+  pillars: z.array(z.object({ title: z.string().trim().min(1, "Give each pillar a title").max(60), note: line(160) })).min(1, "Keep at least one content pillar").max(6),
+  voice: z.object({ language: z.enum(LI_LANGUAGES), tone: z.string().trim().min(1).max(40), audience: line(200), avoid: line(200) }),
+});
+export type ProfileInput = z.infer<typeof profileInputSchema>;
+
+/** S36.2: the reviewed profile; the first save in setup moves on to step 3 (post types). */
+export function applyReview(p: LinkedInProfile, input: ProfileInput, now: Date): LinkedInProfile {
+  const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+  return {
+    ...p,
+    source: p.source ?? "typed",
+    step: p.step === "profile" || p.step === "review" ? "types" : p.step,
+    captured: { ...input.captured, highlights: uniq(input.captured.highlights) },
+    expertise: uniq(input.expertise),
+    pillars: input.pillars,
+    voice: input.voice,
+    updatedAt: now.toISOString(),
+  };
+}
+
 /** Where LinkedIn profiles and posts are kept, per user. Every call is scoped to one userId. */
 export interface LinkedInStore {
   profile(userId: string): Promise<LinkedInProfile | null>;
