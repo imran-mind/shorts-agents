@@ -13,6 +13,21 @@ export function pdfProblem(file: { name: string; type: string; size: number }): 
   return null;
 }
 
+/** S36.11: Image + text posts carry a picture. */
+export const wantsImage = (type: string) => type === "image" || type === "multi-image";
+/** The picture's address; the file name makes a new picture a new address (no stale cache). */
+export const imageUrl = (id: string, n: number, file: string) => `/api/linkedin/posts/image?id=${encodeURIComponent(id)}&n=${n}&f=${encodeURIComponent(file)}`;
+export const PHOTO_MAX_MB = 8;
+/** Why a chosen photo can't be used, or null. */
+export function photoProblem(file: { type: string; size: number }): string | null {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return "Choose a PNG, JPEG or WebP photo";
+  if (file.size === 0) return "That file is empty";
+  if (file.size > PHOTO_MAX_MB * 1024 * 1024) return `The photo is too big: the limit is ${PHOTO_MAX_MB} MB`;
+  return null;
+}
+/** The download name for a post's picture, e.g. linkedin-2026-12-14.png. */
+export const imageDownloadName = (day: string, file: string) => `linkedin-${day}.${file.split(".").pop() ?? "png"}`;
+
 /** The setup steps, as the stepper shows them. */
 export const SETUP_STEPS = [
   ["profile", "Your profile"],

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstLines, foldAt, inTab, nextFreeDay, pdfProblem, tabCounts, versionName } from "./linkedin.ts";
+import { firstLines, foldAt, imageDownloadName, imageUrl, inTab, nextFreeDay, pdfProblem, photoProblem, tabCounts, versionName, wantsImage } from "./linkedin.ts";
 
 test("linkedin: the profile PDF is checked before it uploads (S36.1)", () => {
   assert.equal(pdfProblem({ name: "Profile.pdf", type: "application/pdf", size: 120_000 }), null);
@@ -62,4 +62,14 @@ test("S36.8: the preview folds like LinkedIn; versions are named", () => {
   assert.ok(long.more && long.head.length <= 210 && !long.head.endsWith(" "));
   assert.equal(versionName({ n: 2, by: "thoughts" }), "v2 · With your thoughts");
   assert.equal(versionName({ n: 3, by: "edit" }), "v3 · Your edit");
+});
+
+test("linkedin: the post's picture: which types, its address, the photo check, the download name (S36.11)", () => {
+  assert.deepEqual(["image", "multi-image", "text", "carousel"].map(wantsImage), [true, true, false, false]);
+  assert.equal(imageUrl("ab12", 3, "ab12-v3-x.png"), "/api/linkedin/posts/image?id=ab12&n=3&f=ab12-v3-x.png");
+  assert.equal(photoProblem({ type: "image/jpeg", size: 2e6 }), null);
+  assert.match(photoProblem({ type: "image/gif", size: 10 })!, /PNG, JPEG or WebP/);
+  assert.match(photoProblem({ type: "image/png", size: 0 })!, /empty/);
+  assert.match(photoProblem({ type: "image/png", size: 9 * 1024 * 1024 })!, /8 MB/);
+  assert.equal(imageDownloadName("2026-12-14", "ab-v1-x.jpg"), "linkedin-2026-12-14.jpg");
 });

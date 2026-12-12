@@ -78,11 +78,19 @@ Status: done (2026-12-11) · Depends on: S36.8
 - [x] After approval, "Approved. Now put it on LinkedIn.": **Copy & open LinkedIn ↗** copies the text and opens the LinkedIn composer (web or app), with the three steps explained; "Download image" or the PDF when the post has one.
 - [x] "Posted it?": paste the post link (a `linkedin.com` URL, checked) and **Mark as posted** → status On LinkedIn.
 - [x] The next phase's "Post it for me" is shown as coming, disabled.
-- Notes: the composer is `https://www.linkedin.com/feed/?shareActive=true` (LinkedIn has no documented way to prefill the text, so it is copied and pasted). "Download image / the PDF" shows as coming until S36.11 makes them.
+- Notes: the composer is `https://www.linkedin.com/feed/?shareActive=true` (LinkedIn has no documented way to prefill the text, so it is copied and pasted). "Download image / the PDF" showed as coming until S36.11 made the image (the PDF is S36.13).
 
-### S36.11 AI images and PDF carousels (#63)
-Status: todo · Depends on: S36.8
-- [ ] Image + text posts get an AI image from the brief (Make a new image) or the user's own photo (Use my own photo); PDF carousels render their slides to a PDF in the site's look; both download on the hand-off screen.
+### S36.11 AI images (#63)
+Status: done (2026-12-12) · Depends on: S36.8
+- [x] An Image + text post gets an AI picture from its picture idea (the brief) when it is drafted (Draft it now or the tick); a refine that keeps the brief keeps the picture, a new brief draws a new one, and the user's own photo is never replaced.
+- [x] Review: the picture in the preview, **Make a new image** and **Use my own photo** (PNG/JPEG/WebP, at most 8 MB); a changed picture sends an approved post back to review; if the AI can't draw it, the draft stays and says why.
+- [x] Hand-off: the picture with a real **Download image** (`linkedin-<day>.<ext>`).
+- [x] Pictures live in the user's data folder (`linkedin/images/`) and are served only to their owner.
+- Notes: the image AI is Google's Gemini image model (`gemini-3.1-flash-image`, about $0.039 a picture, added to the post's cost) over plain `fetch` with `GEMINI_API_KEY` (the user's, else the site's); `LI_IMAGE_MODEL` changes the model. Owner-approved 2026-12-12 (asked "Yeah" to real image generation; Gemini recommended on the decision card). Without a key, drafts come without a picture and Make a new image says so. PDF carousels moved to S36.13.
+
+### S36.13 PDF carousels (#63)
+Status: todo · Depends on: S36.11
+- [ ] PDF carousels render their slides to a PDF in the site's look, and it downloads on the hand-off screen.
 
 ### S36.12 Publish to LinkedIn for me (next phase) (#64)
 Status: todo · Depends on: S36.3, S36.10

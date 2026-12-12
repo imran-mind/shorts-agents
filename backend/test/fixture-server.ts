@@ -13,10 +13,13 @@ const LI_DRAFT = {
   type: "text",
   about: "Why we moved our video pipeline to one VM",
   text: "We moved our whole video pipeline to one VM last month. Costs fell by half, and nobody noticed the difference.",
-  imageBrief: "",
+  // Kept only on Image + text posts (S36.11), which then get the fake picture below.
+  imageBrief: "A whiteboard with one box labelled VM",
   slides: [],
   poll: null,
 };
+/** S36.11: the fake image AI's picture (a 1×1 PNG); nothing leaves this machine. */
+const LI_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const LI_CAPTURE = {
   isProfile: true,
   captured: { name: "Imran Shaikh", headline: "Engineering lead · building AI video tools", role: "Engineering Lead", company: "Go-Social", years: 9, location: "Pune, India", industry: "Software", highlights: ["Moved the video pipeline to one VM", "Led a team of 6 engineers"], about: "Builds AI products for Indian creators." },
@@ -272,7 +275,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
   }) as unknown as typeof fetch;
   setFeatures(fixtureFeatures("open", []));
-  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0 }), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
   server.removeAllListeners("request");
   server.on("request", (req, res) => {

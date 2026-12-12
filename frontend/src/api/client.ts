@@ -67,6 +67,11 @@ export async function postPdf<T>(path: string, file: Blob): Promise<T> {
   return send<T>(path, "application/pdf", file);
 }
 
+/** S36.11: the user's own photo (PNG, JPEG or WebP) for a LinkedIn post, as the raw body. */
+export async function postImage<T>(path: string, file: Blob): Promise<T> {
+  return send<T>(path, file.type || "application/octet-stream", file);
+}
+
 /** E18: a recording (audio/wav) for voice cloning, as a write like any other. */
 export async function postAudio<T>(path: string, wav: Uint8Array): Promise<T> {
   return send<T>(path, "audio/wav", new Blob([new Uint8Array(wav)], { type: "audio/wav" }));

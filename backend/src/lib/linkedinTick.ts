@@ -3,12 +3,16 @@
 // with each user's keys (cli.ts tickAll), so a user without YouTube gets their posts too.
 import type { LinkedInPost } from "../api/types.ts";
 import { newIdea, type LinkedInStore } from "./linkedin.ts";
+import { withImage, type Draw } from "./liImage.ts";
 import { dueDrafts, pillarFor, writeDraft, type WriterDeps } from "./linkedinWriter.ts";
 
 export interface TickUser {
   id: string;
   tz: string;
   writer: WriterDeps;
+  /** S36.11: draws Image + text pictures into the user's data folder (none without an image key). */
+  draw?: Draw | null;
+  dataDir?: string;
 }
 
 /** Drafts what's due for these users; one line per post (or failure). A failure never stops the other users. */
@@ -23,7 +27,8 @@ export async function linkedinTick(store: LinkedInStore, users: TickUser[], now:
         const pillarPosts = all.filter((p) => p.source === "pillar").length;
         const base = due.idea ?? { ...newIdea({ day: due.day, type: "auto", about: "", thoughts: "" }, now), source: "pillar" as const };
         const recent = all.filter((p) => p.status !== "idea").slice(-10);
-        const post = await writeDraft(u.writer, profile, base, recent, pillarFor(profile, pillarPosts));
+        const written = await writeDraft(u.writer, profile, base, recent, pillarFor(profile, pillarPosts));
+        const post = u.dataDir ? await withImage(written, u.draw ?? null, u.dataDir, profile) : written;
         await store.savePost(u.id, post);
         all.push(post);
         lines.push(`linkedin ${u.id}: drafted ${post.day} (${post.type}): ${post.about}`);

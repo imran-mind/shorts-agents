@@ -10,6 +10,7 @@ import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSche
 import { z } from "zod";
 import { editDraft, refineDraft, writeDraft } from "../lib/linkedinWriter.ts";
 import type { Config } from "../lib/schemas.ts";
+import { carryImage, PHOTO_MAX_BYTES, readImage, wantsImage, withImage, withPhoto, type Draw } from "../lib/liImage.ts";
 import type { LinkedInProfile } from "./types.ts";
 
 export interface LinkedInCtx {
@@ -22,6 +23,30 @@ export interface LinkedInCtx {
   now: () => Date;
   json: (res: ServerResponse, status: number, body: unknown) => void;
   readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
+  /** S36.11: draws a post's picture (the site's image AI); null when no image key is set. */
+  draw?: Draw | null;
+}
+
+/** S36.11: a raw upload body, at most `max` bytes. */
+function readRaw(req: IncomingMessage, max: number): Promise<Buffer> {
+  return new Promise((done, fail) => {
+    const tooBig = () => Object.assign(new Error("The photo is too big: the limit is 8 MB"), { status: 413 });
+    if (Number(req.headers["content-length"] ?? 0) > max) {
+      req.resume();
+      return fail(tooBig());
+    }
+    const parts: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        req.destroy();
+        fail(tooBig());
+      } else parts.push(c);
+    });
+    req.on("end", () => (size === 0 ? fail(Object.assign(new Error("The upload was empty"), { status: 400 })) : done(Buffer.concat(parts))));
+    req.on("error", fail);
+  });
 }
 
 /** The user's profile, a fresh one when they have none yet. */
@@ -196,7 +221,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const recent = (await c.store.posts(c.userId)).filter((x) => x.status !== "idea").slice(-10);
     try {
       // The user is here and sees it now: no "ready for your approval" email for it (S36.9), only the reminder.
-      const next = { ...(await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent)), emailedAt: c.now().toISOString() };
+      const drafted = await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent);
+      const next = { ...(await withImage(drafted, c.draw ?? null, c.dataDir, profile)), emailedAt: c.now().toISOString() };
       await c.store.savePost(c.userId, next);
       c.json(res, 200, next);
     } catch (e) {
@@ -221,7 +247,7 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     }
     const p = await drafted(parsed.data.id);
     if (!p) return true;
-    const next = editDraft(p, parsed.data, c.now());
+    const next = await carryImage(p, editDraft(p, parsed.data, c.now()), c.draw ?? null, c.dataDir, await profileOf(c));
     await c.store.savePost(c.userId, next);
     c.json(res, 200, next);
     return true;
@@ -235,7 +261,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const p = await drafted(parsed.data.id);
     if (!p) return true;
     try {
-      const next = await refineDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, await profileOf(c), p, parsed.data.thoughts);
+      const profile = await profileOf(c);
+      const next = await carryImage(p, await refineDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, parsed.data.thoughts), c.draw ?? null, c.dataDir, profile);
       await c.store.savePost(c.userId, next);
       c.json(res, 200, next);
     } catch (e) {
@@ -259,6 +286,73 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const next = { ...p, current: i, ...(i !== p.current ? { status: "review" as const, approvedAt: null } : {}), updatedAt: c.now().toISOString() };
     await c.store.savePost(c.userId, next);
     c.json(res, 200, next);
+    return true;
+  }
+  // ---- S36.11: the post's picture ----
+  if (get && url.pathname === "/api/linkedin/posts/image") {
+    const p = await c.store.post(c.userId, url.searchParams.get("id") ?? "");
+    const n = Number(url.searchParams.get("n"));
+    const name = p?.versions.find((v) => v.n === n)?.image;
+    const img = name ? readImage(c.dataDir, name) : null;
+    if (!img) {
+      fail(404, "No picture for that post");
+      return true;
+    }
+    res.writeHead(200, { "content-type": img.mime, "content-length": img.data.length, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
+    res.end(req.method === "HEAD" ? undefined : img.data);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/image") {
+    // "Make a new image": the AI draws the current version's picture again from its brief.
+    const body = await c.readBody(req);
+    const p = typeof body.id === "string" ? await drafted(body.id) : (fail(404, "That post is gone"), null);
+    if (!p) return true;
+    const v = p.versions[p.current];
+    if (!wantsImage(p.type)) {
+      fail(400, "Only Image + text posts have a picture");
+      return true;
+    }
+    if (!v?.imageBrief?.trim()) {
+      fail(400, "Write the picture idea first (Edit the text)");
+      return true;
+    }
+    if (!c.draw) {
+      fail(503, "The image AI isn't set up on this site yet: use your own photo for now");
+      return true;
+    }
+    const drawn = await withImage(p, c.draw, c.dataDir, await profileOf(c));
+    const error = drawn.versions[drawn.current]?.imageError;
+    if (error) {
+      await c.store.savePost(c.userId, drawn);
+      fail(502, error);
+      return true;
+    }
+    const at = c.now().toISOString();
+    const next = { ...drawn, ...(p.status === "approved" ? { status: "review" as const, approvedAt: null } : {}), updatedAt: at };
+    await c.store.savePost(c.userId, next);
+    c.json(res, 200, next);
+    return true;
+  }
+  if (post && url.pathname === "/api/linkedin/posts/photo") {
+    // "Use my own photo": the raw image as the body.
+    const id = url.searchParams.get("id") ?? "";
+    const p = /^[0-9a-f]{16}$/.test(id) ? await drafted(id) : (fail(404, "That post is gone"), null);
+    if (!p) {
+      req.resume();
+      return true;
+    }
+    if (!wantsImage(p.type)) {
+      req.resume();
+      fail(400, "Only Image + text posts have a picture");
+      return true;
+    }
+    try {
+      const next = withPhoto(p, c.dataDir, await readRaw(req, PHOTO_MAX_BYTES), c.now());
+      await c.store.savePost(c.userId, next);
+      c.json(res, 200, next);
+    } catch (e) {
+      if (!res.headersSent) fail((e as { status?: number }).status ?? 400, e instanceof Error ? e.message : String(e));
+    }
     return true;
   }
   if (post && url.pathname === "/api/linkedin/posts/approve") {
