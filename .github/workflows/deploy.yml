@@ -3,11 +3,9 @@
 # Repository variables (set by deploy/setup-gcp.sh): GCP_PROJECT GCP_REGION GCP_ZONE GAR_REPO VM_NAME WIF_PROVIDER
 # DEPLOY_SA BLOB_BUCKET SITE, and SITE_ALIASES (S15.8: comma-separated names that redirect to SITE; default www.SITE).
 name: Deploy
+# Paused 2026-12-12: deploys now run on Google Cloud Build (cloudbuild.yaml, trigger deploy-main from
+# deploy/setup-cloudbuild.sh). Kept as a manual fallback for when Actions minutes are available.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:

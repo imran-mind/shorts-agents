@@ -32,8 +32,8 @@ backlog/        one file per epic; backlog.md is the index
 .claude/skills/ project skills for the jobs done here again and again (see below)
 package.json    npm workspaces: root scripts run both packages
 scripts/        dashboard.mjs: builds the frontend and runs both servers together
-deploy/         Google Cloud (E15): setup-gcp.sh (one time), compose.yml + Caddyfile + vm-deploy.sh (the VM); Dockerfile at the root
-.github/        CI (every push) and Deploy (main, after CI) workflows
+deploy/         Google Cloud (E15): setup-gcp.sh + setup-cloudbuild.sh (one time), compose.yml + Caddyfile + vm-deploy.sh (the VM); Dockerfile and cloudbuild.yaml at the root
+.github/        CI and Deploy workflows, paused (manual only) since 2026-12-12: no Actions minutes. Run the checks locally before merging; a merge to main deploys through Cloud Build
 ```
 
 ## Current phase
