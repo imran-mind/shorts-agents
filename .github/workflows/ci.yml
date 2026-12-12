@@ -1,9 +1,9 @@
 # CI (E15): type checks, unit + MongoDB tests, and the dashboard's Playwright tests on every push and pull request.
 name: CI
-# Paused 2026-12-12: the account has no Actions minutes (the owner keeps the repo private and adds no payment
-# method). Run the same checks locally before merging (npm run typecheck && npm test && npm run e2e); deploys go
-# through Google Cloud Build (cloudbuild.yaml). Put push/pull_request back here to turn CI on again.
 on:
+  push:
+    branches: ["**"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
