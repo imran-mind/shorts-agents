@@ -1,0 +1,68 @@
+# CD without GitHub Actions (2026-12-12): Google Cloud Build builds the images, pushes them to Artifact Registry and
+# starts them on the VM, on every push to main (trigger "deploy-main", made by deploy/setup-cloudbuild.sh).
+# Free: Cloud Build gives 2,500 build-minutes a month on the default e2-standard-2 pool; one deploy takes ~10-15.
+# Runs as the deploy service account (shorts-deploy@), the same one GitHub Actions used, with the same rights.
+# Tests are not run here: run `npm run typecheck && npm test && npm run e2e` before merging to main.
+substitutions:
+  _REGION: asia-south1
+  _ZONE: asia-south1-a
+  _GAR_REPO: shorts
+  _VM_NAME: shorts-vm
+  _SITE: lets-gosocial.com
+  _SITE_ALIASES: ""
+  _BLOB_BUCKET: ""
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+  env:
+    - DOCKER_BUILDKIT=1
+timeout: 3600s
+steps:
+  - id: app
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        R=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_GAR_REPO}
+        docker pull $$R/app:latest || true
+        docker build --target app --cache-from $$R/app:latest --build-arg BUILDKIT_INLINE_CACHE=1 -t $$R/app:$COMMIT_SHA -t $$R/app:latest .
+        docker push --all-tags $$R/app
+  - id: web
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        R=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_GAR_REPO}
+        docker pull $$R/web:latest || true
+        docker build --target web --cache-from $$R/web:latest --build-arg BUILDKIT_INLINE_CACHE=1 -t $$R/web:$COMMIT_SHA -t $$R/web:latest .
+        docker push --all-tags $$R/web
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        command -v ssh >/dev/null || { apt-get update -qq && apt-get install -y -qq openssh-client >/dev/null; }
+        BUCKET="${_BLOB_BUCKET}"; [ -n "$$BUCKET" ] || BUCKET="shorts-videos-$PROJECT_ID"
+        cat > deploy.conf <<CONF
+        PROJECT=$PROJECT_ID
+        REGION=${_REGION}
+        REPO=${_GAR_REPO}
+        BLOB_BUCKET=$$BUCKET
+        SITE=${_SITE}
+        SITE_ALIASES="${_SITE_ALIASES}"
+        CONF
+        sed -i 's/^ *//' deploy.conf
+        G="--zone=${_ZONE} --project=$PROJECT_ID --tunnel-through-iap --quiet"
+        gcloud compute scp deploy/compose.yml deploy/vm-deploy.sh deploy.conf ${_VM_NAME}:/tmp/ $$G
+        gcloud compute ssh ${_VM_NAME} $$G --command="sudo install -d -m 755 /opt/shorts && sudo install -m 644 /tmp/compose.yml /tmp/deploy.conf /opt/shorts/ && sudo install -m 755 /tmp/vm-deploy.sh /opt/shorts/ && sudo /opt/shorts/vm-deploy.sh $COMMIT_SHA"
+        for i in $$(seq 1 20); do
+          if curl -fsS "https://${_SITE}/api/auth/me"; then echo; echo "https://${_SITE} is up ($SHORT_SHA)"; exit 0; fi
+          sleep 6
+        done
+        echo "https://${_SITE} didn't answer" >&2; exit 1

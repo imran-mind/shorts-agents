@@ -223,7 +223,7 @@ the server, the frontend client and the API tests together.
 GitHub (push) ── CI: typecheck · unit + MongoDB · Playwright · image build
       │ main, CI green
       ▼
-Deploy workflow ── WIF (no keys) ──► Artifact Registry (app + web images)
+Cloud Build trigger deploy-main (cloudbuild.yaml; was the Actions Deploy workflow) ──► Artifact Registry (app + web images)
       │ gcloud compute ssh --tunnel-through-iap → /opt/shorts/vm-deploy.sh <sha>
       ▼
 Compute Engine VM (Docker, host network)
