@@ -816,3 +816,5 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .liversions li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-radius:10px;border:1.5px solid var(--line)}
 .liversions li[aria-current]{border-color:var(--ink)}
 #li-refine-chips .chip{min-height:44px}
+/* S36.10 hand-off */
+.listeps3{margin:16px 0 0;padding-left:22px;display:grid;gap:6px}

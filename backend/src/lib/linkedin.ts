@@ -139,6 +139,20 @@ export const textEditSchema = z.object({
 });
 export const restoreSchema = z.object({ id: POST_ID, n: z.number().int().min(1) });
 
+/** S36.10: "Mark as posted" with the post's link on LinkedIn (https, linkedin.com or a subdomain, no credentials). */
+export function linkedinUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return null;
+    if (u.hostname !== "linkedin.com" && !u.hostname.endsWith(".linkedin.com")) return null;
+    if (u.pathname === "/" || u.pathname === "") return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+export const postedSchema = z.object({ id: POST_ID, link: z.string().max(500).transform((s, ctx) => linkedinUrl(s) ?? (ctx.addIssue({ code: "custom", message: "Paste the post's linkedin.com link" }), z.NEVER)) });
+
 /** S36.5: a new idea for a day. */
 export function newIdea(input: z.infer<typeof ideaInputSchema>, now: Date): LinkedInPost {
   const at = now.toISOString();
