@@ -812,6 +812,7 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .licard p.lipvtext{white-space:pre-wrap;color:var(--ink);overflow-wrap:anywhere}
 .linklike{border:0;background:none;padding:0 0 0 4px;color:var(--soft);font:inherit;cursor:pointer;min-height:0}
 .lipvmedia{border:1.5px dashed var(--line);border-radius:12px;padding:12px;margin:0}
+.lipvimg{display:block;width:100%;max-width:520px;aspect-ratio:1/1;object-fit:cover;border:1.5px solid var(--line);border-radius:12px;background:var(--bg2,#f4f4f4)}
 .liversions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .liversions li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-radius:10px;border:1.5px solid var(--line)}
 .liversions li[aria-current]{border-color:var(--ink)}

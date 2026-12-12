@@ -946,6 +946,12 @@ export interface LiVersion {
   /** PDF carousel: one line per slide. */
   slides?: string[];
   poll?: { question: string; options: string[] };
+  /** S36.11: the picture's file name (GET /api/linkedin/posts/image?id=&n=), for Image + text posts. */
+  image?: string;
+  /** Who made the picture: the AI from the brief, or the user's own photo. */
+  imageBy?: "ai" | "upload";
+  /** Why the AI couldn't draw it this time (the post is kept without a picture). */
+  imageError?: string;
 }
 /** A LinkedIn post (MongoDB `linkedin_posts`), from an idea on the calendar to the post on LinkedIn. */
 export interface LinkedInPost {
@@ -994,6 +1000,12 @@ export interface LiRefine {
 export interface LiPosted {
   id: string;
   link: string;
+}
+/** S36.11: POST /api/linkedin/posts/image {id} → the post with a new AI picture for its current version (503 without
+ * an image key). POST /api/linkedin/posts/photo?id= with the raw PNG/JPEG/WebP (≤ 8 MB) → the post with the user's
+ * own photo. Either sends an approved post back to review. GET /api/linkedin/posts/image?id=&n= → the picture. */
+export interface LiImageAsk {
+  id: string;
 }
 export interface LiRestore {
   id: string;

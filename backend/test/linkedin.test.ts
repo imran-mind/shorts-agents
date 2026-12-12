@@ -10,6 +10,7 @@ import { createAuth, memoryAuthStore } from "../src/lib/auth.ts";
 import { applyCapture, emptyProfile, isPdf, memoryLinkedIn, newIdea, type Capture } from "../src/lib/linkedin.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 import { createUsers, memoryDirectory } from "../src/lib/users.ts";
+import { geminiDraw, imagePrompt, readImage, sniffImage, type Draw } from "../src/lib/liImage.ts";
 
 const KEY = "k".repeat(40);
 const NOW = new Date("2026-12-11T10:00:00Z");
@@ -33,7 +34,7 @@ test("linkedin: a capture fills the profile once; a newer PDF keeps the user's p
   assert.equal(isPdf(new TextEncoder().encode("<html>")), false);
 });
 
-async function twoUsers(t: TestContext, ask: (prompt: string, opts: { readFiles?: string[]; label?: string }) => Capture) {
+async function twoUsers(t: TestContext, ask: (prompt: string, opts: { readFiles?: string[]; label?: string }) => Capture, draw?: Draw | null) {
   const r = mkdtempSync(join(tmpdir(), "shorts-li-"));
   t.after(() => rmSync(r, { recursive: true, force: true }));
   cpSync(join(ROOT, "config.json"), join(r, "config.json"));
@@ -46,7 +47,7 @@ async function twoUsers(t: TestContext, ask: (prompt: string, opts: { readFiles?
   const auth = createAuth({ store: memoryAuthStore(), send: async () => {}, newCode: () => codes[n++ % 2]! });
   const fakeAsk = (async (prompt: string, schema: { parse(v: unknown): unknown }, opts: { readFiles?: string[]; label?: string } = {}) => ({ data: schema.parse(ask(prompt, opts)), usage: { usd: 0.01, ms: 5 } })) as never;
   const linkedin = memoryLinkedIn();
-  const server = createDashboard({ store: ownerStore, root: r, env, auth, users, ask: fakeAsk, linkedin, now: () => NOW });
+  const server = createDashboard({ store: ownerStore, root: r, env, auth, users, ask: fakeAsk, linkedin, now: () => NOW, ...(draw !== undefined ? { draw: () => draw } : {}) });
   await new Promise<void>((d) => server.listen(0, "127.0.0.1", d));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -329,4 +330,97 @@ test("linkedin API: mark as posted needs approval and a real linkedin.com link (
   // On LinkedIn: no more edits, refines or moves.
   assert.equal((await s.post("/api/linkedin/posts/text", { id: idea.id, text: "x" }, s.amy)).status, 409);
   assert.equal((await s.post("/api/linkedin/posts/edit", { id: idea.id, day: "2026-12-20" }, s.amy)).status, 409);
+});
+
+/** The smallest valid PNG (1×1). */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
+
+test("linkedin images: the Gemini call asks for one square image and reads it back; errors are readable (S36.11)", async () => {
+  let sent: { url: string; init: RequestInit } | null = null;
+  const ok = (async (url: string, init: RequestInit) => ((sent = { url, init }), new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "here" }, { inlineData: { mimeType: "image/png", data: PNG.toString("base64") } }] } }] })))) as never;
+  const d = await geminiDraw("gk", "gemini-3.1-flash-image", ok)("a chart");
+  assert.equal(d.mime, "image/png");
+  assert.ok(d.data.equals(PNG));
+  assert.match(sent!.url, /models\/gemini-3\.1-flash-image:generateContent$/);
+  assert.equal((sent!.init.headers as Record<string, string>)["x-goog-api-key"], "gk");
+  const body = JSON.parse(String(sent!.init.body));
+  assert.deepEqual(body.generationConfig, { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } });
+  const bad = (async () => new Response(JSON.stringify({ error: { message: "API key not valid" } }), { status: 400 })) as never;
+  await assert.rejects(geminiDraw("x", undefined, bad)("p"), /400: API key not valid/);
+  const none = (async () => new Response(JSON.stringify({ candidates: [{ finishReason: "IMAGE_SAFETY" }] }))) as never;
+  await assert.rejects(geminiDraw("x", undefined, none)("p"), /IMAGE_SAFETY/);
+  assert.equal(sniffImage(PNG), "image/png");
+  assert.equal(sniffImage(JPEG), "image/jpeg");
+  assert.equal(sniffImage(Buffer.from("<svg>")), null);
+  assert.match(imagePrompt("A whiteboard with one box", { about: "One VM" }), /One VM[\s\S]*whiteboard[\s\S]*No logos/);
+  assert.equal(readImage(tmpdir(), "../../etc/passwd"), null);
+});
+
+test("linkedin API: Image + text drafts come with a picture; make a new one, use my own photo, only the owner sees it (S36.11)", async (t) => {
+  const IMG = { ...DRAFT, type: "image", imageBrief: "A whiteboard with one box labelled VM" };
+  const prompts: string[] = [];
+  let failNext = false;
+  const draw: Draw = async (p) => {
+    prompts.push(p);
+    if (failNext) throw new Error("The image AI said 429: quota");
+    return { data: PNG, mime: "image/png", usd: 0.039 };
+  };
+  const s = await twoUsers(t, (p) => (p.includes("You rewrite one LinkedIn post") ? ({ ...IMG, text: "Shorter now: one VM ran our whole AI video pipeline for a month. What would you do?" } as never) : p.includes("You write one LinkedIn post") ? (IMG as never) : CAPTURE), draw);
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["image"], rhythm: p.rhythm }, s.amy);
+  const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "image", about: "One VM" }, s.amy)).json();
+  const d = await (await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy)).json();
+  assert.equal(d.versions[0].imageBy, "ai");
+  assert.match(d.versions[0].image, new RegExp(`^${idea.id}-v1-`));
+  assert.match(prompts[0]!, /whiteboard with one box/);
+  assert.ok(d.costUsd >= 0.039);
+  const img = await s.get(`/api/linkedin/posts/image?id=${idea.id}&n=1`, s.amy);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get("content-type"), "image/png");
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(PNG));
+  assert.equal((await s.get(`/api/linkedin/posts/image?id=${idea.id}&n=1`, s.boss)).status, 404); // another user
+  assert.equal((await s.get(`/api/linkedin/posts/image?id=${idea.id}&n=7`, s.amy)).status, 404);
+  // A refine with the same brief keeps the picture; a new brief in an edit draws again.
+  const r = await (await s.post("/api/linkedin/posts/refine", { id: idea.id, thoughts: "Shorter please" }, s.amy)).json();
+  assert.ok(r.versions, JSON.stringify(r));
+  assert.deepEqual([r.versions[1].image, prompts.length], [d.versions[0].image, 1]);
+  const e = await (await s.post("/api/linkedin/posts/text", { id: idea.id, text: "Mine.", imageBrief: "A cloud with a crossed-out K8s wheel" }, s.amy)).json();
+  assert.equal(prompts.length, 2);
+  assert.match(e.versions[2].image, /-v3-/);
+  // Make a new image: approved goes back to review; a failure keeps the post and says why.
+  await s.post("/api/linkedin/posts/approve", { id: idea.id }, s.amy);
+  const again = await (await s.post("/api/linkedin/posts/image", { id: idea.id }, s.amy)).json();
+  assert.deepEqual([again.status, prompts.length], ["review", 3]);
+  failNext = true;
+  const f = await s.post("/api/linkedin/posts/image", { id: idea.id }, s.amy);
+  assert.equal(f.status, 502);
+  assert.match((await f.json()).error, /429/);
+  const kept = await (await s.get("/api/linkedin/posts?from=2026-12-14&to=2026-12-14", s.amy)).json();
+  assert.equal(kept.posts[0].versions[2].image, again.versions[2].image);
+  // Use my own photo.
+  assert.equal((await s.send(`/api/linkedin/posts/photo?id=${idea.id}`, "<svg/>", "image/svg+xml", s.amy)).status, 400);
+  assert.equal((await s.send(`/api/linkedin/posts/photo?id=${idea.id}`, JPEG, "image/jpeg", s.boss)).status, 404);
+  const mine = await (await s.send(`/api/linkedin/posts/photo?id=${idea.id}`, JPEG, "image/jpeg", s.amy)).json();
+  assert.equal(mine.versions[2].imageBy, "upload");
+  assert.equal(mine.versions[2].imageError, undefined);
+  assert.equal((await s.get(`/api/linkedin/posts/image?id=${idea.id}&n=3`, s.amy)).headers.get("content-type"), "image/jpeg");
+  // A text post has no picture.
+  const txt = await (await s.post("/api/linkedin/posts", { day: "2026-12-15", type: "text", about: "Words" }, s.amy)).json();
+  assert.equal((await s.post("/api/linkedin/posts/image", { id: txt.id }, s.amy)).status, 409); // not drafted
+});
+
+test("linkedin API: without an image key, Make a new image says so and the draft still comes (S36.11)", async (t) => {
+  const IMG = { ...DRAFT, type: "image", imageBrief: "A whiteboard" };
+  const s = await twoUsers(t, (p) => (p.includes("You write one LinkedIn post") ? (IMG as never) : CAPTURE), null);
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["image"], rhythm: p.rhythm }, s.amy);
+  const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "image", about: "One VM" }, s.amy)).json();
+  const d = await (await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy)).json();
+  assert.deepEqual([d.status, d.versions[0].image], ["review", undefined]);
+  assert.equal((await s.post("/api/linkedin/posts/image", { id: idea.id }, s.amy)).status, 503);
 });

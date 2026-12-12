@@ -32,6 +32,7 @@ Two packages in one repository (npm **workspaces**, built in): `backend/` (pipel
 | Remote access | **cloudflared** tunnel + **Cloudflare Access** login | Owner sets this up; code only binds to 127.0.0.1 |
 | Hosting (E15) | **Google Compute Engine**: one VM (e2-standard-4, Debian 12) running **Docker** (compose): the API, the 30-min tick and **Caddy** (HTTPS with Let's Encrypt, the dashboard's files, a proxy to the API on 127.0.0.1). Images in **Artifact Registry**; the production `.env` in **Secret Manager** | Owner-approved 2026-12-05. **No** Cloud Run/Kubernetes (the video engine needs a disk and minutes of CPU), no nginx |
 | Video files (E15) | **Google Cloud Storage** through its JSON API with plain `fetch` (`backend/src/lib/blob.ts`), the VM's own credentials (metadata server). MongoDB keeps only `gs://` URLs; files are deleted one day after a video is done; a 30-day bucket lifecycle rule as a safety net | Owner-approved 2026-12-05. **No** `@google-cloud/storage` SDK. Off without `BLOB_BUCKET` |
+| LinkedIn post pictures (S36.11) | **Google Gemini image model** (`gemini-3.1-flash-image`, `LI_IMAGE_MODEL` to change) over plain `fetch` (`lib/liImage.ts`), `GEMINI_API_KEY` | Owner-approved 2026-12-12. Only for Image + text LinkedIn posts (one square picture from the post's picture idea, about $0.039). Not for videos. **No SDK** |
 | CI/CD (E15) | **GitHub Actions**: CI (typecheck, unit + MongoDB, Playwright, image build) on every push; Deploy (build → Artifact Registry → the VM over IAP SSH) after CI on `main`. Google access by **Workload Identity Federation** (no keys). The repo is public since 2026-12-12, so Actions minutes are free. Spare path, not set up: Google Cloud Build (`cloudbuild.yaml`, `deploy/setup-cloudbuild.sh`) | Owner-approved 2026-12-05 |
 
 ## Per agent
@@ -61,7 +62,7 @@ Two packages in one repository (npm **workspaces**, built in): `backend/` (pipel
 
 ## Not used (don't add)
 
-LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · other paid TTS (ElevenLabs etc.; Google TTS is the one approved exception) · stock-footage or AI image/video generators · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, Next.js, React Router, Redux, Tailwind, component libraries · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
+LangChain, LlamaIndex, n8n, CrewAI or any agent framework · the Anthropic/OpenAI SDKs or API keys · other paid TTS (ElevenLabs etc.; Google TTS is the one approved exception) · stock-footage or AI image/video generators (except the Gemini image model for LinkedIn post pictures, S36.11) · Puppeteer/Selenium · moviepy or hand-written ffmpeg editing pipelines (Remotion does the video) · Express, Next.js, React Router, Redux, Tailwind, component libraries · Jest/Vitest · `dotenv`, `axios`, `googleapis`.
 
 ## Reference project (what it used, for context)
 

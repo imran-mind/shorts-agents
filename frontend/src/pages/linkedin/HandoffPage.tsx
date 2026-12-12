@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { LinkedInPost, LinkedInPosts } from "@contract";
 import { ApiFailure, post } from "../../api/client.ts";
 import { usePolled } from "../../api/AppState.tsx";
-import { dayLabel } from "../../lib/linkedin.ts";
+import { dayLabel, imageDownloadName, imageUrl } from "../../lib/linkedin.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
 
@@ -78,7 +78,7 @@ export function HandoffPage({ params }: PageProps) {
               <b>Copy & open LinkedIn.</b> We copy the text and open LinkedIn's "Start a post" box (the app, on a phone).
             </li>
             <li>
-              <b>Paste</b> the text into the box{v?.imageBrief || v?.slides?.length ? " and add the picture or PDF" : ""}.
+              <b>Paste</b> the text into the box{v?.image || v?.imageBrief ? " and add the picture (download it below)" : v?.slides?.length ? " and add the PDF" : ""}.
             </li>
             <li>
               <b>Post</b>, then paste the post's link below.
@@ -111,10 +111,14 @@ export function HandoffPage({ params }: PageProps) {
                   </p>
                 )}
               </div>
-              {(v?.imageBrief || (v?.slides && v.slides.length > 0)) && (
+              {(v?.image || v?.imageBrief || (v?.slides && v.slides.length > 0)) && (
                 <div className="licard" id="li-media">
                   <h2>{v?.slides?.length ? "Your PDF carousel" : "Your picture"}</h2>
-                  {v?.imageBrief && <p>Picture idea: {v.imageBrief}</p>}
+                  {v?.image ? (
+                    <img className="lipvimg" id="li-handoff-image" src={imageUrl(p.id, v.n, v.image)} alt={v.imageBrief || "Your picture"} />
+                  ) : (
+                    v?.imageBrief && <p>Picture idea: {v.imageBrief}</p>
+                  )}
                   {v?.slides && v.slides.length > 0 && (
                     <ol>
                       {v.slides.map((s, i) => (
@@ -122,9 +126,19 @@ export function HandoffPage({ params }: PageProps) {
                       ))}
                     </ol>
                   )}
-                  <button type="button" disabled id="li-download-media" title="Coming soon">
-                    {v?.slides?.length ? "Download the PDF" : "Download image"} (coming soon)
-                  </button>
+                  {v?.image ? (
+                    <a className="btnlink" id="li-download-media" href={imageUrl(p.id, v.n, v.image)} download={imageDownloadName(p.day, v.image)}>
+                      Download image
+                    </a>
+                  ) : v?.slides?.length ? (
+                    <button type="button" disabled id="li-download-media" title="Coming soon">
+                      Download the PDF (coming soon)
+                    </button>
+                  ) : (
+                    <p className="small" id="li-no-image">
+                      No picture yet: <a href={`/dashboard/li-review?post=${p.id}`}>make one or use your own photo</a> (it goes back for approval).
+                    </p>
+                  )}
                 </div>
               )}
               {v?.poll && (

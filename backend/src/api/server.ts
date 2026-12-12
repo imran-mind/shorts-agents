@@ -76,6 +76,7 @@ import { previewVoice } from "../lib/voicepreview.ts";
 import { readWav } from "../lib/wav.ts";
 import type { LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
+import { drawFor, type Draw } from "../lib/liImage.ts";
 
 export const PORT = 4788;
 export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id", "check-keys"] as const;
@@ -190,6 +191,8 @@ export interface ServerDeps {
   fetch?: typeof fetch;
   /** E36: each user's LinkedIn profile and posts (MongoDB). Unset = the LinkedIn workspace is off. */
   linkedin?: LinkedInStore;
+  /** S36.11: the LinkedIn picture drawer (tests pass a fake); default: Gemini with the user's or the site's key. */
+  draw?: (env: NodeJS.ProcessEnv) => Draw | null;
 }
 
 /** Who a request is for: their store (profile, settings, runs) and the environment their jobs run with. */
@@ -1106,7 +1109,8 @@ export function createDashboard(deps: ServerDeps): Server {
         const li = deps.linkedin;
         if (!li) return void (req.resume(), json(res, 404, TURNED_OFF));
         const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
-        const lc = { userId: c.userId, dataDir: c.store.dataDir, cfg: () => c.store.cfg(), store: li, ask, root: deps.root, now, json, readBody };
+        const draw = (deps.draw ?? drawFor)(c.env);
+        const lc = { userId: c.userId, dataDir: c.store.dataDir, cfg: () => c.store.cfg(), store: li, ask, root: deps.root, now, json, readBody, draw };
         return void linkedinRoutes(lc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

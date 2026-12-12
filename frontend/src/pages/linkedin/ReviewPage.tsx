@@ -1,12 +1,12 @@
 // E36 (S36.8, issue #60): review one draft: a preview as it will look on LinkedIn, edit the text, refine it with your
 // thoughts (a new version each time), restore any version, change its type or day, approve or delete it.
 // Nothing reaches LinkedIn from here: approval only unlocks the hand-off (S36.10).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LinkedInPost, LinkedInPosts, LinkedInProfile } from "@contract";
-import { ApiFailure, get, post } from "../../api/client.ts";
+import { ApiFailure, get, post, postImage } from "../../api/client.ts";
 import { usePolled } from "../../api/AppState.tsx";
 import { go } from "../../app/router.ts";
-import { dayLabel, foldAt, POST_TYPES, REFINE_CHIPS, STATUS, versionName } from "../../lib/linkedin.ts";
+import { dayLabel, foldAt, imageUrl, photoProblem, POST_TYPES, REFINE_CHIPS, STATUS, versionName, wantsImage } from "../../lib/linkedin.ts";
 import { Button } from "../../ui/Button.tsx";
 import type { PageProps } from "../index.ts";
 
@@ -38,10 +38,14 @@ function Preview({ p, profile }: { p: LinkedInPost; profile: LinkedInProfile | n
           </button>
         )}
       </p>
-      {v.imageBrief && (
-        <p className="lipvmedia" id="li-preview-image">
-          Picture: {v.imageBrief}
-        </p>
+      {v.image ? (
+        <img className="lipvimg" id="li-preview-image" src={imageUrl(p.id, v.n, v.image)} alt={v.imageBrief || "Your picture"} />
+      ) : (
+        v.imageBrief && (
+          <p className="lipvmedia" id="li-preview-image">
+            Picture: {v.imageBrief}
+          </p>
+        )
       )}
       {v.slides && v.slides.length > 0 && (
         <ol className="lipvmedia" id="li-preview-slides">
@@ -79,6 +83,7 @@ export function ReviewPage({ params }: PageProps) {
   const [type, setType] = useState("");
   const [day, setDay] = useState("");
   const [msg, setMsg] = useState("");
+  const photo = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (p) {
       setType(p.type);
@@ -141,6 +146,49 @@ export function ReviewPage({ params }: PageProps) {
                     <button type="button" id="li-edit" onClick={() => setEditing(v.text)}>
                       Edit the text
                     </button>
+                  </div>
+                )}
+                {!posted && wantsImage(p.type) && (
+                  <div className="licard" id="li-picture">
+                    <h2>The picture</h2>
+                    <p className="small">
+                      {v.imageBy === "upload" ? "Your own photo." : v.image ? "Drawn by the AI from the picture idea." : v.imageBrief ? "No picture yet." : "Add a picture idea with Edit the text, or use your own photo."}
+                      {v.imageBrief && <> Idea: {v.imageBrief}</>}
+                    </p>
+                    {v.imageError && (
+                      <p className="small err" id="li-image-error">
+                        The AI couldn't draw it: {v.imageError}
+                      </p>
+                    )}
+                    <div className="bar">
+                      <Button id="li-make-image" disabled={!v.imageBrief} busyLabel="Drawing…" action={() => act("/api/linkedin/posts/image", {})}>
+                        {v.image ? "Make a new image" : "Make the image"}
+                      </Button>
+                      <Button id="li-use-photo" action={() => photo.current?.click()}>
+                        Use my own photo
+                      </Button>
+                      <input
+                        ref={photo}
+                        type="file"
+                        hidden
+                        id="li-photo"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          const problem = photoProblem(file);
+                          if (problem) return setMsg(problem);
+                          setMsg("");
+                          try {
+                            setP(await postImage<LinkedInPost>(`/api/linkedin/posts/photo?id=${p.id}`, file));
+                            await data.reload();
+                          } catch (err) {
+                            setMsg(errText(err));
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
               </>

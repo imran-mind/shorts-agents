@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { drawFor } from "./lib/liImage.ts";
 import { linkedinNotify } from "./lib/linkedinMail.ts";
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -346,7 +347,7 @@ async function tickAll(db: Database): Promise<void> {
       const u = await users.forId(id);
       const env = await users.envFor(u);
       const cfgOf = () => u.store.cfg();
-      li.push({ id, tz: cfgOf().publish.timezone || "Asia/Kolkata", writer: { root: ROOT, cfg: cfgOf, now: () => new Date(), ask: (p, s, o) => ask(p, s, { ...o, env, llm: cfgOf().llm }) } });
+      li.push({ id, tz: cfgOf().publish.timezone || "Asia/Kolkata", writer: { root: ROOT, cfg: cfgOf, now: () => new Date(), ask: (p, s, o) => ask(p, s, { ...o, env, llm: cfgOf().llm }) }, draw: drawFor(env), dataDir: u.store.dataDir });
     }
     for (const line of await linkedinTick(db.linkedin, li, new Date())) console.log(line);
     // S36.9: the approval emails and reminders (only with email set up, and a site address for the links).

@@ -1711,3 +1711,44 @@ test("LinkedIn hand-off (S36.10): copy & open LinkedIn, then the post's link mar
   await page.locator("#li-list .licard").getByRole("button", { name: /Delete/ }).click();
   await expect(page.locator("#li-empty")).toBeVisible();
 });
+
+test("LinkedIn images (S36.11): an Image + text draft comes with its picture; make a new one, use my own photo, download it", async ({ page }) => {
+  await page.goto("/dashboard/li-rhythm");
+  await page.evaluate(async () => {
+    const p = await (await fetch("/api/linkedin/profile")).json();
+    const types = [...new Set([...p.postTypes, "image"])];
+    await fetch("/api/linkedin/settings", { method: "POST", headers: { "content-type": "application/json", "x-shorts-dashboard": "1" }, body: JSON.stringify({ postTypes: types, rhythm: p.rhythm }) });
+  });
+  await page.goto("/dashboard/li-calendar");
+  await page.locator('td[data-day="2026-12-15"] .liday').click();
+  await page.locator("#li-idea-type").selectOption("image");
+  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
+  await page.locator("#li-idea-save").click();
+  await page.locator('td[data-day="2026-12-15"] .lipost').click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator('td[data-day="2026-12-15"] .lipost')).toHaveClass(/st-review/);
+  const id = await page.locator('td[data-day="2026-12-15"] .lipost').getAttribute("data-post");
+  await page.goto(`/dashboard/li-review?post=${id}`);
+  const img = page.locator("#li-preview-image");
+  await expect(img).toHaveJSProperty("tagName", "IMG");
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(1);
+  await expect(page.locator("#li-picture")).toContainText("Drawn by the AI");
+  const first = await img.getAttribute("src");
+  await page.locator("#li-make-image").click();
+  await expect(img).not.toHaveAttribute("src", first!);
+  await page.locator("#li-photo").setInputFiles({ name: "me.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(page.locator("#li-msg")).toHaveText("Choose a PNG, JPEG or WebP photo");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.locator("#li-photo").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
+  await expect(page.locator("#li-picture")).toContainText("Your own photo.");
+  await page.locator("#li-approve").click();
+  await page.locator("#li-to-handoff").click();
+  await expect(page.locator("#li-handoff-image")).toBeVisible();
+  await expect(page.locator("#li-download-media")).toHaveAttribute("download", "linkedin-2026-12-15.png");
+  const download = page.waitForEvent("download");
+  await page.locator("#li-download-media").click();
+  expect((await download).suggestedFilename()).toBe("linkedin-2026-12-15.png");
+  await page.goto(`/dashboard/li-review?post=${id}`);
+  await page.locator("#li-delete").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-drafts$/);
+});
