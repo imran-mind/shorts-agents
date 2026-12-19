@@ -26,4 +26,10 @@ export const SAMPLE_SCENES: SceneEntry[] = [
   { line: 6, scene: "QuestionCard", cueWord: "why", props: { question: "So why does it still break?" } },
   { line: 7, scene: "LoopEnd", cueWord: "look", props: { text: "And if you're wondering how I knew where to look" } },
   { line: 8, scene: "Takeaway", cueWord: "key", props: { text: "One key = one order" } },
+  // E38: the gadget showcase's scenes (planned in code for that template only).
+  {
+    line: 9, scene: "ProductShot", cueWord: "5000",
+    props: { product: "Nova X1", kind: "phone", image: null, angle: "orbit", spin: "right", callout: { name: "Battery", value: "5000 mAh", area: "battery", countTo: 5000, suffix: " mAh", decimals: 0 } },
+  },
+  { line: 10, scene: "SpecGrid", cueWord: "buy", props: { title: "Nova X1", specs: [{ name: "Battery", value: "5000 mAh" }, { name: "Display", value: "120 Hz" }, { name: "Camera", value: "200 MP" }, { name: "Weight", value: "187 g" }] } },
 ];

@@ -44,10 +44,38 @@ export const sceneProps = {
   LoopEnd: z.object({ text: text(50) }),
   /** The last line: the lesson, with a check mark. Cue: the check draws itself (S3.7). */
   Takeaway: z.object({ text: text(50) }),
+  /**
+   * E38 (issue #89), 3D Gadget Showcase only (planned in code, lib/gadget.ts; never offered to the AI planner): the
+   * product turning in 2.5D on a studio floor (image: a file under video/public, or null for a drawn silhouette).
+   * Cue: the spec call-out draws its leader line and its label pops on (a number counts up).
+   */
+  ProductShot: z.object({
+    product: text(40),
+    kind: z.enum(["phone", "laptop", "earbuds", "watch", "tablet", "other"]),
+    image: z.string().max(120).regex(/^gadget\/[a-z0-9-]+\.(png|jpg|webp)$/).nullable(),
+    angle: z.enum(["hero", "orbit", "push", "side"]),
+    spin: z.enum(["left", "right"]),
+    callout: z
+      .object({
+        name: text(40),
+        value: text(60),
+        area: z.enum(["camera", "display", "battery", "chip", "body", "ports", "audio", "other"]),
+        countTo: z.number().positive().optional(),
+        suffix: z.string().max(8).optional(),
+        decimals: z.int().min(0).max(2).optional(),
+      })
+      .optional(),
+  }),
+  /** E38: the showcase's end card: every featured spec in a grid. Cue: the cells light up one after another. */
+  SpecGrid: z.object({ title: text(40), specs: z.array(z.object({ name: text(40), value: text(60) })).min(1).max(8) }),
 };
 
+/** E38: scenes only the gadget showcase plans (in code); the AI scene planner is never offered them. */
+export const SHOWCASE_SCENES = ["ProductShot", "SpecGrid"] as const;
+
 export type SceneName = keyof typeof sceneProps;
-export const SCENE_NAMES = Object.keys(sceneProps) as SceneName[];
+/** The scenes the AI scene planner may pick (every scene but the showcase's). */
+export const SCENE_NAMES = (Object.keys(sceneProps) as SceneName[]).filter((n) => !(SHOWCASE_SCENES as readonly string[]).includes(n));
 export type PropsOf<N extends SceneName> = z.infer<(typeof sceneProps)[N]>;
 
 const entry = <N extends SceneName>(scene: N) =>
@@ -62,6 +90,7 @@ const entry = <N extends SceneName>(scene: N) =>
 export const sceneEntrySchema = z.discriminatedUnion("scene", [
   entry("BigText"), entry("IconPop"), entry("Compare"), entry("NumberCounter"),
   entry("Steps"), entry("CodeBlock"), entry("QuestionCard"), entry("LoopEnd"), entry("Takeaway"),
+  entry("ProductShot"), entry("SpecGrid"),
 ]);
 export type SceneEntry = z.infer<typeof sceneEntrySchema>;
 

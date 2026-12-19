@@ -21,6 +21,9 @@ export const NODES: GraphNode[] = [
   { id: "bank", x: 560, y: 220, t: "Hook bank", kind: "store", d: "Opening lines that worked, with how well each did.", io: "data/hook-bank.json" },
   { id: "map", x: 810, y: 220, t: "Content map", kind: "store", d: "Every topic with its status: idea, proven, today, made or remix.", io: "data/content-map.json" },
   { id: "lessons", x: 1060, y: 220, t: "Lessons", kind: "store", d: "Rules learned from flops. Every script must follow them.", io: "data/lessons.json" },
+  // E38 (issue #89): 3D Gadget Showcase videos only: the specs are looked up, then the creator reviews them.
+  { id: "specs", x: 40, y: 220, t: "Spec research", ai: true, d: "3D Gadget Showcase: looks up the gadget's specs on the maker's pages, each with its source.", io: "Gadget → specs + sources" },
+  { id: "specreview", x: 290, y: 220, t: "Spec review", d: "You check the specs and pick 4 to 8 to feature. Nothing is invented.", io: "Specs → featured specs" },
   { id: "style", x: 1290, y: 360, t: "Pick a style", d: "Rotates the visual styles so results can be compared.", io: "Last styles → today's style" },
   { id: "video", x: 1040, y: 360, t: "Video build", ai: true, d: "Voice, scene plan, music and a contact sheet.", io: "Script → episode" },
   { id: "framecheck", x: 790, y: 360, t: "Frame check", ai: true, d: "Checks the contact sheet, fixes scenes, renders the MP4.", io: "Episode → MP4" },
@@ -40,7 +43,7 @@ export interface Edge {
 }
 const e = (a: string, b: string, o: Omit<Edge, "a" | "b"> = {}): Edge => ({ a, b, ...o });
 export const EDGES: Edge[] = [
-  e("trigger", "research"), e("research", "hooks"), e("hooks", "strategy"), e("strategy", "script"), e("script", "factcheck"),
+  e("trigger", "research"), e("trigger", "specs", { label: "gadget" }), e("specs", "specreview"), e("specreview", "strategy", { arc: true }), e("research", "hooks"), e("hooks", "strategy"), e("strategy", "script"), e("script", "factcheck"),
   e("factcheck", "script", { arc: true, label: "rewrite" }),
   e("hooks", "bank"), e("bank", "script", { loop: true }), e("map", "strategy", { loop: true }), e("lessons", "script", { loop: true }),
   e("factcheck", "style"), e("style", "video"), e("video", "framecheck"), e("framecheck", "cover"), e("cover", "approval"), e("approval", "publish"),
@@ -76,7 +79,7 @@ export function wire(A: Pos, [aw, ah]: Dim, B: Pos, [bw, bh]: Dim, arc = false):
 }
 
 export type NodeState = "done" | "running" | "you" | "failed";
-const PIPE = ["research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover", "approval", "publish"];
+const PIPE = ["specs", "specreview", "research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover", "approval", "publish"];
 const APPROVAL: Record<string, string> = { asked: "waiting for you", "edit-asked": "waiting for your edit", edit: "making your edit", approved: "approved", retry: "making it again", rejected: "rejected" };
 
 /** Each node's state and one-line summary for the shown run. */
@@ -101,6 +104,8 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   }
   // E28: the script waits for the creator's review (a "your turn" on the script step).
   if (r.review?.status === "waiting" && !r.failed) st.script = "you";
+  // E38: a gadget showcase waits for the creator's spec review.
+  if (r.gadget?.review?.status === "waiting" && !r.failed) st.specreview = "you";
   const p = S.stores.posted.find((x) => x.episode === r.episode);
   if (p?.verdict) {
     st.analytics = "done";
@@ -119,6 +124,7 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.topic) sub.strategy = r.topic.topic;
   if (r.script?.lines) sub.script = `${r.script.lines.length} lines${r.script.words ? `, ${r.script.words} words` : ""}`;
   if (r.review?.status === "waiting" && !r.failed) sub.script = "waiting for your review";
+  if (r.gadget?.review?.status === "waiting" && !r.failed) sub.specreview = "waiting for your review";
   if (r.factcheck) sub.factcheck = r.factcheck.pass ? `passed, ${(r.factcheck.sources ?? []).length} sources` : `${(r.factcheck.flags ?? []).length} flags`;
   if (r.style) sub.style = r.style;
   if (r.video) sub.video = `${r.episode ?? ""} · ${Math.round(r.video.duration ?? 0)} s`;

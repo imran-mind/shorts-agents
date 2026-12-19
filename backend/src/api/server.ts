@@ -15,6 +15,7 @@ import { shown } from "../lib/scriptCheck.ts";
 import { settingsOf } from "../lib/settings.ts";
 import { snapshotOf } from "../lib/templates.ts";
 import type { DownloadInfo } from "./types.ts";
+import type { GadgetImageResult } from "./types.ts";
 import { isEditStyleId } from "../lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { projectName, RECORDING_LANGUAGES, RECORDING_TYPES, recordingLimits } from "../lib/recording.ts";
@@ -50,6 +51,8 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
   }
 }
 import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { GADGET_TEMPLATE, IMAGE_TYPES, MAX_IMAGE_BYTES, featuredProblem, featuredSpecSchema, gadgetInputSchema, gadgetOf } from "../lib/gadget.ts";
+import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUserModels, type EffectiveModel, type OverrideField } from "../lib/overrides.ts";
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
@@ -331,6 +334,31 @@ function sweepIncoming(dataDir: string, nowMs: number): void {
 }
 
 /** E18: a recording for voice cloning: the raw body (audio/wav), at most `max` bytes, kept in memory only. */
+/** E38: a raw body up to `max` bytes. */
+function readBytes(req: IncomingMessage, max: number): Promise<Uint8Array> {
+  return new Promise((done, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        fail(new Error("Keep each image under 8 MB"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => done(new Uint8Array(Buffer.concat(chunks))));
+    req.on("error", fail);
+  });
+}
+
+/** E38: an image's first bytes match its type (PNG, JPEG, WebP). */
+export function imageMagic(b: Uint8Array, ext: "png" | "jpg" | "webp"): boolean {
+  const s = (i: number, n: number) => Buffer.from(b.subarray(i, i + n)).toString("latin1");
+  if (ext === "png") return s(0, 8) === "\x89PNG\r\n\x1a\n";
+  if (ext === "jpg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  return s(0, 4) === "RIFF" && s(8, 4) === "WEBP";
+}
+
 function readAudio(req: IncomingMessage, max: number): Promise<Uint8Array> {
   return new Promise((done, fail) => {
     const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
@@ -486,19 +514,27 @@ export function createDashboard(deps: ServerDeps): Server {
       const u = await deps.users!.forId(a.userId);
       const q = quotaOf(u);
       const mine = u.store.cfg().quota;
-      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited });
+      const m = resolveUserModels(u.store.rawCfg()); // E37: what their new videos use, and why
+      const labelled = (field: OverrideField, e: EffectiveModel) => ({ ...e, label: modelLabel(field, e.provider, e.model) });
+      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm) });
     }
-    return { defaultDaily: global.defaultDaily, timezone: validTimezone(global.timezone), users, audit: [...global.audit].reverse().slice(0, 50) };
+    return {
+      defaultDaily: global.defaultDaily,
+      timezone: validTimezone(global.timezone),
+      users,
+      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm") },
+      audit: [...global.audit].reverse().slice(0, 50),
+    };
   }
 
   /** E24: records an admin change in the owner's settings (who, what, old → new, when). */
-  async function audit(c: Ctx, user: string, field: string, from: unknown, to: unknown): Promise<void> {
+  async function audit(c: Ctx, user: string, field: string, from: unknown, to: unknown, event = true): Promise<void> {
     const at = now().toISOString();
     await deps.store.updateConfig((raw) => {
       const q = ((raw.quota ??= {}) as { audit?: Parameters<typeof audited>[0] });
       q.audit = audited(q.audit ?? [], { at, by: c.email ?? c.userId, user, field, from: String(from), to: String(to) });
     });
-    trackEvent("QuotaLimitChanged", { userId: c.userId, targetUserId: user.includes("@") ? undefined : user, field, from: String(from), to: String(to) });
+    if (event) trackEvent("QuotaLimitChanged", { userId: c.userId, targetUserId: user.includes("@") ? undefined : user, field, from: String(from), to: String(to) });
   }
 
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
@@ -1150,6 +1186,45 @@ export function createDashboard(deps: ServerDeps): Server {
           })
           .catch(fail500(res));
       }
+      if (req.method === "POST" && url.pathname === "/api/gadget/image") {
+        // E38 (issue #89): one product image for a 3D Gadget Showcase (the raw file as the body), saved in the user's
+        // own folder (never /media). Checked by type and magic bytes; its id goes in Create's gadget.images.
+        const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+        const ext = IMAGE_TYPES[type];
+        if (!ext) return json(res, 415, { error: "Send a PNG, JPEG or WebP image" });
+        if (Number(req.headers["content-length"] ?? 0) > MAX_IMAGE_BYTES) return json(res, 413, { error: "Keep each image under 8 MB" });
+        return void readBytes(req, MAX_IMAGE_BYTES)
+          .then((bytes) => {
+            if (!imageMagic(bytes, ext)) return json(res, 415, { error: "That file isn't the image type it says it is" });
+            const dir = join(c.store.dataDir, "gadget");
+            mkdirSync(dir, { recursive: true });
+            const id = `${randomBytes(8).toString("hex")}.${ext}`;
+            writeFileSync(join(dir, id), bytes);
+            return json(res, 201, { id } satisfies GadgetImageResult);
+          })
+          .catch((e: unknown) => json(res, 413, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/specs/review") {
+        // E38: the creator approves the specs to feature (4–8, edited, reordered or typed by them); the video goes on.
+        const id = url.searchParams.get("run") ?? "";
+        if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        return void readBody(req)
+          .then((body) => {
+            const run = c.store.runState(id);
+            const g = gadgetOf(run);
+            if (!g || g.review?.status !== "waiting") return json(res, 400, { error: "This video isn't waiting for a spec review" });
+            const bad = featuredProblem(body.featured);
+            if (bad) return json(res, 400, { error: bad });
+            const featured = (body.featured as unknown[]).map((s) => featuredSpecSchema.parse(s));
+            run.gadget = { ...g, featured, review: { status: "approved", at: now().toISOString() } };
+            run.note(`specreview: ${featured.length} specs approved by you (${featured.map((s) => s.name).join(", ")})`);
+            run.save();
+            const r = start(c, "run", ["run", "--run", id]);
+            if (r.ok && r.queued) return json(res, 202, { message: `Approved. Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: `Approved ${featured.length} specs: writing the script` }) : json(res, 409, { error: r.error });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
       if (req.method === "POST" && url.pathname === "/api/review") {
         // E28: the creator approves the script (as written or edited); the video is then made from it. An edited
         // script is fact-checked and safety-checked again first.
@@ -1287,6 +1362,16 @@ export function createDashboard(deps: ServerDeps): Server {
             // E28: the creator's own angle; one argv item (no shell).
             const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";
             if (angle.length > 600) return json(res, 400, { error: "Keep your angle under 600 characters" });
+            // E38: the 3D Gadget Showcase needs its gadget (name required; images from /api/gadget/image).
+            const showcase = template === GADGET_TEMPLATE || (template === undefined && c.store.cfg().template.id === GADGET_TEMPLATE);
+            let gadget: string | undefined;
+            if (showcase || body.gadget !== undefined) {
+              const g = gadgetInputSchema.safeParse(body.gadget);
+              if (!g.success) return json(res, 400, { error: "Tell us the gadget: its name or model (2 to 80 characters), and up to 5 images" });
+              const missing = (g.data.images ?? []).find((f) => !existsSync(join(c.store.dataDir, "gadget", f)));
+              if (missing) return json(res, 400, { error: "An image didn't upload: add it again" });
+              gadget = JSON.stringify(g.data);
+            }
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
@@ -1296,7 +1381,7 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
@@ -1372,6 +1457,54 @@ export function createDashboard(deps: ServerDeps): Server {
               await audit(c, "everyone", "defaultDaily", before ?? "default", v ?? "none");
               envs.clear(); // jobs carry the limit: every user's env is rebuilt on their next request
               return json(res, 200, { message: v === null ? "Saved: no daily limit by default" : `Saved: ${v} video${v === 1 ? "" : "s"} a day by default` });
+            })
+            .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+        }
+        if (req.method === "POST" && url.pathname === "/api/admin/overrides") {
+          // E37 (issue #84): one user's audio / LLM override (null clears it). Only ids in features.yml are taken.
+          return void readBody(req)
+            .then(async (body) => {
+              const userId = typeof body.userId === "string" ? body.userId : "";
+              const known = (await users.accounts()).find((a) => a.userId === userId);
+              if (!known) return json(res, 404, { error: "No such user" });
+              const fields = OVERRIDE_FIELDS.filter((f) => f in body);
+              if (!fields.length) return json(res, 400, { error: "Send audio and/or llm: { provider, model } or null" });
+              const wanted: [OverrideField, { provider: string; model: string } | null][] = [];
+              for (const field of fields) {
+                const v = body[field] as unknown;
+                if (v === null) {
+                  wanted.push([field, null]);
+                  continue;
+                }
+                const o = v as { provider?: unknown; model?: unknown } | undefined;
+                if (!o || typeof o !== "object" || typeof o.provider !== "string" || typeof o.model !== "string" || !overrideValid(field, { provider: o.provider, model: o.model }))
+                  return json(res, 400, { error: `${field}: pick a provider and model from the feature config` });
+                wanted.push([field, { provider: o.provider, model: o.model }]);
+              }
+              const u = await users.forId(userId);
+              const who = known.email ?? userId;
+              const by = c.email ?? c.userId;
+              const before = resolveUserModels(u.store.rawCfg());
+              const at = now().toISOString();
+              await u.store.updateConfig((raw) => {
+                const o = { ...((raw.adminOverrides as Record<string, unknown> | undefined) ?? {}) };
+                for (const [field, v] of wanted) {
+                  if (v) o[field] = { ...v, by, at };
+                  else delete o[field];
+                }
+                raw.adminOverrides = o;
+              });
+              const after = resolveUserModels(u.store.rawCfg());
+              const said: string[] = [];
+              for (const [field, v] of wanted) {
+                const from = modelLabel(field, before[field].provider, before[field].model);
+                const to = modelLabel(field, after[field].provider, after[field].model);
+                await audit(c, who, v ? field : `${field} cleared`, from, to, false);
+                trackEvent(v ? "AdminModelOverrideSet" : "AdminModelOverrideCleared", { userId: c.userId, targetUserId: userId, field, from: `${before[field].provider}:${before[field].model}`, to: `${after[field].provider}:${after[field].model}` });
+                said.push(v ? `${field}: ${to}` : `${field} override cleared (${to})`);
+              }
+              envs.delete(userId);
+              return json(res, 200, { message: `${who}: ${said.join(", ")}. Applies to their new videos.` });
             })
             .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
         }

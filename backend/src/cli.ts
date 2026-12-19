@@ -10,6 +10,8 @@ import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
 import * as review from "./agents/review.ts";
+import * as specs from "./agents/specs.ts";
+import * as specreview from "./agents/specreview.ts";
 import * as safety from "./agents/safety.ts";
 import { uploadDraft } from "./agents/draft.ts";
 import * as feedback from "./agents/feedback.ts";
@@ -41,7 +43,8 @@ import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
-import { allowed, features, sectionVisible, syncSaved } from "./lib/features.ts";
+import { allowed, features, sectionVisible, setAdminAllow, syncSaved } from "./lib/features.ts";
+import { allowListOf } from "./lib/overrides.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
@@ -59,18 +62,26 @@ import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
 import { parseRecordArgs, type RecordingInfo } from "./lib/recording.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
+import { GADGET_TEMPLATE, gadgetInputSchema } from "./lib/gadget.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 /** E32 (issue #16): a Recording Studio video: the creator's own words and voice, so no writing steps. */
 const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "publish"];
 /** The steps of a run: a recording's, or the full pipeline. */
-const pipeOf = (id: string): string[] => (store.runState(id).recording ? RECORD_PIPE : PIPE);
+/** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator before anything is written. */
+const GADGET_PIPE = ["specs", "specreview", ...PIPE];
+const pipeOf = (id: string): string[] => {
+  const run = store.runState(id);
+  return run.recording ? RECORD_PIPE : run.gadget ? GADGET_PIPE : PIPE;
+};
 
 // Each agent is added here by its own story.
 const agents = new Map<string, Agent>([
   ["hello", (state) => hello.run(state)],
   ["research", (state) => research.run(state)],
+  ["specs", (state) => specs.run(state)], // E38: the gadget's specs with sources
+  ["specreview", (state) => specreview.run(state)], // E38: the creator reviews and picks the specs
   ["hooks", (state) => hooks.run(state)],
   ["strategy", (state) => strategy.run(state)],
   ["script", (state) => script.run(state)],
@@ -137,7 +148,7 @@ function stampStart(id: string, template?: string): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer, run: given, template, angle } = parseRunArgs(args);
+  const { fresh, topic, layout, writer, run: given, template, angle, gadget } = parseRunArgs(args);
   if (template) {
     const problem = templateProblem(template);
     if (problem) throw new Error(problem);
@@ -153,6 +164,12 @@ function runId(args: string[]): string {
     // E28: a video started here (Create or the CLI) waits for the creator's script review when it's on.
     const started = store.runState(id);
     started.reviewScript = store.cfg().review.script;
+    // E37 (issue #84): the run keeps the voice and writer it starts with (the owner's override, else the user's own),
+    // so a later override or change applies to new videos only, and a resumed video keeps its own.
+    const view = store.cfg();
+    started.voiceModel = { engine: view.video.engine, ...(view.video.engine === "fish" && view.video.fishModel ? { fishModel: view.video.fishModel } : {}) };
+    const forced = store.rawCfg().adminOverrides?.llm;
+    if (forced && allowed("writer", forced.provider, forced.model)) started.writer = { provider: forced.provider, model: forced.model };
     started.save();
   } else if (template) {
     // E23: a run that hasn't written its script yet can still take this video's template.
@@ -168,12 +185,23 @@ function runId(args: string[]): string {
     run.layout = layout;
     run.save();
   }
-  if (writer) {
+  if (writer && !store.rawCfg().adminOverrides?.llm) {
     // E23: the AI that writes this video (Create → "Write with"); its steps and edits use it (pipeline.ts pinWriter).
+    // E37: an admin override of the user's AI wins over it (the run already carries the override's writer).
     if (!allowed("writer", writer.provider, writer.model)) throw new Error(`${writer.provider}:${writer.model} isn't offered: pick a writer from Profile → AI settings`);
     const run = store.runState(id);
     if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to write one with ${writer.provider}:${writer.model}`);
     run.writer = writer;
+    run.save();
+  }
+  if (gadget) {
+    // E38 (issue #89): a 3D Gadget Showcase: the gadget, its images and its specs (looked up, then reviewed by the creator).
+    const run = store.runState(id);
+    if (run.done.includes("specs")) throw new Error(`Run ${id} already looked up its specs: add --new for another gadget`);
+    const g = gadgetInputSchema.parse(JSON.parse(gadget));
+    run.gadget = g;
+    run.requestedTopic ??= `${g.name}${g.focus ? `: ${g.focus}` : ""}`;
+    run.template = snapshotFor({ video: GADGET_TEMPLATE, saved: store.cfg().template });
     run.save();
   }
   if (angle) {
@@ -380,6 +408,8 @@ async function main([command, ...args]: string[]): Promise<void> {
   if (!["status", "db", "help", "--help", undefined].includes(command)) opened = await openStore(store, process.env);
   // E21: a job (scheduled ones too) first moves this user's turned-off choices to the defaults, and says so.
   if (!["status", "db", "help", "--help", "dashboard", undefined].includes(command)) for (const line of await syncSaved(store)) console.log(`settings: ${line}`);
+  // E37: the models the owner assigned to this user are allowed in this job even when off for everyone.
+  if (!["status", "db", "help", "--help", "dashboard", undefined].includes(command)) setAdminAllow(allowListOf(store.rawCfg().adminOverrides));
   await ownerKeys();
   try {
     await command_(command, args);
@@ -433,9 +463,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const name = args[0];
       if (!name || !agents.has(name))
         throw new Error(
-          PIPE.includes(name ?? "")
+          GADGET_PIPE.includes(name ?? "")
             ? `The "${name}" agent isn't built yet (see backlog.md)`
-            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...PIPE])].join(", ")}`,
+            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...GADGET_PIPE])].join(", ")}`,
         );
       await runStep(name, currentRunId(), deps);
       return;

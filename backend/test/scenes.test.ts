@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SCENE_NAMES, sceneEntrySchema, scenePlanSchema } from "../src/lib/scenes.ts";
+import { SCENE_NAMES, SHOWCASE_SCENES, sceneEntrySchema, scenePlanSchema } from "../src/lib/scenes.ts";
 import { SAMPLE_SCENES } from "../video/src/scenes/samples.ts";
 
 test("every scene type has a gallery sample, and every sample matches its schema", () => {
-  assert.deepEqual(new Set(SAMPLE_SCENES.map((s) => s.scene)), new Set(SCENE_NAMES));
+  assert.deepEqual(new Set(SAMPLE_SCENES.map((s) => s.scene)), new Set([...SCENE_NAMES, ...SHOWCASE_SCENES])); // E38: the showcase scenes too
   for (const s of SAMPLE_SCENES) assert.ok(sceneEntrySchema.safeParse(s).success, s.scene);
 });
 

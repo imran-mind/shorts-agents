@@ -106,6 +106,8 @@ export interface RunView {
   review?: { status: "waiting" | "approved"; at: string; editedPct?: number };
   /** E28: the Monetization Safety check. */
   safety?: SafetyView;
+  /** E38: a 3D Gadget Showcase: the gadget, the specs found (with sources) and the ones the creator featured. */
+  gadget?: GadgetView;
   [step: string]: unknown;
 }
 
@@ -425,6 +427,49 @@ export interface GenerateBody {
   template?: string;
   /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
   angle?: string;
+  /** E38: the gadget, for the 3D Gadget Showcase template (required with it). */
+  gadget?: GadgetBody;
+}
+/** E38 (issue #89): a 3D Gadget Showcase's input (Create, when its template is picked). */
+export interface GadgetBody {
+  /** The gadget's name or model ("Pixel 11 Pro"), 2–80 characters. */
+  name: string;
+  /** What to focus on ("camera", "battery", "gaming"). */
+  focus?: string;
+  /** Who it's for. */
+  audience?: string;
+  /** Product images uploaded with POST /api/gadget/image (1–5, front first). */
+  images?: string[];
+}
+/** POST /api/gadget/image (the raw PNG, JPEG or WebP as the body, ≤ 8 MB) → 201. */
+export interface GadgetImageResult {
+  id: string;
+}
+export type SpecArea = "camera" | "display" | "battery" | "chip" | "body" | "ports" | "audio" | "other";
+export interface GadgetSpecView {
+  name: string;
+  value: string;
+  area: SpecArea;
+  /** The https page the value was read on ("" for one the creator typed). */
+  source: string;
+}
+export interface GadgetView {
+  name: string;
+  focus?: string;
+  audience?: string;
+  images?: string[];
+  kind?: "phone" | "laptop" | "earbuds" | "watch" | "tablet" | "other";
+  product?: string;
+  /** false: no reliable specs were found; the creator enters them. */
+  found?: boolean;
+  note?: string;
+  specs?: GadgetSpecView[];
+  featured?: GadgetSpecView[];
+  review?: { status: "waiting" | "approved"; at: string };
+}
+/** POST /api/specs/review?run= → 202 ApiMessage: the 4–8 specs to feature, in order; the video then goes on. */
+export interface SpecReviewBody {
+  featured: GadgetSpecView[];
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {
@@ -647,6 +692,8 @@ export interface AdminUsers {
   defaultDaily: number | null;
   timezone: string;
   users: AdminUser[];
+  /** E37: every voice and writer model in the feature config, on or off, for the override pickers. */
+  options: { audio: AdminModelOption[]; llm: AdminModelOption[] };
   /** The latest changes, newest first (at most 50). */
   audit: { at: string; by: string; user: string; field: string; from: string; to: string }[];
 }
@@ -660,6 +707,43 @@ export interface AdminUser {
   /** Their own limit; null = the default. */
   daily: number | null;
   unlimited: boolean;
+  /** E37: the voice and AI model this user's new videos use, and where each comes from. */
+  audio: AdminEffectiveModel;
+  llm: AdminEffectiveModel;
+}
+
+// ---------- E37: per-user model overrides (issue #84) ----------
+
+/** admin: the owner's override; user: the user's own choice; default: the feature config's default. */
+export type ModelSource = "admin" | "user" | "default";
+export interface AdminEffectiveModel {
+  provider: string;
+  model: string;
+  /** "Fish Audio S3 Pro (free)". */
+  label: string;
+  source: ModelSource;
+  /** The override names a model no longer in the feature config: the user's choice or the default applies. */
+  invalid?: boolean;
+}
+export interface AdminModelOption {
+  provider: string;
+  providerLabel: string;
+  model: string;
+  label: string;
+  /** false: turned off for everyone (the owner may still assign it to one user). */
+  enabled: boolean;
+  tag?: string;
+  /** A price hint, when the feature config gives one. */
+  price?: string;
+}
+/**
+ * POST /api/admin/overrides → 200 ApiMessage: set (provider + model, which must be in the feature config) or clear
+ * (null) one user's audio and/or LLM override. Applies to their new videos only.
+ */
+export interface AdminOverrideBody {
+  userId: string;
+  audio?: { provider: string; model: string } | null;
+  llm?: { provider: string; model: string } | null;
 }
 /** POST /api/admin/quota → 200 ApiMessage: change one user's limit (daily: null = the default), unlimited, or reset today. */
 export interface AdminQuotaBody {

@@ -37,7 +37,8 @@ export function checkPlan(plan: ScenePlan, lines: string[]): string[] {
   }
   const last = plan.scenes.find((s) => s.line === lines.length - 1);
   // New plans end on Takeaway (S3.7); LoopEnd stays valid so older episodes can still be edited.
-  if (last && last.scene !== "Takeaway" && last.scene !== "LoopEnd")
+  // E38: a gadget showcase ends on its spec grid.
+  if (last && last.scene !== "Takeaway" && last.scene !== "LoopEnd" && last.scene !== "SpecGrid")
     failures.push(`the last line (${lines.length - 1}) must use Takeaway, not ${last.scene}`);
   return failures;
 }

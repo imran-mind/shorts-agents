@@ -7,6 +7,7 @@ import { NODES, type NodeState } from "../../lib/graph.ts";
 import { Button } from "../../ui/Button.tsx";
 import { SafetyCard } from "../../ui/SafetyCard.tsx";
 import { ReviewEditor } from "./ReviewEditor.tsx";
+import { SpecReview } from "./SpecReview.tsx";
 
 const by = Object.fromEntries(NODES.map((n) => [n.id, n]));
 const STATE: Record<NodeState, string> = { done: "done", running: "running", you: "your turn", failed: "failed" };
@@ -44,6 +45,21 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
   switch (id) {
     case "research":
       return (<><H>Outliers</H><List items={r.outliers} empty="No outliers in this run.">{(o) => <><Link url={o.url}>{o.title}</Link> <span className="small">· {o.channel} · {fmt(o.views)} views · {o.multiple}×</span></>}</List></>);
+    case "specs":
+    case "specreview": {
+      // E38: a 3D Gadget Showcase's specs: the review while it waits, then the featured list with its sources.
+      const g = r.gadget;
+      if (!g) return (<><H>Not a gadget showcase</H><p className="small">This step runs only for the 3D Gadget Showcase template.</p></>);
+      if (g.review?.status === "waiting" && !r.failed) return <SpecReview key={r.date} runId={r.date} g={g} />;
+      const list = g.featured ?? g.specs ?? [];
+      return (
+        <>
+          <H>{g.featured ? `Featured specs of ${g.product || g.name}` : `Specs of ${g.product || g.name}`}</H>
+          <List items={list} empty="No specs yet.">{(x) => <><b>{x.name}</b> {x.value}{x.source && <> <span className="small">· <Link url={x.source}>{new URL(x.source).hostname}</Link></span></>}</>}</List>
+          {g.review?.status === "approved" && <p className="small" id="spec-reviewed">Reviewed by you.</p>}
+        </>
+      );
+    }
     case "hooks":
       return (<><H>New hooks this run</H><List items={r.hooks}>{(x) => <><b>{x.type}</b> {x.hook}</>}</List></>);
     case "bank":

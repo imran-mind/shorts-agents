@@ -16,6 +16,7 @@ backend/video/tts/.venv
 __pycache__/
 # Video engine: generated per episode, or licensed downloads
 backend/video/public/voice/*.wav
+backend/video/public/gadget/
 backend/video/public/music/**/*.mp3
 backend/video/public/music/**/*.wav
 backend/video/public/music/**/*.m4a

@@ -11,6 +11,7 @@ import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { languageRule, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
+import { voiceOf } from "../lib/overrides.ts";
 import * as factcheck from "./factcheck.ts";
 import { changedFiles, restore, snapshot, validateEpisode } from "./framecheck.ts";
 import { exec, lastJson } from "./video.ts";
@@ -98,7 +99,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       const latest = readScript(videoDir, id);
       if (!latest) throw new Error(`${id}'s script file vanished from src/scripts`);
       writeScript(videoDir, id, { ...latest, lines: checked });
-      const say = voiceArgs(id, cfg.video, process.env, language);
+      const say = voiceArgs(id, voiceOf(cfg.video, state), process.env, language); // E37: the run's own voice model
       if (say.note) state.note(`edit: ${say.note}`);
       lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
       const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));

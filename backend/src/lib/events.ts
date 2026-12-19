@@ -25,6 +25,11 @@ export const CATALOG = {
   VoiceCloneCreated: ["provider", "language"],
   DailyQuotaExceeded: ["used", "limit", "source"],
   QuotaLimitChanged: ["targetUserId", "field", "from", "to"],
+  // E37 (issue #84): the owner's per-user model overrides (provider:model ids, never emails)
+  AdminModelOverrideSet: ["targetUserId", "field", "from", "to"],
+  AdminModelOverrideCleared: ["targetUserId", "field", "from", "to"],
+  // E38 (issue #89): a 3D Gadget Showcase's visuals
+  Template3DRendered: ["runId", "tier", "durationMs", "costUsd", "fallbackUsed", "images"],
   TemplateSelected: ["template", "category", "scope"],
   // E33 (issue #45): retries and checkpoints
   WorkflowResumed: ["runId", "fromNode", "reusedNodes", "attempt", "mode", "legacy"],

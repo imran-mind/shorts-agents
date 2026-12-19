@@ -761,3 +761,80 @@ test("#24 every API answer carries the security headers; CORS never answers *", 
   const csrf = await fetch(`${s.base}/api/ideas`, { method: "POST", headers: { cookie: s.amy, origin: "https://evil.example", "x-shorts-dashboard": "1", "content-type": "application/json" }, body: "{}" });
   assert.equal(csrf.status, 403);
 });
+
+test("API, admin model overrides (E37): owner only, ids from the config, audited, the user's own choice back on clear", async (t) => {
+  const s = await twoUsers(t);
+  const amy = await s.users.forEmail("amy@example.com");
+  // Everyone else: 403.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-6-luna" } }, s.amy)).status, 403);
+  const list = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.ok(list.options.llm.some((o: { provider: string; model: string }) => o.provider === "openai" && o.model === "gpt-6-luna"));
+  const amyRow = list.users.find((u: { email: string }) => u.email === "amy@example.com");
+  assert.equal(amyRow.llm.source === "admin", false);
+  const ownProvider = amy.store.rawCfg().llm.provider;
+  // Only ids in features.yml; an unknown user is 404; nothing sent is 400.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-404" } }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, audio: "fish" }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/admin/overrides", { userId: "nobody", llm: null }, s.boss)).status, 404);
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId }, s.boss)).status, 400);
+  // Set: her videos run on it, her own choice is kept apart.
+  const set = await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-6-luna" }, audio: { provider: "kokoro", model: "kokoro-82m" } }, s.boss);
+  assert.equal(set.status, 200);
+  const u = await s.users.forId(amy.userId);
+  assert.deepEqual([u.store.cfg().llm.provider, u.store.cfg().llm.openaiModel, u.store.cfg().video.engine], ["openai", "gpt-6-luna", "kokoro"]);
+  assert.equal(u.store.rawCfg().llm.provider, ownProvider);
+  const after = await (await s.get("/api/admin/users", s.boss)).json();
+  const row = after.users.find((x: { email: string }) => x.email === "amy@example.com");
+  assert.deepEqual([row.llm.source, row.llm.provider, row.llm.model, row.audio.source], ["admin", "openai", "gpt-6-luna", "admin"]);
+  assert.deepEqual(after.audit.slice(0, 2).map((a: { by: string; user: string; field: string }) => [a.by, a.user, a.field]), [
+    ["boss@example.com", "amy@example.com", "llm"],
+    ["boss@example.com", "amy@example.com", "audio"],
+  ]);
+  // Clear: her own choice is back exactly.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: null }, s.boss)).status, 200);
+  const v = await s.users.forId(amy.userId);
+  assert.equal(v.store.cfg().llm.provider, ownProvider);
+  assert.equal(v.store.cfg().video.engine, "kokoro"); // the audio override stays
+  const last = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.equal(last.audit[0].field, "llm cleared");
+});
+
+test("API, 3D Gadget Showcase (E38): image upload, the gadget on Create, and the spec review", async (t) => {
+  const s = await twoUsers(t);
+  assert.equal((await s.post("/api/connections/keys", { values: { ANTHROPIC_API_KEY: "sk-ant-api03-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);
+  const amy = await s.users.forEmail("amy@example.com");
+  await amy.store.updateConfig((raw) => void (raw.channel = "Amy Tech"));
+  const upload = (body: Uint8Array, type: string) =>
+    fetch(s.base + "/api/gadget/image", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": type, cookie: s.amy }, body: new Blob([new Uint8Array(body)], { type }) });
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  assert.equal((await upload(png, "image/gif")).status, 415);
+  assert.equal((await upload(new Uint8Array([1, 2, 3, 4]), "image/png")).status, 415); // not a PNG inside
+  const up = await upload(png, "image/png");
+  assert.equal(up.status, 201);
+  const { id } = await up.json();
+  assert.match(id, /^[a-f0-9]{16}\.png$/);
+
+  // Create with the template: the gadget is required; its image must exist; the job gets it as one argv item.
+  assert.equal((await s.post("/api/generate", { template: "gadget-3d-showcase" }, s.amy)).status, 400);
+  assert.equal((await s.post("/api/generate", { template: "gadget-3d-showcase", gadget: { name: "Nova X1", images: ["0123456789abcdef.png"] } }, s.amy)).status, 400);
+  const made = await s.post("/api/generate", { prompt: "Nova X1", template: "gadget-3d-showcase", gadget: { name: "Nova X1", focus: "battery", images: [id] } }, s.amy);
+  assert.equal(made.status, 202);
+  const args = s.spawned.at(-1)!.args as string[];
+  assert.deepEqual(JSON.parse(args[args.indexOf("--gadget") + 1]!), { name: "Nova X1", focus: "battery", images: [id] });
+  s.spawned.at(-1)!.child.emit("exit", 0);
+
+  // The spec review: only a run that waits for it; 4–8 specs; then the video goes on.
+  const run = amy.store.runState(amy.store.newRunId());
+  run.gadget = { name: "Nova X1", specs: [], review: { status: "waiting", at: "2026-12-19T10:00:00.000Z" } };
+  run.save();
+  const spec = (n: number) => ({ name: `Spec ${n}`, value: `${n}00 mAh`, area: "battery", source: "" });
+  assert.equal((await s.post(`/api/specs/review?run=${run.date}`, { featured: [spec(1), spec(2)] }, s.amy)).status, 400);
+  assert.equal((await s.post(`/api/specs/review?run=${run.date}`, { featured: [1, 2, 3, 4].map(spec).map((x) => ({ ...x, source: "http://x" })) }, s.amy)).status, 400);
+  assert.equal((await s.post(`/api/specs/review?run=${run.date}`, { featured: [1, 2, 3, 4].map(spec) }, s.boss)).status, 404); // not the boss's run
+  const ok = await s.post(`/api/specs/review?run=${run.date}`, { featured: [1, 2, 3, 4].map(spec) }, s.amy);
+  assert.equal(ok.status, 202);
+  const after = (await s.users.forId(amy.userId)).store.runState(run.date);
+  assert.deepEqual([(after.gadget as { review: { status: string } }).review.status, (after.gadget as { featured: unknown[] }).featured.length], ["approved", 4]);
+  assert.deepEqual(s.spawned.at(-1)!.args.slice(-3), ["run", "--run", run.date]);
+  assert.equal((await s.post(`/api/specs/review?run=${run.date}`, { featured: [1, 2, 3, 4].map(spec) }, s.amy)).status, 400); // not waiting any more
+});

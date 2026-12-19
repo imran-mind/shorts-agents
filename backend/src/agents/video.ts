@@ -13,6 +13,9 @@ import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store 
 import { sectionVisible } from "../lib/features.ts";
 import { runEditing, runLayout, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
+import { voiceOf } from "../lib/overrides.ts";
+import { featuredProblem, gadgetOf, showcasePlan, type RunGadget } from "../lib/gadget.ts";
+import type { ScenePlan } from "../lib/scenes.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 import { createHash } from "node:crypto";
 import { stable } from "../lib/checkpoint.ts";
@@ -133,7 +136,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     const python = venvPython(videoDir);
     if (!existsSync(python))
       throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
-    const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
+    const say = voiceArgs(id, voiceOf(cfg.video, state), deps.env ?? process.env, language); // E37: the run's own voice model
     if (say.note) state.note(`video: ${say.note}`);
     if (say.clone) state.voiceClone = say.clone; // issue #87: which cloned voice spoke this video (its language; fallback = the other one)
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
@@ -161,9 +164,13 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // E33: a retry reuses the scene plan made from the same words, layout and timing.
   const planKey = partKey({ ...planInput, layout, duration: voice.duration });
   const oldPlan = reusable(parts.plan, planKey, [planFile]) ? (readJSON(planFile) as Awaited<ReturnType<typeof planScenes>> | null) : null;
+  // E38 (issue #89): a 3D Gadget Showcase is planned in code (2.5D product shots with spec call-outs, no AI call).
+  const gadget = gadgetOf(state);
   const plan = oldPlan?.scenes?.length
     ? oldPlan
-    : await planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) });
+    : gadget
+      ? showcaseFor(state, gadget, script.lines, id, videoDir, store.dataDir)
+      : await planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) });
   if (oldPlan?.scenes?.length) {
     state.note(`video: reused the scene plan from the last attempt (${plan.scenes.length} scenes)`);
     trackEvent("NodeReused", { runId: state.date, node: "video.plan" });
@@ -204,4 +211,32 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${plan.scenes.length} scenes, ${types} types, mood ${mood}, ` +
       `${music ? `music ${music}` : `no music: add tracks to video/public/music/${mood}/`}), contact sheet ${sheet.sheet}`,
   );
+}
+
+/**
+ * E38: the showcase's scene plan: the creator's product images copied where the video engine reads them
+ * (video/public/gadget/<episode>-<n>.<ext>), then `showcasePlan` (lib/gadget.ts). Records the 3D visuals line
+ * (the 2.5D tier costs nothing) and the Template3DRendered event. Never planned from unreviewed specs.
+ */
+export function showcaseFor(state: Run, g: RunGadget, lines: readonly string[], id: string, videoDir: string, dataDir: string): ScenePlan {
+  const t0 = Date.now();
+  if (g.review?.status !== "approved" || featuredProblem(g.featured)) throw new Error("The specs aren't reviewed yet: approve them in the spec review first");
+  const images: string[] = [];
+  for (const [n, file] of (g.images ?? []).entries()) {
+    const from = join(dataDir, "gadget", file);
+    if (!existsSync(from)) continue;
+    const rel = `gadget/${id}-${n + 1}.${file.split(".").pop()}`;
+    mkdirSync(join(videoDir, "public", "gadget"), { recursive: true });
+    copyFileSync(from, join(videoDir, "public", rel));
+    images.push(rel);
+  }
+  const plan = showcasePlan({ lines, featured: g.featured!, product: g.product || g.name, kind: g.kind ?? "other", images, seed: `${state.date}:${id}` });
+  const missing = plan.callouts.length < g.featured!.length;
+  state.callouts = plan.callouts;
+  state.visuals3d = { tier: "2.5d", images: images.length, fallbackUsed: false };
+  state.addCost(0, Date.now() - t0, "3d-visuals");
+  trackEvent("Template3DRendered", { runId: state.date, tier: "2.5d", durationMs: Date.now() - t0, costUsd: 0, fallbackUsed: false, images: images.length });
+  state.note(`video: 2.5D showcase, ${plan.callouts.length} spec call-outs${missing ? " (a spec no line named got none)" : ""}, ${images.length ? `${images.length} of your images` : "a drawn product (no image uploaded)"}`);
+  const { callouts: _, ...scenes } = plan;
+  return scenes;
 }

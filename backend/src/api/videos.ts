@@ -15,17 +15,22 @@ export const STEP_LABEL: Record<string, string> = {
 };
 
 /** The steps that make this run's video, in order. */
-export const makingOf = (run: object): readonly string[] => ((run as { recording?: unknown }).recording ? RECORD_MAKING : MAKING);
+export const makingOf = (run: object): readonly string[] =>
+  (run as { recording?: unknown }).recording ? RECORD_MAKING : (run as { gadget?: unknown }).gadget ? GADGET_MAKING : MAKING;
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
 export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style", "video", "framecheck", "cover"] as const;
 /** E32 (issue #16): a Recording Studio video's making steps (the creator's own words: no writing steps). */
 export const RECORD_MAKING = ["transcribe", "video", "framecheck", "cover"] as const;
+/** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator first. */
+export const GADGET_MAKING = ["specs", "specreview", ...MAKING] as const;
 
 /** What each step is doing, for the card ("Writing the script…"). */
 export const STAGE_TEXT: Record<string, string> = {
   transcribe: "Transcribing your recording",
   research: "Researching",
+  specs: "Looking up the specs",
+  specreview: "Waiting for your spec review",
   hooks: "Collecting hooks",
   strategy: "Picking the topic",
   script: "Writing the script",
@@ -81,7 +86,7 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
   const mp4 = (run.render as { mp4?: string } | undefined)?.mp4;
   const done = new Set(run.done);
   const rec = run.recording as { name?: string } | undefined;
-  const steps = rec ? RECORD_MAKING : MAKING;
+  const steps = makingOf(run);
   const made = steps.filter((s) => done.has(s)).length;
   const meta = run.meta as { title?: string } | undefined;
   const topic = (run.topic as { topic?: string } | undefined)?.topic;

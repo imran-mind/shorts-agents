@@ -15,6 +15,7 @@ import { quotaBanner, quotaFull, quotaLine } from "../../lib/quota.ts";
 import { templateName } from "../../lib/templates.ts";
 import { TemplateGallery } from "../../ui/TemplateGallery.tsx";
 import { useTemplates } from "../profile/VideoTemplates.tsx";
+import { GADGET_TEMPLATE, GadgetFields, emptyGadget, gadgetBody } from "./GadgetFields.tsx";
 
 type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
@@ -55,14 +56,20 @@ function MakeNow({ s }: { s: AppState }) {
   const [template, setTemplate] = useState<string | null>(null);
   const [tplOpen, setTplOpen] = useState(false);
   const [tplCat, setTplCat] = useState<string | null | undefined>(undefined);
+  // E38: the 3D Gadget Showcase asks for the gadget (its name is the video's topic).
+  const [gadget, setGadget] = useState(emptyGadget);
+  const showcase = (template ?? templates?.selected.template ?? templates?.defaultTemplate) === GADGET_TEMPLATE;
+  const gBody = showcase ? gadgetBody(gadget) : null;
   const daily = s.dailyVideos;
   const full = quotaFull(daily); // E24: this user's daily video quota (the banner above says so too)
   const busy = !!(s.job || s.autorun || s.waiting || full);
   const generate = async (p: string) => {
     try {
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: p, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}), ...(angle.trim() ? { angle: angle.trim() } : {}) } satisfies GenerateBody);
+      const topic = showcase && gBody ? p || gBody.name : p;
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: topic, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}), ...(angle.trim() ? { angle: angle.trim() } : {}), ...(gBody ? { gadget: gBody } : {}) } satisfies GenerateBody);
       setPrompt("");
       setAngle("");
+      setGadget(emptyGadget());
       if (r.queued) setNote({ text: r.message, cls: "ok" }); // E17: waiting in line; the banner shows its place
       else go("runs");
     } catch (x) {
@@ -132,9 +139,10 @@ function MakeNow({ s }: { s: AppState }) {
           )}
         </div>
       )}
+      {showcase && <GadgetFields value={gadget} onChange={setGadget} />}
       <div className="bar" style={{ marginTop: 8 }}>
-        <Button main id="gen-go" disabled={busy} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>
-        <Button id="gen-ai" disabled={busy} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate("")}>Let AI pick</Button>
+        <Button main id="gen-go" disabled={busy || (showcase && !gBody)} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>
+        <Button id="gen-ai" disabled={busy || showcase} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate("")}>Let AI pick</Button>
         <Msg id="gen-msg" note={note ?? busyNote} />
       </div>
     </section>

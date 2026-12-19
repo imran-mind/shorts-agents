@@ -20,6 +20,7 @@ import {
   type Provider,
   type RunData,
 } from "./schemas.ts";
+import { withOverrides } from "./overrides.ts";
 
 export const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -180,7 +181,8 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
     pending.add(p);
   }
 
-  function cfg(): Config {
+  /** The user's own config, as saved (E37: without the owner's overrides): what their settings pages edit. */
+  function rawCfg(): Config {
     const path = join(root, "config.json");
     if (!config) {
       if (!existsSync(path)) throw new Error(`${path} is missing: create it from the shape in tech-stack.md`);
@@ -189,13 +191,25 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
     return config;
   }
 
+  /** What the user's videos run with: their config with the owner's model overrides applied (E37, lib/overrides.ts). */
+  let viewOf: Config | undefined;
+  let view: Config | undefined;
+  function cfg(): Config {
+    const raw = rawCfg();
+    if (viewOf !== raw) {
+      viewOf = raw;
+      view = withOverrides(raw);
+    }
+    return view!;
+  }
+
   /**
    * Changes the config: `change` edits a copy, which must still be a valid config. It's saved (MongoDB, or
    * config.json in file mode) before this resolves; only the keys it touches change; the cache is replaced.
    */
   async function updateConfig(change: (raw: Record<string, unknown>) => void): Promise<Config> {
     if (backend) {
-      const raw = structuredClone(cfg()) as Record<string, unknown>;
+      const raw = structuredClone(rawCfg()) as Record<string, unknown>;
       change(raw);
       const next = parseAs(configSchema, raw, `the MongoDB profile of ${info.user}`);
       await backend.saveConfig(next);
@@ -285,6 +299,7 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
     /** Today's local date, YYYY-MM-DD. */
     today,
     cfg,
+    rawCfg,
     updateConfig,
     attach,
     setUser,
