@@ -87,5 +87,5 @@ test("access tokens are refreshed on demand, cached, and a revoked login says to
 });
 
 test("without the OAuth client in .env, a clear error", async (t) => {
-  assert.throws(() => login({ dataDir: dir(t) }), /No YouTube app to sign in with: add your own in Profile → Connections/);
+  assert.throws(() => login({ dataDir: dir(t) }), /No YouTube app to sign in with: add your own in Set up/);
 });

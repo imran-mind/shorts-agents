@@ -120,7 +120,7 @@ export interface OAuthClient {
 
 function requireClient(c: OAuthClient): { id: string; secret: string } {
   if (!c.clientId || !c.clientSecret)
-    throw new Error("No YouTube app to sign in with: add your own in Profile → Connections → YouTube (or, on a server you run, SHARED_YT_CLIENT_ID/SECRET in .env)");
+    throw new Error("No YouTube app to sign in with: add your own in Set up → YouTube (or, on a server you run, SHARED_YT_CLIENT_ID/SECRET in .env)");
   return { id: c.clientId, secret: c.clientSecret };
 }
 

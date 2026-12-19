@@ -82,7 +82,7 @@ function Privacy(): ReactNode {
       <p>We don't sell your data, show ads, or share your email. We don't post to your channel without your approval, and we don't read or post comments.</p>
       <h2>Deleting your account</h2>
       <p>
-        Remove your keys any time in Profile → Connections, and disconnect YouTube in your Google account settings. To delete your account and everything
+        Remove your keys any time in Set up, and disconnect YouTube in your Google account settings. To delete your account and everything
         kept for it, email the owner of this service (the address your login codes come from).
       </p>
     </>

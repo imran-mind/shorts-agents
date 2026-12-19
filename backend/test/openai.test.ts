@@ -41,7 +41,7 @@ test("key formats: Claude starts sk-ant-, OpenAI starts sk- (and isn't a Claude 
 
 test("needKey: users need their own key; the owner's Claude may be the machine's login", () => {
   assert.equal(needKey({}, "claude"), null); // the owner
-  assert.match(needKey({ SHORTS_OWN_KEYS: "1" }, "claude") ?? "", /Add your Claude API key in Profile → Connections/);
+  assert.match(needKey({ SHORTS_OWN_KEYS: "1" }, "claude") ?? "", /Add your Claude API key in Set up/);
   assert.equal(needKey({ SHORTS_OWN_KEYS: "1", ANTHROPIC_API_KEY: "sk-ant-x" }, "claude"), null);
   assert.match(needKey({}, "openai") ?? "", /OpenAI API key/);
   assert.equal(needKey({ OPENAI_API_KEY: "sk-x" }, "openai"), null);

@@ -84,7 +84,7 @@ export function classify(message: string): { kind: ErrorKind; reason: string } {
     return { kind: "retryable", reason: "a service was down or unreachable" };
   if (/another run is in progress/.test(m)) return { kind: "retryable", reason: "another video was being made" };
   if (/content policy|safety system|refus|blocked by|policy/.test(m)) return { kind: "permanent", reason: "the AI refused this content: change the topic or your angle" };
-  if (/api key|add your|unauthori[sz]ed|\b401\b|\b403\b|invalid.*key|connect youtube/.test(m)) return { kind: "permanent", reason: "a key or connection is missing or wrong: fix it in Profile → Connections" };
+  if (/api key|add your|unauthori[sz]ed|\b401\b|\b403\b|invalid.*key|connect youtube/.test(m)) return { kind: "permanent", reason: "a key or connection is missing or wrong: fix it in Set up" };
   if (/fact check|factcheck/.test(m)) return { kind: "permanent", reason: "the script kept failing the fact check: try another topic or angle" };
   if (/no script|isn't transcribed|missing|not found|vanished/.test(m)) return { kind: "retryable", reason: "a file an earlier step made is missing" };
   return { kind: "permanent", reason: "the step stopped with an error" };

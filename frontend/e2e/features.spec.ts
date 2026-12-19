@@ -41,7 +41,7 @@ test("audio: only the enabled voices; Fish's one model is a fixed field tagged M
 });
 
 test("AI writer: Claude, OpenAI and Gemini, each on its cheapest model; video model fixed to Sonnet", async ({ page }) => {
-  await profile(page);
+  await page.goto("/dashboard/setup"); // S19.9: the AI choice is on Set up only
   await expect(page.locator("#ai-provider option")).toHaveText(["Claude", "OpenAI", "Gemini"]);
   await expect(page.locator("#ai-provider")).toHaveValue("claude");
   await expect(page.locator("#ai-model.fixed")).toContainText("Haiku");
@@ -51,12 +51,15 @@ test("AI writer: Claude, OpenAI and Gemini, each on its cheapest model; video mo
   await page.locator("#ai-provider").selectOption("openai");
   await expect(page.locator("#ai-model.fixed")).toContainText(/luna/i);
   await expect(page.locator("#ai-key")).toHaveCount(0);
+  await profile(page);
+  await expect(page.locator("#ai-provider")).toHaveCount(0);
   await expect(page.locator("#set-vmodel.fixed")).toContainText("Sonnet");
 });
 
 test("no key boxes, no Telegram, no Check my keys anywhere", async ({ page }) => {
   await profile(page);
-  await expect(page.locator("#conns")).toContainText("No keys needed");
+  await expect(page.locator("#conns")).toHaveCount(0);
+  await expect(page.locator("#p-setup")).toHaveCount(0); // nothing to set up there with the site's keys
   for (const sel of ['[data-conn="telegram"]', '[data-conn="youtubeLogin"]', "#tg-token", "#ai-key", "#a-key", "#out-check-keys"]) await expect(page.locator(sel)).toHaveCount(0);
   await expect(page.locator("main.main")).not.toContainText("Telegram");
   await page.goto("/dashboard/setup");

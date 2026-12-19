@@ -92,7 +92,7 @@ test("Sarvam voices: the lists, the config defaults, settings and voiceArgs (S18
   const noClone = voiceArgs("e01", v, key, "hinglish");
   assert.deepEqual(noClone.args, ["tts/voice.py", "e01", "--voice", "af_heart"]);
   assert.match(noClone.note ?? "", /no cloned voice at Sarvam yet/);
-  assert.deepEqual(voiceArgs("e01", { ...v, clones: { sarvam: { id: "svc-9" } } }, key, "hinglish").args, ["tts/voice.py", "e01", "--engine", "sarvam", "--voice", "svc-9", "--clone", "--lang", "hi-IN"]);
+  assert.deepEqual(voiceArgs("e01", { ...v, clones: { sarvam: { "hi-IN": { id: "svc-9" } } } }, key, "hinglish").args, ["tts/voice.py", "e01", "--engine", "sarvam", "--voice", "svc-9", "--clone", "--lang", "hi-IN"]);
   assert.match(voiceArgs("e01", v, {}).note ?? "", /no Sarvam key/);
   assert.deepEqual(voiceArgs("e01", { ...v, sarvamVoice: undefined }, key).args.slice(4, 6), ["--voice", SARVAM_DEFAULT.english]); // an older config
 });
@@ -183,7 +183,7 @@ test("remove a Sarvam clone: a 'clone' choice goes back to Sarvam's default voic
 
 test("a new user never starts on the owner's Sarvam clone choice", () => {
   const owner = configSchema.parse(JSON.parse(readFileSync(join(ROOT, "config.json"), "utf8")));
-  owner.video = { ...owner.video, engine: "sarvam", sarvamVoice: "clone", sarvamHinglishVoice: "ritu_hi_reels", clones: { sarvam: { id: "svc-1", at: "x", consentAt: "x", language: "en-IN" } } };
+  owner.video = { ...owner.video, engine: "sarvam", sarvamVoice: "clone", sarvamHinglishVoice: "ritu_hi_reels", clones: { sarvam: { "en-IN": { id: "svc-1", at: "x", consentAt: "x" } } } };
   const v = newUserConfig(owner, "u-new00001").video;
   assert.deepEqual([v.engine, v.sarvamVoice, v.sarvamHinglishVoice, v.clones], ["fish", SARVAM_DEFAULT.english, "ritu_hi_reels", {}]);
 });

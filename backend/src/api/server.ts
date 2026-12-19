@@ -50,7 +50,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
   }
 }
 import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
-import { allowed as featureOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
+import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES } from "./state.ts";
@@ -68,7 +68,7 @@ import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oa
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
-import { cloneLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
+import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
 import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
 import { previewVoice } from "../lib/voicepreview.ts";
@@ -1327,7 +1327,7 @@ export function createDashboard(deps: ServerDeps): Server {
         if (!c.store.cfg().channel.trim()) return fail(400, "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel");
         if (aiMissing(c)) return fail(400, aiMissing(c) as string);
         const keyName = features().audio.transcribe.apiKeyEnv;
-        if (!c.env[keyName]?.trim()) return fail(400, "Recording Studio transcribes with OpenAI: add an OpenAI API key in Profile → Connections");
+        if (!c.env[keyName]?.trim()) return fail(400, "Recording Studio transcribes with OpenAI: add an OpenAI API key in Set up");
         const over = quotaExceeded(quotaOf(c));
         if (over) {
           trackEvent("DailyQuotaExceeded", { userId: c.userId, used: over.used, limit: over.limit, source: "on_demand" });
@@ -1522,7 +1522,7 @@ export function createDashboard(deps: ServerDeps): Server {
         if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
         if (!cloneProvidersOn().includes(p)) return json(res, 400, { error: "Cloning at this provider is turned off on this site" }); // E21
         if (url.searchParams.get("consent") !== "1") return json(res, 400, { error: "Tick the box to confirm this is your own voice and you agree to clone it" });
-        if (!isCloneLanguage(lang)) return json(res, 400, { error: "Pick a recording language" });
+        if (!isCloneLanguage(lang) || !cloneLanguagesOn().includes(lang)) return json(res, 400, { error: "Pick a recording language" });
         const { key: keyName, label } = CLONE_KEYS[p];
         const key = c.env[keyName]?.trim();
         if (!key) return json(res, 400, { error: `Add your ${label} key first (Audio settings)` });
@@ -1538,7 +1538,7 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             if (seconds < CLONE_MIN_SECONDS) return json(res, 400, { error: `The recording is ${Math.round(seconds)} s: read the whole paragraph (at least ${CLONE_MIN_SECONDS} s)` });
             if (seconds > CLONE_MAX_SECONDS + 1) return json(res, 400, { error: `The recording is ${Math.round(seconds)} s: keep it under ${CLONE_MAX_SECONDS} s` });
-            const old = c.store.cfg().video.clones[p];
+            const old = c.store.cfg().video.clones[p]?.[lang]; // issue #87: one clone per language; this replaces only this language's
             let id: string;
             try {
               ({ id } = await cloneVoice(p, audio, { key, title: `Shorts Agent · ${c.userId}`, transcript: cloneLanguage(lang).paragraph, language: lang, fetch: deps.fetch }));
@@ -1548,11 +1548,13 @@ export function createDashboard(deps: ServerDeps): Server {
             const at = now().toISOString();
             await c.store.updateConfig((raw) => {
               const video = raw.video as { clones?: Record<string, unknown> };
-              raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { id, at, consentAt: at, language: lang } } };
+              const mine = (clonesByLanguage(video.clones?.[p]) ?? {}) as Record<string, unknown>;
+              raw.video = { ...video, clones: { ...(video.clones ?? {}), [p]: { ...mine, [lang]: { id, at, consentAt: at } } } };
             });
             if (old && old.id !== id) await deleteVoice(p, old.id, { key, fetch: deps.fetch }).catch(() => undefined); // best effort: the new voice is saved
             trackEvent("VoiceCloneCreated", { userId: c.userId, provider: p, language: lang });
-            return json(res, 200, { message: `Your voice is cloned at ${label}: the next new video speaks with it`, at });
+            const which = cloneLanguage(lang).code === "hi-IN" ? "Hindi" : "English";
+            return json(res, 200, { message: `Your ${which} voice is cloned at ${label}: new ${which === "Hindi" ? "Hindi and Hinglish" : "English"} videos speak with it`, at });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }))
           .finally(() => cloning.delete(c.userId));
@@ -1575,7 +1577,7 @@ export function createDashboard(deps: ServerDeps): Server {
             if (engine === "fish" && choice !== CLONE) return json(res, 400, { error: "Fish Audio speaks only with your cloned voice" });
             if (choice === CLONE) {
               const p = engine as "fish" | "sarvam";
-              const saved = v.clones[p];
+              const saved = cloneFor(v.clones[p], language); // issue #87: the clone read in this language, else the other
               if (!saved) return json(res, 400, { error: `Clone your voice at ${CLONE_KEYS[p].label} first (below)` });
               voice = saved.id;
               clone = true;
@@ -1612,26 +1614,36 @@ export function createDashboard(deps: ServerDeps): Server {
         // E18: delete the cloned voice at the provider, then forget its id. Without the key it can only be forgotten here.
         const p = url.searchParams.get("provider");
         if (!isCloneProvider(p)) return json(res, 400, { error: "Pick Fish Audio or Sarvam" });
+        // Issue #87: `lang` removes that language's clone; without it, every clone at the provider (as before).
+        const lang = url.searchParams.get("lang");
+        if (lang !== null && !isCloneLanguage(lang)) return json(res, 400, { error: "Pick a recording language" });
         const { key: keyName, label } = CLONE_KEYS[p];
-        const old = c.store.cfg().video.clones[p];
-        if (!old) return json(res, 400, { error: `You have no cloned voice at ${label}` });
+        const mine = c.store.cfg().video.clones[p] ?? {};
+        const gone = CLONE_LANGUAGE_CODES.filter((l) => mine[l] && (lang === null || l === lang));
+        if (!gone.length) return json(res, 400, { error: `You have no cloned voice at ${label}` });
         const key = c.env[keyName]?.trim();
         return void (async () => {
           let note = "";
-          if (key) await deleteVoice(p, old.id, { key, fetch: deps.fetch });
+          if (key) for (const l of gone) await deleteVoice(p, mine[l]!.id, { key, fetch: deps.fetch });
           else note = ` (your ${label} key is gone, so delete the voice in your ${label} account too)`;
+          let left = false;
           await c.store.updateConfig((raw) => {
             const video = raw.video as { clones?: Record<string, unknown>; engine?: string; sarvamVoice?: string; sarvamHinglishVoice?: string };
             const clones = { ...(video.clones ?? {}) };
-            delete clones[p];
+            const kept = { ...((clonesByLanguage(clones[p]) ?? {}) as Record<string, unknown>) };
+            for (const l of gone) delete kept[l];
+            left = Object.keys(kept).length > 0;
+            if (left) clones[p] = kept;
+            else delete clones[p];
             raw.video = { ...video, clones };
-            // S18.6: a Sarvam choice of "my cloned voice" goes back to Sarvam's default voice.
-            if (p === "sarvam") {
+            // S18.6: a Sarvam choice of "my cloned voice" goes back to Sarvam's default voice once no clone is left.
+            if (p === "sarvam" && !left) {
               if (video.sarvamVoice === CLONE) raw.video = { ...(raw.video as object), sarvamVoice: SARVAM_DEFAULT.english };
               if (video.sarvamHinglishVoice === CLONE) raw.video = { ...(raw.video as object), sarvamHinglishVoice: SARVAM_DEFAULT.hinglish };
             }
           });
-          return json(res, 200, { message: `Your cloned voice is deleted at ${label}${note}` });
+          const which = gone.length === 1 ? `${gone[0] === "hi-IN" ? "Hindi" : "English"} ` : "";
+          return json(res, 200, { message: `Your ${which}cloned voice is deleted at ${label}${note}` });
         })().catch((e: unknown) => json(res, 502, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/settings") {

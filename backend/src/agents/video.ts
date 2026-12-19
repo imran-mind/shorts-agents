@@ -135,6 +135,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
       throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
     const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
     if (say.note) state.note(`video: ${say.note}`);
+    if (say.clone) state.voiceClone = say.clone; // issue #87: which cloned voice spoke this video (its language; fallback = the other one)
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
     const key = partKey({ lines: script.lines, args: say.args });
     const saved = reusable(parts.voice, key, [join(videoDir, "public", "voice", `${id}.wav`), join(videoDir, "src", "timing", `${id}.json`)]);

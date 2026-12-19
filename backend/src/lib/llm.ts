@@ -129,7 +129,7 @@ export function needKey(env: NodeJS.ProcessEnv, provider: Provider): string | nu
   if (env[name]?.trim()) return null;
   if (provider === "claude" && (env.SHORTS_OWN_KEYS !== "1" || claudeLoginHere(env))) return null; // login off, or local: this computer's login
   if (env.SHORTS_KEYS === "platform") return `The site's ${NAMES[provider]} key isn't set up yet: the site owner needs to add ${name}`;
-  return `Add your ${NAMES[provider]} API key in Profile → Connections`;
+  return `Add your ${NAMES[provider]} API key in Set up`;
 }
 
 const DEFAULT_SYSTEM = "You are a sharp short-form video strategist. Be concrete.";

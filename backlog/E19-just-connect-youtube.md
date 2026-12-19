@@ -63,3 +63,11 @@ Status: done (2026-12-19) · Depends on: S19.7
 Reported by the owner: a video approved in the dashboard was never uploaded.
 - [x] Approve in the dashboard runs the tick for that user only (it went through every user, without the site's shared YouTube app, so the upload was skipped as "no YouTube login").
 - [x] The tick uploads an approved video whose private copy was skipped or failed (last 3 days, at most 3 tries, never twice, not when it was uploaded by hand).
+
+### S19.9 No Connections section on Profile (issue #86)
+Status: done (2026-12-19) · Depends on: S19.8
+Owner (2026-12-19): remove the Connections section from Profile & settings; the AI writer choice goes with it (videos pick their AI on Create → Write with).
+- [x] Profile has no Connections panel (`#conns`): no AI choice, no spend line, no voice line (Audio settings shows the voice), no key rows. YouTube stays in the card at the top.
+- [x] Shared parts stay: `/api/connections/keys`, `/api/secret`, the OAuth callback and every saved key and setting (Audio settings and Set up use them); nothing in MongoDB changes.
+- [x] Own keys, the own Google app and Telegram live on Set up (`/dashboard/setup`); Profile links there (`#p-setup`) only when one of those sections is visible (never with the site's keys). Old `?sec=ai|keys|telegram` links open the plain Profile.
+- [x] Every "Profile → Connections" message now says "Set up"; the Connections styles are gone; the e2e tests check the new places.

@@ -91,7 +91,7 @@ export function StudioPage(_: PageProps) {
       <section className="panel" aria-labelledby="studio-up-h">
         <h3 id="studio-up-h">New recording</h3>
         {l && !l.ready && (
-          <p className="note warn" id="studio-key" role="note">Recording Studio transcribes with OpenAI: add an OpenAI API key in Profile → Connections first.</p>
+          <p className="note warn" id="studio-key" role="note">Recording Studio transcribes with OpenAI: add an OpenAI API key in <a href="/dashboard/setup">Set up</a> first.</p>
         )}
         <label
           className={`drop${over ? " over" : ""}`}

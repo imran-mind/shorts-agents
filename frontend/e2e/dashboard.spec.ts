@@ -219,13 +219,17 @@ test("profile: voices and engines save; connections say what's missing and how t
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText(/Saved/);
 
+  // S19.9: no Connections panel on Profile; the keys are on Set up.
+  await expect(page.locator("#conns")).toHaveCount(0);
+  await expect(page.locator("#p-setup a")).toHaveAttribute("href", "/dashboard/setup");
   // The fixture owner's .env had a YouTube API key and a Claude key: copied in, so the AI is ready; YouTube and Telegram aren't.
-  await expect(page.locator('#conns li[data-conn="youtubeLogin"] .state')).toHaveText("Not connected");
-  await expect(page.locator('#conns li[data-conn="ai"] .state')).toHaveText("Claude");
-  await expect(page.locator('#conns li[data-conn="telegram"] .state')).toHaveText("Not set up");
+  await page.goto("/dashboard/setup");
+  await expect(page.locator('[data-step="youtubeLogin"] .state')).toHaveText("Not connected");
+  await expect(page.locator('[data-step="ai"] .state')).toHaveText("Connected");
+  await expect(page.locator('[data-step="telegram"] .state')).toHaveText("Not connected");
   await expect(page.locator("#tg-token-saved")).toHaveText("not set");
-  // Google voice and Storage are the same for every user: not listed under Connections.
-  await expect(page.locator('#conns li[data-conn="googleVoice"]')).toHaveCount(0);
+  // Google voice and Storage are the same for every user: not listed.
+  await expect(page.locator('[data-step="googleVoice"]')).toHaveCount(0);
   await expect(page.locator("#storage")).toHaveCount(0);
 });
 
@@ -447,12 +451,12 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
 });
 
 test("connections: the owner's keys are their own saved keys like everyone's: copied once from .env, only masked (E16)", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/setup");
   await expect(page.locator("#g-key-saved")).toHaveText("Saved: AIza••••••••9Zz1");
   await expect(page.locator("#ai-provider")).toHaveValue("claude");
   await expect(page.locator("#ai-key")).toHaveValue("sk-a••••••••6789");
   await expect(page.locator("#g-id-saved")).toHaveText("not set");
-  await expect(page.locator("#conns")).not.toContainText("AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1"); // never in full
+  await expect(page.locator("#setup")).not.toContainText("AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1"); // never in full
   await expect(page.locator("#ai-missing")).toHaveCount(0);
   // The owner edits theirs the same way: a Telegram chat id saved, then removed.
   await page.locator("#tg-chat").fill("555000111");
@@ -778,8 +782,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await expect(page.locator("#b-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   await expect(page.locator("#pv")).not.toContainText("imranshaikh0404");
   await expect(page.locator("#pv")).toContainText("Channel name");
-  await expect(page.locator("#conns")).not.toContainText("YT_API_KEY");
-  await expect(page.locator('#conns [data-conn="telegram"]')).toContainText("Not set up");
+  await expect(page.locator("#conns")).toHaveCount(0);
 
   await page.goto("/dashboard/drafts");
   await expect(page.locator("body")).not.toContainText("e05");
@@ -802,7 +805,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await expect(page.locator("#gen-msg")).toContainText("Connect YouTube first");
 });
 
-test("a user's own keys in Profile → Connections: YouTube app, AI choice and key, removed again (E16)", async ({ page, context }) => {
+test("a user's own keys in Set up: YouTube app, AI choice and key, removed again (E16)", async ({ page, context }) => {
   await context.clearCookies();
   await page.goto("/dashboard/runs");
   await page.locator("#login-email").fill("third@example.com");
@@ -811,7 +814,7 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#b-verify").click();
   await expect(page.locator("#who")).toContainText("third@example.com");
 
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/setup");
   // YouTube: their own app; the client ID and secret go together; saved keys show only masked.
   await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
   await expect(page.locator("#google-redirect")).toHaveText("http://127.0.0.1:4789/api/youtube/callback");
@@ -827,10 +830,10 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await expect(page.locator("#g-msg")).toHaveText("Saved");
   await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
   await expect(page.locator("#g-secret-saved")).toContainText("GOCS••••••••mnop");
-  await expect(page.locator("#conns")).not.toContainText("GOCSPX-own-secret-abcdefghijklmnop");
+  await expect(page.locator("#setup")).not.toContainText("GOCSPX-own-secret-abcdefghijklmnop");
   await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   // Layout: the how-to steps are plain list items (not connection boxes), and nothing scrolls sideways.
-  await expect(page.locator("#conns .how li").first()).toHaveCSS("border-top-style", "none");
+  await expect(page.locator("#setup .how li").first()).toHaveCSS("border-top-style", "none");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   // AI: Claude by default with an empty key box (none saved), and it says the key is missing.
@@ -838,8 +841,8 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await expect(page.locator('label[for="ai-key"]')).toHaveText("Claude API key");
   await expect(page.locator("#ai-key")).toHaveValue("");
   await expect(page.locator("#ai-key")).toBeEditable();
-  await expect(page.locator("#ai-missing")).toHaveText("Add your Claude API key in Profile → Connections");
-  await expect(page.locator('#conns [data-conn="ai"] .state')).toHaveText("Key missing");
+  await expect(page.locator("#ai-missing")).toHaveText("Add your Claude API key in Set up");
+  await expect(page.locator('[data-step="ai"] .state')).toHaveText("Not connected");
   // Pick OpenAI in the dropdown: its own key box, empty; a Claude key is refused; one Save stores key + model.
   await page.locator("#ai-provider").selectOption("openai");
   await expect(page.locator('label[for="ai-key"]')).toHaveText("OpenAI API key");
@@ -852,7 +855,7 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#ai-save").click();
   await expect(page.locator("#ai-msg")).toHaveText("Saved: OpenAI (gpt-5.4) writes your next videos");
   await expect(page.locator("#ai-missing")).toHaveCount(0);
-  await expect(page.locator('#conns [data-conn="ai"] .state')).toHaveText("OpenAI");
+  await expect(page.locator('[data-step="ai"] .state')).toHaveText("Connected");
   // The saved key now shows masked and read-only; Show reveals it on this computer, Hide masks it again.
   await expect(page.locator("#ai-key")).toHaveValue("sk-p••••••••uvwx");
   await expect(page.locator("#ai-key")).not.toBeEditable();
@@ -874,38 +877,37 @@ test("a user's own keys in Profile → Connections: YouTube app, AI choice and k
   await page.locator("#ai-provider").selectOption("openai");
   await expect(page.locator("#ai-spend")).toHaveText("This month: $0.00 Claude · $0.00 OpenAI · $0.00 Gemini");
 
-  // Setup shows the same: YouTube not connected yet, AI ready.
-  await page.goto("/dashboard/setup");
+  // YouTube not connected yet, AI ready.
   await expect(page.locator("#setup-count")).toHaveText("1 of 3 connected.");
   await expect(page.locator("#ai-provider")).toHaveValue("openai");
 
   // Remove takes the keys away again.
-  await page.goto("/dashboard/profile");
   await page.locator("#ai-remove").click();
-  await expect(page.locator("#ai-missing")).toHaveText("Add your OpenAI API key in Profile → Connections");
+  await expect(page.locator("#ai-missing")).toHaveText("Add your OpenAI API key in Set up");
   await expect(page.locator("#ai-key")).toHaveValue("");
   await page.locator("#g-remove").click();
   await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
 
   // Voice (E18: in Audio settings): the free Kokoro voice until the user adds their own Google key; Remove goes back to Kokoro.
-  const voice = page.locator('#conns [data-conn="voice"]');
-  await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
+  await page.goto("/dashboard/profile");
+  const voice = page.locator("#a-now");
+  await expect(voice).toContainText("Free Kokoro voice");
   // E21: a new user starts on the feature config's default voice (Fish); pick Google to add its key.
-  await expect(page.locator("#voice-now")).toContainText("add your Fish Audio key");
+  await expect(voice).toContainText("add your Fish Audio key");
   await page.locator("#a-engine").selectOption("google");
   await page.locator("#a-save").click();
-  await expect(page.locator("#voice-now")).toContainText("add your Google key");
+  await expect(voice).toContainText("add your Google key");
   await page.locator("#a-key").fill("not-a-key");
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toContainText("starts with AIza");
   await page.locator("#a-key").fill("AIzaSyVOICE-amy-key-abcdefghijklmnopq12");
   await page.locator("#a-save").click();
-  await expect(voice.locator(".state")).toHaveText("Google voice");
+  await expect(voice).toHaveText("Google voice");
   await expect(page.locator("#a-key")).toHaveValue("AIza••••••••pq12");
   await expect(page.locator("#a-key-state")).toHaveText("Saved in your account (encrypted)");
   await page.locator("#a-key-remove").click();
-  await expect(voice.locator(".state")).toHaveText("Free Kokoro voice");
-  await expect(page.locator("#voice-now")).toContainText("add your Google key");
+  await expect(voice).toContainText("Free Kokoro voice");
+  await expect(voice).toContainText("add your Google key");
   await expect(page.locator("#a-key")).toHaveValue("");
 });
 
@@ -1103,8 +1105,7 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText("Saved: Fish Audio voices your next new video.");
   await expect(page.locator("#a-now")).toHaveText("Free Kokoro voice: record your voice for Fish Audio");
-  await expect(page.locator('#conns [data-conn="voice"] .state')).toHaveText("Free Kokoro voice");
-  await expect(page.locator("#voice-now")).toContainText("record your voice for Fish Audio");
+  await expect(page.locator("#a-now")).toHaveText("Free Kokoro voice: record your voice for Fish Audio");
 
   // The recorder: the paragraph, a consent box, Record / Stop with a timer.
   await expect(page.locator("#a-clone-state")).toContainText("Not cloned yet");
@@ -1120,14 +1121,40 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
   await page.locator("#a-consent").check();
   await expect(page.locator("#a-clone-why")).toHaveText(/Keep reading: at least 20 seconds/);
 
+  // Issue #87: the narration language. Hindi shows the Devanagari script in Noto Sans Devanagari; a recording read in
+  // English can't be sent while Hindi is picked; switching back allows it again.
+  const lang = page.locator("#a-clone-lang");
+  await expect(lang).toHaveValue("en-IN");
+  await expect(page.locator("#a-read-time")).toContainText("about 40 seconds");
+  await lang.selectOption("hi-IN");
+  await expect(page.locator("#a-para")).toHaveAttribute("lang", "hi");
+  await expect(page.locator("#a-para")).toContainText("नमस्ते");
+  await expect(page.locator("#a-para")).toHaveCSS("font-family", /Noto Sans Devanagari/);
+  await expect(page.locator("#a-tips")).toContainText("शांत कमरे");
+  await expect(page.locator("#a-lang-warn")).toContainText("Your recording is in English. Please re-record using the हिन्दी (Hindi) script");
+  await expect(page.locator("#a-clone-why")).toHaveText("Your recording is in English: record again using the हिन्दी (Hindi) script");
+  await lang.selectOption("en-IN");
+  await expect(page.locator("#a-lang-warn")).toHaveCount(0);
+  await expect(page.locator("#a-para")).toHaveAttribute("lang", "en");
+
   // A full reading.
   await page.locator("#a-rec").click();
+  await expect(lang).toBeDisabled(); // no switching while recording
   await expect(page.locator("#a-time")).toHaveText(/^0:2[1-9]/, { timeout: 40_000 });
   await page.locator("#a-stop").click();
   await expect(page.locator("#a-clone-send")).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.url().includes("/api/voice/clone"));
   await page.locator("#a-clone-send").click();
-  await expect(page.locator("#a-clone-msg")).toHaveText("Your voice is cloned at Fish Audio: the next new video speaks with it");
+  expect((await sent).url()).toContain("lang=en-IN");
+  await expect(page.locator("#a-clone-msg")).toHaveText("Your English voice is cloned at Fish Audio: new English videos speak with it");
   await expect(page.locator("#a-clone-state")).toContainText("Cloned on");
+  await expect(page.locator("#a-clone-state")).toContainText("· English");
+  await expect(lang.locator("option:checked")).toHaveText("English ✓");
+  // No Hindi voice yet: the English one speaks Hindi videos until one is recorded, and the recorder is ready for it.
+  await lang.selectOption("hi-IN");
+  await expect(page.locator("#a-clone-state")).toHaveText("No Hindi voice yet: your English voice speaks Hindi and Hinglish videos until you record one below.");
+  await expect(page.locator("#a-rec")).toBeVisible();
+  await lang.selectOption("en-IN");
   await expect(page.locator("#a-now")).toHaveText("Your own voice (Fish Audio)");
   // S18.6: the cloned voice can be heard right here.
   await page.locator("#a-play-clone").click();
@@ -1135,7 +1162,7 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
 
   // Remove deletes it; videos go back to the free voice until it's recorded again.
   await page.locator("#a-clone-remove").click();
-  await expect(page.locator("#a-clone-msg")).toHaveText("Your cloned voice is deleted at Fish Audio");
+  await expect(page.locator("#a-clone-msg")).toHaveText("Your English cloned voice is deleted at Fish Audio");
   await expect(page.locator("#a-clone-state")).toContainText("Not cloned yet");
 
   // Phone width: nothing scrolls sideways.
@@ -1204,7 +1231,7 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
     await route.fulfill({ response: res, json: s });
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/setup"); // S19.9: the YouTube app form is on Set up
   await expect(page.locator("#google-state")).toContainText("No keys needed");
   await expect(page.locator("#keys-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   await expect(page.locator("#keys-yt-connect")).toHaveClass(/main/);

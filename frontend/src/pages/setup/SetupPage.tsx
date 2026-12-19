@@ -129,7 +129,7 @@ function UserSetup() {
             {done === counted.length ? "Done" : "Skip for now"}
           </button>
         </div>
-        {keys && <p className="small">Your keys are stored encrypted and never shown again in full. You can change them any time in Profile → Connections.</p>}
+        {keys && <p className="small">Your keys are stored encrypted and never shown again in full. You can change them any time on this page.</p>}
       </div>
     </section>
   );

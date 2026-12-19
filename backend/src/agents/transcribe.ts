@@ -58,7 +58,7 @@ export async function run(state: Run, deps: TranscribeDeps = { store: defaultSto
   // 3. Words with timing.
   const t = features().audio.transcribe;
   const apiKey = env[t.apiKeyEnv];
-  if (!apiKey) throw new Error(`Recording Studio transcribes with OpenAI: add your OpenAI API key in Profile → Connections (${t.apiKeyEnv})`);
+  if (!apiKey) throw new Error(`Recording Studio transcribes with OpenAI: add your OpenAI API key in Set up (${t.apiKeyEnv})`);
   const started = Date.now();
   const heard = await deps.transcribe(small, { apiKey, model: t.model, language: info.language });
   const usd = transcriptionCost(heard.duration || seconds, t.pricePerMinute);

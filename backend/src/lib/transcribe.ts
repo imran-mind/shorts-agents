@@ -39,7 +39,7 @@ export async function transcribe(wavPath: string, o: TranscribeOptions): Promise
     error?: { message?: string };
   };
   if (!res.ok) {
-    const why = res.status === 401 ? "the OpenAI key was refused (check it in Profile → Connections)" : res.status === 429 ? "OpenAI is rate-limiting this key; try again in a minute" : (body.error?.message ?? `HTTP ${res.status}`).slice(0, 200);
+    const why = res.status === 401 ? "the OpenAI key was refused (check it in Set up)" : res.status === 429 ? "OpenAI is rate-limiting this key; try again in a minute" : (body.error?.message ?? `HTTP ${res.status}`).slice(0, 200);
     throw new Error(`Transcription failed: ${why}`);
   }
   const words = (body.words ?? [])

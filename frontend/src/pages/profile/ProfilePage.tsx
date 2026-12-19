@@ -1,14 +1,12 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
-// and the connections (read-only keys, Show / Hide on this computer only).
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ApiMessage, AppState, Connections as Conn, Profile, ProfileBody, SecretValue, SettingsBody, Weekday, YouTubeStatus } from "@contract";
-import { AiKeys, CheckKeys, YouTubeKeys, TelegramKeys } from "../setup/UserKeys.tsx";
+// and audio settings. S19.9: the Connections panel is gone (YouTube is the card at the top; keys and Telegram are on Set up).
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { ApiMessage, Profile, ProfileBody, SettingsBody, Weekday, YouTubeStatus } from "@contract";
 import { AudioSettings } from "./AudioSettings.tsx";
 import { VideoTemplates } from "./VideoTemplates.tsx";
 import { LayoutCards } from "../../ui/LayoutPick.tsx";
-import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAppState } from "../../api/AppState.tsx";
-import { post, q } from "../../api/client.ts";
+import { post } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useAuth } from "../../app/Auth.tsx";
 import { keysInDb, youtubeNote } from "../../lib/auth.ts";
@@ -56,9 +54,11 @@ export function ProfilePage({ params }: PageProps) {
                 <AudioSettings p={state.profile} state={state} own={own} />
               </Section>
             </div>
-            {own ? <UserConnections state={state} /> : <Connections c={state.connections} secrets={state.secrets} state={state} />}
           </div>
           {visible("videoSettings") && <VideoTemplates p={state.profile} />}
+          {(visible("apiKeys") || visible("telegramBot") || visible("youtubeConnection")) && visible("setupPage") && (
+            <p className="small" id="p-setup">Your keys, your own Google app and Telegram: <a href="/dashboard/setup">Set up</a>.</p>
+          )}
         </>
       )}
     </section>
@@ -414,137 +414,6 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
           <span className={`small${status ? ` ${status.cls}` : ""}`} id="set-msg" role="status">{status?.text ?? ""}</span>
         </div>
       </form>
-    </section>
-  );
-}
-
-// ---------- Connections ----------
-
-const CONN: [keyof Conn, string, string, string[]][] = [
-  ["youtubeKey", "YouTube key", "Research: finds Shorts doing far better than usual.", ["YT_API_KEY"]],
-  ["youtubeLogin", "YouTube login", "Uploads and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
-  ["telegram", "Telegram", "Sends each video to your phone to Approve, Edit, Retry or Reject.", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]],
-];
-/** E16: the AI keys in .env (the owner's): shown like the others, under the AI choice. */
-const AI_ENV = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
-
-/** One group of a user's connections (module level, so the state poll never remounts its form). */
-function Group({ k, title, on, onText, offText, children }: { k: string; title: string; on: boolean; onText: string; offText: string; children: ReactNode }) {
-  return (
-    <li className={on ? "on" : "off"} data-conn={k}>
-      <b>{title}</b>
-      <span className="state">{on ? onText : offText}</span>
-      {children}
-    </li>
-  );
-}
-
-/** E18: the voice's keys and the user's own cloned voice live in Audio settings; here, only which voice speaks now. */
-function VoiceGroup({ state }: { state: AppState }) {
-  const now = voiceNow(state.profile.engine, state.connections, state.profile.clones, sarvamChoice(state.profile));
-  return (
-    <li className={now.on ? "on" : "off"} data-conn="voice">
-      <b>Voice</b>
-      <span className="state">{now.short}</span>
-      <p className="small" id="voice-now">{now.on ? `${now.text}. ` : `${now.text.replace(/^Free Kokoro voice: /, "To change it: ")}. `}Pick the voice, add its key and record your own voice in <a href="#aset" id="voice-goto" onClick={(e) => (e.preventDefault(), document.getElementById("aset")?.scrollIntoView({ behavior: "smooth" }))}>Audio settings</a>.</p>
-    </li>
-  );
-}
-
-const AI_LABEL = { claude: "Claude", openai: "OpenAI", gemini: "Gemini" } as const;
-
-/**
- * A signed-in user's own connections (E16): every key editable here, saved encrypted, shown only masked.
- * E21: only the parts the feature config shows: with the site's keys, the AI choice and the voice, no key boxes.
- */
-function UserConnections({ state }: { state: AppState }) {
-  const c = state.connections;
-  const { visible } = useFeatures();
-  const keys = visible("apiKeys");
-  return (
-    <section className="panel" id="conns" aria-label="Connections">
-      <h3>Connections</h3>
-      <p className="small">{keys ? "Your own keys. Saved encrypted; only you can change them." : "No keys needed: this site provides the AI and the voice. Pick what you like."}</p>
-      <ul className="conn">
-        {visible("youtubeConnection") && <Group k="youtubeLogin" title="YouTube" on={c.youtubeLogin} onText="Connected" offText="Not connected"><YouTubeKeys state={state} /></Group>}
-        {visible("aiWriter") && <Group k="ai" title="AI" on={!state.ai.missing} onText={AI_LABEL[state.ai.provider]} offText={keys ? "Key missing" : "Not available"}><AiKeys state={state} keys={keys} /></Group>}
-        <VoiceGroup state={state} />
-        {visible("telegramBot") && <Group k="telegram" title="Telegram" on={c.telegram} onText="Connected" offText="Not set up"><TelegramKeys state={state} /></Group>}
-      </ul>
-      {keys && <CheckKeys state={state} />}
-    </section>
-  );
-}
-
-function Connections({ c, secrets, state }: { c: Conn; secrets: { keys: { name: string; set: boolean; masked: string }[]; loginAt: string | null }; state: AppState }) {
-  const { visible } = useFeatures();
-  const showKeys = visible("apiKeys");
-  const rows = CONN.filter(([k]) => k !== "telegram" || visible("telegramBot")); // E21
-  // Full values only while shown, only in this component: leaving the page forgets them.
-  const [shown, setShown] = useState<Record<string, string>>({});
-  const [err, setErr] = useState("");
-  const keys = Object.fromEntries(secrets.keys.map((k) => [k.name, k]));
-  const toggle = async (name: string) => {
-    setErr("");
-    if (name in shown) return setShown(({ [name]: _, ...rest }) => rest);
-    try {
-      const r = await post<SecretValue>(`/api/secret${q({ name })}`);
-      setShown((s) => ({ ...s, [name]: r.value }));
-    } catch (x) {
-      setErr((x as Error).message);
-    }
-  };
-  const keyRow = (n: string) => {
-    const key = keys[n] ?? { set: false, masked: "" };
-    const open = n in shown;
-    return (
-      <div key={n} className="key" data-key={n}>
-        <code className="kname">{n}</code>
-        {key.set ? (
-          <>
-            <code className="kval" id={`kv-${n}`}>{open ? shown[n] : key.masked}</code>
-            {open ? (
-              <button type="button" className="kbtn" aria-pressed="true" aria-label={`Hide ${n}`} onClick={() => void toggle(n)}>Hide</button>
-            ) : (
-              <Button className="kbtn" aria-pressed="false" aria-label={`Show ${n}`} action={() => toggle(n)}>Show</Button>
-            )}
-          </>
-        ) : (
-          <span className="kval unset">not set</span>
-        )}
-      </div>
-    );
-  };
-  return (
-    <section className="panel" id="conns" aria-label="Connections">
-      <h3>Connections</h3>
-      <p className="small">
-        Read-only, from <code>.env</code> on this computer. Edit <code>.env</code> and restart the dashboard to change them. <a href="/dashboard/setup">How to connect each one</a>
-      </p>
-      <ul className="conn">
-        {rows.map(([k, title, what, names]) => (
-          <li key={k} className={c[k] ? "on" : "off"} data-conn={k}>
-            <b>{title}</b>
-            <span className="state">{c[k] ? "Connected" : "Not set up"}</span>
-            <p>{what}</p>
-            {showKeys && names.map(keyRow)}
-            {k === "youtubeLogin" &&
-              (secrets.loginAt ? (
-                <p className="small">Signed in · token saved {new Date(secrets.loginAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
-              ) : (
-                <p className="small">Not signed in. <a href="/dashboard/setup">Sign in with Google</a></p>
-              ))}
-          </li>
-        ))}
-      </ul>
-      <p className={`small${err ? " err" : ""}`} id="key-msg" role="status">{err}</p>
-      {visible("aiWriter") && (
-        <div className="conn-ai" data-conn="ai">
-          <h4>AI</h4>
-          <AiKeys state={state} keys={false} />
-          {showKeys && AI_ENV.map(keyRow)}
-        </div>
-      )}
     </section>
   );
 }

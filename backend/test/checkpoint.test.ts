@@ -21,7 +21,7 @@ test("classify: timeouts, limits and outages may be retried; bad keys, policy an
   assert.equal(classify("HTTP 429 Too Many Requests").kind, "retryable");
   assert.equal(classify("Claude is overloaded (529)").kind, "retryable");
   assert.equal(classify("fetch failed: ECONNRESET").kind, "retryable");
-  assert.equal(classify("Add your Claude API key in Profile → Connections").kind, "permanent");
+  assert.equal(classify("Add your Claude API key in Set up").kind, "permanent");
   assert.equal(classify("the request was blocked by the content policy").kind, "permanent");
   assert.equal(classify("the script failed the fact check twice").kind, "permanent");
   assert.equal(classify("You have used your 1 video a day").kind, "permanent");
@@ -103,7 +103,7 @@ test("pipeline: each step leaves a checkpoint; a retryable failure is tried once
       run.b = 2;
     }],
     ["c", async () => {
-      throw new Error("Add your Claude API key in Profile → Connections");
+      throw new Error("Add your Claude API key in Set up");
     }],
   ]);
   const run = await runPipeline(["a", "b", "c"], "2026-12-11", { store, agents, retryDelayMs: 0 });

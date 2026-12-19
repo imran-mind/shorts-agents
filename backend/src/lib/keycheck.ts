@@ -99,7 +99,7 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
     sharedKey
       ? { what: "YouTube API key", ok: true, text: "The site's key: nothing to add" }
       : !set("YT_API_KEY")
-      ? { what: "YouTube API key", ok: false, text: "Not added: research and view counts need it (Profile → Connections → YouTube)" }
+      ? { what: "YouTube API key", ok: false, text: "Not added: research and view counts need it (Set up → YouTube)" }
       : await attempt("YouTube API key", async () => {
           const r = await getJson(f, `https://www.googleapis.com/youtube/v3/videoCategories?part=id&regionCode=US&key=${encodeURIComponent(env.YT_API_KEY!.trim())}`);
           return r.status === 200 ? { what: "YouTube API key", ok: true, text: "Works" } : { what: "YouTube API key", ok: false, text: googleAdvice(r.status, r.body, "YouTube Data API v3") };
@@ -151,11 +151,11 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
     return { what: "Gemini API key", ok: false, text: `Google answered ${r.status}: try again in a minute` };
   };
   if (set("ANTHROPIC_API_KEY")) out.push(await attempt("Claude API key", claude));
-  else out.push({ what: "Claude API key", ok: provider === "claude" ? false : null, text: provider === "claude" ? "Not added: your videos are written with Claude, so add a key (Profile → Connections → AI)" : "Not added (optional: edits and the frame check use Claude)" });
+  else out.push({ what: "Claude API key", ok: provider === "claude" ? false : null, text: provider === "claude" ? "Not added: your videos are written with Claude, so add a key (Set up → AI)" : "Not added (optional: edits and the frame check use Claude)" });
   if (set("OPENAI_API_KEY")) out.push(await attempt("OpenAI API key", openai));
-  else if (provider === "openai") out.push({ what: "OpenAI API key", ok: false, text: "Not added: your videos are written with OpenAI, so add a key (Profile → Connections → AI)" });
+  else if (provider === "openai") out.push({ what: "OpenAI API key", ok: false, text: "Not added: your videos are written with OpenAI, so add a key (Set up → AI)" });
   if (set("GEMINI_API_KEY")) out.push(await attempt("Gemini API key", gemini));
-  else if (provider === "gemini") out.push({ what: "Gemini API key", ok: false, text: "Not added: your videos are written with Gemini, so add a key (Profile → Connections → AI)" });
+  else if (provider === "gemini") out.push({ what: "Gemini API key", ok: false, text: "Not added: your videos are written with Gemini, so add a key (Set up → AI)" });
 
   // The Google voice: listing voices is free.
   out.push(

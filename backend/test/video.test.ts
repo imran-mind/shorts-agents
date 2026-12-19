@@ -105,12 +105,21 @@ test("voice: Google with GOOGLE_TTS_API_KEY, Kokoro (with a note) without it", (
 
 test("voice (E18): Fish Audio and Sarvam speak with the user's clone, given the key and a clone; else Kokoro says what's missing", () => {
   const base = { voice: "en-IN-Chirp3-HD-Fenrir", kokoroVoice: "af_heart", hinglishVoice: "hi-IN-Chirp3-HD-Fenrir" };
-  const clones = { fish: { id: "fish-model-1" }, sarvam: { id: "svc-123" } };
+  const clones = { fish: { "en-IN": { id: "fish-model-1" } }, sarvam: { "hi-IN": { id: "svc-123" } } };
   const fish = { ...base, engine: "fish" as const, fishModel: "s2.1-pro" as const, clones };
   assert.deepEqual(voiceArgs("e05", fish, { FISH_AUDIO_API_KEY: "f" }).args, ["tts/voice.py", "e05", "--engine", "fish", "--voice", "fish-model-1", "--model", "s2.1-pro", "--lang", "en-IN"]);
-  assert.deepEqual(voiceArgs("e05", { ...fish, fishModel: undefined }, { FISH_AUDIO_API_KEY: "f" }, "hinglish").args.slice(-4), ["--model", "s3-pro-free", "--lang", "hi-IN"]);
+  // #87: no Hindi clone at Fish yet: the English one speaks the Hinglish video, and the note says to make a Hindi one.
+  const fallback = voiceArgs("e05", { ...fish, fishModel: undefined }, { FISH_AUDIO_API_KEY: "f" }, "hinglish");
+  assert.deepEqual(fallback.args.slice(-6), ["--voice", "fish-model-1", "--model", "s3-pro-free", "--lang", "hi-IN"]);
+  assert.deepEqual(fallback.clone, { language: "en-IN", fallback: true });
+  assert.match(fallback.note ?? "", /no Hindi voice clone yet, so your English one voiced it: create a Hindi voice clone/);
+  // With both, each language speaks with its own clone.
+  const both = { ...fish, clones: { fish: { "en-IN": { id: "fish-en" }, "hi-IN": { id: "fish-hi" } } } };
+  assert.equal(voiceArgs("e05", both, { FISH_AUDIO_API_KEY: "f" }, "hinglish").args[5], "fish-hi");
+  assert.deepEqual(voiceArgs("e05", both, { FISH_AUDIO_API_KEY: "f" }, "english").clone, { language: "en-IN", fallback: false });
+  assert.equal(voiceArgs("e05", both, { FISH_AUDIO_API_KEY: "f" }, "english").args[5], "fish-en");
   const sarvam = { ...base, engine: "sarvam" as const, clones, sarvamVoice: "clone", sarvamHinglishVoice: "clone" }; // S18.6: the clone is picked as the Sarvam voice
-  assert.deepEqual(voiceArgs("e05", sarvam, { SARVAM_API_KEY: "s" }, "hinglish"), { args: ["tts/voice.py", "e05", "--engine", "sarvam", "--voice", "svc-123", "--clone", "--lang", "hi-IN"] });
+  assert.deepEqual(voiceArgs("e05", sarvam, { SARVAM_API_KEY: "s" }, "hinglish"), { args: ["tts/voice.py", "e05", "--engine", "sarvam", "--voice", "svc-123", "--clone", "--lang", "hi-IN"], clone: { language: "hi-IN", fallback: false } });
 
   const noKey = voiceArgs("e05", fish, { SARVAM_API_KEY: "s" });
   assert.deepEqual(noKey.args, ["tts/voice.py", "e05", "--voice", "af_heart"]);

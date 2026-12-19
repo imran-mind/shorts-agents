@@ -2,6 +2,7 @@
 // videos (in code), classifies it for sensitive advice, distressing content and clickbait (one cheap AI call),
 // records what AI the video uses and whether YouTube's altered/synthetic disclosure applies, and saves the verdict
 // with its reasons and fixes (run.safety). Guidance only: it never blocks the video.
+import { hasClone } from "../lib/clonescripts.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { classificationSchema, scriptSchema, type Config, type RunData } from "../lib/schemas.ts";
@@ -26,7 +27,7 @@ export function pastVideos(runs: readonly RunData[], except: string): PastVideo[
 /** What AI a video made with these settings uses. */
 export function aiUseOf(cfg: Pick<Config, "video">): AiUse {
   const v = cfg.video;
-  const cloned = (v.engine === "fish" && !!v.clones.fish) || (v.engine === "sarvam" && !!v.clones.sarvam && (v.sarvamVoice === "clone" || v.sarvamHinglishVoice === "clone"));
+  const cloned = (v.engine === "fish" && hasClone(v.clones.fish)) || (v.engine === "sarvam" && hasClone(v.clones.sarvam) && (v.sarvamVoice === "clone" || v.sarvamHinglishVoice === "clone"));
   return { voice: cloned ? "cloned" : "synthetic", voiceEngine: v.engine, visuals: "animated", music: "library", script: "ai-assisted" };
 }
 

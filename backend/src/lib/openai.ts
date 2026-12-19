@@ -1,6 +1,6 @@
 // E16: the text steps on OpenAI, for a user who picks it. One Responses API call with plain fetch (no SDK): the reply
 // must match the step's JSON schema (re-checked with Zod, one retry), web search when the step asks for it, and the
-// cost worked out from the token counts. The OPENAI_API_KEY comes from the user's own keys (Profile → Connections).
+// cost worked out from the token counts. The OPENAI_API_KEY comes from the user's own keys (Set up).
 import { z } from "zod";
 import { live } from "./live.ts";
 import { features, tokenPrice, webSearchUsd, type Features } from "./features.ts";

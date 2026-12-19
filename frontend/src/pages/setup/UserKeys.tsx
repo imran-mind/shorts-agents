@@ -1,5 +1,5 @@
 // E16: a signed-in user's own keys, edited in place: their YouTube app, their AI (Claude or OpenAI, which one writes and
-// with which model, what it cost this month) and their Telegram bot. Profile → Connections and Setup show the same forms.
+// with which model, what it cost this month) and their Telegram bot. Set up and Setup show the same forms.
 // Keys are saved encrypted by the backend and come back only masked.
 import { useState, type ReactNode } from "react";
 import type { AiView, ApiMessage, AppState, Command, KeysBody, LogChunk, Provider, SecretValue, SettingsBody, UserKeyName } from "@contract";

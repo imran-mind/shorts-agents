@@ -71,11 +71,22 @@ Status: done (2026-12-09) · Depends on: S18.6
 - [x] Extra: until S18.8 adds the dropdown, the recording screen reads in Hindi for a Hinglish channel and English otherwise (`recordingLanguage` in `frontend/src/lib/voice.ts`), so the dashboard works on the new API.
 
 ### S18.8 Recording language: the dropdown and the Hindi script on screen
-Status: todo · Depends on: S18.7
-- [ ] A "Recording language" select (`#a-clone-lang`) above Record, filled from `cloneLanguages`; the script (`#a-para`) changes with it and carries `lang="hi"` / `lang="en"`.
-- [ ] Devanagari shows in Noto Sans Devanagari (added to the existing Google Fonts link in `index.html`; the CSP already allows it), a little larger and with more line height.
-- [ ] Default: the language of this provider's clone, else the last pick (`localStorage`), else Hindi for a Hinglish channel and English otherwise.
-- [ ] Changing the language after a recording shows a warning (`#a-lang-warn`) with Record again; Use this recording stays off until the recording and the script match (or the user switches back). The select is off while recording or sending.
-- [ ] "Cloned on … · Hindi" shows the clone's language; the upload sends the chosen code.
-- [ ] Unit tests for the helpers (`defaultCloneLanguage`, `canClone` with a mismatch); Playwright: pick Hindi → Devanagari script → record (fake microphone) → change language warns → switch back → the upload sends `lang=hi-IN`. The English flow's test still passes.
-- [ ] Docs: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, the config shape in `tech-stack.md` (`video.clones[].language`).
+Status: done (2026-12-19, issue #87) · Depends on: S18.7
+- [x] A "Narration language" select (`#a-clone-lang`) above Record, filled from `cloneLanguages`; the script (`#a-para`) changes with it and carries `lang="hi"` / `lang="en"`.
+- [x] Devanagari shows in Noto Sans Devanagari (self-hosted like the other fonts: `public/fonts/noto-sans-devanagari.woff2`, `ui/fonts.css`), a little larger and with more line height.
+- [x] Default: the last pick (`localStorage`), else the language of this provider's one clone, else Hindi for a Hinglish channel and English otherwise.
+- [x] Changing the language after a recording shows a warning (`#a-lang-warn`) with Record again; Use this recording stays off until the recording and the script match (or the user switches back). The select is off while recording or sending.
+- [x] "Cloned on … · Hindi" shows the clone's language; the upload sends the chosen code.
+- [x] Unit tests for the helpers (`defaultCloneLanguage`, `canClone` with a mismatch); Playwright: pick Hindi → Devanagari script → record (fake microphone) → change language warns → switch back → the upload sends the picked `lang` (`en-IN`). The English flow's test still passes.
+- [x] Docs: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, the config shape in `tech-stack.md` (`video.clones[].language`).
+
+### S18.9 One cloned voice per language (issue #87)
+Status: done (2026-12-19) · Depends on: S18.8
+Owner (2026-12-19): keep one voice per language (Fish holds many models per account), not one that replaces the other.
+- [x] `video.clones[provider][language] = { id, at, consentAt }`; a clone saved before (one per provider, S18.7's `language`, none = English) loads under its language (`migrateClones` in the schema), so no clone is lost and nothing needs a migration script.
+- [x] `POST /api/voice/clone` replaces (and deletes at the provider) only the clone in that language; `POST /api/voice/remove?lang=` deletes one language (no `lang`: all, as before). `/api/state` shows `clones[provider][language] = { at }`.
+- [x] A video speaks with the clone read in its language (Hindi and Hinglish → Hindi, English → English; `cloneFor`), else the other one with a note "create a Hindi voice clone for better narration"; the run keeps `voiceClone: { language, fallback }`.
+- [x] The clone screen: ✓ on languages that have a voice, "No Hindi voice yet: your English voice speaks Hindi and Hinglish videos…", a prompt to create the clone the channel's language needs, Remove my Hindi/English voice; reading time and tips per language.
+- [x] `audio.voice.cloneLanguages` in `features.yml` lists the languages offered (`[en-IN, hi-IN]`); the clone route refuses others.
+- [x] Fish Audio gets the exact paragraph as `texts` (the transcript, S18.7); Sarvam gets the language. `VoiceCloneCreated` carries the language. Later: `VoiceCloneLanguageSelected` waits for the New Relic Browser agent (E30).
+- [x] Tests: the migration, `cloneFor`, two clones side by side, replace and remove one language, the fallback note; Playwright: Hindi script and font, the mismatch warning, `lang=en-IN` sent, the per-language state.

@@ -159,7 +159,7 @@ export function quotaLimit(env: NodeJS.ProcessEnv, what: "read" | "write"): numb
 /** The message when a call would go over today's units (a share, or the whole project's guard). */
 export function overQuota(used: number, limit: number, what: string, cost: number): string {
   return limit < DAILY_QUOTA
-    ? `Today's share of YouTube is used up (${used} of ${limit} units; ${what} costs ${cost}): it resets at midnight Pacific time, or use your own Google app (Profile → Connections → YouTube → Advanced)`
+    ? `Today's share of YouTube is used up (${used} of ${limit} units; ${what} costs ${cost}): it resets at midnight Pacific time, or use your own Google app (Set up → YouTube → Advanced)`
     : `YouTube quota guard: ${used} of ${limit} units used today, and ${what} costs ${cost}. Try again tomorrow.`;
 }
 

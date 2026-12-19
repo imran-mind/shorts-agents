@@ -73,7 +73,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
   // E16: the frame check is a Claude agent; a user on OpenAI without a Claude key gets the video unchecked.
   if (needKey(deps.env ?? process.env, "claude")) {
-    state.note("framecheck: skipped: the frame check needs a Claude API key (Profile → Connections)");
+    state.note("framecheck: skipped: the frame check needs a Claude API key (Set up)");
     return;
   }
   const lines = scriptSchema.parse(state.script).lines;

@@ -188,12 +188,12 @@ the server, the frontend client and the API tests together.
   `cli tick` runs one child tick per user (`SHORTS_TICK_ONE=1`).
 - **The site's YouTube app (E19).** `SHARED_YT_CLIENT_ID`/`SECRET` and `SHARED_YT_API_KEY` in `.env` are the site's own
   Google app: a user who saved no YouTube app of their own gets them as `YT_*` in their job env, so Connect YouTube is
-  the only step. Their own app (Profile → Connections → YouTube → Advanced) always wins. The token file records the
+  the only step. Their own app (Set up → YouTube → Advanced) always wins. The token file records the
   client that made it; a different client asks to connect again. One Google project has one daily quota, so each
   non-owner on the shared app gets `YT_SHARED_UNITS_PER_USER` units a day, counted in their own day file (reads,
   uploads, thumbnails). Owner steps for verification and quota: `deploy/GOOGLE-APP.md`.
 - **Own keys and AI per user (E16).** With login on, every user, the owner included, runs only on keys they saved in
-  Profile → Connections (`POST /api/connections/keys`; `user_secrets` holds one document per user, `{ userId, keys: { NAME: sealed }, importedFromEnv?, updatedAt }`, each key changed with its own `$set`/`$unset`): their YouTube app (`YT_*`), their
+  Set up (`POST /api/connections/keys`; `user_secrets` holds one document per user, `{ userId, keys: { NAME: sealed }, importedFromEnv?, updatedAt }`, each key changed with its own `$set`/`$unset`): their YouTube app (`YT_*`), their
   `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY`, their Telegram bot. The owner's `.env` values are copied in once at
   start-up (`importOwnerKeys`, recorded as `importedFromEnv`; never from a job). `envFor` removes the `.env` values of these (and Claude's
   login tokens) and sets `SHORTS_OWN_KEYS=1`, so `lib/llm.ts` never falls back to the machine's Claude login; a job
@@ -209,7 +209,7 @@ the server, the frontend client and the API tests together.
   (Indian languages), each on the user's own key (`FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`). The browser records a set
   paragraph (20–120 s, a 16-bit 24 kHz mono WAV made in JS) and sends it once to `POST /api/voice/clone` with the
   user's consent; `lib/voiceclone.ts` clones it at the provider and only the voice id, the dates and the language read in (S18.7: English, or Hindi in Devanagari; `lib/clonescripts.ts`) are kept
-  (`video.clones.<provider>`); the recording is never written to disk. `POST /api/voice/remove` deletes it at the
+  (`video.clones.<provider>.<language>`, issue #87: one per language; a video uses its language's clone, else the other); the recording is never written to disk. `POST /api/voice/remove` deletes it at the
   provider. `voice.py --engine fish|sarvam` voices the episode with the clone (word timing from pauses, as for
   Google); without the key or a clone the episode falls back to Kokoro and the run log says why. Sarvam also offers
   its own voices (S18.6, `bulbul:v4-flash`, chosen per video language, no clone needed), and every voice can be heard
