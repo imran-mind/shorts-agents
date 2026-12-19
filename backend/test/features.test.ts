@@ -199,7 +199,7 @@ test("voice: a turned-off engine speaks with the default (Fish: Kokoro until a c
   const none = voiceArgs("e01", v, { GOOGLE_TTS_API_KEY: "k", FISH_AUDIO_API_KEY: "f" }, "english", REAL);
   assert.deepEqual(none.args, ["tts/voice.py", "e01", "--voice", "af_heart"]);
   assert.match(none.note ?? "", /google voice is turned off on this site, so fish was used; no cloned voice/);
-  const cloned = voiceArgs("e01", { ...v, clones: { fish: { id: "c1" } } }, { FISH_AUDIO_API_KEY: "f" }, "english", REAL);
+  const cloned = voiceArgs("e01", { ...v, clones: { fish: { "en-IN": { id: "c1" } } } }, { FISH_AUDIO_API_KEY: "f" }, "english", REAL);
   assert.deepEqual(cloned.args, ["tts/voice.py", "e01", "--engine", "fish", "--voice", "c1", "--model", "s3-pro-free", "--lang", "en-IN"]);
 });
 

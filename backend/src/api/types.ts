@@ -20,7 +20,7 @@ export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "relayout" | "rejected";
 export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
-/** E16: the keys a user saves for themselves (Profile → Connections). */
+/** E16: the keys a user saves for themselves (Set up). */
 export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
 /** E18: the providers that clone the user's own voice. */
 export type CloneProvider = "fish" | "sarvam";
@@ -36,7 +36,7 @@ export interface AiView {
   /** The Claude model that builds the video (scenes, frame check, edits). */
   videoModel: string;
   spend: { month: string; claude: number; openai: number; gemini: number };
-  /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Profile → Connections"; null = ready. */
+  /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Set up"; null = ready. */
   missing: string | null;
   /** Running locally (`npm run dashboard`): Claude uses this computer's Claude login, not an API key. Never on the hosted site. */
   claudeLogin: boolean;
@@ -168,7 +168,8 @@ export interface Profile {
   /** E18: the Fish Audio model and the models offered; the user's cloned voices (dates only, never the provider's id). */
   fishModel: string;
   fishModels: readonly { id: string; label: string }[];
-  clones: Partial<Record<CloneProvider, { at: string; language: CloneLanguageCode }>>;
+  /** Issue #87: one clone per recording language at each provider. */
+  clones: Partial<Record<CloneProvider, Partial<Record<CloneLanguageCode, { at: string }>>>>;
   /** S18.6: the Sarvam voice per video language ("clone" = the user's cloned voice) and Sarvam's built-in voices for each. */
   sarvamVoice: string;
   sarvamHinglishVoice: string;
@@ -515,14 +516,20 @@ export interface CloneLanguage {
   script: "Latin" | "Devanagari";
   htmlLang: string;
   paragraph: string;
+  /** Issue #87: about how long reading it takes, in seconds. */
+  seconds: number;
+  /** Issue #87: short recording tips, in the language itself. */
+  tips: string[];
 }
 /**
  * POST /api/voice/clone?provider=fish|sarvam&consent=1&lang=en-IN|hi-IN, body: the recording as audio/wav
  * (16-bit mono PCM, 20–120 s, at most 8 MB) → VoiceCloned. `lang` (S18.7) is the language the user read in: it goes to
  * the provider and is saved with the clone. Clones it privately at the provider with the user's key and
- * keeps only the provider's id; the previous clone there is deleted. The recording is never saved.
- * POST /api/voice/remove?provider=fish|sarvam → ApiMessage: deletes the clone at the provider and in the settings
- * (S18.6: a Sarvam choice of "clone" goes back to the default voice).
+ * keeps only the provider's id; issue #87: one clone per language, so only the previous clone in that language is
+ * deleted. The recording is never saved.
+ * POST /api/voice/remove?provider=fish|sarvam[&lang=en-IN|hi-IN] → ApiMessage: deletes that language's clone (no lang:
+ * every clone there) at the provider and in the settings (S18.6: once none is left, a Sarvam choice of "clone" goes
+ * back to the default voice).
  * POST /api/voice/preview, body VoicePreviewBody → audio/wav (one short sentence in that voice, on the user's own key;
  * kept in memory for an hour). 400 for an unknown voice, a missing key or clone; 409 while another sample is made;
  * 502 with advice when the provider refuses. S18.6.

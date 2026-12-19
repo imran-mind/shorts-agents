@@ -28,7 +28,7 @@ export const isEngine = (v: string): v is EngineId => v in ENGINE_NEEDS;
 export function voiceNow(
   engine: string,
   c: Connections,
-  clones: Partial<Record<CloneProvider, { at: string }>>,
+  clones: Partial<Record<CloneProvider, Partial<Record<CloneLanguageCode, { at: string }>>>>,
   sarvam: string = CLONE,
 ): { on: boolean; short: string; text: string } {
   const e = isEngine(engine) ? ENGINE_NEEDS[engine] : ENGINE_NEEDS.kokoro;
@@ -36,7 +36,7 @@ export function voiceNow(
   if (!e.key) return kokoro("");
   if (!c[e.key.conn]) return kokoro(`add your ${e.name} key`);
   if (engine === "sarvam" && sarvam !== CLONE) return { on: true, short: "Sarvam voice", text: `Sarvam voice ${sarvamLabel(sarvam)}` };
-  if (e.clone && !clones[e.clone]) return kokoro(`record your voice for ${e.name}`);
+  if (e.clone && !hasClone(clones[e.clone])) return kokoro(`record your voice for ${e.name}`);
   return e.clone ? { on: true, short: "Your own voice", text: `Your own voice (${e.name})` } : { on: true, short: "Google voice", text: "Google voice" };
 }
 
@@ -65,17 +65,40 @@ export function sarvamGroups(language: "english" | "hinglish", ids: readonly str
 export const sarvamChoice = (p: { language: string; sarvamVoice: string; sarvamHinglishVoice: string }): string =>
   p.language === "hinglish" ? p.sarvamHinglishVoice : p.sarvamVoice;
 
+/** Issue #87: whether a provider has any cloned voice (one per language). */
+export const hasClone = (c: Partial<Record<CloneLanguageCode, unknown>> | undefined): boolean => !!c && Object.values(c).some(Boolean);
+
+/** The recording language a video language suggests: Hindi (Devanagari) for Hinglish channels, English otherwise. */
+export const suggestedCloneLanguage = (videoLanguage: string): CloneLanguageCode => (videoLanguage === "hinglish" ? "hi-IN" : "en-IN");
+
 /**
- * S18.7: the recording language and its paragraph for a video language: Hindi (Devanagari) for Hinglish channels,
- * English otherwise; the first language when that one isn't offered. S18.8 lets the user pick it.
+ * Issue #87: the narration language the clone screen opens on: the user's last pick (this browser), else the language
+ * of this provider's clone (when it has one), else the one the channel's video language suggests, else the first offered.
  */
-export function recordingLanguage(langs: readonly CloneLanguage[], videoLanguage: string): CloneLanguage | undefined {
-  const want: CloneLanguageCode = videoLanguage === "hinglish" ? "hi-IN" : "en-IN";
-  return langs.find((l) => l.code === want) ?? langs[0];
+export function defaultCloneLanguage(
+  langs: readonly CloneLanguage[],
+  videoLanguage: string,
+  clones: Partial<Record<CloneLanguageCode, unknown>> | undefined,
+  last: string | null,
+): CloneLanguageCode | undefined {
+  const offered = (c: string | null | undefined): c is CloneLanguageCode => !!c && langs.some((l) => l.code === c);
+  if (offered(last)) return last;
+  const want = suggestedCloneLanguage(videoLanguage);
+  const has = langs.filter((l) => clones?.[l.code]);
+  if (has.length === 1) return has[0]!.code;
+  if (offered(want)) return want;
+  return langs[0]?.code;
 }
 
-/** Whether a recording can be sent: long enough, not too long, and consent given. */
-export function canClone(seconds: number, consent: boolean, limits: { min: number; max: number }): string | null {
+/** "about 40 seconds" / "about 1 min 5 s" from a reading time in seconds. */
+export const readingTime = (s: number): string => (s < 60 ? `about ${s} seconds` : `about ${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`);
+
+/**
+ * Whether a recording can be sent: long enough, not too long, and consent given. Issue #87: a recording read in another
+ * language than the one picked now (`recordedIn`) can't be sent.
+ */
+export function canClone(seconds: number, consent: boolean, limits: { min: number; max: number }, recordedIn?: { label: string } | null, picked?: { label: string }): string | null {
+  if (recordedIn && picked && recordedIn.label !== picked.label) return `Your recording is in ${recordedIn.label}: record again using the ${picked.label} script`;
   if (!consent) return "Tick the box to confirm it's your own voice";
   if (seconds < limits.min) return `Keep reading: at least ${limits.min} seconds (now ${Math.floor(seconds)})`;
   if (seconds > limits.max) return `Too long: at most ${limits.max} seconds`;

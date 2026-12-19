@@ -18,7 +18,7 @@ stays possible under **Advanced**. These are the owner's steps; the code needs n
    YT_SHARED_UNITS_PER_USER=3000
    ```
 4. Run `PROJECT=<project-id> bash deploy/setup-gcp.sh` (step 3 adds a new secret version), then re-run **Deploy**.
-5. Check it: sign in as a user with no keys. Profile → Connections → YouTube should say "No keys needed", and **Check my keys** should say "The site's key".
+5. Check it: sign in as a user with no keys. Set up → YouTube should say "No keys needed", and **Check my keys** should say "The site's key".
 
 These values are server settings: they are never shown to a user, never copied into anyone's saved keys, and never reach Claude.
 

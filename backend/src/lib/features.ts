@@ -8,6 +8,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import type { FeatureBlockId, PublicBlock, PublicFeatures, SectionId } from "../api/types.ts";
 import { FISH_MODEL_IDS, SARVAM_MODEL, VOICE_ENGINE_IDS, CLONE_PROVIDERS, type CloneProvider, type VoiceEngineId } from "./voices.ts";
+import { CLONE_LANGUAGE_CODES, type CloneLanguageCode } from "./clonescripts.ts";
 
 /** Every settings section with a visibility flag (the file must list all of them). */
 export const SECTION_IDS = [
@@ -60,7 +61,12 @@ const providers = z.record(z.string(), provider);
 
 export const featuresSchema = z.strictObject({
   audio: z.strictObject({
-    voice: z.strictObject({ providers, cloneProviders: z.array(z.enum(CLONE_PROVIDERS)).default([]) }),
+    voice: z.strictObject({
+      providers,
+      cloneProviders: z.array(z.enum(CLONE_PROVIDERS)).default([]),
+      /** Issue #87: the languages a user may record their voice clone in, in this order; one clone per language. */
+      cloneLanguages: z.array(z.enum(CLONE_LANGUAGE_CODES)).min(1).default(["en-IN", "hi-IN"]),
+    }),
     /** E32 (issue #16): Recording Studio's transcription (word timestamps): OpenAI's model, its price, its key. */
     transcribe: z
       .strictObject({
@@ -201,6 +207,7 @@ export function openFeatures(f: Features = loadFeatures()): Features {
       for (const m of Object.values(pr.models)) m.enabled = true;
     }
   o.audio.voice.cloneProviders = ["fish", "sarvam"];
+  o.audio.voice.cloneLanguages = [...CLONE_LANGUAGE_CODES];
   for (const id of SECTION_IDS) o.sections[id] = { visible: true };
   o.keys = { mode: "own" };
   o.ai.writer.fallback = []; // E23: one AI per test unless a test sets a chain
@@ -253,6 +260,9 @@ export function tokenPrice(providerId: WriterProvider, model: string, f: Feature
 
 /** USD per web search for a writer provider. */
 export const webSearchUsd = (p: WriterProvider, f: Features = features()): number => f.ai.writer.webSearch[p] ?? 0.01;
+
+/** Issue #87: the recording languages on offer for a voice clone. */
+export const cloneLanguagesOn = (f: Features = features()): CloneLanguageCode[] => [...f.audio.voice.cloneLanguages];
 
 /** The clone providers on offer: listed for cloning and enabled as a voice. */
 export const cloneProvidersOn = (f: Features = features()): CloneProvider[] => f.audio.voice.cloneProviders.filter((p) => f.audio.voice.providers[p]?.enabled);

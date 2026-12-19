@@ -35,6 +35,7 @@ The rules it checks:
 | `ai.writer.webSearch` | USD per web search, for the cost lines. |
 | `ai.writer.fallback` | E23: providers asked, in order, when the chosen AI still fails after two retries (rate limit, outage); skipped when off or without a key. `[]` = none. |
 | `audio.voice.cloneProviders` | Where Clone my voice may record to (only the enabled ones count). |
+| `audio.voice.cloneLanguages` | Issue #87: the narration languages a voice can be cloned in (`en-IN`, `hi-IN`), in this order; one clone per language. |
 | `keys.mode` | `platform`: everyone runs on the site's keys and nobody enters keys. `own`: each user saves their own keys (E16). |
 | `sections.<id>.visible` | `false`: not rendered anywhere, removed from Setup, its links go to the plain Profile page, and its API routes answer 404. |
 

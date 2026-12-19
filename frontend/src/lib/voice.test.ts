@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CloneLanguage, Connections } from "@contract";
-import { canClone, ENGINE_NEEDS, recordingLanguage, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
+import { canClone, defaultCloneLanguage, ENGINE_NEEDS, hasClone, readingTime, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
 import { clock, encodeWav, level, resample } from "./wav.ts";
 
 const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false };
@@ -12,8 +12,8 @@ test("voice now: the voice new videos really get, and what's missing for the one
   assert.deepEqual(voiceNow("google", { ...none, googleVoice: true }, {}), { on: true, short: "Google voice", text: "Google voice" });
   assert.equal(voiceNow("fish", none, {}).text, "Free Kokoro voice: add your Fish Audio key");
   assert.equal(voiceNow("fish", { ...none, fishVoice: true }, {}).text, "Free Kokoro voice: record your voice for Fish Audio");
-  assert.deepEqual(voiceNow("fish", { ...none, fishVoice: true }, { fish: { at: "x" } }), { on: true, short: "Your own voice", text: "Your own voice (Fish Audio)" });
-  assert.deepEqual(voiceNow("sarvam", { ...none, sarvamVoice: true }, { fish: { at: "x" } }).on, false); // the clone must be at that provider
+  assert.deepEqual(voiceNow("fish", { ...none, fishVoice: true }, { fish: { "en-IN": { at: "x" } } }), { on: true, short: "Your own voice", text: "Your own voice (Fish Audio)" });
+  assert.deepEqual(voiceNow("sarvam", { ...none, sarvamVoice: true }, { fish: { "hi-IN": { at: "x" } } }).on, false); // the clone must be at that provider
   assert.equal(voiceNow("unknown", none, {}).text, "Free Kokoro voice");
   assert.equal(ENGINE_NEEDS.kokoro.key, null);
 });
@@ -24,6 +24,9 @@ test("can clone: consent first, then long enough, not too long", () => {
   assert.equal(canClone(12.7, true, lim), "Keep reading: at least 20 seconds (now 12)");
   assert.match(canClone(130, true, lim) ?? "", /at most 120/);
   assert.equal(canClone(35, true, lim), null);
+  // Issue #87: a recording read in English can't be sent once Hindi is picked; switching back allows it again.
+  assert.equal(canClone(35, true, lim, { label: "English" }, { label: "हिन्दी (Hindi)" }), "Your recording is in English: record again using the हिन्दी (Hindi) script");
+  assert.equal(canClone(35, true, lim, { label: "English" }, { label: "English" }), null);
 });
 
 test("wav: resampled to 24 kHz, 16-bit mono with a correct header, clipped", () => {
@@ -63,15 +66,23 @@ test("Sarvam voices (S18.6): labels, groups by language, and a built-in voice ne
   assert.deepEqual(voiceNow("sarvam", key, {}, "ritu_en_reels"), { on: true, short: "Sarvam voice", text: "Sarvam voice Ritu · reels" });
   assert.equal(voiceNow("sarvam", none, {}, "ritu_en_reels").text, "Free Kokoro voice: add your Sarvam key");
   assert.equal(voiceNow("sarvam", key, {}, "clone").text, "Free Kokoro voice: record your voice for Sarvam");
-  assert.equal(voiceNow("sarvam", key, { sarvam: { at: "x" } }, "clone").short, "Your own voice");
+  assert.equal(voiceNow("sarvam", key, { sarvam: { "hi-IN": { at: "x" } } }, "clone").short, "Your own voice");
   assert.equal(sarvamChoice({ language: "hinglish", sarvamVoice: "a", sarvamHinglishVoice: "b" }), "b");
 });
 
-test("recording language (S18.7): Hindi for a Hinglish channel, English otherwise, the first one when it isn't offered", () => {
-  const lang = (code: CloneLanguage["code"]): CloneLanguage => ({ code, label: code, script: code === "hi-IN" ? "Devanagari" : "Latin", htmlLang: code.slice(0, 2), paragraph: code });
+test("narration language (#87): the last pick, else this provider's one clone, else Hindi for Hinglish, else the first", () => {
+  const lang = (code: CloneLanguage["code"]): CloneLanguage => ({ code, label: code, script: code === "hi-IN" ? "Devanagari" : "Latin", htmlLang: code.slice(0, 2), paragraph: code, seconds: 40, tips: [] });
   const both = [lang("en-IN"), lang("hi-IN")];
-  assert.equal(recordingLanguage(both, "english")?.code, "en-IN");
-  assert.equal(recordingLanguage(both, "hinglish")?.code, "hi-IN");
-  assert.equal(recordingLanguage([lang("en-IN")], "hinglish")?.code, "en-IN");
-  assert.equal(recordingLanguage([], "english"), undefined);
+  assert.equal(defaultCloneLanguage(both, "english", {}, null), "en-IN");
+  assert.equal(defaultCloneLanguage(both, "hinglish", {}, null), "hi-IN");
+  assert.equal(defaultCloneLanguage(both, "english", { "hi-IN": { at: "x" } }, null), "hi-IN"); // the clone's language
+  assert.equal(defaultCloneLanguage(both, "hinglish", { "en-IN": { at: "x" }, "hi-IN": { at: "y" } }, null), "hi-IN");
+  assert.equal(defaultCloneLanguage(both, "hinglish", { "hi-IN": { at: "x" } }, "en-IN"), "en-IN"); // the last pick wins
+  assert.equal(defaultCloneLanguage(both, "english", {}, "ta-IN"), "en-IN"); // a pick no longer offered is ignored
+  assert.equal(defaultCloneLanguage([lang("en-IN")], "hinglish", {}, null), "en-IN");
+  assert.equal(defaultCloneLanguage([], "english", {}, null), undefined);
+  assert.equal(hasClone({}), false);
+  assert.equal(hasClone({ "en-IN": { at: "x" } }), true);
+  assert.equal(readingTime(40), "about 40 seconds");
+  assert.equal(readingTime(65), "about 1 min 5 s");
 });

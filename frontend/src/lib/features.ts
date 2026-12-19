@@ -44,9 +44,6 @@ export const PROFILE_SECTIONS: Record<string, { id: string; section: SectionId }
   video: { id: "vset", section: "videoSettings" },
   audio: { id: "aset", section: "audioSettings" },
   clone: { id: "a-clone", section: "cloneVoice" },
-  telegram: { id: "conns", section: "telegramBot" },
-  keys: { id: "conns", section: "apiKeys" },
-  ai: { id: "conns", section: "aiWriter" },
 };
 
 /** Where a deep link to a Profile section goes: its element id, or null when it is hidden or unknown. */

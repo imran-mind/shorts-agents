@@ -1,5 +1,5 @@
 // Connect YouTube from the browser (E14): each user signs in to their own Google account with an OAuth client: their
-// own (Profile → Connections) or, E19, the site's shared one (SHARED_YT_* in .env, given as YT_* by envFor). Google redirects back to YT_REDIRECT_URL (default the local dashboard's
+// own (Set up) or, E19, the site's shared one (SHARED_YT_* in .env, given as YT_* by envFor). Google redirects back to YT_REDIRECT_URL (default the local dashboard's
 // /api/youtube/callback); the refresh token is saved sealed in the user's MongoDB document (S19.5; without it, their data
 // folder), and their channel fills the profile.
 import { randomBytes } from "node:crypto";
@@ -101,7 +101,7 @@ export function createConnect(deps: ConnectDeps) {
       const clientSecret = env.YT_CLIENT_SECRET?.trim() ?? "";
       // S19.7: where the site brings the keys, a user can't add any: this is the site owner's to fix (SHARED_YT_*).
       if ((!clientId || !clientSecret) && env.SHORTS_KEYS === "platform") throw new Error("Connecting YouTube isn't available right now: the site's YouTube app isn't set up. Please tell the site owner");
-      if (!clientId || !clientSecret) throw new Error("Add your YouTube app keys (client ID and client secret) in Profile → Connections first");
+      if (!clientId || !clientSecret) throw new Error("Add your YouTube app keys (client ID and client secret) in Set up first");
       for (const [k, p] of pending) if (now() - p.at > 10 * 60_000) pending.delete(k); // links last 10 minutes
       const state = randomBytes(24).toString("base64url");
       const { verifier, challenge } = pkce();

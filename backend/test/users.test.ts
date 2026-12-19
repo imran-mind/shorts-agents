@@ -41,11 +41,11 @@ test("a new user's config: empty profile, none of the owner's lists, their own a
   assert.equal(c.language, base.language); // app settings kept
   assert.equal(base.channel.length > 0, true); // the owner's config is untouched
   // E18: the owner's cloned voice is never copied; a new user starts on Kokoro instead of the owner's clone.
-  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { id: "owner-voice", at: "a", consentAt: "c", language: "en-IN" as const } } } };
+  const cloned = { ...base, video: { ...base.video, engine: "fish" as const, clones: { fish: { "en-IN": { id: "owner-voice", at: "a", consentAt: "c" } } } } };
   const n = newUserConfig(cloned, "u-new");
   // E21: the feature config's default voice (Fish), never the owner's clone: Kokoro speaks until they record their own.
   assert.deepEqual([n.video.engine, n.video.clones], ["fish", {}]);
-  assert.equal(cloned.video.clones.fish?.id, "owner-voice");
+  assert.equal(cloned.video.clones.fish?.["en-IN"]?.id, "owner-voice");
   assert.equal(newUserConfig({ ...base, video: { ...base.video, engine: "google" } }, "u-g").video.engine, "fish"); // E21: never the owner's engine, the config's default
 });
 
@@ -287,7 +287,7 @@ test("API: Connect YouTube redirects to Google and back; the profile fills in fr
   const s = await twoUsers(t);
   // E16: without their own app keys, Connect YouTube says where to add them.
   const none = await s.get("/api/youtube/connect", s.amy);
-  assert.match(decodeURIComponent(none.headers.get("location") ?? ""), /YouTube app keys .* Profile → Connections/);
+  assert.match(decodeURIComponent(none.headers.get("location") ?? ""), /YouTube app keys .* Set up/);
   assert.equal((await s.post("/api/connections/keys", { values: { YT_CLIENT_ID: OWN.clientId, YT_CLIENT_SECRET: OWN.clientSecret } }, s.amy)).status, 200);
   const start = await s.get("/api/youtube/connect", s.amy);
   assert.equal(start.status, 302);
@@ -350,7 +350,7 @@ test("Connect YouTube with the user's own client: Google sees their client id; t
   await c.finish(new URLSearchParams({ state: url.searchParams.get("state")!, code: "c" }));
   const exchange = new URLSearchParams(bodies[0]);
   assert.deepEqual([exchange.get("client_id"), exchange.get("client_secret")], [OWN.clientId, OWN.clientSecret]);
-  assert.throws(() => c.start("u-a", dataDir, {}), /YouTube app keys .* Profile → Connections/);
+  assert.throws(() => c.start("u-a", dataDir, {}), /YouTube app keys .* Set up/);
 });
 
 test("API: a user saves their own Google app; the client id and secret go together; a new client disconnects YouTube", async (t) => {
@@ -406,14 +406,14 @@ test("API: a user picks their AI; without its key no video starts (the message n
   const profile = { section: "channel", values: { channel: "Amy", handle: "@amy", niche: "tech", audience: "devs", description: "x" } };
   assert.equal((await s.post("/api/profile", profile, s.amy)).status, 200);
   const ai = async (who = s.amy) => (await (await s.get("/api/state", who)).json()).ai;
-  assert.deepEqual([(await ai()).provider, (await ai()).missing], ["claude", "Add your Claude API key in Profile → Connections"]);
-  assert.equal((await ai(s.boss)).missing, "Add your Claude API key in Profile → Connections"); // the owner too (E16)
+  assert.deepEqual([(await ai()).provider, (await ai()).missing], ["claude", "Add your Claude API key in Set up"]);
+  assert.equal((await ai(s.boss)).missing, "Add your Claude API key in Set up"); // the owner too (E16)
   const gen = await s.post("/api/generate", { prompt: "x" }, s.amy);
-  assert.deepEqual([gen.status, (await gen.json()).error], [400, "Add your Claude API key in Profile → Connections"]);
+  assert.deepEqual([gen.status, (await gen.json()).error], [400, "Add your Claude API key in Set up"]);
   assert.equal((await s.post("/api/cmd?c=plan", {}, s.amy)).status, 400);
 
   assert.equal((await s.post("/api/settings", { provider: "openai", openaiModel: "gpt-5.4" }, s.amy)).status, 200);
-  assert.deepEqual([(await ai()).provider, (await ai()).models.openai, (await ai()).missing], ["openai", "gpt-5.4", "Add your OpenAI API key in Profile → Connections"]);
+  assert.deepEqual([(await ai()).provider, (await ai()).models.openai, (await ai()).missing], ["openai", "gpt-5.4", "Add your OpenAI API key in Set up"]);
   assert.equal((await ai(s.boss)).provider, "claude"); // the choice is Amy's only
   assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-ant-wrong-kind-of-key-abcdef" } }, s.amy)).status, 400);
   assert.equal((await s.post("/api/connections/keys", { values: { OPENAI_API_KEY: "sk-proj-amy-abcdefghijklmnopqrstuv" } }, s.amy)).status, 200);
@@ -586,7 +586,7 @@ test("users: run locally (npm run dashboard), Claude uses this computer's login,
   const env = await users.envFor(boss);
   assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "owner-login"); // the login stays
   assert.equal(needKey({ ...env, ANTHROPIC_API_KEY: undefined }, "claude"), null); // no key needed
-  assert.equal(needKey({ ...env, OPENAI_API_KEY: undefined }, "openai"), "Add your OpenAI API key in Profile → Connections"); // OpenAI still needs its key
+  assert.equal(needKey({ ...env, OPENAI_API_KEY: undefined }, "openai"), "Add your OpenAI API key in Set up"); // OpenAI still needs its key
   const c = claudeEnv(env);
   assert.deepEqual([c.ANTHROPIC_API_KEY, c.CLAUDE_CODE_OAUTH_TOKEN, c.SHORTS_LOCAL], [undefined, "owner-login", undefined]); // claude never sees the key
 
@@ -595,7 +595,7 @@ test("users: run locally (npm run dashboard), Claude uses this computer's login,
   const henv = await hosted.envFor(boss);
   assert.equal(henv.CLAUDE_CODE_OAUTH_TOKEN, undefined);
   assert.equal(claudeEnv(henv).ANTHROPIC_API_KEY, "sk-ant-api03-saved-owner-key-abcdefghij");
-  assert.equal(needKey({ ...henv, ANTHROPIC_API_KEY: undefined }, "claude"), "Add your Claude API key in Profile → Connections");
+  assert.equal(needKey({ ...henv, ANTHROPIC_API_KEY: undefined }, "claude"), "Add your Claude API key in Set up");
   assert.equal(claudeLoginHere({ SHORTS_LOCAL: "1", NODE_ENV: "production" }), false);
   assert.equal(claudeLoginHere({}), false);
 });

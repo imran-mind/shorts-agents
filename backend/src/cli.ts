@@ -601,7 +601,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         claudeLoginHere(process.env)
           ? "Claude: this computer's Claude login (running locally; the hosted site uses each user's own key)"
           : users
-          ? "Keys: each user's own, from Profile → Connections (MongoDB, encrypted); the owner's too"
+          ? "Keys: each user's own, from Set up (MongoDB, encrypted); the owner's too"
           : process.env.ANTHROPIC_API_KEY?.trim() ? "Claude: billed to ANTHROPIC_API_KEY" : "Claude: this computer's Claude login (set ANTHROPIC_API_KEY to bill an API key)",
       );
       return;
@@ -626,7 +626,8 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       // E17: one cheap call per saved key (this user's job env), one line each; never a key's value.
       const yt = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
       const { video, llm } = store.cfg();
-      const clones = Object.fromEntries(Object.entries(video.clones).map(([p, c]) => [p, c.id]));
+      // Issue #87: one clone per language; the check looks at the first one saved at each provider.
+      const clones = Object.fromEntries(Object.entries(video.clones).flatMap(([p, c]) => (Object.values(c ?? {})[0] ? [[p, Object.values(c ?? {})[0]!.id]] : [])));
       const checks = await checkKeys({
         env: process.env,
         provider: llm.provider,

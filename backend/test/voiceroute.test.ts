@@ -68,27 +68,37 @@ test("clone: the id is saved with the dates (never the audio), the state shows o
   const s = await setup(t);
   const r = await s.send("/api/voice/clone?provider=fish&consent=1&lang=hi-IN");
   assert.equal(r.status, 200);
-  assert.match((await s.error(r)).message ?? "", /cloned at Fish Audio: the next new video speaks with it/);
+  assert.match((await s.error(r)).message ?? "", /Your Hindi voice is cloned at Fish Audio: new Hindi and Hinglish videos speak with it/);
   const call = s.calls[0]!;
   assert.equal(call.url, "https://api.fish.audio/model");
   assert.equal(call.form!.get("texts"), cloneLanguage("hi-IN").paragraph); // the Hindi paragraph, in Devanagari, as the transcript
   assert.match(String(call.form!.get("title")), /^Shorts Agent · /);
   const saved = JSON.parse(readFileSync(join(s.root, "config.json"), "utf8")).video.clones;
-  assert.deepEqual(saved, { fish: { id: "fish-1", at: "2026-12-07T10:00:00.000Z", consentAt: "2026-12-07T10:00:00.000Z", language: "hi-IN" } });
+  assert.deepEqual(saved, { fish: { "hi-IN": { id: "fish-1", at: "2026-12-07T10:00:00.000Z", consentAt: "2026-12-07T10:00:00.000Z" } } });
   // No audio was written anywhere.
   const files = readdirSync(s.root, { recursive: true }).map(String);
   assert.ok(!files.some((f) => /\.(wav|webm|mp3)$/.test(f)), files.join(", "));
 
   const state = (await (await fetch(`${s.base}/api/state`)).json()) as { profile: { clones: Record<string, unknown>; cloneLanguages: CloneLanguageEntry[] } };
-  assert.deepEqual(state.profile.clones, { fish: { at: "2026-12-07T10:00:00.000Z", language: "hi-IN" } }); // the date and language, never the id
+  assert.deepEqual(state.profile.clones, { fish: { "hi-IN": { at: "2026-12-07T10:00:00.000Z" } } }); // the date by language, never the id
   assert.ok(!JSON.stringify(state).includes("fish-1"));
   assert.deepEqual(state.profile.cloneLanguages.map((l) => l.code), ["en-IN", "hi-IN"]);
   assert.equal(state.profile.cloneLanguages[1]!.paragraph, cloneLanguage("hi-IN").paragraph);
 
-  // Record again: a new voice, and the old one is deleted at Fish Audio.
+  // #87: an English clone is kept next to the Hindi one (nothing deleted).
   assert.equal((await s.send("/api/voice/clone?provider=fish&consent=1&lang=en-IN")).status, 200);
-  assert.deepEqual(s.calls.slice(1).map((c) => `${c.method} ${c.url}`), ["POST https://api.fish.audio/model", "DELETE https://api.fish.audio/model/fish-1"]);
-  assert.equal(s.store.cfg().video.clones.fish?.id, "fish-2");
+  assert.deepEqual(s.calls.slice(1).map((c) => `${c.method} ${c.url}`), ["POST https://api.fish.audio/model"]);
+  assert.deepEqual([s.store.cfg().video.clones.fish?.["hi-IN"]?.id, s.store.cfg().video.clones.fish?.["en-IN"]?.id], ["fish-1", "fish-2"]);
+  // Record Hindi again: a new Hindi voice, and only the old Hindi one is deleted at Fish Audio.
+  assert.equal((await s.send("/api/voice/clone?provider=fish&consent=1&lang=hi-IN")).status, 200);
+  assert.deepEqual(s.calls.slice(2).map((c) => `${c.method} ${c.url}`), ["POST https://api.fish.audio/model", "DELETE https://api.fish.audio/model/fish-1"]);
+  assert.deepEqual([s.store.cfg().video.clones.fish?.["hi-IN"]?.id, s.store.cfg().video.clones.fish?.["en-IN"]?.id], ["fish-3", "fish-2"]);
+  // Removing one language keeps the other.
+  const one = await s.send("/api/voice/remove?provider=fish&lang=hi-IN", "", "application/json");
+  assert.match((await s.error(one)).message ?? "", /Your Hindi cloned voice is deleted at Fish Audio/);
+  assert.equal(s.calls.at(-1)!.url, "https://api.fish.audio/model/fish-3");
+  assert.deepEqual(Object.keys(s.store.cfg().video.clones.fish ?? {}), ["en-IN"]);
+  assert.equal((await s.send("/api/voice/remove?provider=fish&lang=hinglish", "", "application/json")).status, 400);
 });
 
 test("clone: a provider failure is a 502 with advice, and nothing is saved", async (t) => {
@@ -104,7 +114,7 @@ test("remove: deletes the voice at the provider and forgets it; nothing to remov
   const s = await setup(t);
   await s.send("/api/voice/clone?provider=sarvam&consent=1&lang=hi-IN");
   assert.equal(s.calls[0]!.form!.get("language"), "hi-IN"); // S18.7: the language read in goes to Sarvam
-  assert.equal(s.store.cfg().video.clones.sarvam?.language, "hi-IN");
+  assert.ok(s.store.cfg().video.clones.sarvam?.["hi-IN"]);
   const r = await s.send("/api/voice/remove?provider=sarvam", "", "application/json");
   assert.equal(r.status, 200);
   assert.match((await s.error(r)).message ?? "", /deleted at Sarvam/);

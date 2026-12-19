@@ -78,6 +78,10 @@ audio:
             label: "Bulbul V4 Flash"
     # Where "Clone my voice" records to. Only providers listed here AND enabled above are offered.
     cloneProviders: [fish, sarvam]
+    # Issue #87: the languages a user can record their voice clone in (Audio settings → Narration language), in
+    # this order. Each has its own reading script (backend/src/lib/clonescripts.ts) and its own clone; Hindi and
+    # Hinglish videos speak with the Hindi clone, English videos with the English one. Remove one to stop offering it.
+    cloneLanguages: [en-IN, hi-IN]
   transcribe:
     # E32 (issue #16): Recording Studio turns the creator's own recording into word timings with OpenAI's Whisper
     # (the model that returns word timestamps), billed per minute of audio. Key: the site's OPENAI_API_KEY (platform)
@@ -221,7 +225,7 @@ ai:
 
 keys:
   # platform: every user runs on the site's own keys (the env vars named above), and nobody enters keys.
-  # own: each user saves their own keys in Profile → Connections (E16, "bring your own keys").
+  # own: each user saves their own keys in Set up (/dashboard/setup) (E16, "bring your own keys").
   mode: platform
 
 sections:
@@ -231,7 +235,7 @@ sections:
     # Profile: the YouTube card with the real connection state (connected / reconnect / connect).
     visible: true
   youtubeConnection:
-    # Connections → YouTube: the form for a user's own Google app (client ID, secret, API key).
+    # Set up → YouTube: the form for a user's own Google app (client ID, secret, API key).
     visible: false
   apiKeys:
     # Every "enter your own API key" box (AI keys, voice keys) and Check my keys.

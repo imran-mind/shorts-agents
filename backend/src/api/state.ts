@@ -15,7 +15,7 @@ import { captionStyleOptions, editStyleOptions, layoutOptions, LENGTH_PRESETS, R
 import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
 import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
-import { modelFor, resolve } from "../lib/features.ts";
+import { cloneLanguagesOn, modelFor, resolve } from "../lib/features.ts";
 import { claudeLoginHere } from "../lib/llm.ts";
 import { lastAutorun, liveLock, nextStart } from "../autorun.ts";
 
@@ -251,9 +251,12 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       sarvamVoice: cfg.video.sarvamVoice,
       sarvamHinglishVoice: cfg.video.sarvamHinglishVoice,
       sarvamVoices: SARVAM_VOICES,
-      cloneLanguages: CLONE_LANGUAGES,
+      cloneLanguages: CLONE_LANGUAGES.filter((l) => cloneLanguagesOn().includes(l.code)), // issue #87: as features.yml lists them
       cloneSeconds: { min: CLONE_MIN_SECONDS, max: CLONE_MAX_SECONDS },
-      clones: Object.fromEntries(Object.entries(cfg.video.clones).map(([p, c]) => [p, { at: c.at, language: c.language }])),
+      // Issue #87: each provider's clones by language, with only the date (never the provider's id).
+      clones: Object.fromEntries(
+        Object.entries(cfg.video.clones).map(([p, byLang]) => [p, Object.fromEntries(Object.entries(byLang ?? {}).map(([l, c]) => [l, { at: c!.at }]))]),
+      ),
       renderer: cfg.video.renderer,
       renderers: RENDERERS,
       layout: cfg.video.layout,

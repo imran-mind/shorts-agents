@@ -204,7 +204,7 @@ export function createUsers(deps: UsersDeps) {
     },
     /**
      * The environment a user's job runs with, the same rule for everyone, the owner included (E16): only the keys they
-     * saved in Profile → Connections (YouTube app, Claude, OpenAI, Telegram). The .env values of those, and Claude's
+     * saved in Set up (YouTube app, Claude, OpenAI, Telegram). The .env values of those, and Claude's
      * other sign-ins (this machine's login), are taken out; .env keeps the app's own settings (MongoDB, SMTP, voice…).
      * E19: a user with no YouTube app of their own gets the site's shared one (SHARED_YT_* → YT_*, SHORTS_YT_APP).
      */
@@ -295,8 +295,8 @@ export function createUsers(deps: UsersDeps) {
       }
       await deps.dir.setEnvImported(deps.ownerId, new Date(), [...done, ...todo]);
       return [
-        copied.length ? `Keys: copied your ${copied.join(", ")} from .env into MongoDB (edit them in Profile → Connections)` : "",
-        skipped.length ? `Keys: not copied, they don't look right: ${skipped.join(", ")} (add them in Profile → Connections)` : "",
+        copied.length ? `Keys: copied your ${copied.join(", ")} from .env into MongoDB (edit them in Set up)` : "",
+        skipped.length ? `Keys: not copied, they don't look right: ${skipped.join(", ")} (add them in Set up)` : "",
       ].filter(Boolean).join("\n");
     },
   };
