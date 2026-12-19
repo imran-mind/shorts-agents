@@ -1,7 +1,7 @@
 # The site's YouTube app (E19): set up, verify, raise the quota
 
 With a shared YouTube app, a user only presses **Connect YouTube** on Profile and signs in to Google. Let's Go Social
-then researches, uploads (only what they approve), reads stats and replies on their channel. Their own Google app
+then researches, uploads (only what they approve) and reads stats on their channel. Their own Google app
 stays possible under **Advanced**. These are the owner's steps; the code needs nothing more.
 
 ## 1. Put the app on the server
@@ -41,7 +41,7 @@ The YouTube scopes are *sensitive* (upload and manage), so Google reviews the ap
    - authorised domain `lets-gosocial.com`.
 3. **Data access**: the three scopes, with a reason for each:
    - `youtube.upload`: uploads the Shorts the user approved to their own channel.
-   - `youtube.force-ssl`: reads their channel and comments, and posts the replies they approve.
+   - `youtube.readonly`: shows which channel is connected (name, picture); the YouTube Analytics API needs it too.
    - `yt-analytics.readonly`: reads each video's day-3 results, so the next script learns from them.
 4. **A demo video** (unlisted on YouTube) showing:
    - signing in;

@@ -42,3 +42,11 @@ Owner decision: a lost or rebuilt VM must not disconnect every user, and a user'
 - [x] A job gets it still sealed in `SHORTS_YT_TOKEN` (`envFor`) and opens it only when it calls YouTube; no agent changes; a user's env never carries anyone else's (the parent's is removed).
 - [x] A `youtube-token.json` from before (or from the CLI's `login`) moves into MongoDB the first time the user's env is built, then the file is deleted: nobody reconnects. One sealed with another key is left alone.
 - [x] Disconnect (and a new Google app) revokes it at Google and removes it from MongoDB and the folder. Without `SECRETS_KEY` (login off, local) the file stays the place, as before.
+
+### S19.6 No comment replies, and a narrower YouTube permission
+Status: done (2026-12-19) · Depends on: S19.4
+Owner decision: comments are removed, so Google's verification no longer has to cover `youtube.force-ssl` ("edit and permanently delete your videos").
+- [x] The Comments page, Profile → Comments, the Replies step in the graph, `/api/reply`, the `replies` command, the tick's comment check and the "comment GUIDE" line in pinned comments are gone. The pinned comment itself stays (pasted by hand).
+- [x] Connect YouTube asks for `youtube.upload`, `youtube.readonly` and `yt-analytics.readonly` only. Channels connected before show "Reconnect YouTube".
+- [x] Profiles saved with the old `reply` settings still load.
+- [x] The privacy page says what is read, that comments are never read or posted, and that channel details and results go to the AI the user picks.

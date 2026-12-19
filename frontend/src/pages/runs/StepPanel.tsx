@@ -188,15 +188,6 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
     }
     case "remix":
       return (<><H>Remix hooks from our hits</H><List items={S.stores.hookBank.filter((x) => x.source === "OUR HIT")} empty="No hits yet.">{(x) => <><b>{x.type}</b> {x.hook}</>}</List></>);
-    case "reply":
-      return (
-        <>
-          <List items={S.replies.filter((x) => x.episode === r.episode)} empty="No comments drafted for this video.">
-            {(x) => <><span className="tag">{x.status}</span> <b>{x.author}</b>: {x.comment}{x.draft && <><br />→ {x.draft}</>}</>}
-          </List>
-          <p className="small">Post or skip them on <a href="/dashboard/comments">Comments</a>.</p>
-        </>
-      );
     default:
       return null;
   }

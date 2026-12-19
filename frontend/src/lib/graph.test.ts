@@ -20,7 +20,6 @@ test("statusOf: done, waiting for you, running only while a job runs, summaries"
     run: { date: "2026-12-04", done: ["research", "hooks", "strategy", "script"], current: "factcheck", failed: null, log: [], costUsd: 0, costs: [], episode: "e04", script: { slug: "x", title: "T", lines: ["a", "b"], words: 9 }, approval: { episode: "e04", version: 1, status: "asked", channel: "local", history: [] } },
     job: null,
     stores: { posted: [], hookBankCount: 2, contentMap: [], lessons: [], hookBank: [] },
-    replies: [],
     rules: { hit: 3, flop: 0.5, verdictDay: 3 },
   } as unknown as AppState;
   let { st, sub } = statusOf(S);

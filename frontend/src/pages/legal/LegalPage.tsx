@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { LegalPageId } from "../../lib/legal.ts";
 
-const UPDATED = "9 December 2026";
+const UPDATED = "19 December 2026";
 
 // Google's required links for an app that uses YouTube API Services (verification and the YouTube API audit).
 const YOUTUBE_TERMS = "https://www.youtube.com/t/terms";
@@ -41,15 +41,19 @@ function Privacy(): ReactNode {
       <ul>
         <li>
           <b>What we read:</b> your channel's name, handle, picture and subscriber count; your Shorts' titles and view counts (to learn what works on your
-          channel); each new video's results after 3 days (YouTube Analytics); and the comments on your videos (to draft replies).
+          channel); and your videos' results, such as views, likes, shares and how much of a video people watch (YouTube Analytics).
         </li>
         <li>
-          <b>What we do on your channel:</b> upload the videos you approve, with their thumbnail, and post the comment replies you approve. Nothing is published or
-          posted without your approval.
+          <b>What we do on your channel:</b> upload the videos you approve, with their thumbnail. Nothing is published without your approval. We never edit or
+          delete your videos, and we don't read or post comments.
         </li>
         <li>
           <b>What we keep:</b> the YouTube login token (so the service can work while you're away), your channel profile, and each video's results. We don't sell this
-          data or share it with anyone, and we don't use it for ads.
+          data or use it for ads.
+        </li>
+        <li>
+          <b>Who we share it with:</b> only the AI you pick (Anthropic's Claude, OpenAI or Google Gemini). It gets your channel's name and description, your Shorts' titles and
+          your videos' results, to choose topics and improve your next scripts.
         </li>
         <li>
           <b>Stop it any time:</b> press Disconnect on your Profile, or remove Let's Go Social's access in your <Out href={GOOGLE_PERMISSIONS}>Google account
@@ -63,7 +67,7 @@ function Privacy(): ReactNode {
       </p>
       <h2>What we send elsewhere</h2>
       <p>
-        To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude or OpenAI), the voice text to Google, Fish Audio or Sarvam (the
+        To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude, OpenAI or Google Gemini), the voice text to Google, Fish Audio or Sarvam (the
         voice you pick, with your own key), and your videos to your own YouTube channel and Telegram. Each of those services bills you on your own account and handles the data
         under its own privacy policy.
       </p>
@@ -75,7 +79,7 @@ function Privacy(): ReactNode {
         privacy policy.
       </p>
       <h2>What we don't do</h2>
-      <p>We don't sell your data, show ads, or share your email. We don't post to your channel or reply to comments without your approval.</p>
+      <p>We don't sell your data, show ads, or share your email. We don't post to your channel without your approval, and we don't read or post comments.</p>
       <h2>Deleting your account</h2>
       <p>
         Remove your keys any time in Profile → Connections, and disconnect YouTube in your Google account settings. To delete your account and everything

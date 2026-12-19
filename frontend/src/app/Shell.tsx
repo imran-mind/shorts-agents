@@ -18,7 +18,6 @@ const ICONS: Partial<Record<PageId, ReactNode>> = {
   runs: (<><circle cx="5" cy="6" r="2.5" /><circle cx="19" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M7.5 6h9M6.5 8l4 8M17.5 8l-4 8" /></>),
   drafts: (<><rect x="5" y="2.5" width="14" height="19" rx="3" /><path d="M10.5 9.5v5l4-2.5z" /></>),
   analytics: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
-  comments: <path d="M4 5h16v11H9l-5 4z" />,
   guide: <path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6zM8.5 12l2.5 2.5 4.5-5" />,
   studio: (<><rect x="9" y="2.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></>),
   // E35: the LinkedIn workspace
@@ -33,7 +32,7 @@ const WS_NAME: Record<Workspace, string> = { shorts: "Shorts & Reels", linkedin:
 /** E35: the LinkedIn workspace's menu (its phone tab bar shows the same four, then Switch). */
 const NAV_LI = ["li-calendar", "li-drafts", "li-profile", "li-rhythm"] as const;
 const SHORT_LI: Partial<Record<PageId, string>> = { "li-calendar": "Calendar", "li-drafts": "Drafts", "li-profile": "Profile", "li-rhythm": "Rhythm" };
-const NAV = ["profile", "create", "studio", "runs", "drafts", "analytics", "comments", "guide"] as const;
+const NAV = ["profile", "create", "studio", "runs", "drafts", "analytics", "guide"] as const;
 /** #17: the phone's bottom tab bar: the four most-used sections; the rest are under More. */
 const TABS = ["create", "runs", "drafts", "profile"] as const;
 const SHORT: Partial<Record<PageId, string>> = { create: "Create", runs: "Generation", drafts: "Drafts", profile: "Profile" };

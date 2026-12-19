@@ -27,7 +27,6 @@ export const NODES: GraphNode[] = [
   { id: "cover", x: 540, y: 360, t: "Cover + caption", ai: true, d: "Title, description, tags, pinned comment and the cover frame.", io: "Script → metadata + cover" },
   { id: "approval", x: 290, y: 360, t: "You approve", d: "Sent to your phone (or Video drafts) with Approve and Edit; waits for you.", io: "MP4 → your decision" },
   { id: "publish", x: 290, y: 600, t: "Post", d: "Schedules the upload, or makes an upload pack and a private copy until the API audit passes.", io: "MP4 + metadata → scheduled Short" },
-  { id: "reply", x: 540, y: 660, t: "Replies", ai: true, d: "Drafts comment replies in your voice. Nothing posts without you.", io: "Comments → reply drafts" },
   { id: "analytics", x: 790, y: 560, t: "Day-3 check", d: "Compares the video's views with your normal.", io: "Views → hit, normal or flop" },
   { id: "remix", x: 1040, y: 540, t: "Hit → remake", ai: true, d: "A hit gets 3 new hooks and a remix topic.", io: "Hit → hook bank + content map" },
   { id: "lesson", x: 1040, y: 660, t: "Flop → lesson", ai: true, d: "A flop gives one specific lesson for future scripts.", io: "Flop → lessons" },
@@ -45,7 +44,7 @@ export const EDGES: Edge[] = [
   e("factcheck", "script", { arc: true, label: "rewrite" }),
   e("hooks", "bank"), e("bank", "script", { loop: true }), e("map", "strategy", { loop: true }), e("lessons", "script", { loop: true }),
   e("factcheck", "style"), e("style", "video"), e("video", "framecheck"), e("framecheck", "cover"), e("cover", "approval"), e("approval", "publish"),
-  e("publish", "reply"), e("publish", "analytics", { label: "3 days" }), e("analytics", "remix", { label: "hit" }), e("analytics", "lesson", { label: "flop" }),
+  e("publish", "analytics", { label: "3 days" }), e("analytics", "remix", { label: "hit" }), e("analytics", "lesson", { label: "flop" }),
 ];
 export const GROUPS: [string, number, number, number, number][] = [
   ["Research and write", 20, 50, 1500, 250],
@@ -108,8 +107,6 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
     if (p.verdict.kind === "hit") st.remix = p.followedUp ? "done" : "running";
     if (p.verdict.kind === "flop") st.lesson = p.followedUp ? "done" : "running";
   }
-  const drafts = S.replies.filter((d) => d.episode === r.episode);
-  if (drafts.length) st.reply = "done";
   if (S.stores.hookBankCount) st.bank = "done";
   if (S.stores.contentMap.length) st.map = "done";
   if (S.stores.lessons.length) st.lessons = "done";
@@ -131,7 +128,6 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.publish) sub.publish = r.publish.mode === "pack" ? "upload pack" : "scheduled";
   if (p?.verdict) sub.analytics = p.verdict.kind + (p.verdict.multiple != null ? ` · ${p.verdict.multiple}×` : "");
   else if (p?.youtubeId) sub.analytics = `waiting for day ${S.rules.verdictDay}`;
-  if (drafts.length) sub.reply = `${drafts.filter((d) => d.status === "draft").length} drafts`;
   return { st, sub };
 }
 

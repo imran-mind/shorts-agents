@@ -102,16 +102,12 @@ test("profile sections: validated one at a time; other config keys kept", () => 
   assert.ok(ok({ section: "posting", values: { schedule: ["Fri 19:00", "Mon 07:30"], timezone: "Asia/Kolkata" } }));
   for (const bad of [{ schedule: [], timezone: "UTC" }, { schedule: ["Mon 7pm"], timezone: "UTC" }, { schedule: ["Mon 19:00", "Mon 19:00"], timezone: "UTC" }, { schedule: ["Mon 19:00"], timezone: "Mars/Base" }])
     assert.equal(ok({ section: "posting", values: bad }), false, JSON.stringify(bad));
-  assert.ok(ok({ section: "comments", values: { guideKeyword: "GUIDE", guideLink: "", voice: "Friendly." } }));
-  assert.equal(ok({ section: "comments", values: { guideKeyword: "two words", guideLink: "", voice: "x" } }), false);
-  assert.equal(ok({ section: "comments", values: { guideKeyword: "G", guideLink: "javascript:alert(1)", voice: "x" } }), false);
+  assert.equal(ok({ section: "comments", values: { guideKeyword: "GUIDE", guideLink: "", voice: "x" } }), false); // S19.6
   assert.equal(ok({ section: "secrets", values: {} }), false);
 
-  const raw: Record<string, unknown> = { channel: "old", language: "english", publish: { schedule: ["Mon 19:00"], timezone: "UTC", requireApproval: true }, reply: { autoPost: false, guideKeyword: "A", guideLink: "", voice: "v" } };
+  const raw: Record<string, unknown> = { channel: "old", language: "english", publish: { schedule: ["Mon 19:00"], timezone: "UTC", requireApproval: true } };
   applyProfile(raw, { section: "channel", values: channel });
   assert.deepEqual([raw.channel, raw.handle, raw.language], ["Imran", "@imran0404", "english"]);
   applyProfile(raw, { section: "posting", values: { schedule: ["Fri 19:00", "Mon 07:30", "Mon 19:00"], timezone: "Asia/Kolkata" } });
   assert.deepEqual(raw.publish, { schedule: ["Mon 07:30", "Mon 19:00", "Fri 19:00"], timezone: "Asia/Kolkata", requireApproval: true });
-  applyProfile(raw, { section: "comments", values: { guideKeyword: "GUIDE", guideLink: "https://example.com/g", voice: "Friendly." } });
-  assert.deepEqual(raw.reply, { autoPost: false, guideKeyword: "GUIDE", guideLink: "https://example.com/g", voice: "Friendly." });
 });

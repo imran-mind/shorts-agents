@@ -34,7 +34,7 @@ export function newUserConfig(base: Config, userId: string): Config {
   const c = structuredClone(base);
   Object.assign(c, { channel: "", handle: "", niche: "", description: "", audience: "" });
   c.research = { ...c.research, searches: [], channels: [] };
-  c.reply = { ...c.reply, guideLink: "" };
+  delete c.reply; // S19.6: unused; never the owner's
   // E18: a cloned voice is the owner's own voice: never copied. E21: a new user starts on the feature config's
   // defaults (voice provider and model, writer, video model), never the owner's choices; with no clone yet, Fish
   // speaks with the free Kokoro voice until they record their own.

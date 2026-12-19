@@ -73,12 +73,6 @@
     "auditPassed": false,
     "madeForKids": false
   },
-  "reply": {
-    "autoPost": false,
-    "guideKeyword": "GUIDE",
-    "guideLink": "https://www.youtube.com/@imranshaikh0404",
-    "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences."
-  },
   "analytics": {
     "checkAfterDays": [
       1,

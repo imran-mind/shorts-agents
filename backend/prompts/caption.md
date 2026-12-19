@@ -18,6 +18,6 @@ Write:
 - `description`: exactly 2 short lines separated by a line break. Line 1 teases the problem; line 2 hints that there's a twist without giving it away.
 - `hashtags`: {{hashtag_rule}}
 - `tags`: 8 to 12 search tags, lower case, no #.
-- `pinnedComment`: one or two friendly sentences that start a conversation (a question to viewers).{{guide_rule}}
+- `pinnedComment`: one or two friendly sentences that start a conversation (a question to viewers).
 - `coverLine`: the line number whose frame makes the best cover: a clear, striking visual that makes sense without sound. Not the last line.
 {{retry}}

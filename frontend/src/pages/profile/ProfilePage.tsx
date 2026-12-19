@@ -78,7 +78,7 @@ function YouTubeCard({ status, p, note }: { status: YouTubeStatus; p: Profile; n
     return (
       <section className="panel ytcard off" id="yt" aria-labelledby="yt-h" data-status="reconnect">
         <h2 id="yt-h">Reconnect YouTube</h2>
-        <p className="small">Google no longer accepts this channel's connection (it expired, was removed, or a permission is missing). Connect again to keep uploading, measuring and replying.</p>
+        <p className="small">Google no longer accepts this channel's connection (it expired, was removed, or a permission is missing). Connect again to keep uploading and measuring.</p>
         <a className="btn main" id="b-yt-connect" href="/api/youtube/connect">Reconnect YouTube</a>
         {msg && <p className={`small ${msg.cls}`} id="yt-msg" role="status">{msg.text}</p>}
       </section>
@@ -89,7 +89,7 @@ function YouTubeCard({ status, p, note }: { status: YouTubeStatus; p: Profile; n
         <p>
           <b>YouTube connected</b> {p.name && <>· {p.name}{p.handle && ` (${p.handle})`}</>}
         </p>
-        <Button id="b-yt-disconnect" onClick={(e) => !confirm("Disconnect YouTube? Uploads, analytics and replies stop until you connect again.") && e.preventDefault()} action={async () => {
+        <Button id="b-yt-disconnect" onClick={(e) => !confirm("Disconnect YouTube? Uploads and analytics stop until you connect again.") && e.preventDefault()} action={async () => {
           try {
             setMsg({ text: (await post<ApiMessage>("/api/youtube/disconnect")).message, cls: "ok" });
             await refresh();
@@ -116,7 +116,7 @@ const DAYS: Weekday[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const isBlank = (v: string | undefined) => !v || /^\[.*\]$/.test(v.trim()); // config placeholders like "[Your channel]"
 const Val = ({ v, ph }: { v: string; ph: string }) => (isBlank(v) ? <span className="blank">{ph}</span> : <>{v}</>);
 type Section = ProfileBody["section"];
-const SECTIONS: [Section, string, "channelProfile" | "posting" | "commentReplies"][] = [["channel", "Channel", "channelProfile"], ["posting", "Posting", "posting"], ["comments", "Comments", "commentReplies"]];
+const SECTIONS: [Section, string, "channelProfile" | "posting"][] = [["channel", "Channel", "channelProfile"], ["posting", "Posting", "posting"]];
 interface Slot {
   key: number;
   day: Weekday;
@@ -187,8 +187,7 @@ function SectionView({ sec, p }: { sec: Section; p: Profile }) {
         <div style={{ gridColumn: "1/-1" }}><dt>Description</dt><dd className="pdesc"><Val v={p.description} ph="What every video does" /></dd></div>
       </dl>
     );
-  if (sec === "posting")
-    return (
+  return (
       <>
         <dl className="facts">
           <div><dt>Slots</dt><dd>{p.slots.join(", ")}</dd></div>
@@ -196,13 +195,6 @@ function SectionView({ sec, p }: { sec: Section; p: Profile }) {
         </dl>
         <p className="small">One video per slot, after you approve it.</p>
       </>
-    );
-  return (
-    <dl className="facts">
-      <div><dt>Keyword</dt><dd>{p.keyword ? `“${p.keyword}” → your guide` : <span className="blank">Keyword for your guide</span>}</dd></div>
-      <div><dt>Guide link</dt><dd>{p.guideLink || <span className="blank">No link yet</span>}</dd></div>
-      <div style={{ gridColumn: "1/-1" }}><dt>Reply voice</dt><dd>{p.replyVoice}</dd></div>
-    </dl>
   );
 }
 
@@ -217,7 +209,7 @@ function Field({ id, label, value, max, onChange }: { id: string; label: string;
 
 /** The open form of one section. Its values live here, so a refresh never touches what's typed. */
 function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(message: string): void }) {
-  const [v, setV] = useState({ channel: p.name, handle: p.handle, niche: p.niche, audience: p.audience, description: p.description, timezone: p.timezone, guideKeyword: p.keyword, guideLink: p.guideLink, voice: p.replyVoice });
+  const [v, setV] = useState({ channel: p.name, handle: p.handle, niche: p.niche, audience: p.audience, description: p.description, timezone: p.timezone });
   const [slots, setSlots] = useState(() => toSlots(p.slots));
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -228,9 +220,7 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
   const body = (): ProfileBody =>
     sec === "channel"
       ? { section: "channel", values: { channel: v.channel, handle: v.handle, niche: v.niche, audience: v.audience, description: v.description } }
-      : sec === "posting"
-        ? { section: "posting", values: { schedule: slots.map((s) => `${s.day} ${s.time}`), timezone: v.timezone } }
-        : { section: "comments", values: { guideKeyword: v.guideKeyword, guideLink: v.guideLink, voice: v.voice } };
+      : { section: "posting", values: { schedule: slots.map((s) => `${s.day} ${s.time}`), timezone: v.timezone } };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -277,16 +267,6 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
           </button>
           <Field id="p-timezone" label="Time zone" value={v.timezone} max={60} onChange={set("timezone")} />
         </>
-      )}
-      {sec === "comments" && (
-        <div className="fgrid">
-          <Field id="p-keyword" label="Keyword" value={v.guideKeyword} max={30} onChange={set("guideKeyword")} />
-          <Field id="p-link" label="Guide link (https)" value={v.guideLink} max={300} onChange={set("guideLink")} />
-          <label className="wide" htmlFor="p-rvoice">
-            Reply voice
-            <textarea id="p-rvoice" rows={2} maxLength={300} value={v.voice} onChange={(e) => set("voice")(e.target.value)} />
-          </label>
-        </div>
       )}
       <div className="bar">
         <Button main type="submit" busy={saving}>Save</Button>
@@ -442,7 +422,7 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
 
 const CONN: [keyof Conn, string, string, string[]][] = [
   ["youtubeKey", "YouTube key", "Research: finds Shorts doing far better than usual.", ["YT_API_KEY"]],
-  ["youtubeLogin", "YouTube login", "Uploads, comments and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
+  ["youtubeLogin", "YouTube login", "Uploads and your channel's analytics.", ["YT_CLIENT_ID", "YT_CLIENT_SECRET"]],
   ["telegram", "Telegram", "Sends each video to your phone to Approve, Edit, Retry or Reject.", ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]],
 ];
 /** E16: the AI keys in .env (the owner's): shown like the others, under the AI choice. */

@@ -34,9 +34,9 @@ test("data folders: the owner keeps data/, others get data/users/<id>/; SHORTS_D
 
 test("a new user's config: empty profile, none of the owner's lists, their own archive folder", () => {
   const base = createStore(ROOT).cfg();
-  const c = newUserConfig(base, "u-abc");
+  const c = newUserConfig({ ...base, reply: { guideLink: "https://x.y" } }, "u-abc");
   assert.deepEqual([c.channel, c.handle, c.niche, c.description, c.audience], ["", "", "", "", ""]);
-  assert.deepEqual([c.research.searches, c.research.channels, c.reply.guideLink], [[], [], ""]);
+  assert.deepEqual([c.research.searches, c.research.channels, c.reply], [[], [], undefined]);
   assert.equal(c.archive.root, "../archive/users/u-abc");
   assert.equal(c.language, base.language); // app settings kept
   assert.equal(base.channel.length > 0, true); // the owner's config is untouched
@@ -103,12 +103,12 @@ test("one video at a time across users: a live lock in any user's folder counts"
 });
 
 test("applyChannel fills the profile from the channel; the user's own words stay", () => {
-  const raw: Record<string, unknown> = { channel: "", handle: "", description: "", reply: { guideLink: "" } };
+  const raw: Record<string, unknown> = { channel: "", handle: "", description: "" };
   applyChannel(raw, { id: "UC1", title: "My Channel", handle: "@mine", description: "About me", avatar: "https://yt3.ggpht.com/a.jpg", subscribers: 10, videoCount: 3 });
-  assert.deepEqual(raw, { channel: "My Channel", handle: "@mine", channelId: "UC1", avatar: "https://yt3.ggpht.com/a.jpg", description: "About me", reply: { guideLink: "https://www.youtube.com/@mine" } });
-  const mine: Record<string, unknown> = { channel: "x", handle: "@old", description: "Mine", avatar: "old", reply: { guideLink: "https://x.y" } };
+  assert.deepEqual(raw, { channel: "My Channel", handle: "@mine", channelId: "UC1", avatar: "https://yt3.ggpht.com/a.jpg", description: "About me" });
+  const mine: Record<string, unknown> = { channel: "x", handle: "@old", description: "Mine", avatar: "old" };
   applyChannel(mine, { id: "UC1", title: "T", handle: "", description: "theirs", avatar: null, subscribers: null, videoCount: 0 });
-  assert.deepEqual([mine.handle, mine.description, mine.avatar, (mine.reply as { guideLink: string }).guideLink], ["@old", "Mine", undefined, "https://x.y"]);
+  assert.deepEqual([mine.handle, mine.description, mine.avatar], ["@old", "Mine", undefined]);
   assert.equal(episodeOfFile("/v/out/e09-ai-tokens.mp4"), "e09");
   assert.equal(episodeOfFile("e10.jpg"), "e10");
   assert.equal(episodeOfFile("e1x.jpg"), "e1");
@@ -201,7 +201,7 @@ test("API, two users: each sees their own profile, runs and ideas; media, keys a
   assert.deepEqual(amyState.google, { own: { oauth: false, apiKey: false }, redirectUri: "http://127.0.0.1:4789/api/youtube/callback", shared: false, using: null });
   assert.equal(amyState.connections.telegram, false); // never the owner's bot
 
-  assert.equal((await s.post("/api/ideas", { date: "2026-12-10", text: "Amy's idea" }, s.amy)).status, 200);
+  assert.equal((await s.post("/api/ideas", { date: amyState.today, text: "Amy's idea" }, s.amy)).status, 200);
   assert.equal((await (await s.get("/api/state", s.amy)).json()).ideas.length, 1);
   assert.ok(!(await (await s.get("/api/state", s.boss)).json()).ideas.some((i: { text: string }) => i.text === "Amy's idea"));
   assert.ok(existsSync(join(s.r, "data", "users", me.userId, "ideas.json")));

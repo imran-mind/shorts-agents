@@ -251,9 +251,6 @@ sections:
   posting:
     # Profile → Posting: publishing times and time zone.
     visible: true
-  commentReplies:
-    # Profile → Comments (keyword, guide link, reply voice) and the Comments page's reply rules.
-    visible: true
   videoSettings:
     # Video settings: language, length, renderer.
     visible: true

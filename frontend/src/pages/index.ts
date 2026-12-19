@@ -3,7 +3,6 @@ import type { FC } from "react";
 import type { PageId } from "../app/router.ts";
 import { AdminPage } from "./admin/AdminPage.tsx";
 import { AnalyticsPage } from "./analytics/AnalyticsPage.tsx";
-import { CommentsPage } from "./comments/CommentsPage.tsx";
 import { CreatePage } from "./create/CreatePage.tsx";
 import { DraftsPage } from "./drafts/DraftsPage.tsx";
 import { HomePage } from "./home/HomePage.tsx";
@@ -32,7 +31,6 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   runs: RunsPage,
   drafts: DraftsPage,
   analytics: AnalyticsPage,
-  comments: CommentsPage,
   guide: GuidePage,
   studio: StudioPage,
   admin: AdminPage,

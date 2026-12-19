@@ -17,7 +17,6 @@ import * as framecheck from "./agents/framecheck.ts";
 import * as hello from "./agents/hello.ts";
 import * as hooks from "./agents/hooks.ts";
 import * as publish from "./agents/publish.ts";
-import * as replies from "./agents/replies.ts";
 import * as research from "./agents/research.ts";
 import * as script from "./agents/script.ts";
 import * as strategy from "./agents/strategy.ts";
@@ -37,7 +36,7 @@ import { quotaCommand } from "./quotacmd.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
-import { createComments, youtube } from "./lib/youtube.ts";
+import { youtube } from "./lib/youtube.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
@@ -105,7 +104,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
   run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--angle "text"] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
-  tick                       publish approved, replies, analytics (every 30 min)
+  tick                       publish approved, analytics (every 30 min)
   record --upload <id> [--lang en|hi|auto] [--name "t"] [--layout reel|desktop] [--style clean]  E32: a Recording Studio upload → a video over your own voice
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
   approve <eNN>              approve without Telegram
@@ -116,7 +115,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   unschedule                 remove it
   cleanup [--dry-run]        delete temp files, old contact sheets, voices of archived episodes (tick runs it weekly)
   db sync | db export        MongoDB (MONGODB_URI set): copy profile + every video in · write the profile back to config.json
-  replies | analytics | seed | login | telegram-id | check-keys | dashboard
+  analytics | seed | login | telegram-id | check-keys | dashboard
   quota list|set|reset|default  E24: the daily video quota per user (Admin → Users from the terminal)
   mail-test <email>          send a test email (SMTP_USER + SMTP_PASS in .env: the dashboard's login codes)`;
 
@@ -261,18 +260,6 @@ async function checkStats(): Promise<void> {
   lines.push(...(await feedback.followUp()));
   for (const line of lines) console.log(line);
   if (!lines.length) console.log("analytics: no stats due");
-}
-
-/** Reply drafts for new comments on my last 7 videos, and posting the ones I approved. */
-async function checkReplies(): Promise<void> {
-  const auth = createAuth({ clientId: process.env.YT_CLIENT_ID, clientSecret: process.env.YT_CLIENT_SECRET, dataDir: store.dataDir });
-  const loggedIn = !!process.env.YT_CLIENT_ID && !!process.env.YT_CLIENT_SECRET && auth.loggedIn();
-  const comments = loggedIn || youtube.hasKey() ? createComments({ apiKey: () => process.env.YT_API_KEY, accessToken: loggedIn ? () => auth.accessToken() : null }) : null;
-  const lines = await replies.draftReplies({ store, comments, ask, now: () => new Date() });
-  // Only drafts I approved are posted (or every draft when reply.autoPost is true); posting needs the login.
-  lines.push(...(await replies.postReplies({ store, comments: loggedIn ? comments : null, now: () => new Date() })));
-  for (const line of lines) console.log(line);
-  if (!lines.length) console.log("replies: nothing to check");
 }
 
 /** Tick resumes runs that are past the cover (or asked to retry), not published, and not rejected. */
@@ -502,11 +489,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       }
       // 4. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
-      // 5. Reply drafts for new comments.
-      await checkReplies();
-      // 6. Videos done a day ago (rejected, or on YouTube): their files and MongoDB entry are deleted (E15).
+      // 5. Videos done a day ago (rejected, or on YouTube): their files and MongoDB entry are deleted (E15).
       await expireVideos();
-      // 7. Weekly cleanup.
+      // 6. Weekly cleanup.
       const marker = join(store.dataDir, "cleanup.json");
       const lastCleanup = (readJSON(marker, {}) as { at?: string }).at;
       // The shared video folder is cleaned by the owner's tick only (E14).
@@ -532,9 +517,6 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       }
       return;
     }
-    case "replies":
-      await checkReplies();
-      return;
     case "analytics":
       await checkStats();
       return;
