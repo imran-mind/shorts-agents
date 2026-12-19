@@ -50,3 +50,10 @@ Owner decision: comments are removed, so Google's verification no longer has to 
 - [x] Connect YouTube asks for `youtube.upload`, `youtube.readonly` and `yt-analytics.readonly` only. Channels connected before show "Reconnect YouTube".
 - [x] Profiles saved with the old `reply` settings still load.
 - [x] The privacy page says what is read, that comments are never read or posted, and that channel details and results go to the AI the user picks.
+
+### S19.7 Connect YouTube for every user, and nobody else's picture
+Status: done (2026-12-19) · Depends on: S19.6
+Reported by the owner: a second account showed the owner's channel picture, and Connect YouTube asked for app keys.
+- [x] A new user no longer starts with the owner's channel picture and id; accounts that have them are cleaned when next opened. A channel the user connected themselves stays.
+- [x] `SHARED_YT_*` reach the server (a new version of the `shorts-env` secret), so Connect YouTube goes straight to Google.
+- [x] Half a saved Google app falls back to the site's. Without any app, a site that brings the keys says to tell the site owner.

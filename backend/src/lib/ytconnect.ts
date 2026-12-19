@@ -69,7 +69,7 @@ interface Pending {
 }
 
 export interface ConnectDeps {
-  env: { YT_CLIENT_ID?: string; YT_CLIENT_SECRET?: string; YT_REDIRECT_URL?: string };
+  env: { YT_CLIENT_ID?: string; YT_CLIENT_SECRET?: string; YT_REDIRECT_URL?: string; SHORTS_KEYS?: string };
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -99,6 +99,8 @@ export function createConnect(deps: ConnectDeps) {
     start(userId: string, dataDir: string, env: ConnectDeps["env"] = deps.env): string {
       const clientId = env.YT_CLIENT_ID?.trim() ?? "";
       const clientSecret = env.YT_CLIENT_SECRET?.trim() ?? "";
+      // S19.7: where the site brings the keys, a user can't add any: this is the site owner's to fix (SHARED_YT_*).
+      if ((!clientId || !clientSecret) && env.SHORTS_KEYS === "platform") throw new Error("Connecting YouTube isn't available right now: the site's YouTube app isn't set up. Please tell the site owner");
       if (!clientId || !clientSecret) throw new Error("Add your YouTube app keys (client ID and client secret) in Profile → Connections first");
       for (const [k, p] of pending) if (now() - p.at > 10 * 60_000) pending.delete(k); // links last 10 minutes
       const state = randomBytes(24).toString("base64url");

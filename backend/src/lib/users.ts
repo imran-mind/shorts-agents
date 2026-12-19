@@ -33,6 +33,9 @@ export { dataDirFromEnv } from "./store.ts";
 export function newUserConfig(base: Config, userId: string): Config {
   const c = structuredClone(base);
   Object.assign(c, { channel: "", handle: "", niche: "", description: "", audience: "" });
+  // S19.7: the picture and id of the owner's channel are the owner's too.
+  delete c.avatar;
+  delete c.channelId;
   c.research = { ...c.research, searches: [], channels: [] };
   delete c.reply; // S19.6: unused; never the owner's
   // E18: a cloned voice is the owner's own voice: never copied. E21: a new user starts on the feature config's
@@ -56,6 +59,13 @@ export function newUserConfig(base: Config, userId: string): Config {
   c.archive = { ...c.archive, root: `${c.archive.root.replace(/[/\\]+$/, "")}/users/${userId}` };
   return c;
 }
+
+/**
+ * S19.7: accounts made before new users stopped getting the owner's channel picture and id: true when this profile
+ * still carries them (no channel of its own, or the owner's id without a YouTube connection).
+ */
+export const hasBorrowedChannel = (c: Config, owner: Config, connected: boolean): boolean =>
+  !connected && !!(c.avatar || c.channelId) && (!c.channel.trim() || (!!c.channelId && c.channelId === owner.channelId));
 
 /** Profile, settings, keys and videos of every user (MongoDB, or memory in tests and the e2e fixture). */
 export interface UserDirectory {
@@ -144,6 +154,10 @@ export function createUsers(deps: UsersDeps) {
     if (!config) {
       config = newUserConfig(deps.ownerStore.cfg(), userId);
       await deps.dir.saveConfig(userId, config);
+    } else if (hasBorrowedChannel(config, deps.ownerStore.cfg(), !!(await deps.dir.secrets(userId))[TOKEN_SECRET])) {
+      delete config.avatar;
+      delete config.channelId;
+      await deps.dir.saveConfig(userId, config);
     }
     s.attach({
       info: { ...deps.dir.info, user: userId },
@@ -218,7 +232,7 @@ export function createUsers(deps: UsersDeps) {
         for (const n of providerKeyNames()) if (deps.env[n]?.trim()) env[n] = deps.env[n]!.trim();
       }
       // E19: no YouTube app of their own → the site's shared one (the OAuth pair together; the API key on its own).
-      if (!env.YT_CLIENT_ID && !env.YT_CLIENT_SECRET && hasSharedYouTube(deps.env)) {
+      if (!(env.YT_CLIENT_ID && env.YT_CLIENT_SECRET) && hasSharedYouTube(deps.env)) {
         env.YT_CLIENT_ID = deps.env.SHARED_YT_CLIENT_ID!.trim();
         env.YT_CLIENT_SECRET = deps.env.SHARED_YT_CLIENT_SECRET!.trim();
         env.SHORTS_YT_APP = "shared";

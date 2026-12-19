@@ -10,7 +10,7 @@ import { createAuth as createYtAuth, loadToken, SCOPES, TOKEN_ENV, TOKEN_SECRET,
 import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
 import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
-import { allDataDirs, busyJobs, createUsers, memoryDirectory, newUserConfig, userDataDir } from "../src/lib/users.ts";
+import { allDataDirs, busyJobs, createUsers, hasBorrowedChannel, memoryDirectory, newUserConfig, userDataDir } from "../src/lib/users.ts";
 import { createConnect, myChannel } from "../src/lib/ytconnect.ts";
 
 const KEY = "k".repeat(40);
@@ -144,7 +144,40 @@ test("Connect YouTube: start gives Google's URL; finish checks state, saves the 
   await c.disconnect({ userId: "u-a", dataDir });
   assert.ok(!existsSync(tokenPath(dataDir)));
   assert.throws(() => createConnect({ env: {} }).start("u-a", dataDir), /client ID and client secret/);
+  // S19.7: where the site brings the keys, the user isn't sent to add their own.
+  assert.throws(() => createConnect({ env: {} }).start("u-a", dataDir, { SHORTS_KEYS: "platform" }), /tell the site owner/);
   assert.equal(await myChannel("t", (async () => Response.json({ items: [] })) as unknown as typeof fetch), null);
+});
+
+test("S19.7: the owner's channel picture and id never reach another user; accounts that have them are cleaned once", async (t) => {
+  const r = root(t);
+  const ownerStore = createStore(r);
+  await ownerStore.updateConfig((raw) => Object.assign(raw, { avatar: "https://yt3.ggpht.com/owner.jpg", channelId: "UCowner" }));
+  const base = ownerStore.cfg();
+  const fresh = newUserConfig(base, "u-new");
+  assert.deepEqual([fresh.avatar, fresh.channelId], [undefined, undefined]);
+  assert.equal(base.channelId, "UCowner");
+
+  const old = { ...fresh, avatar: base.avatar, channelId: base.channelId };
+  const dir = memoryDirectory("owner", "boss@example.com");
+  await dir.saveConfig("u-old", old);
+  await dir.saveConfig("u-mine", { ...old, channel: "Mine", handle: "@mine", avatar: "https://yt3.ggpht.com/mine.jpg", channelId: "UCmine" });
+  const users = createUsers({ root: r, dir, ownerId: "owner", ownerStore, env: {} });
+  const cleaned = (await users.forId("u-old")).store.cfg();
+  assert.deepEqual([cleaned.avatar, cleaned.channelId], [undefined, undefined]);
+  assert.equal((await dir.loadConfig("u-old"))?.avatar, undefined); // saved, not only shown
+  assert.equal((await users.forId("u-mine")).store.cfg().channelId, "UCmine"); // their own channel stays
+  assert.equal(hasBorrowedChannel({ ...old, channel: "Same channel" }, base, true), false); // really connected to it
+});
+
+test("S19.7: half a Google app saved (an id without its secret) falls back to the site's app", async (t) => {
+  const r = root(t);
+  const env = { SECRETS_KEY: KEY, SHARED_YT_CLIENT_ID: "site-id", SHARED_YT_CLIENT_SECRET: "site-secret" };
+  const users = createUsers({ root: r, dir: memoryDirectory("owner", "boss@example.com"), ownerId: "owner", ownerStore: createStore(r), env });
+  const amy = await users.forEmail("amy@example.com");
+  await users.saveSecret(amy.userId, "YT_CLIENT_ID", "half");
+  const e = await users.envFor(amy);
+  assert.deepEqual([e.YT_CLIENT_ID, e.YT_CLIENT_SECRET, e.SHORTS_YT_APP], ["site-id", "site-secret", "shared"]);
 });
 
 // ---------- Two users through the API ----------
