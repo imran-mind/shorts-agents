@@ -64,7 +64,8 @@ import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock,
 import { validDate } from "./lib/ideas.ts";
 import { GADGET_TEMPLATE, gadgetInputSchema } from "./lib/gadget.ts";
 
-const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"];
+// #92: no script review stop (the `review` step is gone): the creator approves the finished video.
+const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 /** E32 (issue #16): a Recording Studio video: the creator's own words and voice, so no writing steps. */
 const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "publish"];
@@ -161,9 +162,8 @@ function runId(args: string[]): string {
   if (isNew) {
     checkDailyLimit();
     stampStart(id, template);
-    // E28: a video started here (Create or the CLI) waits for the creator's script review when it's on.
+    // #92: no script review: the creator approves the finished video.
     const started = store.runState(id);
-    started.reviewScript = store.cfg().review.script;
     // E37 (issue #84): the run keeps the voice and writer it starts with (the owner's override, else the user's own),
     // so a later override or change applies to new videos only, and a resumed video keeps its own.
     const view = store.cfg();

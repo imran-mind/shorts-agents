@@ -283,9 +283,9 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 // E21: + the Claude model that builds the video (only the enabled ones are offered).
 // E22: + the default layout of new videos (cards with a phone or monitor frame).
 // E31: + the editing style and the caption style ("" in the form = the editing style's own captions, null on the API).
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout" | "reviewScript" | "editStyle">> & { captionStyle: string };
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout" | "editStyle">> & { captionStyle: string };
 const settingsOf = (p: Profile, videoModel: string): Settings => ({
-  language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout, reviewScript: p.reviewScript,
+  language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout,
   editStyle: p.editStyle, captionStyle: p.captionStyle ?? "",
 });
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
@@ -394,17 +394,6 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
                 </div>
               )}
             </>
-          )}
-          {visible("videoSettings") && (
-            <div style={{ gridColumn: "1/-1" }}>
-              <dt><label htmlFor="set-review">Review the script</label></dt>
-              <dd>
-                <label className="check">
-                  <input type="checkbox" id="set-review" data-setting="reviewScript" checked={cur.reviewScript} onChange={(e) => pick("reviewScript", e.target.checked)} />{" "}
-                  Show me the script to edit and approve before the video is made (videos you start; scheduled ones go straight on)
-                </label>
-              </dd>
-            </div>
           )}
           {visible("videoSettings") && <div style={{ gridColumn: "1/-1" }}><dt>Format</dt><dd id="p-format">{p.format}</dd></div>}
         </dl>

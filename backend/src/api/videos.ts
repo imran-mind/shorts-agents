@@ -19,7 +19,7 @@ export const makingOf = (run: object): readonly string[] =>
   (run as { recording?: unknown }).recording ? RECORD_MAKING : (run as { gadget?: unknown }).gadget ? GADGET_MAKING : MAKING;
 
 /** The steps that make a video, in order (publish and approval come after: a made video is "completed"). */
-export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style", "video", "framecheck", "cover"] as const;
+export const MAKING = ["research", "hooks", "strategy", "script", "factcheck", "safety", "style", "video", "framecheck", "cover"] as const; // #92: no review
 /** E32 (issue #16): a Recording Studio video's making steps (the creator's own words: no writing steps). */
 export const RECORD_MAKING = ["transcribe", "video", "framecheck", "cover"] as const;
 /** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator first. */

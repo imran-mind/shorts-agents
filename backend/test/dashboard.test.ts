@@ -373,7 +373,7 @@ test("retry (E33, issue #45): preview, resume reuses finished steps, redo from a
   const voiceFile = join(s.store.dataDir, "voice-check.bin");
   writeFileSync(voiceFile, "voice");
   Object.assign(run, {
-    done: ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"],
+    done: ["research", "hooks", "strategy", "script", "factcheck", "safety", "style"],
     failed: "video",
     costs: [{ step: "video", usd: 0.2, ms: 1000 }],
     checkpoints: { style: { status: "ok", attempts: 1, startedAt: "x", finishedAt: "x", ms: 1, costUsd: 0, fingerprint: "f", files: [{ path: voiceFile, size: 5, sha256: "" }] } },
@@ -382,7 +382,7 @@ test("retry (E33, issue #45): preview, resume reuses finished steps, redo from a
   const plan = async (q: string) => (await (await fetch(`${s.base}/api/retry/plan?run=${id}${q}`)).json()) as Record<string, unknown>;
   const p = await plan("");
   assert.deepEqual([p.from, p.fromLabel, p.legacy], ["video", "Video", false]);
-  assert.deepEqual(p.reused, ["Research", "Hooks", "Topic", "Script", "Fact check", "Safety check", "Script review", "Style"]);
+  assert.deepEqual(p.reused, ["Research", "Hooks", "Topic", "Script", "Fact check", "Safety check", "Style"]);
   assert.deepEqual(p.rerun, ["Video", "Render", "Cover"]);
   assert.equal(p.estimateUsd as number >= 0.2, true);
 
@@ -393,7 +393,7 @@ test("retry (E33, issue #45): preview, resume reuses finished steps, redo from a
 
   // Redo from a finished step; a step that isn't finished can't be picked.
   assert.equal((await fetch(`${s.base}/api/retry/plan?run=${id}&mode=from&step=cover`)).status, 400);
-  assert.deepEqual((await plan("&mode=from&step=script")).rerun, ["Script", "Fact check", "Safety check", "Script review", "Style", "Video", "Render", "Cover"]);
+  assert.deepEqual((await plan("&mode=from&step=script")).rerun, ["Script", "Fact check", "Safety check", "Style", "Video", "Render", "Cover"]);
   assert.equal((await plan("&mode=restart")).from, "research");
 
   const r = await fetch(`${s.base}/api/retry?run=${id}&mode=from&step=script`, { method: "POST", headers: H });
