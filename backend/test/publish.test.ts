@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { packText, videoLink, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
+import { packText, privateDue, retryPrivate, videoLink, recordPosted, run, youtubeIdFrom, type Meta, type PublishDeps, type PublishState } from "../src/agents/publish.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import { markMade } from "../src/agents/strategy.ts";
 import type { Telegram } from "../src/lib/telegram.ts";
@@ -228,11 +228,47 @@ test("before the audit: no login keeps the pack and says how to get the private 
   await run(s.state, s.deps);
   assert.equal((s.state.publish as PublishState).mode, "pack");
   assert.equal(s.state.draft, undefined);
-  assert.match(s.state.log.join("\n"), /no YouTube login, so no private copy on YouTube \(run `login`\)/);
+  assert.match(s.state.log.join("\n"), /no YouTube login, so no private copy on YouTube yet: press Connect YouTube/);
 
   const s2 = setup(t);
   const broken = { upload: async () => { throw new Error("quota exceeded"); }, setThumbnail: async () => {} } as never;
   await run(s2.state, { ...s2.deps, uploader: () => broken });
   assert.equal((s2.state.publish as PublishState).mode, "pack");
   assert.match(s2.state.log.join("\n"), /private upload failed \(quota exceeded\); retry with `draft e03`/);
+});
+
+test("S19.8: the tick uploads an approved video whose private copy was skipped, once; failures stop after 3 tries", async (t) => {
+  const s = setup(t);
+  await run(s.state, s.deps); // not connected
+  s.state.done.push("publish");
+  await retryPrivate([s.state], s.deps); // still not connected: not a try
+  assert.equal(s.state.privateTry, undefined);
+  const yt = fakeYouTube();
+  await retryPrivate([s.state], { ...s.deps, uploader: () => yt.uploader });
+  assert.equal((s.store.runState("2026-12-04").draft as { youtubeId: string }).youtubeId, "abcDEF12345"); // saved
+  const calls = yt.calls.length;
+  await retryPrivate([s.state], { ...s.deps, uploader: () => yt.uploader, now: () => new Date(NOW.getTime() + 3_600_000) });
+  assert.equal(yt.calls.length, calls);
+
+  const s2 = setup(t);
+  await run(s2.state, s2.deps);
+  s2.state.done.push("publish");
+  let tries = 0;
+  const broken = { upload: async () => { tries++; throw new Error("quota exceeded"); }, setThumbnail: async () => {} } as never;
+  await retryPrivate([s2.state], { ...s2.deps, uploader: () => broken });
+  await retryPrivate([s2.state], { ...s2.deps, uploader: () => broken }); // too soon after the last try
+  assert.equal(tries, 1);
+  for (let i = 1; i < 6; i++) await retryPrivate([s2.state], { ...s2.deps, uploader: () => broken, now: () => new Date(NOW.getTime() + i * 1_800_000) });
+  assert.equal(tries, 3);
+});
+
+test("S19.8: never uploads what isn't approved, isn't published yet, or was uploaded by hand", async (t) => {
+  const s = setup(t);
+  await run(s.state, s.deps);
+  assert.equal(privateDue(s.state, [], NOW), false); // publish not finished
+  s.state.done.push("publish");
+  assert.equal(privateDue(s.state, [], NOW), true);
+  assert.equal(privateDue(s.state, [{ ...s.store.posted.get()[0]!, youtubeId: "abcDEF12345" }], NOW), false);
+  s.state.approval = { ...(s.state.approval as object), status: "rejected" };
+  assert.equal(privateDue(s.state, [], NOW), false);
 });

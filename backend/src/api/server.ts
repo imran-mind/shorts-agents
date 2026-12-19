@@ -584,7 +584,9 @@ export function createDashboard(deps: ServerDeps): Server {
     mkdirSync(logDir, { recursive: true });
     const log = join(logDir, `dashboard-${cmd}.log`);
     writeFileSync(log, ""); // each job starts a fresh log, so the terminal shows only this job
-    const child = spawnCli(args, log, c.env);
+    // S19.8: a user's tick is only theirs. Without SHORTS_TICK_ONE it went through every user, from an env that no longer
+    // has the site's shared YouTube app, so an approved video was never uploaded ("no YouTube login").
+    const child = spawnCli(args, log, cmd === "tick" && deps.users ? { ...c.env, SHORTS_TICK_ONE: "1" } : c.env);
     jobs.set(c.userId, { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) });
     const end = (code: number | null) => {
       lasts.set(c.userId, { cmd, code, ended: now().toISOString(), log });

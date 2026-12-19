@@ -198,7 +198,7 @@ export async function run(state: Run, deps: PublishDeps = defaultDeps()): Promis
 /** Before the audit: the approved video also goes to YouTube as a private video (no publish time), so it's there to check and to publish by hand. */
 async function privateCopy(state: Run, deps: PublishDeps, id: string, uploader: Uploader | null): Promise<void> {
   if (!uploader) {
-    state.note("publish: no YouTube login, so no private copy on YouTube (run `login`)");
+    state.note("publish: no YouTube login, so no private copy on YouTube yet: press Connect YouTube (Profile) and the next tick uploads it");
     return;
   }
   const had = (state.draft as { youtubeId?: string } | undefined)?.youtubeId;
@@ -213,6 +213,32 @@ async function privateCopy(state: Run, deps: PublishDeps, id: string, uploader: 
   state.note(`publish: uploaded ${id} as a private video ${yt}`);
   const tg = deps.tg();
   if (tg.configured()) await tg.notify(`${id} is on YouTube as a private video: https://studio.youtube.com/video/${yt}/edit`).catch(() => {});
+}
+
+/** S19.8: how often the tick tries a missing private upload again, and the wait between tries (no two at once). */
+export const PRIVATE_TRIES = 3;
+const PRIVATE_WAIT_MS = 10 * 60_000;
+
+/** Whether an approved, published-as-a-pack run still lacks its private copy on YouTube and may be tried again. */
+export function privateDue(run: Run, posted: Posted, now: Date): boolean {
+  if (approvalOf(run)?.status !== "approved" || !run.done.includes("publish") || run.expired) return false;
+  if ((run.publish as PublishState | undefined)?.mode !== "pack" || (run.draft as { youtubeId?: string } | undefined)?.youtubeId) return false;
+  if (posted.find((p) => p.episode === run.episode)?.youtubeId) return false; // uploaded by hand
+  const t = run.privateTry as { n: number; at: string } | undefined;
+  return !t || (t.n < PRIVATE_TRIES && now.getTime() - Date.parse(t.at) >= PRIVATE_WAIT_MS);
+}
+
+/** S19.8: the tick uploads an approved video whose private copy was skipped (YouTube not connected then) or failed. */
+export async function retryPrivate(runs: Run[], deps: PublishDeps = defaultDeps()): Promise<void> {
+  for (const run of runs) {
+    if (!privateDue(run, deps.store.posted.get(), deps.now())) continue;
+    const uploader = deps.uploader();
+    if (!uploader) return; // still not connected: not a try
+    run.privateTry = { n: ((run.privateTry as { n: number } | undefined)?.n ?? 0) + 1, at: deps.now().toISOString() };
+    run.save(); // before the upload, so another tick doesn't upload it too
+    await privateCopy(run, deps, String(run.episode), uploader);
+    run.save();
+  }
 }
 
 /** A YouTube video ID from an ID or any youtube.com / youtu.be link (Shorts links too). */
