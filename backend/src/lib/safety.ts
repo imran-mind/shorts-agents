@@ -187,7 +187,7 @@ export function safetyOf(i: SafetyInput): { verdict: Verdict; factors: Factor[] 
   f.push(
     i.reviewed
       ? { id: "review", level: "ok", text: i.editedPct > 0 ? `You reviewed the script and changed ${i.editedPct}%` : "You reviewed the script" }
-      : { id: "review", level: "warn", text: "The script wasn't reviewed before the video", fix: "Keep “Review the script before the video” on in Video settings." },
+      : { id: "review", level: "ok", text: "You approve the finished video before it's posted" },
   );
 
   const c = i.classification;

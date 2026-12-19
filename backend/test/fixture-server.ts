@@ -139,7 +139,7 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
       factors: [
         { id: "originality", level: "ok", text: "Original: unlike your recent videos (12/100)" },
         { id: "angle", level: "ok", text: "Built around your own angle" },
-        { id: "review", level: "warn", text: "The script wasn't reviewed before the video", fix: "Keep “Review the script before the video” on in Video settings." },
+        { id: "review", level: "ok", text: "You approve the finished video before it's posted" },
         { id: "clickbait", level: "warn", text: "The title may read as clickbait", fix: "Make sure the video delivers exactly what the title promises." },
         { id: "disclosure", level: "ok", text: "AI disclosure will be applied" },
       ],

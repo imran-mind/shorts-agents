@@ -20,7 +20,7 @@ Status: done (2026-12-10) · Depends on: S28.1
 ### S28.3 The creator's angle and script review
 Status: done (2026-12-10) · Depends on: S28.2
 - [x] Create → "Your angle" (≤ 600 characters, `run --angle`): the script is built around it.
-- [x] Video settings → "Review the script" (`review.script`, on by default): a video started from Create or the CLI stops after the safety step (`review`) and waits; scheduled videos go on.
+- [x] Video settings → "Review the script" (`review.script`, on by default): a video started from Create or the CLI stops after the safety step (`review`) and waits; scheduled videos go on. **Removed by S39.2 (issue #92, 2026-12-19):** no video stops for its script now; the creator approves the finished video.
 - [x] Video generation → the script step: edit any line, then Approve (`POST /api/review?run=`); changed lines are fact-checked and safety-checked again; an unchanged script is rescored in code. Your videos shows it as "Waiting for your script review" with Review script.
 
 ### S28.4 Disclosure and disclaimers

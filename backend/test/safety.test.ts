@@ -7,7 +7,6 @@ import { test, type TestContext } from "node:test";
 import { aiUseOf, pastVideos, run as safetyStep, type SafetyDeps } from "../src/agents/safety.ts";
 import { reviewOf, run as reviewStep } from "../src/agents/review.ts";
 import type { ask } from "../src/lib/llm.ts";
-import { Paused } from "../src/pipeline.ts";
 import {
   DISCLAIMER, channelHealth, disclosureFor, disclosureLine, disclosureOfRun, editedPct, rescore, safetyOf, safetyView, scriptSimilarity,
   similarityTo, titlePattern, type Classification, type SafetyInput,
@@ -52,7 +51,8 @@ const base: SafetyInput = {
 test("safetyOf: safe, review (2 warnings), high (any risk)", () => {
   assert.equal(safetyOf(base).verdict, "safe");
   assert.equal(safetyOf({ ...base, angle: false }).verdict, "safe"); // one warning
-  assert.equal(safetyOf({ ...base, angle: false, reviewed: false }).verdict, "review");
+  assert.equal(safetyOf({ ...base, angle: false, reviewed: false }).verdict, "safe"); // #92: no script review is no warning
+  assert.equal(safetyOf({ ...base, angle: false, classification: { ...none, clickbait: true } }).verdict, "review");
   assert.equal(safetyOf({ ...base, similarity: { ...base.similarity, score: 85, closest: { runId: "r", title: "T", score: 85 } } }).verdict, "high");
   const advice = safetyOf({ ...base, classification: { ...none, sensitive: "financial", givesAdvice: true } });
   assert.equal(advice.verdict, "high");
@@ -80,9 +80,9 @@ test("editedPct and rescore after a review", () => {
   assert.equal(editedPct(["a", "b", "c", "d"], ["a", "B", "c", "d"]), 25);
   assert.equal(editedPct(["a"], ["a", "b"]), 50);
   assert.equal(editedPct([], []), 0);
-  const saved = { ...safetyOf({ ...base, angle: false, reviewed: false }), similarity: base.similarity, classification: none, disclosure: base.disclosure, ai: aiUseOf(cfg()), at: "x" };
+  const saved = { ...safetyOf({ ...base, angle: false, reviewed: false, classification: { ...none, clickbait: true } }), similarity: base.similarity, classification: { ...none, clickbait: true }, disclosure: base.disclosure, ai: aiUseOf(cfg()), at: "x" };
   assert.equal(saved.verdict, "review");
-  const after = rescore(saved, { angle: false, reviewed: true, editedPct: 0 });
+  const after = rescore(saved, { angle: true, reviewed: true, editedPct: 0 });
   assert.equal(after.verdict, "safe");
   assert.equal(after.ai, saved.ai);
   assert.equal(safetyView({ safety: after })?.verdict, "safe");
@@ -146,14 +146,16 @@ test("the safety step saves the verdict, similarity and disclosure", async (t) =
   assert.match(state.log.at(-1) ?? "", /safety: High risk \(similarity 100\/100, financial topic; disclosure on\)/);
 });
 
-test("the review step: waits when asked to, goes on when approved or turned off", async (t) => {
+test("the review step (#92): never pauses; a run still waiting goes on", async (t) => {
   const s = setup(t);
   const state = s.store.runState("2026-12-03");
-  await reviewStep(state); // scheduled (no reviewScript): goes on
+  await reviewStep(state);
   assert.match(state.log.at(-1) ?? "", /review: skipped/);
   state.reviewScript = true;
-  await assert.rejects(() => reviewStep(state), Paused);
-  assert.equal(reviewOf(state)?.status, "waiting");
+  await reviewStep(state); // no stop even when an older setting asked for one
+  state.review = { status: "waiting", at: "x", editedPct: 0 };
+  await reviewStep(state);
+  assert.notEqual(reviewOf(state)?.status, "waiting");
   state.review = { status: "approved", at: "x", editedPct: 30 };
   await reviewStep(state);
   assert.match(state.log.at(-1) ?? "", /approved by you \(30% changed\)/);

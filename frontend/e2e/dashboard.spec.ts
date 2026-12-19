@@ -318,7 +318,7 @@ test("create videos: Generate with a prompt starts a run and opens Video generat
   await page.locator("#gen-prompt").fill("What is an AI model, in layman's terms");
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/generate"));
   await page.getByRole("button", { name: "Generate video" }).click();
-  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms", layout: "reel" }); // E22: the default layout goes with it
+  expect((await sent).postDataJSON()).toEqual({ prompt: "What is an AI model, in layman's terms" }); // #91: the saved Video settings decide the rest
   await expect(page).toHaveURL(/\/dashboard\/runs$/);
   await expect(page.locator("#crumbs")).toContainText("Video generation");
   // The fake run ends after half a second; then Generate is free again.
@@ -551,12 +551,12 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
   await expect(page.locator("#set-msg")).toContainText("Saved");
   await expect(page.locator("#p-format")).toContainText("explainer video, 16:9");
 
-  // Create starts from that default; this video can be a reel anyway, and the layout goes with the request.
+  // #91: Make a video now has no Layout, Write with or Template pickers: the video uses the saved settings.
   await page.goto("/dashboard/create");
-  const toggle = page.getByRole("radiogroup", { name: "Layout of this video" });
-  await expect(toggle.locator('[data-layout="desktop"]')).toHaveAttribute("aria-checked", "true");
-  await toggle.locator('[data-layout="reel"]').click();
-  await expect(toggle.locator('[data-layout="reel"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radiogroup", { name: "Layout of this video" })).toHaveCount(0);
+  await expect(page.locator("#gen-writer")).toHaveCount(0);
+  await expect(page.locator("#gen-tpl-change")).toHaveCount(0);
+  await expect(page.locator("#gen-settings")).toContainText("Uses your Video settings");
   let sent: unknown = null;
   await page.route("**/api/generate", async (route) => {
     sent = route.request().postDataJSON();
@@ -565,12 +565,7 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
   await page.locator("#gen-prompt").fill("What is DNS");
   await page.locator("#gen-go").click();
   await expect(page.locator("#gen-msg")).toContainText("Waiting in line");
-  expect(sent).toEqual({ prompt: "What is DNS", layout: "reel" });
-  // E23: "Write with" sends the AI picked for this video.
-  await page.locator("#gen-writer").selectOption("gemini:gemini-3.5-flash-lite");
-  await page.locator("#gen-prompt").fill("What is DNS");
-  await page.locator("#gen-go").click();
-  await expect.poll(() => (sent as { writer?: unknown }).writer).toEqual({ provider: "gemini", model: "gemini-3.5-flash-lite" });
+  expect(sent).toEqual({ prompt: "What is DNS" });
   await page.unroute("**/api/generate");
 
   // Back to the reel default, as the other tests expect.
@@ -1261,7 +1256,7 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
   await expect(page.locator("#google-state")).toHaveText("Your YouTube app is saved: press Connect YouTube");
 });
 
-test("video templates (E23): category, gallery, detail, default saved; Create overrides one video; draft label", async ({ page }) => {
+test("video templates (E23): category, gallery, detail, default saved; Create uses the default (#91); draft label", async ({ page }) => {
   await page.goto("/dashboard/profile");
   const box = page.locator("#vtpl");
   await expect(box.locator("#tpl-note")).toHaveText("Applies to new videos. Existing videos won't change.");
@@ -1288,15 +1283,10 @@ test("video templates (E23): category, gallery, detail, default saved; Create ov
   await box.locator('.tcard[data-template="anime-horror"]').getByRole("button").click();
   await expect(box.locator("#tpl-use")).toBeDisabled();
 
-  // Create: the default shows; Change picks another for this video only.
+  // Create (#91): the saved default shows and goes with the video; no per-video picker.
   await page.goto("/dashboard/create");
   await expect(page.locator("#gen-tpl-name")).toHaveText("Dark Cinematic Narration");
-  await page.locator("#gen-tpl-change").click();
-  await page.locator("#gen-tpl-cat").selectOption("facts");
-  await page.locator('#gen-tpl-grid .tcard[data-template="fast-facts-countdown"]').getByRole("button").click();
-  await page.locator("#gen-tpl-use").click();
-  await expect(page.locator("#gen-tpl-name")).toHaveText("Fast Facts Countdown");
-  await expect(page.locator("#gen-tpl")).toContainText("(this video only)");
+  await expect(page.locator("#gen-tpl-change")).toHaveCount(0);
   let sent: unknown = null;
   await page.route("**/api/generate", async (route) => {
     sent = route.request().postDataJSON();
@@ -1304,7 +1294,7 @@ test("video templates (E23): category, gallery, detail, default saved; Create ov
   });
   await page.locator("#gen-prompt").fill("Octopus facts");
   await page.locator("#gen-go").click();
-  await expect.poll(() => (sent as { template?: string } | null)?.template).toBe("fast-facts-countdown");
+  await expect.poll(() => sent).toEqual({ prompt: "Octopus facts" });
   await page.unroute("**/api/generate");
 
   // The draft card says which template made it.
@@ -1329,9 +1319,10 @@ test("monetization safety (E28): angle on Create, review the script, safety badg
   expect(sent.angle).toBe("I reused one password for years");
   await page.unroute("**/api/generate");
 
-  // Video settings: the review toggle.
+  // #92: Video settings has no script review toggle.
   await page.goto("/dashboard/profile");
-  await expect(page.locator("#set-review")).toBeChecked();
+  await expect(page.locator("#vset")).toBeVisible();
+  await expect(page.locator("#set-review")).toHaveCount(0);
 
   // Your videos: the waiting one, with Review script.
   await page.goto("/dashboard/drafts?show=making");
@@ -1378,11 +1369,10 @@ test("monetization safety (E28): angle on Create, review the script, safety badg
   await expect(page.locator("#guide h1")).toHaveText("मॉनेटाइज़ेशन गाइड");
   await expect(page.locator('#guide-links a[href*="answer/14328491"]')).toBeVisible();
 
-  // Template gallery: the extra-care tip on a sensitive category.
-  await page.goto("/dashboard/create");
-  await page.locator("#gen-tpl-change").click();
-  await page.locator("#gen-tpl-cat").selectOption("finance");
-  await expect(page.locator("#gen-tpl-care")).toContainText("needs extra care");
+  // Template gallery: the extra-care tip on a sensitive category (Profile → Video templates, #91).
+  await page.goto("/dashboard/profile");
+  await page.locator("#vtpl #tpl-cat").selectOption("finance");
+  await expect(page.locator("#vtpl #tpl-care")).toContainText("needs extra care");
 });
 
 test("recording studio (E32): menu entry, how it works, file checks, upload with progress, your recordings", async ({ page }) => {
@@ -1776,11 +1766,13 @@ test("LinkedIn images (S36.11): an Image + text draft comes with its picture; ma
 
 test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec review before anything is written", async ({ page }) => {
   // Create: picking the template asks for the gadget; Generate waits for its name; the image uploads first.
+  // (#91: the template is the saved default; here the list says it's the showcase, so the test leaves the settings alone.)
+  await page.route("**/api/templates", async (route) => {
+    const res = await route.fetch();
+    const l = await res.json();
+    await route.fulfill({ response: res, json: { ...l, selected: { ...l.selected, template: "gadget-3d-showcase" } } });
+  });
   await page.goto("/dashboard/create");
-  await page.locator("#gen-tpl-change").click();
-  await page.locator("#gen-tpl-cat").selectOption("tech");
-  await page.locator('#gen-tpl-grid .tcard[data-template="gadget-3d-showcase"]').getByRole("button").click();
-  await page.locator("#gen-tpl-use").click();
   await expect(page.locator("#gen-tpl-name")).toHaveText("3D Gadget Showcase");
   await expect(page.locator("#gen-gadget")).toBeVisible();
   await expect(page.locator("#gen-go")).toBeDisabled();
@@ -1797,7 +1789,7 @@ test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec
   });
   await page.locator("#gen-go").click();
   await expect.poll(() => sent.gadget).toEqual({ name: "Nova X1", focus: "battery", images: ["0123456789abcdef.png"] });
-  expect([sent.prompt, sent.template]).toEqual(["Nova X1", "gadget-3d-showcase"]);
+  expect([sent.prompt, sent.template]).toEqual(["Nova X1", undefined]);
   await page.unroute("**/api/generate");
 
   // The run waits for the spec review: edit, untick, add, then approve the featured specs in order.

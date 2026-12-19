@@ -1,19 +1,16 @@
 // Create videos: make one now (a prompt or the AI's pick), when the agent makes videos (run mode), and ideas by date.
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import type { ApiMessage, AppState, GenerateBody, VideoLayoutId, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
+import type { ApiMessage, AppState, GenerateBody, Idea, IdeaAddBody, IdeaEditBody, ScheduleBody, Weekday } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, q } from "../../api/client.ts";
 import { go } from "../../app/router.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { addDays, relDay } from "../../lib/format.ts";
 import { Button } from "../../ui/Button.tsx";
-import { LayoutToggle } from "../../ui/LayoutPick.tsx";
 import type { PageProps } from "../index.ts";
-import { Section, useFeatures } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
-import { writerChoices, writerOfChoice } from "../../lib/features.ts";
+import { Section } from "../../app/Features.tsx"; // E21: run mode and ideas show only when the config does
 import { quotaBanner, quotaFull, quotaLine } from "../../lib/quota.ts";
 import { templateName } from "../../lib/templates.ts";
-import { TemplateGallery } from "../../ui/TemplateGallery.tsx";
 import { useTemplates } from "../profile/VideoTemplates.tsx";
 import { GADGET_TEMPLATE, GadgetFields, emptyGadget, gadgetBody } from "./GadgetFields.tsx";
 
@@ -45,20 +42,12 @@ function MakeNow({ s }: { s: AppState }) {
   const [prompt, setPrompt] = useState("");
   const [angle, setAngle] = useState(""); // E28: the creator's own take, the main source of originality
   const [note, setNote] = useState<Note>(null);
-  // E22: this video's layout, starting from the default in Video settings (a change there moves it, until one is picked here).
-  const [picked, setPicked] = useState<VideoLayoutId | null>(null);
-  const layout = picked ?? s.profile.layout;
-  // E23: the AI that writes this video; "" = the one in Profile → AI settings.
-  const writers = writerChoices(useFeatures().f.writer);
-  const [writer, setWriter] = useState("");
-  // E23: this video's template; null = the default from Video settings → Video templates.
+  // #91: Make a video now uses the saved settings for everything (Video settings, Profile → AI settings): no per-video
+  // layout, writer or template. The template only decides whether the gadget fields show (E38).
   const templates = useTemplates();
-  const [template, setTemplate] = useState<string | null>(null);
-  const [tplOpen, setTplOpen] = useState(false);
-  const [tplCat, setTplCat] = useState<string | null | undefined>(undefined);
   // E38: the 3D Gadget Showcase asks for the gadget (its name is the video's topic).
   const [gadget, setGadget] = useState(emptyGadget);
-  const showcase = (template ?? templates?.selected.template ?? templates?.defaultTemplate) === GADGET_TEMPLATE;
+  const showcase = (templates?.selected.template ?? templates?.defaultTemplate) === GADGET_TEMPLATE;
   const gBody = showcase ? gadgetBody(gadget) : null;
   const daily = s.dailyVideos;
   const full = quotaFull(daily); // E24: this user's daily video quota (the banner above says so too)
@@ -66,7 +55,7 @@ function MakeNow({ s }: { s: AppState }) {
   const generate = async (p: string) => {
     try {
       const topic = showcase && gBody ? p || gBody.name : p;
-      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: topic, layout, writer: writerOfChoice(writer), ...(template ? { template } : {}), ...(angle.trim() ? { angle: angle.trim() } : {}), ...(gBody ? { gadget: gBody } : {}) } satisfies GenerateBody);
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { prompt: topic, ...(angle.trim() ? { angle: angle.trim() } : {}), ...(gBody ? { gadget: gBody } : {}) } satisfies GenerateBody);
       setPrompt("");
       setAngle("");
       setGadget(emptyGadget());
@@ -96,49 +85,10 @@ function MakeNow({ s }: { s: AppState }) {
       <label htmlFor="gen-angle" className="small" style={{ display: "block", marginTop: 10 }}>Your angle (optional)</label>
       <textarea id="gen-angle" rows={2} maxLength={600} placeholder="Your opinion, an example from your life, or what most videos get wrong about it" value={angle} onChange={(e) => setAngle(e.target.value)} />
       <p className="small" id="gen-angle-tip">Your own view makes the video yours: original videos are what YouTube pays for.</p>
-      {s.profile.layouts.length > 1 && (
-        <div className="bar" style={{ marginTop: 8 }}>
-          <span className="small" id="gen-layout-h">Layout</span>
-          <LayoutToggle id="gen-layout" label="Layout of this video" options={s.profile.layouts} value={layout} onPick={setPicked} />
-        </div>
-      )}
-      {writers.length > 1 && (
-        <div className="bar" style={{ marginTop: 8 }}>
-          <label className="small" htmlFor="gen-writer">Write with</label>
-          <select id="gen-writer" value={writer} onChange={(e) => setWriter(e.target.value)}>
-            <option value="">My AI settings</option>
-            {writers.map((w) => (
-              <option key={w.value} value={w.value}>{w.text}</option>
-            ))}
-          </select>
-        </div>
-      )}
-      {templates && (
-        <div className="gen-tpl" id="gen-tpl">
-          <div className="bar" style={{ marginTop: 8 }}>
-            <span className="small">Template</span>
-            <b id="gen-tpl-name">{templateName(templates, template ?? templates.selected.template)}</b>
-            {template ? <span className="small">(this video only)</span> : <span className="small">(your default)</span>}
-            <button type="button" id="gen-tpl-change" aria-expanded={tplOpen} onClick={() => setTplOpen((o) => !o)}>{tplOpen ? "Close" : "Change"}</button>
-            {template && <button type="button" id="gen-tpl-reset" onClick={() => setTemplate(null)}>Use my default</button>}
-          </div>
-          {tplOpen && (
-            <TemplateGallery
-              list={templates}
-              id="gen-tpl"
-              category={tplCat === undefined ? templates.selected.category : tplCat}
-              onCategory={setTplCat}
-              selected={template ?? templates.selected.template ?? templates.defaultTemplate}
-              onUse={(id) => {
-                setTemplate(id === (templates.selected.template ?? templates.defaultTemplate) ? null : id);
-                setTplOpen(false);
-              }}
-              layout={layout}
-              language={s.profile.language}
-            />
-          )}
-        </div>
-      )}
+      <p className="small" id="gen-settings">
+        Uses your <a href="/dashboard/profile#vset">Video settings</a> (layout, template, editing) and your AI settings.
+        {templates ? <> Template: <b id="gen-tpl-name">{templateName(templates, templates.selected.template)}</b>.</> : null}
+      </p>
       {showcase && <GadgetFields value={gadget} onChange={setGadget} />}
       <div className="bar" style={{ marginTop: 8 }}>
         <Button main id="gen-go" disabled={busy || (showcase && !gBody)} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>

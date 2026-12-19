@@ -40,7 +40,7 @@ test("resume plan: from the failed step, reusing every finished one; from a chos
   const p = resumePlan(run, MAKING, { mode: "resume" });
   assert.equal(p.from, "safety");
   assert.deepEqual(p.reused, ["research", "hooks", "strategy", "script", "factcheck"]);
-  assert.deepEqual(p.rerun, ["safety", "review", "style", "video", "framecheck", "cover"]);
+  assert.deepEqual(p.rerun, ["safety", "style", "video", "framecheck", "cover"]);
   assert.equal(p.legacy, true); // no checkpoints yet: a video from before this epic
   assert.ok(p.estimateUsd >= 0.04);
   // A finished step whose files are missing: start there.

@@ -28,7 +28,7 @@ export const GUIDE: Record<GuideLang, Guide> = {
         title: "Make it yours",
         points: [
           "Add your angle on Create: your opinion, an example from your life, or what most videos get wrong.",
-          "Review the script before the video is made and change what doesn't sound like you.",
+          "Watch the finished video before you approve it, and ask for an edit where it doesn't sound like you.",
           "Each video should teach or show something a viewer didn't have before: a clear idea, not a list of filler.",
         ],
       },
@@ -77,7 +77,7 @@ export const GUIDE: Record<GuideLang, Guide> = {
         title: "वीडियो को अपना बनाइए",
         points: [
           "Create पर अपना नज़रिया लिखें: आपकी राय, आपकी ज़िंदगी का कोई उदाहरण, या वह बात जो ज़्यादातर वीडियो ग़लत बताते हैं।",
-          "वीडियो बनने से पहले स्क्रिप्ट पढ़ें और जो आपके जैसा न लगे उसे बदलें।",
+          "मंज़ूरी देने से पहले तैयार वीडियो देखें, और जो आपके जैसा न लगे उसमें बदलाव माँगें।",
           "हर वीडियो दर्शक को कुछ नया सिखाए या दिखाए: एक साफ़ बात, भराव नहीं।",
         ],
       },

@@ -1,0 +1,126 @@
+# E41 · Fast video workflow, same quality, built to go viral (issue #94)
+
+[← Backlog](../backlog.md)
+
+Status: **plan, waiting for the owner's approval** (2026-12-19). Branch when built: `feature/fast-video-workflow`.
+
+## 1. Codebase findings and baseline
+
+- **Order today** (`cli.ts`, after #92): `research → hooks → strategy → script → factcheck → safety → style → video → framecheck → cover → approval`. `pipeline.ts` runs them one at a time; each leaves `run.checkpoints[step]` (`ms`, attempts, cost) and `run.timing`.
+- **Inside `video`** (`agents/video.ts`), serial: write the script file → voice (`video/tts/voice.py`, Kokoro on CPU, or Google/Fish/Sarvam over HTTP) → scene plan (`lib/scenePlan.ts` `planScenes`, one LLM call; its input is the words only, **not the voice timing**, so it can run beside the voice) → music pick (code) → contact sheet (`scripts/sheet.mjs`, a Remotion still render).
+- **`framecheck`** renders the MP4 (`scripts/render.mjs`: `remotion render <id> --codec=h264`, no `--concurrency`, bundles the project again on every call) and runs `work()` on the contact sheet; a fix renders again.
+- **`cover`** is one cheap `ask()` for title/caption/tags plus a still; it does not need the MP4.
+- **No prompt caching** anywhere (`lib/llm.ts`, `openai.ts`, `gemini.ts`); the Claude CLI caches only within a session, and we pass `--no-session-persistence`.
+- **Server:** one `e2-standard-4` VM (4 vCPU, 16 GB) for the API, jobs and renders; one video at a time per shared server (E17 line).
+- **Measured baseline:** this session has no production run files (no `data/runs` here), so the per-step table is **S41.1's first output**: a `npm run cli -- timings --last 20` report from `run.checkpoints` on the VM. Expected shape from the code (to be confirmed): research 2–4 min (YouTube + 2–3 LLM calls), hooks + strategy + script + factcheck + safety ≈ 4–6 min (5 serial LLM calls, factcheck with web search the longest), voice 0.5–2 min, scene plan 1–2 min, contact sheet ≈ 0.5 min, render 3–5 min on 4 vCPU, frame check 1–2 min, cover ≈ 0.5 min.
+- **Critical path today:** every step; nothing overlaps.
+
+## 2. Target graph (nodes, inputs → outputs)
+
+```
+            ┌─ research (web, E40) ─┐
+ trigger ───┤                       ├─ angle+hooks+strategy (1 call) ─ script ─┬─ factcheck ─┐
+            └─ taste (cached) ──────┘                                          └─ safety ────┴─ (rewrite if needed)
+   ─┬─ voice (parallel chunks) ─────────┐
+    ├─ scene plan (from words) ─────────┼─ fit plan to timing ─ render (concurrency) ─┬─ frame check
+    ├─ music pick ──────────────────────┘                                             ├─ cover + sheet (from frames)
+    └─ title / caption / tags (cover text) ───────────────────────────────────────────┘─ approval
+```
+
+| Node | Inputs | Outputs | Expected time |
+|---|---|---|---|
+| research ‖ taste | topic, profile | brief, taste | 40–60 s (taste usually cached: 0 s) |
+| plan (angle + hooks + strategy, merged) | brief, taste, angle, lessons | topic, 3 hooks, takeaway | 20–30 s |
+| script | topic, brief, template | script | 25–40 s |
+| factcheck ‖ safety | script, brief | verdicts | 30–45 s (brief facts reduce searches) |
+| voice ‖ scene plan ‖ music ‖ meta | final script | voice + timing, plan, track, title/caption | 40–60 s |
+| render | plan, voice, music | MP4 | 60–100 s (warm bundle, concurrency 4) |
+| frame check ‖ cover/sheet | MP4 frames | fixes, cover | 30–60 s |
+| **Total** | | | **≈ 4–6 min** (Phase 1+2), **≈ 3 min** stretch with a 8-vCPU render or chunked render |
+
+## 3. Speed changes ranked by time saved per effort
+
+| # | Change | Saves | Cost change | Quality risk |
+|---|---|---|---|---|
+| 1 | Remotion: `bundle()` once per job and reuse it for sheet + render + re-render; `--concurrency` = CPU count | 1–3 min | none | none (same codec, size, fps) |
+| 2 | Voice ‖ scene plan ‖ music ‖ cover text (`Promise.all` in the video step; plan fitted to timing after) | 1–2 min | none | low: the plan already ignores timing |
+| 3 | factcheck ‖ safety (both read the script; a rewrite re-runs both once) | 0.5–1 min | none | low |
+| 4 | Merge hooks + strategy into one call (with E40 the outliers go anyway) | 0.5–1 min | −1 call | medium: blind compare 20 scripts |
+| 5 | Cover + contact sheet from frames of the finished render, not new stills | 0.5 min | none | none |
+| 6 | Prompt caching of fixed parts (channel profile, template rules, system prompt): Claude API `cache_control` needs a direct API path; the CLI path can't set it, OpenAI caches automatically ≥ 1,024 tokens | 5–15% of LLM time | −30–50% input cost on cached parts | none |
+| 7 | Voice in parallel chunks (Google/Fish/Sarvam over HTTP, 2–4 at a time; Kokoro stays one process) with exact joined word timestamps | 20–60 s | none | low: check joins for clicks |
+| 8 | Frame check on the contact sheet while the MP4 renders (it reads the sheet, not the MP4) | 30–60 s | none | none |
+| 9 | Background uploads (Cloud Storage) while the next step runs | 10–30 s | none | none |
+| 10 | Chunked parallel render (frame ranges, ffmpeg concat with `-c copy` on keyframe-aligned chunks) | 30–50% of render | none | medium: seams; test 5 videos |
+
+## 4. Render options
+
+| Option | Time for a 55 s 1080×1920 video (estimate) | Cost | Complexity | Machine |
+|---|---|---|---|---|
+| A. Local tuned (warm bundle, concurrency 4) | 60–100 s | $0 extra | low | e2-standard-4 (today) |
+| B. Bigger VM (e2-standard-8 / c3-standard-8) | 35–60 s | about 2× the VM cost | none | 8 vCPU, 32 GB |
+| C. Chunked parallel local | ≈ A − 30% | $0 | medium (seams, ffmpeg concat) | same VM |
+| D. Cloud Run jobs (one task per chunk) | 20–40 s + 10–20 s start | Tier 1: $0.000018 / vCPU-s and $0.000002 / GiB-s, 1-minute minimum, 240,000 vCPU-s free a month (cloud.google.com/run/pricing, read 2026-12-19): about $0.01–0.03 a video | high: container with Chromium + the bundle | none extra |
+| E. Remotion Lambda | 15–30 s | AWS Lambda + S3 (not verified: remotion.dev unreachable from this session) | high, and AWS is not in `tech-stack.md` | none |
+
+**Recommendation:** A now (Phase 1), C or B if the target isn't met; D only if many users render at once. E needs the owner's OK for a new cloud and is not recommended.
+
+## 5. Virality changes (Story 7)
+
+- **Hooks:** the merged plan call returns 3 hooks; a cheap scoring call (or code + a cheap call) scores curiosity, clarity, first-1.5 s visual + words; the best is line 0 and the first scene shows its key word at frame 0.
+- **Retention:** `video/src/pacing.ts` already cuts at each line and punches every 2–4 s; tighten to 1.5–3 s for Energetic/Clean, add a pattern interrupt at the twist, trim silences > 0.4 s (E31's todo), an open loop in line 1 paid off in the last line. **Loop ending:** today's rule (backend/CLAUDE.md "No loop ending") must change; offer it as an editing-style option, off for Classic.
+- **Title, cover, first frame** written together in the cover-text node (cover text 3–5 words, checked in code).
+- **Trend fit:** from E40's fresh brief.
+- **Virality score** `viralitySchema`: `{ total: 0–100, hook, pacing, clarity, emotion, shareability (0–20 each), fixes: string[1–3], at }`, from one cheap call + pacing measured in code (cuts per second, dead air). Saved as `run.virality`, shown on the draft card next to the safety verdict; after day 3 the analytics step logs score vs. views (`ViralityCompared`) for tuning. The safety step (E28) still blocks clickbait wording.
+
+## 6. Schema, checkpoint and workflow view
+
+- `pipeline.ts`: steps become nodes `{ id, needs: string[] }`; a node starts when all `needs` are in `done`; at most N nodes at once (2 LLM, 1 render). `run.save()` is serialized (one writer) so parallel nodes never lose each other's keys; each node writes only its own keys (checked by the existing `writtenKeys` in `lib/checkpoint.ts`).
+- `run.current` becomes `run.running: string[]` (the old field kept as the first item for older clients); `failed` stays one step; resume (E33) restarts the failed node and anything that needs it.
+- Graph view (`frontend/src/lib/graph.ts`): parallel nodes side by side (same x column), several "running" at once; a time estimate ("about 2 min left") from the last 20 runs' medians per node.
+
+## 7. Stories and phases
+
+### S41.1 Measure where the time goes
+Status: todo · Phase 1
+- [ ] `timings` CLI + a table per step and sub-step (voice, plan, each LLM call, render, sheet, frame check, cover) from the last 20 runs, plus a fresh timed run; critical path marked.
+- [ ] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md`.
+
+### S41.2 Quick wins: render and parallel calls
+Status: todo · Phase 1 · Depends on: S41.1
+- [ ] Warm bundle + `--concurrency`; voice ‖ plan ‖ music ‖ cover text; factcheck ‖ safety; prompt caching where the provider allows it.
+- [ ] Same resolution, codec and fps; before/after times recorded.
+
+### S41.3 The pipeline as a graph
+Status: todo · Phase 2 · Depends on: S41.2
+- [ ] Nodes with `needs`, a concurrency limit, serialized saves, resume/cost/quota working; the graph view shows parallel nodes.
+
+### S41.4 Faster voice and scene plan
+Status: todo · Phase 2 · Depends on: S41.2
+- [ ] Parallel voice chunks with exact timestamps; plan fitted to timing; asset caches (voices for repeated lines, music analysis).
+
+### S41.5 Faster render (chunked or bigger machine)
+Status: todo · Phase 2 · Depends on: S41.2
+- [ ] Chunked render tried on 5 videos (no seams) vs. a bigger VM; the owner picks; cover and sheet from the render's frames.
+
+### S41.6 No waiting
+Status: todo · Phase 2 · Depends on: S41.3
+- [ ] Only the final approval waits (#92 done); warm job worker on the shared server; background uploads; "about N min left" on Video generation.
+
+### S41.7 Built to go viral
+Status: todo · Phase 3 · Depends on: S41.3, E40 S40.2
+- [ ] 3 scored hooks, tighter retention pacing, optional loop ending, title + cover + first frame together, a virality score with 1–3 fixes on the draft card, compared with day-3 views.
+
+### S41.8 Speed and quality targets
+Status: todo · Phase 3 · Depends on: S41.1
+- [ ] Targets in features.yml (total time, per step, max cost); a nightly sample run that fails on +20% time or lower quality scores; a New Relic dashboard of time, cost and scores.
+
+## 8. Test plan
+
+- 10 videos before and after each phase: English and Hinglish, 9:16 and 16:9, 2 templates (Classic Explainer, one more). Per video: total and per-step time, cost, frame check result, fact check, safety, virality score, and an owner side-by-side review of old vs. new (script, voice, visuals, edit). A phase passes only if time drops and no quality measure drops.
+
+## 9. Open questions for the owner
+
+- Allow a loop ending as an option (it changes a current domain rule)?
+- OK to resize the VM (B) if Phase 1 misses 5 minutes, or go to Cloud Run jobs (D)?
+- Merging hooks + strategy depends on E40; build E40 Phase 1 first (recommended), or E41 Phase 1 first (independent of E40)?
