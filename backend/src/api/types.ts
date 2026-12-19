@@ -106,6 +106,8 @@ export interface RunView {
   review?: { status: "waiting" | "approved"; at: string; editedPct?: number };
   /** E28: the Monetization Safety check. */
   safety?: SafetyView;
+  /** E38: a 3D Gadget Showcase: the gadget, the specs found (with sources) and the ones the creator featured. */
+  gadget?: GadgetView;
   [step: string]: unknown;
 }
 
@@ -425,6 +427,49 @@ export interface GenerateBody {
   template?: string;
   /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
   angle?: string;
+  /** E38: the gadget, for the 3D Gadget Showcase template (required with it). */
+  gadget?: GadgetBody;
+}
+/** E38 (issue #89): a 3D Gadget Showcase's input (Create, when its template is picked). */
+export interface GadgetBody {
+  /** The gadget's name or model ("Pixel 11 Pro"), 2–80 characters. */
+  name: string;
+  /** What to focus on ("camera", "battery", "gaming"). */
+  focus?: string;
+  /** Who it's for. */
+  audience?: string;
+  /** Product images uploaded with POST /api/gadget/image (1–5, front first). */
+  images?: string[];
+}
+/** POST /api/gadget/image (the raw PNG, JPEG or WebP as the body, ≤ 8 MB) → 201. */
+export interface GadgetImageResult {
+  id: string;
+}
+export type SpecArea = "camera" | "display" | "battery" | "chip" | "body" | "ports" | "audio" | "other";
+export interface GadgetSpecView {
+  name: string;
+  value: string;
+  area: SpecArea;
+  /** The https page the value was read on ("" for one the creator typed). */
+  source: string;
+}
+export interface GadgetView {
+  name: string;
+  focus?: string;
+  audience?: string;
+  images?: string[];
+  kind?: "phone" | "laptop" | "earbuds" | "watch" | "tablet" | "other";
+  product?: string;
+  /** false: no reliable specs were found; the creator enters them. */
+  found?: boolean;
+  note?: string;
+  specs?: GadgetSpecView[];
+  featured?: GadgetSpecView[];
+  review?: { status: "waiting" | "approved"; at: string };
+}
+/** POST /api/specs/review?run= → 202 ApiMessage: the 4–8 specs to feature, in order; the video then goes on. */
+export interface SpecReviewBody {
+  featured: GadgetSpecView[];
 }
 /** POST /api/approve?ep= */
 export interface ApproveResult extends ApiMessage {

@@ -65,7 +65,7 @@ export const Root: React.FC = () => (
       );
     })}
     {Object.values(LAYOUTS).flatMap((l) =>
-      ["box-world", "neon", "chapters"].map((style) => (
+      ["box-world", "neon", "chapters", "3d"].map((style) => (
         <Composition
           key={`${style}-${l.id}`}
           id={l.id === "reel" ? `gallery-${style}` : `gallery-${style}-${l.id}`}

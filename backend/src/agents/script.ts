@@ -1,4 +1,5 @@
 // Script agent: writes today's script from the topic and a proven hook, checked in code.
+import { gadgetOf, gadgetRules, speakUnits } from "../lib/gadget.ts";
 import { snapshotOf, templateRules } from "../lib/templates.ts";
 import { SIMILAR_AT, similarityNote, similarityTo } from "../lib/safety.ts";
 import { pastVideos } from "./safety.ts";
@@ -66,7 +67,8 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
     max_words: shape.maxWords,
     lessons: lessonLines(store.lessons.get()),
     // E23: the video's template (its snapshot); a video from before E23 has none.
-    template_rules: templateRules(snapshotOf(state)),
+    // E38: a gadget showcase is held to the specs the creator reviewed (lib/gadget.ts).
+    template_rules: [templateRules(snapshotOf(state)), gadgetRules(gadgetOf(state), settings.language)].filter(Boolean).join("\n\n"),
     // E28: the creator's own angle (Create → Your angle), the heart of the script when given.
     creator_angle: typeof state.angle === "string" && state.angle.trim() ? state.angle.trim() : "(none given: use the strategy's angle)",
   };
@@ -94,6 +96,8 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
       continue;
     }
     if (failures.length === 0) {
+      // E38: in a showcase, units after a number are written so the voice reads them right (captions keep the unit).
+      if (gadgetOf(state)) script.lines = script.lines.map((l) => speakUnits(l, settings.language));
       state.script = { ...script, hook: hook.hook, hookType: hook.type, words: totalWords(script.lines) };
       state.note(`script: "${script.title}", ${script.lines.length} lines, ${totalWords(script.lines)} words (hook: ${hook.type})`);
       return;

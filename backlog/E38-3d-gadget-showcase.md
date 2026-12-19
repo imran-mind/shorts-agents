@@ -2,7 +2,7 @@
 
 [← Backlog](../backlog.md)
 
-Status: **plan, waiting for the owner's approval**. Branch when built: `feature/template-3d-gadget-showcase`.
+Status: **Phase 1 built 2026-12-19** (S38.1, S38.2, S38.3a, S38.4, S38.6: the 2.5D tier); Phase 2 (true 3D, polish) and Phase 3 (QA, tuning) todo. Branch when built: `feature/template-3d-gadget-showcase`.
 
 ## 1. Codebase findings
 
@@ -71,19 +71,19 @@ Create → this template shows a Gadget step (name required, images, focus, audi
 ## 7. Stories (phases)
 
 ### S38.1 Gadget input + spec research with sources + spec review
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S38.2 Script (authoritative, list body, spec tags) + Hinglish unit normalizer
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S38.3a 2.5D product scene in Remotion (turn, orbit, push-in, both layouts)
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S38.4 Call-outs synced to word timings, count-ups, floating card fallback, safe areas
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S38.6 Enable the template (`renders: true`), all entry points, preview, cost line, download metadata
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S38.3b Premium tier: image-to-3D + `@remotion/three` (needs owner approval of the tools)
 Status: todo · Phase 2
@@ -103,3 +103,13 @@ Phone, laptop, earbuds × English, Hinglish × 9:16, 16:9 × with / without uplo
 1. Approve Phase 1 with **2.5D only** (no new tools)?
 2. For Phase 2: approve a hosted image-to-3D provider and `@remotion/three` in `tech-stack.md`?
 3. Background removal: ask the user for a clean PNG (free), or approve a tool?
+
+## As built (Phase 1, 2026-12-19)
+
+- **Owner decisions:** Phase 1 with the 2.5D tier only (no new tools). Background removal: none; Create asks for clean PNGs (the free option). True 3D waits for approval of a provider and `@remotion/three`.
+- **Input:** Create shows `GadgetFields` when the template is `gadget-3d-showcase` (name required, focus, audience, 1–5 images via `POST /api/gadget/image`: PNG/JPEG/WebP ≤ 8 MB, checked by magic bytes, saved in the user's `gadget/` folder). `/api/generate` → `run --gadget <json>` (`gadgetInputSchema`); the run gets `run.gadget`, the template snapshot and the gadget as its topic.
+- **Steps:** `GADGET_PIPE = specs → specreview → …PIPE` (`cli.ts pipeOf`). `agents/specs.ts` + `prompts/specs.md`: web search, maker's pages first, every spec with an https source (`cleanSpecs` drops the rest), `found: false` when not found. `agents/specreview.ts` pauses until `POST /api/specs/review?run=` (4–8 featured, edited/reordered/typed by the creator, `featuredSpecSchema`). The video step refuses unreviewed specs.
+- **Script:** `gadgetRules()` joins the template rules (only the reviewed specs, in order, one section each; Hinglish guidance); `speakUnits()` writes units for the voice as `[5000 milliamp hours|5000 mAh]` (captions keep the unit).
+- **Visuals:** the video step plans a showcase in code (`showcasePlan`, no AI call, no cost): `ProductShot` scenes (hero turntable, orbit, push-in, side; CSS-3D plane with thickness, light sweep, reflection floor, shadow, spotlight; product centered on 9:16, left of center on 16:9) with a call-out on each spec's line (cue = the word that names it, so it starts with the word timestamps), count-ups for single numbers, leader lines to the area of the product (fixed anchors per area: no vision model in this tier), and a `SpecGrid` end card. Theme `3d` (studio). Seeded per video for variation. Cost line `3d-visuals` ($0), `Template3DRendered` event.
+- **Dashboard:** workflow graph nodes Spec research → Spec review (phones list them only for showcase runs); `SpecReview` table in the run panel.
+- **Not yet (later stories):** a rendered preview MP4 on the template card, metadata of the download pack naming the featured specs, a vision-model anchor, the premium 3D tier and its automatic fallback, QA checks.

@@ -15,6 +15,7 @@ import { shown } from "../lib/scriptCheck.ts";
 import { settingsOf } from "../lib/settings.ts";
 import { snapshotOf } from "../lib/templates.ts";
 import type { DownloadInfo } from "./types.ts";
+import type { GadgetImageResult } from "./types.ts";
 import { isEditStyleId } from "../lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS, LAYOUTS, type LayoutId } from "../lib/layouts.ts";
 import { projectName, RECORDING_LANGUAGES, RECORDING_TYPES, recordingLimits } from "../lib/recording.ts";
@@ -50,6 +51,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
   }
 }
 import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { GADGET_TEMPLATE, IMAGE_TYPES, MAX_IMAGE_BYTES, featuredProblem, featuredSpecSchema, gadgetInputSchema, gadgetOf } from "../lib/gadget.ts";
 import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUserModels, type EffectiveModel, type OverrideField } from "../lib/overrides.ts";
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
@@ -332,6 +334,31 @@ function sweepIncoming(dataDir: string, nowMs: number): void {
 }
 
 /** E18: a recording for voice cloning: the raw body (audio/wav), at most `max` bytes, kept in memory only. */
+/** E38: a raw body up to `max` bytes. */
+function readBytes(req: IncomingMessage, max: number): Promise<Uint8Array> {
+  return new Promise((done, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        fail(new Error("Keep each image under 8 MB"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => done(new Uint8Array(Buffer.concat(chunks))));
+    req.on("error", fail);
+  });
+}
+
+/** E38: an image's first bytes match its type (PNG, JPEG, WebP). */
+export function imageMagic(b: Uint8Array, ext: "png" | "jpg" | "webp"): boolean {
+  const s = (i: number, n: number) => Buffer.from(b.subarray(i, i + n)).toString("latin1");
+  if (ext === "png") return s(0, 8) === "\x89PNG\r\n\x1a\n";
+  if (ext === "jpg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  return s(0, 4) === "RIFF" && s(8, 4) === "WEBP";
+}
+
 function readAudio(req: IncomingMessage, max: number): Promise<Uint8Array> {
   return new Promise((done, fail) => {
     const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
@@ -1159,6 +1186,45 @@ export function createDashboard(deps: ServerDeps): Server {
           })
           .catch(fail500(res));
       }
+      if (req.method === "POST" && url.pathname === "/api/gadget/image") {
+        // E38 (issue #89): one product image for a 3D Gadget Showcase (the raw file as the body), saved in the user's
+        // own folder (never /media). Checked by type and magic bytes; its id goes in Create's gadget.images.
+        const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+        const ext = IMAGE_TYPES[type];
+        if (!ext) return json(res, 415, { error: "Send a PNG, JPEG or WebP image" });
+        if (Number(req.headers["content-length"] ?? 0) > MAX_IMAGE_BYTES) return json(res, 413, { error: "Keep each image under 8 MB" });
+        return void readBytes(req, MAX_IMAGE_BYTES)
+          .then((bytes) => {
+            if (!imageMagic(bytes, ext)) return json(res, 415, { error: "That file isn't the image type it says it is" });
+            const dir = join(c.store.dataDir, "gadget");
+            mkdirSync(dir, { recursive: true });
+            const id = `${randomBytes(8).toString("hex")}.${ext}`;
+            writeFileSync(join(dir, id), bytes);
+            return json(res, 201, { id } satisfies GadgetImageResult);
+          })
+          .catch((e: unknown) => json(res, 413, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/specs/review") {
+        // E38: the creator approves the specs to feature (4–8, edited, reordered or typed by them); the video goes on.
+        const id = url.searchParams.get("run") ?? "";
+        if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        return void readBody(req)
+          .then((body) => {
+            const run = c.store.runState(id);
+            const g = gadgetOf(run);
+            if (!g || g.review?.status !== "waiting") return json(res, 400, { error: "This video isn't waiting for a spec review" });
+            const bad = featuredProblem(body.featured);
+            if (bad) return json(res, 400, { error: bad });
+            const featured = (body.featured as unknown[]).map((s) => featuredSpecSchema.parse(s));
+            run.gadget = { ...g, featured, review: { status: "approved", at: now().toISOString() } };
+            run.note(`specreview: ${featured.length} specs approved by you (${featured.map((s) => s.name).join(", ")})`);
+            run.save();
+            const r = start(c, "run", ["run", "--run", id]);
+            if (r.ok && r.queued) return json(res, 202, { message: `Approved. Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: `Approved ${featured.length} specs: writing the script` }) : json(res, 409, { error: r.error });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
       if (req.method === "POST" && url.pathname === "/api/review") {
         // E28: the creator approves the script (as written or edited); the video is then made from it. An edited
         // script is fact-checked and safety-checked again first.
@@ -1296,6 +1362,16 @@ export function createDashboard(deps: ServerDeps): Server {
             // E28: the creator's own angle; one argv item (no shell).
             const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";
             if (angle.length > 600) return json(res, 400, { error: "Keep your angle under 600 characters" });
+            // E38: the 3D Gadget Showcase needs its gadget (name required; images from /api/gadget/image).
+            const showcase = template === GADGET_TEMPLATE || (template === undefined && c.store.cfg().template.id === GADGET_TEMPLATE);
+            let gadget: string | undefined;
+            if (showcase || body.gadget !== undefined) {
+              const g = gadgetInputSchema.safeParse(body.gadget);
+              if (!g.success) return json(res, 400, { error: "Tell us the gadget: its name or model (2 to 80 characters), and up to 5 images" });
+              const missing = (g.data.images ?? []).find((f) => !existsSync(join(c.store.dataDir, "gadget", f)));
+              if (missing) return json(res, 400, { error: "An image didn't upload: add it again" });
+              gadget = JSON.stringify(g.data);
+            }
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
@@ -1305,7 +1381,7 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : [])], prompt || undefined);
+            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
               ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })

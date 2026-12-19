@@ -1773,3 +1773,70 @@ test("LinkedIn images (S36.11): an Image + text draft comes with its picture; ma
   await page.locator("#li-delete").click();
   await expect(page).toHaveURL(/\/dashboard\/li-drafts$/);
 });
+
+test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec review before anything is written", async ({ page }) => {
+  // Create: picking the template asks for the gadget; Generate waits for its name; the image uploads first.
+  await page.goto("/dashboard/create");
+  await page.locator("#gen-tpl-change").click();
+  await page.locator("#gen-tpl-cat").selectOption("tech");
+  await page.locator('#gen-tpl-grid .tcard[data-template="gadget-3d-showcase"]').getByRole("button").click();
+  await page.locator("#gen-tpl-use").click();
+  await expect(page.locator("#gen-tpl-name")).toHaveText("3D Gadget Showcase");
+  await expect(page.locator("#gen-gadget")).toBeVisible();
+  await expect(page.locator("#gen-go")).toBeDisabled();
+  await expect(page.locator("#gen-ai")).toBeDisabled();
+  await page.route("**/api/gadget/image", (r) => r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "0123456789abcdef.png" }) }));
+  await page.locator("#gen-gadget-images").setInputFiles({ name: "front.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) });
+  await expect(page.locator("#gen-gadget-list")).toContainText("front.png");
+  await page.locator("#gen-gadget-name").fill("Nova X1");
+  await page.locator("#gen-gadget-focus").fill("battery");
+  let sent: Record<string, unknown> = {};
+  await page.route("**/api/generate", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "ok", queued: 1 }) });
+  });
+  await page.locator("#gen-go").click();
+  await expect.poll(() => sent.gadget).toEqual({ name: "Nova X1", focus: "battery", images: ["0123456789abcdef.png"] });
+  expect([sent.prompt, sent.template]).toEqual(["Nova X1", "gadget-3d-showcase"]);
+  await page.unroute("**/api/generate");
+
+  // The run waits for the spec review: edit, untick, add, then approve the featured specs in order.
+  const src = "https://maker.example/nova-x1/specs";
+  const specs = [
+    { name: "Main camera", value: "200 MP", area: "camera", source: src },
+    { name: "Battery", value: "5000 mAh", area: "battery", source: src },
+    { name: "Refresh rate", value: "120 Hz", area: "display", source: src },
+    { name: "Weight", value: "187 g", area: "body", source: src },
+    { name: "Chip", value: "Nova G3", area: "chip", source: src },
+    { name: "Charging", value: "65 W", area: "ports", source: src },
+    { name: "Price", value: "$799", area: "other", source: src },
+  ];
+  await page.route("**/api/state*", async (route) => {
+    const res = await route.fetch();
+    const s = await res.json();
+    if (s.run) {
+      s.run.current = "specreview";
+      s.run.failed = null;
+      s.run.gadget = { name: "Nova X1", product: "Nova X1", kind: "phone", found: true, note: "", specs, review: { status: "waiting", at: "2026-12-19T10:00:00Z" } };
+    }
+    await route.fulfill({ response: res, json: s });
+  });
+  let review: Record<string, unknown> = {};
+  await page.route("**/api/specs/review*", async (route) => {
+    review = route.request().postDataJSON();
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ message: "Approved 6 specs: writing the script" }) });
+  });
+  await page.goto("/dashboard/runs");
+  await page.locator('[id="n-specreview"], #m-specreview').first().click();
+  await expect(page.locator("#spec-review")).toBeVisible();
+  await expect(page.locator("#spec-approve")).toHaveText("Feature 6 specs and go on");
+  await page.getByLabel("Spec 2 value").fill("5100 mAh");
+  await page.getByLabel("Feature spec 6").uncheck();
+  await page.getByLabel("Move spec 2 up").click();
+  await expect(page.locator("#spec-approve")).toHaveText("Feature 5 specs and go on");
+  await page.locator("#spec-approve").click();
+  await expect(page.locator("#spec-msg")).toHaveText("Approved 6 specs: writing the script");
+  const featured = review.featured as { name: string; value: string; source: string }[];
+  expect(featured.map((f) => `${f.name}: ${f.value}`)).toEqual(["Battery: 5100 mAh", "Main camera: 200 MP", "Refresh rate: 120 Hz", "Weight: 187 g", "Chip: Nova G3"]);
+  expect(featured[0]!.source).toBe(src);
+});

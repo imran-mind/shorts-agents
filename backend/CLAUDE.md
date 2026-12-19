@@ -56,7 +56,7 @@ src/
   tick.ts                # the 30-min job: Telegram decisions, publish, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
-    research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts transcribe.ts
+    research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts transcribe.ts specs.ts specreview.ts
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts relayout.ts
     analytics.ts feedback.ts edit.ts
   lib/
@@ -70,6 +70,8 @@ src/
     seclog.ts            # #24: security events as JSON lines (masked emails; never codes, tokens or keys); publicError()
     events.ts            # #22: trackEvent() + CATALOG: New Relic custom events by fetch (off without keys; never PII or user content)
     pipelineEvents.ts    # #22: a run's stage, outcome and cost events
+    gadget.ts            # E38 (issue #89): the 3D Gadget Showcase: gadget input, specs with sources, featured specs, units read aloud, spec ↔ line, the ProductShot/SpecGrid plan
+    overrides.ts         # E37 (issue #84): the owner's per-user model overrides: withOverrides (store.cfg()), resolveUserModels, the job's allow list
     checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry
     downloadpack.ts      # E34 (issue #46): platform limits, upload text from the video's metadata, file names, signed links, metadata.txt, a streaming ZIP
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)

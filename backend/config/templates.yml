@@ -199,17 +199,23 @@ templates:
     captions: { preset: neon-glow }
     audio: { mood: upbeat }
   - id: gadget-3d-showcase
-    version: 1
+    # E38 (issue #89): Create asks for the gadget (name, images, focus, audience); its specs are looked up with
+    # sources and reviewed by the creator (specs → specreview), and the video is planned in code: the product turning
+    # in 2.5D (CSS 3D in Remotion: perspective, thickness, reflection floor) with call-outs on the words that name
+    # each spec, ending on a spec grid (lib/gadget.ts, video/src/scenes/ProductShot.tsx). True 3D is a later tier.
+    version: 2
     name: 3D Gadget Showcase
     description: Rotating 3D product shots with spec call-outs.
     categories: [tech]
     order: 4
-    renders: false
     tags: [3D, Product]
     layouts: [reel, desktop]
     languages: [english, hinglish]
-    script: { tone: authoritative, body: list }
+    script: { tone: authoritative, hook: claim, body: list, ending: takeaway, rules: "One section per featured spec: the line names the spec and its value, the next says what it means for the viewer. Only the specs the creator reviewed, exactly as written; never a number that isn't in them. No hype words." }
     visual: { style: 3d, look: "3D renders" }
+    editing: { pacing: steady, motion: medium }
+    captions: { preset: clean }
+    audio: { mood: upbeat }
 
   # ---------- Finance & Investing ----------
   - id: money-explained

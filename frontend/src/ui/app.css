@@ -811,3 +811,13 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 #li-refine-chips .chip{min-height:44px}
 /* S36.10 hand-off */
 .listeps3{margin:16px 0 0;padding-left:22px;display:grid;gap:6px}
+/* E38: the 3D Gadget Showcase's input on Create and the spec review */
+.gadget{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.gadget input[type=text],.gadget input:not([type]){width:100%}
+.gadget-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gadget-imgs{margin:0;padding-left:18px}
+.specs-table{width:100%;border-collapse:collapse;font-size:14px}
+.specs-table th,.specs-table td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.specs-table input[type=text]{width:100%}
+.specs-table .src{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:767px){.gadget-row{grid-template-columns:1fr}.specs-table .src{display:none}}

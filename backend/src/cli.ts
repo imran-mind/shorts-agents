@@ -10,6 +10,8 @@ import * as approval from "./agents/approval.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
 import * as review from "./agents/review.ts";
+import * as specs from "./agents/specs.ts";
+import * as specreview from "./agents/specreview.ts";
 import * as safety from "./agents/safety.ts";
 import { uploadDraft } from "./agents/draft.ts";
 import * as feedback from "./agents/feedback.ts";
@@ -60,18 +62,26 @@ import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
 import { parseRecordArgs, type RecordingInfo } from "./lib/recording.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
+import { GADGET_TEMPLATE, gadgetInputSchema } from "./lib/gadget.ts";
 
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "review", "style"];
 const PIPE = [...PLAN, "video", "framecheck", "cover", "approval", "publish"];
 /** E32 (issue #16): a Recording Studio video: the creator's own words and voice, so no writing steps. */
 const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "publish"];
 /** The steps of a run: a recording's, or the full pipeline. */
-const pipeOf = (id: string): string[] => (store.runState(id).recording ? RECORD_PIPE : PIPE);
+/** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator before anything is written. */
+const GADGET_PIPE = ["specs", "specreview", ...PIPE];
+const pipeOf = (id: string): string[] => {
+  const run = store.runState(id);
+  return run.recording ? RECORD_PIPE : run.gadget ? GADGET_PIPE : PIPE;
+};
 
 // Each agent is added here by its own story.
 const agents = new Map<string, Agent>([
   ["hello", (state) => hello.run(state)],
   ["research", (state) => research.run(state)],
+  ["specs", (state) => specs.run(state)], // E38: the gadget's specs with sources
+  ["specreview", (state) => specreview.run(state)], // E38: the creator reviews and picks the specs
   ["hooks", (state) => hooks.run(state)],
   ["strategy", (state) => strategy.run(state)],
   ["script", (state) => script.run(state)],
@@ -138,7 +148,7 @@ function stampStart(id: string, template?: string): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer, run: given, template, angle } = parseRunArgs(args);
+  const { fresh, topic, layout, writer, run: given, template, angle, gadget } = parseRunArgs(args);
   if (template) {
     const problem = templateProblem(template);
     if (problem) throw new Error(problem);
@@ -182,6 +192,16 @@ function runId(args: string[]): string {
     const run = store.runState(id);
     if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to write one with ${writer.provider}:${writer.model}`);
     run.writer = writer;
+    run.save();
+  }
+  if (gadget) {
+    // E38 (issue #89): a 3D Gadget Showcase: the gadget, its images and its specs (looked up, then reviewed by the creator).
+    const run = store.runState(id);
+    if (run.done.includes("specs")) throw new Error(`Run ${id} already looked up its specs: add --new for another gadget`);
+    const g = gadgetInputSchema.parse(JSON.parse(gadget));
+    run.gadget = g;
+    run.requestedTopic ??= `${g.name}${g.focus ? `: ${g.focus}` : ""}`;
+    run.template = snapshotFor({ video: GADGET_TEMPLATE, saved: store.cfg().template });
     run.save();
   }
   if (angle) {
@@ -443,9 +463,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const name = args[0];
       if (!name || !agents.has(name))
         throw new Error(
-          PIPE.includes(name ?? "")
+          GADGET_PIPE.includes(name ?? "")
             ? `The "${name}" agent isn't built yet (see backlog.md)`
-            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...PIPE])].join(", ")}`,
+            : `Usage: step <name>, where <name> is one of: ${[...new Set([...agents.keys(), ...GADGET_PIPE])].join(", ")}`,
         );
       await runStep(name, currentRunId(), deps);
       return;
