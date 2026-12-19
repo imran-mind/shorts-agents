@@ -20,8 +20,8 @@ const GOOD: Meta = {
 };
 
 test("good metadata passes; acronyms and the script's own capitals are allowed", () => {
-  assert.deepEqual(checkMeta(GOOD, LINES, NO_GUIDE), []);
-  assert.deepEqual(checkMeta({ ...GOOD, title: "Use VERIFY, not decode, for your JWT" }, LINES, NO_GUIDE), []);
+  assert.deepEqual(checkMeta(GOOD, LINES), []);
+  assert.deepEqual(checkMeta({ ...GOOD, title: "Use VERIFY, not decode, for your JWT" }, LINES), []);
 });
 
 test("every rule is checked", () => {
@@ -33,7 +33,7 @@ test("every rule is checked", () => {
     pinnedComment: " ",
     coverLine: 3,
   };
-  assert.deepEqual(checkMeta(bad, LINES, { keyword: "GUIDE", link: "https://x" }), [
+  assert.deepEqual(checkMeta(bad, LINES), [
     "title has 73 characters; it must be under 60",
     "title has ALL-CAPS words that aren't acronyms: SHOCKING, ANYONE",
     "description has 1 lines; it must have exactly 2",
@@ -42,7 +42,6 @@ test("every rule is checked", () => {
     "hashtags must include #shorts",
     "2 tags; use 8 to 12",
     "pinned comment is empty",
-    'pinned comment must invite viewers to comment "GUIDE" for the guide',
     "coverLine 3 must be a line from 0 to 2 (not the last line)",
   ]);
 });
@@ -71,7 +70,7 @@ function setup(t: TestContext, answers: Meta[]) {
   state.episode = "e02";
   state.script = { slug: "s-s", title: "T", lines: LINES };
   state.topic = { topic: "jwt decode", fromMap: true, angle: "a", twist: "decode doesn't verify", why: "w" };
-  return { state, deps: { store: { ...store, cfg: () => ({ ...cfg(), reply: { ...cfg().reply, guideLink: "" } }) }, ask: fakeAsk, exec: fakeExec, videoDir: root } as CoverDeps, prompts, calls };
+  return { state, deps: { store: { ...store, cfg }, ask: fakeAsk, exec: fakeExec, videoDir: root } as CoverDeps, prompts, calls };
 }
 
 test("cover writes the metadata and renders the cover from the chosen line, with one retry", async (t) => {
@@ -88,9 +87,9 @@ test("cover writes the metadata and renders the cover from the chosen line, with
 
 test("S22.8: a 16:9 video is not a Short — no #shorts is required, and none is allowed", () => {
   const desk = { ...GOOD, hashtags: ["#jwt", "#webdev", "#security"] };
-  assert.deepEqual(checkMeta(desk, LINES, NO_GUIDE, false), []);
-  assert.deepEqual(checkMeta(desk, LINES, NO_GUIDE, true), ["hashtags must include #shorts"]);
-  assert.deepEqual(checkMeta({ ...desk, hashtags: ["#jwt", "#webdev", "#Short"] }, LINES, NO_GUIDE, false), ["this is a 16:9 video, not a Short: no #shorts hashtag"]);
+  assert.deepEqual(checkMeta(desk, LINES, false), []);
+  assert.deepEqual(checkMeta(desk, LINES, true), ["hashtags must include #shorts"]);
+  assert.deepEqual(checkMeta({ ...desk, hashtags: ["#jwt", "#webdev", "#Short"] }, LINES, false), ["this is a 16:9 video, not a Short: no #shorts hashtag"]);
   // tidyMeta drops it (and a "shorts" search tag) without a retry; a reel keeps it.
   const t = tidyMeta({ ...GOOD, hashtags: ["#shorts", "#jwt", "#webdev", "#node"], tags: [...GOOD.tags, "Shorts"] }, false);
   assert.deepEqual(t.hashtags, ["#jwt", "#webdev", "#node"]);

@@ -10,7 +10,6 @@ export const PAGES = [
   ["runs", "Video generation"],
   ["drafts", "Video drafts"],
   ["analytics", "Analytics"],
-  ["comments", "Comments"],
   ["studio", "Recording Studio"], // E32 (issue #16)
   ["guide", "Monetization guide"], // E28 (issue #26)
   ["setup", "Set up connections"],

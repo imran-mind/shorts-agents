@@ -64,22 +64,6 @@ test("channel section: chart, what's working, every Short, needs you", async ({ 
   await expect(page.locator("#rows")).toContainText("Hit → remake");
   // titles are escaped, never HTML
   await expect(page.locator("#rows b b")).toHaveCount(0);
-  await expect(page.locator("#needs")).toContainText("reply draft"); // state is shared across tests: e07 may already be approved
-});
-
-test("replies: escaped comment, rewrite, skip, post", async ({ page }) => {
-  await page.getByRole("link", { name: "Comments" }).click();
-  const list = page.locator("#r-list");
-  await expect(page.locator("#r-tabs")).toContainText("Drafts · 2");
-  await expect(list).toContainText("<script>alert(1)</script>");
-  const c1 = list.locator('article[data-id="c1"]');
-  await c1.getByRole("button", { name: "Rewrite" }).click();
-  await expect(c1.locator("textarea")).toHaveValue("A fresh take: decode reads, verify checks.");
-  await list.locator('article[data-id="c2"]').getByRole("button", { name: "Skip" }).click();
-  await expect(page.locator("#r-tabs")).toContainText("Skipped · 2");
-  await c1.locator("textarea").fill("My own words.");
-  await c1.getByRole("button", { name: "Post reply" }).click();
-  await expect(c1).toContainText(/Approved/);
 });
 
 test("the API refuses other sites and unknown files", async ({ page }) => {
@@ -173,7 +157,6 @@ test("sidebar: every page has its own address, breadcrumb and title", async ({ p
     ["Profile & settings", "/dashboard/profile", "#pv"],
     ["Create videos", "/dashboard/create", ".page[data-page=create] h1"],
     ["Analytics", "/dashboard/analytics", "#kpis"],
-    ["Comments", "/dashboard/comments", "#r-tabs"],
     ["Video generation", "/dashboard/runs", "#stage"],
   ] as const) {
     await page.getByRole("link", { name }).click();
@@ -372,7 +355,7 @@ test("video generation: the terminal streams a run live in green, steps bright, 
 
 test("phone width: no page scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const p of ["profile", "create", "runs", "analytics", "comments"]) {
+  for (const p of ["profile", "create", "runs", "analytics"]) {
     await page.goto(`/dashboard/${p}`);
     await expect(page.locator(`.page[data-page="${p}"]`)).toBeVisible();
     await page.waitForTimeout(300);
@@ -443,10 +426,10 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
   await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Backend and system design");
 
   // Cancel discards.
-  await page.getByRole("button", { name: "Edit comments" }).click();
-  await page.getByLabel("Keyword").fill("NOPE");
+  await page.getByRole("button", { name: "Edit channel" }).click();
+  await page.getByLabel("Niche").fill("NOPE");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.locator('.psec[data-sec="comments"]')).toContainText("GUIDE");
+  await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Backend and system design");
 
   // Posting: add a slot; a bad time zone is refused and the form stays open.
   await page.getByRole("button", { name: "Edit posting" }).click();

@@ -27,7 +27,6 @@ import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, 
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { approveReply, redraftReply, skipReply } from "../agents/replies.ts";
 import { ask as realAsk, needKey } from "../lib/llm.ts";
 import { approveLocally, rejectLocally, runForEpisode } from "../tick.ts";
 import { addIdeas, deleteIdea, editIdea } from "../lib/ideas.ts";
@@ -79,7 +78,7 @@ import { linkedinRoutes } from "./linkedin.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
 export const PORT = 4788;
-export const COMMANDS = ["plan", "run", "tick", "replies", "login", "telegram-id", "check-keys"] as const;
+export const COMMANDS = ["plan", "run", "tick", "login", "telegram-id", "check-keys"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const TYPES: Record<string, string> = {
@@ -239,8 +238,6 @@ export function applyChannel(raw: Record<string, unknown>, ch: MyChannel): void 
   if (ch.avatar) raw.avatar = ch.avatar;
   else delete raw.avatar;
   if (!String(raw.description ?? "").trim()) raw.description = ch.description.slice(0, 2000);
-  const reply = raw.reply as { guideLink?: string } | undefined;
-  if (reply && !reply.guideLink && ch.handle) reply.guideLink = `https://www.youtube.com/${ch.handle}`;
 }
 
 /** The episode id a media file belongs to ("e09-ai-tokens.mp4", "e09.jpg" → "e09"), or null. */
@@ -417,7 +414,7 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   return [...out];
 }
 
-const PROFILE_SECTIONS: Record<string, SectionId> = { channel: "channelProfile", posting: "posting", comments: "commentReplies" };
+const PROFILE_SECTIONS: Record<string, SectionId> = { channel: "channelProfile", posting: "posting" };
 const TURNED_OFF = { error: "This part of the site is turned off" };
 
 export function createDashboard(deps: ServerDeps): Server {
@@ -1263,7 +1260,7 @@ export function createDashboard(deps: ServerDeps): Server {
         // The CLI's YouTube login opens a browser on the server: the owner's. Everyone else uses Connect YouTube.
         if (cmd === "login" && !c.owner) return json(res, 403, { error: "Use Connect YouTube on your Profile page" });
         if (HEAVY.has(cmd) && !c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
-        if ((HEAVY.has(cmd) || cmd === "replies") && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+        if (HEAVY.has(cmd) && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
         const r = start(c, cmd);
         return r.ok ? json(res, 202, { started: cmd, ...(r.queued ? { queued: r.queued } : {}) }) : json(res, 409, { error: r.error });
       }
@@ -1449,32 +1446,6 @@ export function createDashboard(deps: ServerDeps): Server {
           .then((body) => {
             const reason = typeof (body as { reason?: unknown } | null)?.reason === "string" ? (body as { reason: string }).reason : "";
             json(res, 200, { message: rejectLocally(c.store, ep, "dashboard", now(), reason) });
-          })
-          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
-      }
-      if (req.method === "POST" && url.pathname === "/api/reply") {
-        const id = url.searchParams.get("id") ?? "";
-        const action = url.searchParams.get("action") ?? "";
-        return void readBody(req)
-          .then(async (body) => {
-            if (action === "skip") {
-              skipReply(c.store, id);
-              return json(res, 200, { message: "Skipped" });
-            }
-            if (action === "rewrite") {
-              // In this process: the user's own keys and AI, not the server's.
-              const ask: typeof realAsk = deps.ask ?? ((p, s, o) => realAsk(p, s, { ...o, env: c.env, llm: c.store.cfg().llm }));
-              const draft = await redraftReply({ store: c.store, ask, now }, id);
-              return json(res, 200, { message: "New draft ready", draft });
-            }
-            if (action === "post") {
-              const text = typeof body.text === "string" ? body.text : undefined;
-              approveReply(c.store, id, text);
-              // The replies command posts approved drafts (it needs the YouTube login).
-              const t = start(c, "replies");
-              return json(res, 200, { message: t.ok ? "Approved: posting now" : `Approved: it posts when "${t.running}" finishes (next tick)` });
-            }
-            return json(res, 400, { error: `unknown action "${action}"` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
       }

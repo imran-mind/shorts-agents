@@ -21,7 +21,7 @@ const SHORTS_TAG = /^#shorts?$/i;
  * Every rule the metadata breaks; empty when it passes. `short`: a vertical Short (must carry #shorts); a 16:9 video
  * (S22.8) must not, since YouTube doesn't show it as a Short and the tag would mislabel it.
  */
-export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string; link: string }, short = true): string[] {
+export function checkMeta(meta: Meta, lines: string[], short = true): string[] {
   const failures: string[] = [];
   const title = meta.title.trim();
   if (!title) failures.push("title is empty");
@@ -44,8 +44,6 @@ export function checkMeta(meta: Meta, lines: string[], guide: { keyword: string;
   if (meta.tags.join(",").length > 450) failures.push("tags are too long together (YouTube allows about 500 characters)");
 
   if (!meta.pinnedComment.trim()) failures.push("pinned comment is empty");
-  if (guide.link && !meta.pinnedComment.includes(guide.keyword))
-    failures.push(`pinned comment must invite viewers to comment "${guide.keyword}" for the guide`);
 
   if (meta.coverLine < 0 || meta.coverLine >= lines.length - 1)
     failures.push(`coverLine ${meta.coverLine} must be a line from 0 to ${lines.length - 2} (not the last line)`);
@@ -80,7 +78,6 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
   const script = scriptSchema.parse(state.script);
   const topic = savedTopicSchema.safeParse(state.topic);
-  const guide = { keyword: cfg.reply.guideKeyword, link: cfg.reply.guideLink };
   const past = deps.store.posted.get().slice(-6).map((p) => `- ${p.title}`);
 
   // S22.8: a 16:9 video is a regular YouTube video, not a Short.
@@ -94,9 +91,6 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
     twist: topic.success ? topic.data.twist : "(see the script)",
     script: script.lines.map((l, i) => `${i}: ${shown(l)}`).join("\n"),
     past_titles: past.length ? past.join("\n") : "(none yet)",
-    guide_rule: guide.link
-      ? ` End it by inviting viewers to comment "${guide.keyword}" to get the free guide.`
-      : "",
   };
 
   let retry = "";
@@ -106,7 +100,7 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
     const { data, usage } = await deps.ask(prompt("caption", { ...vars, retry }), metaSchema, { model: cfg.models.text, label: "writing the title, caption and tags" });
     state.addCost(usage.usd, usage.ms, "cover", usage);
     const tidy = tidyMeta(data, short);
-    failures = checkMeta(tidy, script.lines, guide, short);
+    failures = checkMeta(tidy, script.lines, short);
     if (!failures.length) {
       meta = tidy;
       break;

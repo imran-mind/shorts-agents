@@ -47,11 +47,14 @@ test("cfg accepts the committed config.json and rejects a misspelled setting", (
   assert.throws(() => createStore(dir).cfg(), /config\.json is missing/);
   writeJSON(join(dir, "config.json"), { ...good, chanel: "typo" });
   assert.throws(() => createStore(dir).cfg(), /chanel/);
+  // S19.6: a profile saved while comment replies existed still loads.
+  writeJSON(join(dir, "config.json"), { ...good, reply: { autoPost: false, guideKeyword: "GUIDE", guideLink: "", voice: "v" } });
+  assert.equal(createStore(dir).cfg().channel, good.channel);
 });
 
 test("collections: empty defaults, round trip, unknown fields kept, bad data rejected", (t) => {
   const s = createStore(tempRoot(t));
-  for (const c of [s.hookBank, s.contentMap, s.lessons, s.posted, s.discoveredChannels, s.replyDrafts])
+  for (const c of [s.hookBank, s.contentMap, s.lessons, s.posted, s.discoveredChannels])
     assert.deepEqual(c.get(), []);
   assert.equal(s.channelStats.get(), null);
   assert.deepEqual(s.telegramOffset.get(), { offset: 0 });

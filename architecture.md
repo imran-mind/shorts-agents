@@ -56,7 +56,7 @@ frontend/               CLAUDE.md, package.json, vite.config.ts, index.html
   src/main.tsx          entry
   src/app/              shell: sidebar, breadcrumb, router, first-visit setup
   src/api/              client (fetch, loaders, polling), hooks (useAppState, useDrafts …)
-  src/pages/            one folder per page: profile, setup, create, runs, drafts, analytics, comments
+  src/pages/            one folder per page: profile, setup, create, runs, drafts, analytics
   src/ui/               shared components (Button with loader, Panel, Badge …) and styles
   src/lib/              pure helpers (formatting, calendar math): unit-tested with node:test
   e2e/                  Playwright tests against a fixture backend + the frontend
@@ -85,7 +85,7 @@ without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx stat
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/api/state` | GET | everything the pages show: profile, settings, runs, approval, KPIs, replies, ideas, connections, masked keys, job |
+| `/api/state` | GET | everything the pages show: profile, settings, runs, approval, KPIs, ideas, connections, masked keys, job |
 | `/api/log?from=` | GET | the live terminal: the running job's log from a byte offset |
 | `/api/drafts?month=` | GET | Video drafts: one month of finished videos, counts per day |
 | `/media?p=` | GET | an MP4/JPG/TXT inside the video output, archive or data folders (range requests) |
@@ -94,7 +94,6 @@ without CORS approval). Errors are `{ "error": "<what to do>" }` with a 4xx stat
 | `/api/approve?ep=` · `/api/reject?ep=` | POST | decide on a waiting video |
 | `/api/ideas` | POST | add, edit, delete, reorder ideas by date |
 | `/api/schedule` · `/api/settings` · `/api/profile` | POST | run mode, video settings, channel profile sections |
-| `/api/reply?id=&action=` | POST | post, skip or rewrite a reply draft |
 | `/api/secret?name=` | POST | one key in full: only for a browser on this computer, never through a tunnel |
 | `/api/auth/me` | GET | login on? the signed-in email, user id and whether they own the dashboard (open without a session) |
 | `/api/youtube/connect` · `/api/youtube/callback` | GET | Connect YouTube: off to Google, and back (the callback is checked by its one-time `state`, not the cookie) |
@@ -123,7 +122,7 @@ the server, the frontend client and the API tests together.
 ## Data
 
 - **One run file per run**: `backend/data/runs/<YYYY-MM-DD>[-n].json` (steps done, outputs, log, cost, step timing).
-- **Collections** in `backend/data/`: hook bank, content map, lessons, posted, stats, ideas, reply drafts, Telegram offset.
+- **Collections** in `backend/data/`: hook bank, content map, lessons, posted, stats, ideas, Telegram offset.
 - Only `backend/src/lib/store.ts` reads or writes them (atomic writes). The API reads through the store too.
 - `config.json` is the owner's settings; the dashboard edits it only through validated API routes.
 - **MongoDB (optional, E12).** With `MONGODB_URI` in `backend/.env`, the user's profile + settings and an index of

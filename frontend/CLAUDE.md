@@ -38,7 +38,7 @@ src/
   api/
     client.ts            # get/post (dashboard header, 300 ms minimum, in-flight count), media(), q()
     AppState.tsx         # useAppState(): /api/state every 2 s, paused during writes; usePolled() for page data
-  pages/                 # one folder per page: profile, setup, create, runs, drafts, analytics, comments, login (/login, /signup; LoginRoute sends a signed-in visitor on), legal (E17: /privacy, /terms, public),
+  pages/                 # one folder per page: profile, setup, create, runs, drafts, analytics, login (/login, /signup; LoginRoute sends a signed-in visitor on), legal (E17: /privacy, /terms, public),
                          # landing (E20: the public site; tokens.css is the one rebrand file, content.ts all the copy, hero/Storyline.tsx the animation, sections/ lazy)
     index.ts             # PAGE_COMPONENTS: route id → page component
   ui/

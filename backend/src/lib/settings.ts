@@ -237,14 +237,6 @@ export const profileInputSchema = z.discriminatedUnion("section", [
       timezone: z.string().refine(validTimezone, { message: "unknown time zone (e.g. Asia/Kolkata)" }),
     }),
   }),
-  z.strictObject({
-    section: z.literal("comments"),
-    values: z.strictObject({
-      guideKeyword: z.string().trim().max(30).regex(/^\S*$/, { message: "one word, no spaces" }),
-      guideLink: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "an https link" })]),
-      voice: text(300),
-    }),
-  }),
 ]);
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
@@ -256,9 +248,7 @@ export function applyProfile(raw: Record<string, unknown>, input: ProfileInput):
   if (input.section === "channel") {
     const v = input.values;
     Object.assign(raw, { channel: v.channel, handle: v.handle && !v.handle.startsWith("@") ? `@${v.handle}` : v.handle, niche: v.niche, audience: v.audience, description: v.description });
-  } else if (input.section === "posting") {
-    raw.publish = { ...(raw.publish as object), schedule: [...input.values.schedule].sort((a, b) => slotKey(a) - slotKey(b)), timezone: input.values.timezone };
   } else {
-    raw.reply = { ...(raw.reply as object), ...input.values };
+    raw.publish = { ...(raw.publish as object), schedule: [...input.values.schedule].sort((a, b) => slotKey(a) - slotKey(b)), timezone: input.values.timezone };
   }
 }

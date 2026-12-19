@@ -50,7 +50,7 @@ When only one option is enabled, the dashboard shows it as a fixed, read-only fi
 | `aiWriter` | "Which AI writes your videos". |
 | `videoModel` | Video settings → Video model. |
 | `telegramBot` | Telegram approvals (users then approve in Video drafts). |
-| `channelProfile`, `posting`, `commentReplies` | The three parts of the channel card; `commentReplies` also hides the Comments page's rules. |
+| `channelProfile`, `posting` | The two parts of the channel card. |
 | `videoSettings` | Language, length, renderer. |
 | `audioSettings` | The whole Audio settings card. |
 | `cloneVoice` | Clone my voice. |
@@ -111,7 +111,7 @@ Connect YouTube asks for these three permissions and no others. All three are ne
 | Scope | Why |
 |---|---|
 | `youtube.upload` | Upload each approved video (scheduled, private until its time) and set its thumbnail. |
-| `youtube.force-ssl` | Read the user's own channel (name, picture, Shorts) and post the comment replies they approve. |
+| `youtube.readonly` | Show which channel is connected (name, picture); the Analytics API needs it too. |
 | `yt-analytics.readonly` | Read each video's day-3 results, so the next scripts learn from them. |
 
 The refresh token Google returns is stored encrypted with `SECRETS_KEY` (AES-256-GCM) in the user's MongoDB

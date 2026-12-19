@@ -95,11 +95,6 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     { topic: "what is a RAG pipeline", status: "today", was: "idea", run: "2026-12-04", added: "2026-12-04" },
     { topic: "jwt decode vs verify", status: "remix", proof: "our hit e04", episode: "e04", added: "2026-11-28" },
   ]);
-  store.replyDrafts.set([
-    { commentId: "c1", draft: "Decode just reads it; verify checks the signature.", status: "draft", kind: "question", episode: "e04", author: "@dev_ana", comment: "Is <script>alert(1)</script> decode ever OK?", at: "2026-12-03T10:00:00Z" },
-    { commentId: "c2", draft: "Here you go: https://example.com/guide", status: "draft", kind: "guide", episode: "e04", author: "@sam", comment: "GUIDE", at: "2026-12-03T11:00:00Z" },
-    { commentId: "c3", draft: "", status: "skip", kind: "other", episode: "e04", author: "@promo", comment: "free crypto", why: "spam" },
-  ]);
 
   const run = store.runState("2026-12-04");
   Object.assign(run, {
@@ -252,10 +247,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     } else setTimeout(() => child.emit("exit", 0), args[0] === "plan" ? 3000 : 500);
     return child as unknown as ChildProcess;
   };
-  // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls, else a comment reply).
+  // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls).
   const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT, "refining your LinkedIn post": { ...LI_DRAFT, text: "Shorter: one VM runs our whole video pipeline. Costs fell by half. Would you do it?" } };
   const ask = (async (_p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => ({
-    data: schema.parse(answers[o?.label ?? ""] ?? { replies: [{ commentId: "c1", action: "reply", kind: "question", reply: "A fresh take: decode reads, verify checks.", why: "rewrite" }] }),
+    data: schema.parse(answers[o?.label ?? ""] ),
     usage: { usd: 0, ms: 1 },
   })) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };

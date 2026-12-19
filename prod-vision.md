@@ -56,7 +56,7 @@ Lives in `backend/config.json`. Every agent reads it. Replace the bracketed valu
 
 Two schedules drive everything:
 - **Daily run** (morning, e.g. 6:00 AM): steps 1–10, ending with a request for my approval.
-- **Tick** (every 30 min): publish anything approved, handle comments, run day-3 analytics.
+- **Tick** (every 30 min): publish anything approved, run day-3 analytics.
 
 | # | Agent | What it does | Reads | Writes | AI? |
 |---|---|---|---|---|---|
@@ -71,7 +71,7 @@ Two schedules drive everything:
 | 9 | Cover + caption | Title, description, tags, pinned comment, best frame as the cover | script, past titles | run.meta, cover.jpg | Yes |
 | 10 | Approval | Sends the video to my phone (Telegram) with Approve / Edit. An edit is applied, re-rendered and sent again | MP4, meta | run.approved / run.editRequest | Edits only |
 | 11 | Publish | Uploads to YouTube with a scheduled publish time, sets the thumbnail. Until the API audit passes: produces an upload pack instead | MP4, meta | posted.json, archive folder | No |
-| 12 | Replies | Drafts replies to new comments in my voice. Keyword comments get the guide link. Never posts without my OK unless `reply.autoPost` is true | comments | reply-drafts.json | Yes |
+| 12 | Replies | Removed 2026-12-19 (S19.6): the app never reads or posts comments | — | — | No |
 | 13 | Analytics | At day 3 (and 7, 30) compares views with my channel median → hit / normal / flop | YouTube Data + Analytics API | posted.json stats snapshots | No |
 | 14a | Remix (hit) | 3 new hooks for the same topic, remake added to the content map | hit video | hook bank, content map (status `remix`) | Yes |
 | 14b | Lesson (flop) | One specific, testable lesson every future script must obey | flop + recent history | lessons.json | Yes |
@@ -90,10 +90,10 @@ Canvas: https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1 (press Play to click t
 | 4 | Phone: approve today's Short | Every video, on Telegram | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Approve |
 | 5 | Phone: request an edit | When something is off | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Edit |
 | 6 | Phone: scheduled, or upload pack while the audit is pending | After approving | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Scheduled |
-| 7 | Comment reply drafts | A few times a week | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Replies |
+| 7 | Comment reply drafts (removed, S19.6) | — | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Replies |
 | 8 | Day-3 results and learning | After each video's day 3 | https://claude.ai/artifact/SSRsni3yuz4hsQ2yeEbVX1#artboard-Results |
 
-**A normal day:** at 6 AM the run starts. Around 7 AM my phone shows "Today's Short is ready". I watch it, tap Approve or type an edit. It's scheduled (or I get an upload pack). Replies wait for me in the dashboard. Three days later I get "e42 is a hit, remake queued" or "flop, lesson saved".
+**A normal day:** at 6 AM the run starts. Around 7 AM my phone shows "Today's Short is ready". I watch it, tap Approve or type an edit. It's scheduled (or I get an upload pack). Three days later I get "e42 is a hit, remake queued" or "flop, lesson saved".
 
 ## 6. Dashboard
 

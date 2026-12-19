@@ -33,9 +33,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN npm install -g @anthropic-ai/claude-code --no-audit --no-fund
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
-# Kokoro in a venv where the backend looks for it (backend/video/tts/.venv), CPU-only torch.
+# Kokoro in a venv where the backend looks for it (backend/video/tts/.venv), CPU-only torch. torch is pinned: 2.16 dropped
+# torch.jit.script, which curated-transformers (Kokoro's English text step) still uses.
 RUN python3 -m venv backend/video/tts/.venv \
-    && backend/video/tts/.venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
+    && backend/video/tts/.venv/bin/pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
     && backend/video/tts/.venv/bin/pip install --no-cache-dir "kokoro>=0.9.4" soundfile "misaki[en]" \
     && chown -R node:node backend/video/tts/.venv
 USER node

@@ -185,7 +185,7 @@ export function kpis(store: Pick<Store, "cfg" | "posted" | "channelStats" | "all
 }
 
 /** What's waiting for me, in plain sentences. */
-export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "allRuns" | "runState">, conn: Connections, now: Date): string[] {
+export function needsYou(store: Pick<Store, "cfg" | "posted" | "allRuns" | "runState">, conn: Connections, now: Date): string[] {
   const cfg = store.cfg();
   const out: string[] = [];
   const last = store.allRuns().at(-1);
@@ -194,10 +194,6 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "
   if (run?.failed) out.push(`Run ${run.date} failed at ${run.failed}: see the run log, then press Run to resume`);
   if (a && a.status !== "approved") out.push(`${a.episode} v${a.version} is waiting for your approval${a.status === "edit" ? " (your edit is being made)" : a.status === "relayout" ? " (it is being made in the other layout)" : ""}`);
   for (const p of store.posted.get()) if (!p.youtubeId && p.postAt) out.push(`Upload ${p.episode} by hand from its upload pack, then run \`posted ${p.episode} <link>\``);
-  const drafts = store.replyDrafts.get().filter((d) => d.status === "draft").length;
-  if (drafts) out.push(`${drafts} reply draft${drafts === 1 ? " is" : "s are"} waiting for you to post or skip`);
-  const failed = store.replyDrafts.get().filter((d) => d.status === "failed").length;
-  if (failed) out.push(`${failed} repl${failed === 1 ? "y" : "ies"} failed to post`);
   for (const p of store.posted.get()) {
     if (p.verdict || !p.youtubeId || !p.postAt) continue;
     const day3 = new Date(Date.parse(p.postAt) + cfg.analytics.verdictDay * 86_400_000);
@@ -206,8 +202,7 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "replyDrafts" | "
   if (!cfg.publish.auditPassed) out.push("The YouTube API audit is still pending, so videos come as upload packs");
   if (!conn.telegram) out.push("Telegram isn't set up: review and approve videos in Video drafts (or with `approve <eNN>`)");
   if (!cfg.channel.trim()) out.push("Connect YouTube on your Profile page: your channel fills in, then videos can be made for it");
-  else if (!conn.youtubeLogin) out.push("YouTube isn't connected: press Connect YouTube on your Profile page for Analytics and replies");
-  if (!cfg.reply.guideLink) out.push(`reply.guideLink is empty, so "${cfg.reply.guideKeyword}" comments are skipped`);
+  else if (!conn.youtubeLogin) out.push("YouTube isn't connected: press Connect YouTube on your Profile page for uploads and Analytics");
   return out;
 }
 
@@ -271,11 +266,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       slots: cfg.publish.schedule,
       timezone: cfg.publish.timezone,
-      guideLink: cfg.reply.guideLink,
-      replyVoice: cfg.reply.voice,
-      keyword: cfg.reply.guideKeyword,
     },
-    reply: { voice: cfg.reply.voice, guideLink: cfg.reply.guideLink, autoPost: cfg.reply.autoPost },
     ai: {
       provider: effective.writer.provider,
       models: {
@@ -312,7 +303,6 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       lessons: store.lessons.get(),
       posted: posted.map((p) => ({ ...p, verdictViews: verdictSnapshot(p.stats, cfg.analytics.verdictDay)?.views ?? null })),
     },
-    replies: store.replyDrafts.get().toReversed(),
   };
 }
 export type DashboardState = ReturnType<typeof dashboardState>;

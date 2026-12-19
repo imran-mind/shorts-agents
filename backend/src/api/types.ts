@@ -192,9 +192,6 @@ export interface Profile {
   schedule: string;
   slots: string[];
   timezone: string;
-  guideLink: string;
-  replyVoice: string;
-  keyword: string;
 }
 
 export interface Kpis {
@@ -256,22 +253,6 @@ export interface Idea {
   movedFrom?: string;
 }
 
-export interface ReplyDraft {
-  commentId: string;
-  draft: string;
-  status: "draft" | "skip" | "approved" | "posted" | "failed";
-  kind?: string;
-  episode?: string;
-  videoId?: string;
-  author?: string;
-  comment?: string;
-  why?: string;
-  at?: string;
-  postedId?: string;
-  postedAt?: string;
-  error?: string;
-}
-
 export interface ScheduleView {
   mode: "on-demand" | "scheduled";
   days: Weekday[];
@@ -296,7 +277,6 @@ export interface AppState {
   run: RunView | null;
   connections: Connections;
   profile: Profile;
-  reply: { voice: string; guideLink: string; autoPost: boolean };
   rules: { hit: number; flop: number; verdictDay: number };
   kpis: Kpis;
   channel: {
@@ -325,7 +305,6 @@ export interface AppState {
     lessons: { lesson: string; from: string; date: string }[];
     posted: PostedView[];
   };
-  replies: ReplyDraft[];
   job: Job | null;
   last: { cmd: string; code: number | null; ended: string; log: string } | null;
   /** E17: this user's video waiting for the server (place 1 = next), or null. */
@@ -507,12 +486,7 @@ export interface SettingsBody {
 /** POST /api/profile: one section at a time. */
 export type ProfileBody =
   | { section: "channel"; values: { channel: string; handle: string; niche: string; audience: string; description: string } }
-  | { section: "posting"; values: { schedule: string[]; timezone: string } }
-  | { section: "comments"; values: { guideKeyword: string; guideLink: string; voice: string } };
-/** POST /api/reply?id=&action=post|skip|rewrite */
-export interface ReplyBody {
-  text?: string;
-}
+  | { section: "posting"; values: { schedule: string[]; timezone: string } };
 /** POST /api/secret?name= (this computer only) */
 export interface SecretValue {
   name: SecretName;
@@ -602,7 +576,7 @@ export interface AuthSignedIn extends ApiMessage {
 /** Every settings section with a visibility flag. A hidden one is not rendered and its routes answer 404. */
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
-  | "commentReplies" | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
+  | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
   | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";

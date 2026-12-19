@@ -24,7 +24,7 @@ A local pipeline that researches, writes, fact-checks, renders and schedules one
    - `YT_CLIENT_ID`, `YT_CLIENT_SECRET`: an OAuth client of type *Desktop app* (enable *YouTube Analytics API* too). Then run `cli login` and accept in the browser. This saves `backend/data/youtube-token.json`.
    - `MONGODB_URI` (optional): `mongodb://127.0.0.1:27017` for a local MongoDB, or a remote `mongodb+srv://…` URI. Your profile, settings and a list of every video (with its file paths) are then kept in MongoDB; run `cli db sync` once to copy them in. Without it they stay in `backend/config.json`. `cli db export` writes the MongoDB profile back to `config.json`.
    - `TELEGRAM_BOT_TOKEN`: from @BotFather. Message your bot once, run `cli telegram-id`, and put **your** chat ID (not the bot's) in `TELEGRAM_CHAT_ID`.
-6. **Channel profile:** edit `backend/config.json` (or the dashboard's Profile & settings page) (name, handle, niche, audience, description, searches, schedule, `reply.guideLink`). Every writing prompt uses it.
+6. **Channel profile:** edit `backend/config.json` (or the dashboard's Profile & settings page) (name, handle, niche, audience, description, searches, schedule). Every writing prompt uses it.
 7. **Check:** `cli status` lists what's connected. `npm test` and `npm run typecheck` should pass.
 8. **First run:** `cli plan` prints a fact-checked script without making a video. `cli run` makes the full video and asks you on Telegram.
 9. **Unattended:** `cli schedule` installs the tick every 30 minutes; it starts the day's videos on the days and time chosen on the dashboard's Create videos page (`config.ops`, this computer's clock). It uses launchd on macOS, Task Scheduler on Windows, and prints crontab lines on Linux. `cli schedule --print` shows them first; `cli unschedule` removes them. The log goes to `backend/data/agent.log`. Moving the project folder means running `cli schedule` again.
@@ -37,10 +37,9 @@ A local pipeline that researches, writes, fact-checks, renders and schedules one
 | `cli plan [--new]` | Research → hooks → strategy → script → fact check. No video |
 | `cli run [--new]` | Full pipeline; resumes after the last finished step. `--new` starts another run today (`-2`, `-3`) |
 | `cli step <name>` | Re-runs one step on today's run (e.g. `step script`, `step cover`) |
-| `cli tick` | Reads Telegram, resumes approved runs (publish), saves stats snapshots and verdicts, drafts and posts replies, weekly cleanup. Every 30 min |
+| `cli tick` | Reads Telegram, resumes approved runs (publish), saves stats snapshots and verdicts, weekly cleanup. Every 30 min |
 | `cli approve <eNN>` | Approves without Telegram. The next tick publishes |
 | `cli posted <eNN> <link>` | Records a video you uploaded by hand from its upload pack |
-| `cli replies` | Drafts replies to new comments; posts approved ones (needs `login`) |
 | `cli analytics` | Stats snapshots, day-3 verdicts, remix (hits) and lessons (flops) |
 | `cli seed` | Seeds the content map with your past videos |
 | `cli login` | YouTube OAuth in the browser; saves the refresh token to `data/` |
@@ -51,7 +50,7 @@ A local pipeline that researches, writes, fact-checks, renders and schedules one
 | `cli cleanup [--dry-run]` | Deletes render temp files, contact sheets > 14 days, screenshots > 30 days, voices of archived episodes. Never `archive/` or `data/*.json` |
 | `npm test` · `npm run e2e` | Unit tests · dashboard end-to-end tests (Playwright, installed Chrome, the built frontend on fixture data) |
 
-Settings worth knowing: `publish.requireApproval` (keep `true`), `publish.auditPassed` (`false` = upload packs instead of API uploads), `reply.autoPost` (`false` = you press Post), `limits.dailyUsd` (optional Claude spend cap, checked before the video step), `AGENT_DEBUG=1` in `backend/.env` (prints every Claude call's cost).
+Settings worth knowing: `publish.requireApproval` (keep `true`), `publish.auditPassed` (`false` = upload packs instead of API uploads), `limits.dailyUsd` (optional Claude spend cap, checked before the video step), `AGENT_DEBUG=1` in `backend/.env` (prints every Claude call's cost).
 
 ## 3. Approving a video
 
@@ -60,7 +59,7 @@ When a video is ready you get it on Telegram with **Approve** and **Edit** butto
 - **Edit:** press Edit and type what to change (“make line 3 shorter”, “slower music”). Claude edits, re-renders, and sends v2.
 - Without Telegram, approve on the dashboard's **Video drafts** page (or click the *Approval* node on Video generation), or run `cli approve <eNN>`. Every approval also uploads a private copy to YouTube when you're signed in.
 
-Nothing is ever published without your approval, and comment replies are never posted unless you press Post (or set `reply.autoPost`).
+Nothing is ever published without your approval.
 
 ## 4. Recovering a failed run
 
@@ -111,7 +110,7 @@ Without MongoDB or the SMTP settings, login is off and the dashboard opens as be
 
 ### Several users: each with their own channel
 
-With login on, every email is its own user with their own channel, profile, videos, ideas, comments and keys:
+With login on, every email is its own user with their own channel, profile, videos, ideas and keys:
 
 1. In `backend/.env`: `OWNER_EMAIL=<your login email>` (your existing data becomes yours) and `SECRETS_KEY=<random>` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Optional: `ANTHROPIC_API_KEY` so Claude is billed to your API key, and `JOBS_PARALLEL` (videos made at once, default 1).
 2. Google Cloud → Credentials → your OAuth client: add the redirect URI `http://127.0.0.1:4789/api/youtube/callback` (and `https://<your-domain>/api/youtube/callback` when deployed; set `YT_REDIRECT_URL` to it). If Google refuses it for a Desktop client, create a **Web application** client and use its id and secret.

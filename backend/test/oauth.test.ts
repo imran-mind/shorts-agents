@@ -65,7 +65,7 @@ test("login refuses partial permissions", async (t) => {
   while (!opened) await new Promise((r) => setTimeout(r, 10));
   const u = new URL(opened);
   await fetch(`${u.searchParams.get("redirect_uri")}/?code=c&state=${u.searchParams.get("state")}`);
-  await assert.rejects(done, /Not all permissions were granted \(missing: youtube.force-ssl, yt-analytics.readonly\)/);
+  await assert.rejects(done, /Not all permissions were granted \(missing: youtube.readonly, yt-analytics.readonly\)/);
   assert.equal(existsSync(tokenPath(dataDir)), false);
 });
 

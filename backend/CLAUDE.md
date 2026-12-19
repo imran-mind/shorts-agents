@@ -12,7 +12,7 @@ npx tsx src/cli.ts plan              # research → hooks → strategy → scrip
 npx tsx src/cli.ts run               # full pipeline; resumes from the last finished step
 npx tsx src/cli.ts run --new         # start a fresh run today (--writer gemini:gemini-3.5-flash-lite: E23, the AI for this video)
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
-npx tsx src/cli.ts tick              # publish approved, replies, analytics (every 30 min)
+npx tsx src/cli.ts tick              # publish approved, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts record --upload <id> --lang hi  # E32: a Recording Studio upload (recordings/incoming/<id>/) → a video over that voice
 npx tsx src/cli.ts relayout <eNN> desktop  # S22.7: a waiting video in the other layout (same script and voice; re-rendered, asked again)
@@ -53,12 +53,12 @@ node scripts/render.mjs <eNN>                    # render MP4 to video/out/
 src/
   cli.ts                 # command router; owns the pipeline order
   pipeline.ts            # runs steps in order, resume, step timing, failure handling, notifications
-  tick.ts                # the 30-min job: Telegram decisions, publish, replies, analytics; approve/reject locally
+  tick.ts                # the 30-min job: Telegram decisions, publish, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
     research.ts hooks.ts strategy.ts script.ts factcheck.ts safety.ts review.ts style.ts transcribe.ts
     video.ts framecheck.ts cover.ts approval.ts publish.ts draft.ts relayout.ts
-    replies.ts analytics.ts feedback.ts edit.ts
+    analytics.ts feedback.ts edit.ts
   lib/
     llm.ts               # the ONLY module that spawns `claude`; streams its tool calls to Live logs; ask() goes to OpenAI when the user picked it (E16)
     openai.ts            # E16: the text steps on the OpenAI Responses API (fetch): JSON schema, web search, cost from tokens
@@ -78,7 +78,7 @@ src/
     persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export
     videos.ts            # a run → its `videos` document (paths, status, cost)
     prompts.ts           # loads prompts/*.md and fills {{vars}}
-    youtube.ts oauth.ts  # Data API, OAuth, upload, comments, Analytics API; the refresh token: sealed in MongoDB (`YT_TOKEN`, a job's SHORTS_YT_TOKEN), else data/youtube-token.json
+    youtube.ts oauth.ts  # Data API, OAuth, upload, Analytics API; the refresh token: sealed in MongoDB (`YT_TOKEN`, a job's SHORTS_YT_TOKEN), else data/youtube-token.json
     telegram.ts          # send video, buttons, read updates (persisted offset)
     archive.ts           # copy masters + metadata to ../archive/<year>/<slug>/
     schemas.ts           # Zod schemas for every Claude output and every stored file
@@ -127,7 +127,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
    - Models come from `config.models` (`text: "haiku"`, `video: "sonnet"`) and `config.llm`, always through `pick()` in `lib/features.ts` (E21): a model turned off in `config/features.yml` is never called. Models, prices and defaults live only in that file; don't hard-code model names or prices elsewhere.
 5. **Every Claude output has a Zod schema** in `lib/schemas.ts`, sent as JSON schema and re-validated with `schema.parse()` on return. Never parse free text.
 6. **Prompts live in `prompts/*.md`** with `{{variable}}` placeholders, never inline in code. Keep the channel profile (`config.channel`, `niche`, `audience`, `description`) in every prompt that writes content.
-7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `reply-drafts.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
+7. **Collections** (in `data/`): `hook-bank.json`, `content-map.json`, `lessons.json`, `posted.json`, `channel-stats.json`, `discovered-channels.json`, `telegram-offset.json`, `ideas.json`. Read and write them only through `lib/store.ts`. Profile + settings come from `store.cfg()` and change only through `await store.updateConfig()`: MongoDB when `MONGODB_URI` is set (`lib/persist.ts`), else `config.json`. Every CLI command opens the store first and closes it at the end.
 8. **Secrets only in `.env`**: `YT_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GOOGLE_TTS_API_KEY`, `FISH_AUDIO_API_KEY`, `SARVAM_API_KEY`, `MONGODB_URI` (can hold a password: show only `safeHost()`), `SMTP_PASS` (the Gmail app password for login codes). Every integration has a fallback when its key is missing (skip with a log line, or a manual path), so the pipeline never crashes for a missing optional key.
 9. **The API never calls YouTube.** The tick job saves stats snapshots; the API reads local data only.
 10. **The API contract is `src/api/types.ts`.** A new or changed route updates that file, `server.ts`, `test/contract.test.ts` / `test/dashboard.test.ts`, and the frontend client in the same change. `types.ts` has no imports.
@@ -163,7 +163,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 ## Backend safety rules (with the shared ones in the root CLAUDE.md)
 
 - **Never publish without approval** when `publish.requireApproval` is true. Approval comes only from the owner's Telegram chat ID, the `approve` command, or the dashboard.
-- **Never post comment replies** unless `reply.autoPost` is true or the owner approved the draft.
+- **Never read or post YouTube comments** (S19.6): the app asks only for `youtube.upload`, `youtube.readonly` and `yt-analytics.readonly`. A wider scope needs Google's verification again.
 - **Telegram**: accept updates only from `TELEGRAM_CHAT_ID`; persist the update offset to `data/telegram-offset.json`.
 - **YouTube quota**: cache research results for the day; avoid repeated `search.list` calls (expensive). Respect the default 10,000 units/day.
 - **Browser research** (if used): reject cookie dialogs, never sign in, read only public pages.

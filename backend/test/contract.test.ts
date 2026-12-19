@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { dashboardState } from "../src/api/state.ts";
 import type { draftsMonth } from "../src/api/drafts.ts";
 import type { ProfileInput, ScheduleInput, SettingsInput } from "../src/lib/settings.ts";
-import type { Idea as StoredIdea, ReplyDrafts } from "../src/lib/schemas.ts";
+import type { Idea as StoredIdea } from "../src/lib/schemas.ts";
 import { SECRET_NAMES } from "../src/api/state.ts";
 import type * as Api from "../src/api/types.ts";
 import { DASHBOARD_HEADER } from "../src/api/types.ts";
@@ -18,7 +18,6 @@ test("contract: the state, drafts and stored records fit the types the frontend 
   assert.ok(fits<State, Api.AppState>());
   assert.ok(fits<ReturnType<typeof draftsMonth>, Api.DraftsMonth>());
   assert.ok(fits<StoredIdea, Api.Idea>());
-  assert.ok(fits<ReplyDrafts[number], Api.ReplyDraft>());
 });
 
 test("contract: what the frontend sends is what the server validates", () => {

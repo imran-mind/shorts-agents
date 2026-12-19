@@ -40,7 +40,7 @@ Two packages in one repository (npm **workspaces**, built in): `backend/` (pipel
 | Agent | Tool / library | How |
 |---|---|---|
 | research | **YouTube Data API v3** via `fetch` (`search.list`, `channels.list`, `playlistItems.list`, `videos.list`) | Default mode. Cache results per day (search costs 100 quota units per call). Optional `browser` mode: **`@playwright/mcp`** (pinned exact version; the reference used `0.0.86`) passed to Claude with `--mcp-config`, headless, `--isolated` |
-| hooks, strategy, script, cover, replies (drafting), remix, lesson | **`ask()`** in `lib/llm.ts` → `claude -p` with **Sonnet** (`config.models.text`) + a Zod schema | No tools enabled |
+| hooks, strategy, script, cover, remix, lesson | **`ask()`** in `lib/llm.ts` → `claude -p` with **Sonnet** (`config.models.text`) + a Zod schema | No tools enabled |
 | factcheck | **`ask()`** with Claude Code's built-in **`WebSearch` and `WebFetch`** tools allowed (`--allowedTools "WebSearch,WebFetch"`) | Store every source URL in the run file |
 | style | Plain TypeScript | No AI |
 | video (scene plan) | **`ask()`** with Sonnet returns a **scene plan** (one scene type + props + cue word per line) validated against the scene library's Zod schemas; a generic `Episode` component renders it | No hand-written TSX per episode. **`work()`** with Opus (`cwd: video/`, the episode's own path-scoped rules from `jobTools()` and no acceptEdits, E17) is used only to fix a scene or apply an edit request. It never changes the script's words |
@@ -55,8 +55,7 @@ Two packages in one repository (npm **workspaces**, built in): `backend/` (pipel
 | render | `npx remotion render` via `video/scripts/render.mjs <eNN>` | Output `video/out/<eNN>-<slug>.mp4` (H.264) |
 | cover image | `npx remotion still --frame=<n>` at the middle of the chosen line | Output `video/out/<eNN>-cover.jpg` |
 | approval | **Telegram Bot API** via `fetch`: `sendVideo` (≤ 50 MB) with an inline keyboard, `getUpdates`, `answerCallbackQuery`, `sendMessage` | Offset persisted in `data/telegram-offset.json`; only `TELEGRAM_CHAT_ID` accepted |
-| publish | **YouTube Data API v3**: resumable `videos.insert` with `status.publishAt`, `thumbnails.set` | OAuth 2.0 desktop app, loopback redirect on `127.0.0.1`, scopes `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly`; refresh token sealed in MongoDB `user_secrets` (S19.5), else `data/youtube-token.json` |
-| replies | YouTube Data API `commentThreads.list`, `comments.insert` (only if `reply.autoPost`) | Drafts in `data/reply-drafts.json` |
+| publish | **YouTube Data API v3**: resumable `videos.insert` with `status.publishAt`, `thumbnails.set` | OAuth 2.0 desktop app, loopback redirect on `127.0.0.1`, scopes `youtube.upload`, `youtube.readonly`, `yt-analytics.readonly`; refresh token sealed in MongoDB `user_secrets` (S19.5), else `data/youtube-token.json` |
 | analytics | YouTube Data API `videos.list` (views) + **YouTube Analytics API** `reports.query` (shares, likes, subscribersGained, watch time) | Snapshots at day 1/3/7/30 |
 | archive | `node:fs` copy into `archive/<year>/<eNN>-<slug>/` inside the owner's Google Drive synced folder | **No** Drive API in v1 |
 
@@ -84,7 +83,6 @@ From https://github.com/Amanshakya-code/BitsLogicReelAutomation: plain Node.js E
   "video": { "project": "./video", "engine": "google", "renderer": "remotion", "layout": "reel", "editStyle": "clean", "captionStyle": null, "voice": "en-IN-Chirp3-HD-Fenrir", "kokoroVoice": "af_heart", "hinglishVoice": "hi-IN-Chirp3-HD-Fenrir", "fishModel": "s3-pro-free", "sarvamVoice": "shubh_en_narration", "sarvamHinglishVoice": "shubh_enhi_ads", "clones": {}, "maxFixRounds": 2 },
   "archive": { "root": "./archive" },
   "publish": { "platforms": ["youtube"], "schedule": ["Mon 19:00", "Wed 19:00", "Fri 19:00"], "timezone": "Asia/Kolkata", "notBefore": null, "requireApproval": true, "auditPassed": false, "madeForKids": false },
-  "reply": { "autoPost": false, "guideKeyword": "GUIDE", "guideLink": "", "voice": "Friendly, short, a bit nerdy. Never salesy. Max 2 sentences." },
   "analytics": { "checkAfterDays": [1, 3, 7, 30], "verdictDay": 3, "normalOverLast": 10, "hitMultiple": 3, "flopMultiple": 0.5 },
   "models": { "text": "haiku", "research": "haiku", "video": "sonnet" },
   "llm": { "provider": "claude", "openaiModel": "gpt-6-luna", "geminiModel": "gemini-3.5-flash-lite" },

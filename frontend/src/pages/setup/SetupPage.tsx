@@ -23,7 +23,7 @@ const STEPS: { k: keyof Connections; t: string; why: string; how: ReactNode[]; c
     ],
   },
   {
-    k: "youtubeLogin", t: "YouTube login", why: "Uploads, comments and your channel's analytics.",
+    k: "youtubeLogin", t: "YouTube login", why: "Uploads and your channel's analytics.",
     how: [
       <>Credentials → Create credentials → <b>OAuth client ID</b>, type <b>Desktop app</b>.</>,
       <>Add <Env>YT_CLIENT_ID</Env> and <Env>YT_CLIENT_SECRET</Env> to <Env>.env</Env> and restart the dashboard.</>,
