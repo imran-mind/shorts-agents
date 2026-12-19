@@ -222,15 +222,35 @@ const enabledProvider = (b: Block, id: string | undefined) => (id && b.providers
 export const defaultProvider = (b: Block): string => Object.entries(b.providers).find(([, p]) => p.enabled && p.default)![0];
 export const defaultModel = (b: Block, pid: string): string => Object.entries(b.providers[pid]!.models).find(([, m]) => m.default)![0];
 
-/** Whether this provider (and model, if given) is enabled in the block. */
+/**
+ * E37 (issue #84): models the owner assigned to THIS process's user with an admin override, offered to them even when
+ * turned off for everyone. Set only by a job (cli.ts) from the user's own `adminOverrides`, never from a user's input;
+ * the API process never sets it, so a user's own save of a turned-off model is still refused.
+ */
+let adminAllow: { id: FeatureBlockId; provider: string; model: string }[] = [];
+export function setAdminAllow(list: { id: FeatureBlockId; provider: string; model: string }[]): void {
+  adminAllow = list;
+}
+const adminAllowed = (id: FeatureBlockId, provider: string, model?: string) =>
+  adminAllow.some((a) => a.id === id && a.provider === provider && (model === undefined || a.model === model));
+
+/** E37: whether a provider (and model) exists in the block at all, enabled or not: what an admin override may name. */
+export function known(id: FeatureBlockId, providerId: string, model: string, f: Features = features()): boolean {
+  return !!blockOf(f, id).providers[providerId]?.models[model];
+}
+
+/** Whether this provider (and model, if given) is enabled in the block (or allowed for this user by the owner, E37). */
 export function allowed(id: FeatureBlockId, providerId: string, model?: string, f: Features = features()): boolean {
   const p = blockOf(f, id).providers[providerId];
+  if (p && model !== undefined && p.models[model] && adminAllowed(id, providerId, model)) return true;
   return !!p?.enabled && (model === undefined || !!p.models[model]?.enabled);
 }
 
 /** The provider and model to use: the wanted ones if enabled, else that provider's default model, else the block's default. */
 export function pick(id: FeatureBlockId, wantProvider: string | undefined, wantModel: string | undefined, f: Features = features()): { provider: string; model: string } {
   const b = blockOf(f, id);
+  // E37: the owner's override for this user wins even when that provider or model is off for everyone.
+  if (wantProvider && wantModel && b.providers[wantProvider]?.models[wantModel] && adminAllowed(id, wantProvider, wantModel)) return { provider: wantProvider, model: wantModel };
   const provider = enabledProvider(b, wantProvider) ?? defaultProvider(b);
   const model = wantModel && b.providers[provider]!.models[wantModel]?.enabled ? wantModel : defaultModel(b, provider);
   return { provider, model };
@@ -365,8 +385,9 @@ export function applyChoices(raw: Record<string, unknown>, changes: [string, str
  * E21: a user's saved choices that are now disabled move to the defaults and are saved, with one line saying so.
  * Runs on the user's first /api/state and at the start of every job, so scheduled runs follow it too.
  */
-export async function syncSaved(store: { cfg(): SavedChoices; updateConfig(change: (raw: Record<string, unknown>) => void): Promise<unknown> }, f: Features = features()): Promise<string[]> {
-  const changes = staleChoices(store.cfg(), f);
+export async function syncSaved(store: { cfg(): SavedChoices; rawCfg?(): SavedChoices; updateConfig(change: (raw: Record<string, unknown>) => void): Promise<unknown> }, f: Features = features()): Promise<string[]> {
+  // E37: the user's OWN choices (never the admin's override, which may name a model turned off for everyone).
+  const changes = staleChoices(store.rawCfg?.() ?? store.cfg(), f);
   if (!changes.length) return [];
   await store.updateConfig((raw) => applyChoices(raw, changes));
   return changes.map(([path, from, to]) => `${path} ${from} is turned off on this site: now ${to}`);

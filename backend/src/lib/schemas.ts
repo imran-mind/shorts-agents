@@ -140,6 +140,14 @@ export const configSchema = z.strictObject({
       resetAt: z.string().nullable().default(null),
     })
     .default({ defaultDaily: null, timezone: "Asia/Kolkata", refundFailed: true, audit: [], daily: null, unlimited: false, resetAt: null }),
+  // E37 (issue #84): the owner's per-user model overrides (lib/overrides.ts), apart from the user's own choices. Written
+  // only by /api/admin/overrides; ids are checked against features.yml there (a later-removed one is ignored on use).
+  adminOverrides: z
+    .strictObject({
+      audio: z.strictObject({ provider: z.string().min(1).max(40), model: z.string().min(1).max(60), by: z.string().max(200), at: z.string() }).optional(),
+      llm: z.strictObject({ provider: z.string().min(1).max(40), model: z.string().min(1).max(60), by: z.string().max(200), at: z.string() }).optional(),
+    })
+    .optional(),
   ops: z.strictObject({
     runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     tickMinutes: z.number().int().min(5).max(720),

@@ -41,7 +41,8 @@ import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
 import { exportConfig, openStore, syncVideos, type Opened } from "./lib/persist.ts";
-import { allowed, features, sectionVisible, syncSaved } from "./lib/features.ts";
+import { allowed, features, sectionVisible, setAdminAllow, syncSaved } from "./lib/features.ts";
+import { allowListOf } from "./lib/overrides.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
@@ -153,6 +154,12 @@ function runId(args: string[]): string {
     // E28: a video started here (Create or the CLI) waits for the creator's script review when it's on.
     const started = store.runState(id);
     started.reviewScript = store.cfg().review.script;
+    // E37 (issue #84): the run keeps the voice and writer it starts with (the owner's override, else the user's own),
+    // so a later override or change applies to new videos only, and a resumed video keeps its own.
+    const view = store.cfg();
+    started.voiceModel = { engine: view.video.engine, ...(view.video.engine === "fish" && view.video.fishModel ? { fishModel: view.video.fishModel } : {}) };
+    const forced = store.rawCfg().adminOverrides?.llm;
+    if (forced && allowed("writer", forced.provider, forced.model)) started.writer = { provider: forced.provider, model: forced.model };
     started.save();
   } else if (template) {
     // E23: a run that hasn't written its script yet can still take this video's template.
@@ -168,8 +175,9 @@ function runId(args: string[]): string {
     run.layout = layout;
     run.save();
   }
-  if (writer) {
+  if (writer && !store.rawCfg().adminOverrides?.llm) {
     // E23: the AI that writes this video (Create → "Write with"); its steps and edits use it (pipeline.ts pinWriter).
+    // E37: an admin override of the user's AI wins over it (the run already carries the override's writer).
     if (!allowed("writer", writer.provider, writer.model)) throw new Error(`${writer.provider}:${writer.model} isn't offered: pick a writer from Profile → AI settings`);
     const run = store.runState(id);
     if (run.done.includes("script")) throw new Error(`Run ${id} already wrote its script: add --new to write one with ${writer.provider}:${writer.model}`);
@@ -380,6 +388,8 @@ async function main([command, ...args]: string[]): Promise<void> {
   if (!["status", "db", "help", "--help", undefined].includes(command)) opened = await openStore(store, process.env);
   // E21: a job (scheduled ones too) first moves this user's turned-off choices to the defaults, and says so.
   if (!["status", "db", "help", "--help", "dashboard", undefined].includes(command)) for (const line of await syncSaved(store)) console.log(`settings: ${line}`);
+  // E37: the models the owner assigned to this user are allowed in this job even when off for everyone.
+  if (!["status", "db", "help", "--help", "dashboard", undefined].includes(command)) setAdminAllow(allowListOf(store.rawCfg().adminOverrides));
   await ownerKeys();
   try {
     await command_(command, args);

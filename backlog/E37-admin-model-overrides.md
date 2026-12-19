@@ -2,7 +2,7 @@
 
 [← Backlog](../backlog.md)
 
-Status: **plan, waiting for the owner's approval**. Branch when built: `feature/admin-user-overrides`.
+Status: **Phase 1 built 2026-12-19** (S37.1, S37.2, S37.5, S37.7); Phase 2 todo. Branch when built: `feature/admin-user-overrides`.
 
 **Precedence (everywhere):** admin override > the user's own choice > the feature config default.
 
@@ -49,16 +49,16 @@ Enforcement at the choke point: `store.cfg()` returns the config with the overri
 ## 6. Stories (phases)
 
 ### S37.1 Audio override per user (admin API + resolver)
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S37.2 LLM override per user (one writer model; research stays on Claude's research model)
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S37.5 Enforcement in `store.cfg()` + `syncSaved`, new videos only, invalid → default
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S37.7 Changes log, 403 tests, id validation, New Relic events
-Status: todo · Phase 1
+Status: done (2026-12-19) · Phase 1
 
 ### S37.3 Cost column (today / month / all / per video, breakdown, totals)
 Status: todo · Phase 2
@@ -75,3 +75,10 @@ Status: todo · Phase 2
 - API: non-owner gets 403 on `GET /api/admin/users` and `POST /api/admin/overrides`; unknown id → 400; set + clear write the audit lines.
 - Flow: override a user's LLM to `openai:gpt-6-luna` → their next run's `run.costs` show OpenAI; a run already in progress keeps its pinned writer; clear → their own choice is back. Assign a disabled model to one user → only that user's runs use it; another user's save of it is rejected.
 - e2e: Manage drawer saves all fields with one Save; mobile sheet has no sideways scroll at 360 px.
+
+## As built (Phase 1)
+
+- `lib/overrides.ts`: `withOverrides` (applied by `store.cfg()`; `store.rawCfg()` is the user's own), `resolveUserModels`, `allowListOf`, `overrideOptions`, `voiceOf`.
+- `features.ts` `setAdminAllow`: a job (`cli.ts`) allows its user's overridden models even when off for everyone; the API process never does, so a user can't save a turned-off model. `syncSaved` reads `rawCfg()`.
+- New runs keep `run.voiceModel` and (with an LLM override) `run.writer`; the override beats Create's "Write with". Video and edit steps speak with `voiceOf(cfg.video, run)`.
+- `POST /api/admin/overrides`, `GET /api/admin/users` (+ `audio`, `llm`, `options`); Admin → Users has Audio model / LLM model pickers with Set override / Clear override (the Manage drawer is S37.4).

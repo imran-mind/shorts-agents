@@ -13,6 +13,7 @@ import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store 
 import { sectionVisible } from "../lib/features.ts";
 import { runEditing, runLayout, settingsOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
+import { voiceOf } from "../lib/overrides.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 import { createHash } from "node:crypto";
 import { stable } from "../lib/checkpoint.ts";
@@ -133,7 +134,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     const python = venvPython(videoDir);
     if (!existsSync(python))
       throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
-    const say = voiceArgs(id, cfg.video, deps.env ?? process.env, language);
+    const say = voiceArgs(id, voiceOf(cfg.video, state), deps.env ?? process.env, language); // E37: the run's own voice model
     if (say.note) state.note(`video: ${say.note}`);
     if (say.clone) state.voiceClone = say.clone; // issue #87: which cloned voice spoke this video (its language; fallback = the other one)
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).

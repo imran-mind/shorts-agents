@@ -1,7 +1,7 @@
 // E24 (issue #25): Admin → Users, the owner's page: every user's videos today, their limit (the default or their own),
 // unlimited, "Reset today's usage", the global default and the latest changes. The server checks the role (403).
 import { useState } from "react";
-import type { AdminDefaultBody, AdminQuotaBody, AdminUser, AdminUsers, ApiMessage } from "@contract";
+import type { AdminDefaultBody, AdminEffectiveModel, AdminModelOption, AdminOverrideBody, AdminQuotaBody, AdminUser, AdminUsers, ApiMessage } from "@contract";
 import { usePolled } from "../../api/AppState.tsx";
 import { post } from "../../api/client.ts";
 import { useAuth } from "../../app/Auth.tsx";
@@ -21,7 +21,7 @@ export function AdminPage(_: PageProps) {
         <p className="small" id="admin-denied">Only the owner of this site can see this page.</p>
       </section>
     );
-  const send = async (path: string, body: AdminQuotaBody | AdminDefaultBody) => {
+  const send = async (path: string, body: AdminQuotaBody | AdminDefaultBody | AdminOverrideBody) => {
     try {
       setNote({ text: (await post<ApiMessage>(path, body)).message, cls: "ok" });
       await a.reload();
@@ -46,11 +46,11 @@ export function AdminPage(_: PageProps) {
             <div className="admin-wrap">
               <table className="adminq" id="admin-users">
                 <thead>
-                  <tr><th>User</th><th>Today</th><th>Limit</th><th>Own limit</th><th>Actions</th></tr>
+                  <tr><th>User</th><th>Today</th><th>Limit</th><th>Own limit</th><th>Actions</th><th>Audio model</th><th>LLM model</th></tr>
                 </thead>
                 <tbody>
                   {a.data.users.map((u) => (
-                    <UserRow key={`${u.userId}:${u.daily}:${u.unlimited}`} u={u} send={send} />
+                    <UserRow key={`${u.userId}:${u.daily}:${u.unlimited}:${u.audio.provider}:${u.audio.model}:${u.llm.provider}:${u.llm.model}`} u={u} options={a.data!.options} send={send} />
                   ))}
                 </tbody>
               </table>
@@ -89,7 +89,7 @@ function DefaultForm({ value, onSave }: { value: number | null; onSave: (v: numb
   );
 }
 
-function UserRow({ u, send }: { u: AdminUser; send: (path: string, body: AdminQuotaBody) => Promise<void> }) {
+function UserRow({ u, options, send }: { u: AdminUser; options: AdminUsers["options"]; send: (path: string, body: AdminQuotaBody | AdminOverrideBody) => Promise<void> }) {
   const [text, setText] = useState(u.daily === null ? "" : String(u.daily));
   const parsed = parseLimit(text);
   const name = u.email ?? u.userId;
@@ -114,6 +114,43 @@ function UserRow({ u, send }: { u: AdminUser; send: (path: string, body: AdminQu
           </div>
         )}
       </td>
+      <td><ModelPick field="audio" u={u} now={u.audio} options={options.audio} send={send} /></td>
+      <td><ModelPick field="llm" u={u} now={u.llm} options={options.llm} send={send} /></td>
     </tr>
+  );
+}
+
+const SOURCE = { admin: "🔒 Admin override", user: "User's choice", default: "Platform default" } as const;
+const optId = (o: { provider: string; model: string }) => `${o.provider}:${o.model}`;
+
+/**
+ * E37 (issue #84): one user's audio or LLM model. The picker starts on what their new videos use now; models turned off
+ * for everyone show "(disabled globally)" and can still be assigned to this user. "Clear override" brings back their own.
+ */
+function ModelPick({ field, u, now, options, send }: { field: "audio" | "llm"; u: AdminUser; now: AdminEffectiveModel; options: AdminModelOption[]; send: (path: string, body: AdminOverrideBody) => Promise<void> }) {
+  const [want, setWant] = useState(optId(now));
+  const name = u.email ?? u.userId;
+  const providers = [...new Set(options.map((o) => o.provider))];
+  const chosen = options.find((o) => optId(o) === want);
+  return (
+    <div className="modelpick" data-field={field}>
+      <select aria-label={`${field === "audio" ? "Audio" : "LLM"} model for ${name}`} value={want} onChange={(e) => setWant(e.target.value)}>
+        {providers.map((p) => (
+          <optgroup key={p} label={options.find((o) => o.provider === p)!.providerLabel}>
+            {options.filter((o) => o.provider === p).map((o) => (
+              <option key={optId(o)} value={optId(o)}>
+                {o.label}{o.tag ? ` · ${o.tag}` : ""}{o.enabled ? "" : " (disabled globally)"}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {chosen?.price && <span className="small muted">{chosen.price}</span>}
+      <span className="small source" data-source={now.source}>{SOURCE[now.source]}{now.invalid ? " · Override no longer valid" : ""}</span>
+      <div className="acts">
+        <Button disabled={!chosen || (now.source === "admin" && want === optId(now))} action={() => send("/api/admin/overrides", { userId: u.userId, [field]: { provider: chosen!.provider, model: chosen!.model } })}>Set override</Button>
+        {(now.source === "admin" || now.invalid) && <Button action={() => send("/api/admin/overrides", { userId: u.userId, [field]: null })}>Clear override</Button>}
+      </div>
+    </div>
   );
 }

@@ -50,6 +50,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
   }
 }
 import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUserModels, type EffectiveModel, type OverrideField } from "../lib/overrides.ts";
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
@@ -486,19 +487,27 @@ export function createDashboard(deps: ServerDeps): Server {
       const u = await deps.users!.forId(a.userId);
       const q = quotaOf(u);
       const mine = u.store.cfg().quota;
-      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited });
+      const m = resolveUserModels(u.store.rawCfg()); // E37: what their new videos use, and why
+      const labelled = (field: OverrideField, e: EffectiveModel) => ({ ...e, label: modelLabel(field, e.provider, e.model) });
+      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm) });
     }
-    return { defaultDaily: global.defaultDaily, timezone: validTimezone(global.timezone), users, audit: [...global.audit].reverse().slice(0, 50) };
+    return {
+      defaultDaily: global.defaultDaily,
+      timezone: validTimezone(global.timezone),
+      users,
+      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm") },
+      audit: [...global.audit].reverse().slice(0, 50),
+    };
   }
 
   /** E24: records an admin change in the owner's settings (who, what, old → new, when). */
-  async function audit(c: Ctx, user: string, field: string, from: unknown, to: unknown): Promise<void> {
+  async function audit(c: Ctx, user: string, field: string, from: unknown, to: unknown, event = true): Promise<void> {
     const at = now().toISOString();
     await deps.store.updateConfig((raw) => {
       const q = ((raw.quota ??= {}) as { audit?: Parameters<typeof audited>[0] });
       q.audit = audited(q.audit ?? [], { at, by: c.email ?? c.userId, user, field, from: String(from), to: String(to) });
     });
-    trackEvent("QuotaLimitChanged", { userId: c.userId, targetUserId: user.includes("@") ? undefined : user, field, from: String(from), to: String(to) });
+    if (event) trackEvent("QuotaLimitChanged", { userId: c.userId, targetUserId: user.includes("@") ? undefined : user, field, from: String(from), to: String(to) });
   }
 
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
@@ -1372,6 +1381,54 @@ export function createDashboard(deps: ServerDeps): Server {
               await audit(c, "everyone", "defaultDaily", before ?? "default", v ?? "none");
               envs.clear(); // jobs carry the limit: every user's env is rebuilt on their next request
               return json(res, 200, { message: v === null ? "Saved: no daily limit by default" : `Saved: ${v} video${v === 1 ? "" : "s"} a day by default` });
+            })
+            .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+        }
+        if (req.method === "POST" && url.pathname === "/api/admin/overrides") {
+          // E37 (issue #84): one user's audio / LLM override (null clears it). Only ids in features.yml are taken.
+          return void readBody(req)
+            .then(async (body) => {
+              const userId = typeof body.userId === "string" ? body.userId : "";
+              const known = (await users.accounts()).find((a) => a.userId === userId);
+              if (!known) return json(res, 404, { error: "No such user" });
+              const fields = OVERRIDE_FIELDS.filter((f) => f in body);
+              if (!fields.length) return json(res, 400, { error: "Send audio and/or llm: { provider, model } or null" });
+              const wanted: [OverrideField, { provider: string; model: string } | null][] = [];
+              for (const field of fields) {
+                const v = body[field] as unknown;
+                if (v === null) {
+                  wanted.push([field, null]);
+                  continue;
+                }
+                const o = v as { provider?: unknown; model?: unknown } | undefined;
+                if (!o || typeof o !== "object" || typeof o.provider !== "string" || typeof o.model !== "string" || !overrideValid(field, { provider: o.provider, model: o.model }))
+                  return json(res, 400, { error: `${field}: pick a provider and model from the feature config` });
+                wanted.push([field, { provider: o.provider, model: o.model }]);
+              }
+              const u = await users.forId(userId);
+              const who = known.email ?? userId;
+              const by = c.email ?? c.userId;
+              const before = resolveUserModels(u.store.rawCfg());
+              const at = now().toISOString();
+              await u.store.updateConfig((raw) => {
+                const o = { ...((raw.adminOverrides as Record<string, unknown> | undefined) ?? {}) };
+                for (const [field, v] of wanted) {
+                  if (v) o[field] = { ...v, by, at };
+                  else delete o[field];
+                }
+                raw.adminOverrides = o;
+              });
+              const after = resolveUserModels(u.store.rawCfg());
+              const said: string[] = [];
+              for (const [field, v] of wanted) {
+                const from = modelLabel(field, before[field].provider, before[field].model);
+                const to = modelLabel(field, after[field].provider, after[field].model);
+                await audit(c, who, v ? field : `${field} cleared`, from, to, false);
+                trackEvent(v ? "AdminModelOverrideSet" : "AdminModelOverrideCleared", { userId: c.userId, targetUserId: userId, field, from: `${before[field].provider}:${before[field].model}`, to: `${after[field].provider}:${after[field].model}` });
+                said.push(v ? `${field}: ${to}` : `${field} override cleared (${to})`);
+              }
+              envs.delete(userId);
+              return json(res, 200, { message: `${who}: ${said.join(", ")}. Applies to their new videos.` });
             })
             .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
         }

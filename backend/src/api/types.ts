@@ -647,6 +647,8 @@ export interface AdminUsers {
   defaultDaily: number | null;
   timezone: string;
   users: AdminUser[];
+  /** E37: every voice and writer model in the feature config, on or off, for the override pickers. */
+  options: { audio: AdminModelOption[]; llm: AdminModelOption[] };
   /** The latest changes, newest first (at most 50). */
   audit: { at: string; by: string; user: string; field: string; from: string; to: string }[];
 }
@@ -660,6 +662,43 @@ export interface AdminUser {
   /** Their own limit; null = the default. */
   daily: number | null;
   unlimited: boolean;
+  /** E37: the voice and AI model this user's new videos use, and where each comes from. */
+  audio: AdminEffectiveModel;
+  llm: AdminEffectiveModel;
+}
+
+// ---------- E37: per-user model overrides (issue #84) ----------
+
+/** admin: the owner's override; user: the user's own choice; default: the feature config's default. */
+export type ModelSource = "admin" | "user" | "default";
+export interface AdminEffectiveModel {
+  provider: string;
+  model: string;
+  /** "Fish Audio S3 Pro (free)". */
+  label: string;
+  source: ModelSource;
+  /** The override names a model no longer in the feature config: the user's choice or the default applies. */
+  invalid?: boolean;
+}
+export interface AdminModelOption {
+  provider: string;
+  providerLabel: string;
+  model: string;
+  label: string;
+  /** false: turned off for everyone (the owner may still assign it to one user). */
+  enabled: boolean;
+  tag?: string;
+  /** A price hint, when the feature config gives one. */
+  price?: string;
+}
+/**
+ * POST /api/admin/overrides → 200 ApiMessage: set (provider + model, which must be in the feature config) or clear
+ * (null) one user's audio and/or LLM override. Applies to their new videos only.
+ */
+export interface AdminOverrideBody {
+  userId: string;
+  audio?: { provider: string; model: string } | null;
+  llm?: { provider: string; model: string } | null;
 }
 /** POST /api/admin/quota → 200 ApiMessage: change one user's limit (daily: null = the default), unlimited, or reset today. */
 export interface AdminQuotaBody {

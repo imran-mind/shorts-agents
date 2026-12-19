@@ -983,6 +983,17 @@ test("daily video quota (E24): the owner's Admin → Users sets a limit; the use
   await expect(page.locator("#admin-msg")).toHaveText("tester@example.com: 0 a day");
   await expect(row.locator(".limit")).toHaveText("0 a day");
   await expect(page.locator("#admin-audit li").first()).toContainText("owner@example.com · tester@example.com · daily: default → 0");
+  // E37: the owner sets the tester's AI model (a turned-off one is offered, tagged), then clears it.
+  expect((await tp.request.post("/api/admin/overrides", { headers: H, data: { userId: "x", llm: null } })).status()).toBe(403);
+  const llm = row.locator('.modelpick[data-field="llm"]');
+  await llm.getByLabel("LLM model for tester@example.com").selectOption("openai:gpt-6-luna");
+  await llm.getByRole("button", { name: "Set override" }).click();
+  await expect(page.locator("#admin-msg")).toContainText("tester@example.com: llm: OpenAI GPT-6 Luna");
+  await expect(llm.locator(".source")).toHaveText("🔒 Admin override");
+  await expect(page.locator("#admin-audit li").first()).toContainText("owner@example.com · tester@example.com · llm:");
+  await llm.getByRole("button", { name: "Clear override" }).click();
+  await expect(llm.locator(".source")).not.toHaveText("🔒 Admin override");
+  await expect(page.locator("#admin-audit li").first()).toContainText("llm cleared");
 
   // The tester: a warning banner in English and Hindi, dismissible for the session but always on Create.
   await tp.goto("/dashboard/runs");

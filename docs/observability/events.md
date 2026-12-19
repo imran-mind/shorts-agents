@@ -17,6 +17,7 @@ All events come from the **backend** (the source of truth) through `trackEvent()
 | `VoiceCloneCreated` | `/api/voice/clone` | `provider`, `language` |
 | `DailyQuotaExceeded` | `/api/generate` refused by the daily quota, or a scheduled idea skipped (E24) | `used`, `limit`, `source` (`on_demand` / `scheduled`) |
 | `QuotaLimitChanged` | Admin → Users (E24) | `field`, `from`, `to` (`targetUserId` when it is an id, never an email) |
+| `AdminModelOverrideSet` / `AdminModelOverrideCleared` | Admin → Users → model overrides (E37) | `targetUserId`, `field` (`audio` / `llm`), `from`, `to` (`provider:model`) |
 | `TemplateSelected` | Video templates → Save (E26) | `template`, `category`, `scope` (`default`) |
 | `LlmCall` | `lib/llm.ts`: every AI call and every failed attempt | `provider`, `model`, `label` (the step's short label, e.g. "writing the script"), `durationMs`, `costUsd`, `ok`, `fallback` |
 | `WorkflowResumed` | `/api/retry` (E33, issue #45) | `runId`, `fromNode`, `reusedNodes` (count), `attempt`, `mode` (`resume` / `from` / `restart`), `legacy` |

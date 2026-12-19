@@ -443,6 +443,9 @@ details.advanced>summary:focus-visible{outline:2px solid var(--ink);outline-offs
 .adminq th,.adminq td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .adminq input{width:84px}
 .adminq .acts{display:flex;flex-wrap:wrap;gap:6px}
+.adminq .modelpick{display:flex;flex-direction:column;gap:4px;min-width:200px}
+.adminq .modelpick select{max-width:260px}
+.adminq .modelpick .source[data-source=admin]{font-weight:600}
 .admin-wrap{overflow-x:auto}
 
 /* E25: "Your videos" on Video drafts: each video with its own progress; a card opens its workflow */

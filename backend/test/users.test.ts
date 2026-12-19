@@ -761,3 +761,40 @@ test("#24 every API answer carries the security headers; CORS never answers *", 
   const csrf = await fetch(`${s.base}/api/ideas`, { method: "POST", headers: { cookie: s.amy, origin: "https://evil.example", "x-shorts-dashboard": "1", "content-type": "application/json" }, body: "{}" });
   assert.equal(csrf.status, 403);
 });
+
+test("API, admin model overrides (E37): owner only, ids from the config, audited, the user's own choice back on clear", async (t) => {
+  const s = await twoUsers(t);
+  const amy = await s.users.forEmail("amy@example.com");
+  // Everyone else: 403.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-6-luna" } }, s.amy)).status, 403);
+  const list = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.ok(list.options.llm.some((o: { provider: string; model: string }) => o.provider === "openai" && o.model === "gpt-6-luna"));
+  const amyRow = list.users.find((u: { email: string }) => u.email === "amy@example.com");
+  assert.equal(amyRow.llm.source === "admin", false);
+  const ownProvider = amy.store.rawCfg().llm.provider;
+  // Only ids in features.yml; an unknown user is 404; nothing sent is 400.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-404" } }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, audio: "fish" }, s.boss)).status, 400);
+  assert.equal((await s.post("/api/admin/overrides", { userId: "nobody", llm: null }, s.boss)).status, 404);
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId }, s.boss)).status, 400);
+  // Set: her videos run on it, her own choice is kept apart.
+  const set = await s.post("/api/admin/overrides", { userId: amy.userId, llm: { provider: "openai", model: "gpt-6-luna" }, audio: { provider: "kokoro", model: "kokoro-82m" } }, s.boss);
+  assert.equal(set.status, 200);
+  const u = await s.users.forId(amy.userId);
+  assert.deepEqual([u.store.cfg().llm.provider, u.store.cfg().llm.openaiModel, u.store.cfg().video.engine], ["openai", "gpt-6-luna", "kokoro"]);
+  assert.equal(u.store.rawCfg().llm.provider, ownProvider);
+  const after = await (await s.get("/api/admin/users", s.boss)).json();
+  const row = after.users.find((x: { email: string }) => x.email === "amy@example.com");
+  assert.deepEqual([row.llm.source, row.llm.provider, row.llm.model, row.audio.source], ["admin", "openai", "gpt-6-luna", "admin"]);
+  assert.deepEqual(after.audit.slice(0, 2).map((a: { by: string; user: string; field: string }) => [a.by, a.user, a.field]), [
+    ["boss@example.com", "amy@example.com", "llm"],
+    ["boss@example.com", "amy@example.com", "audio"],
+  ]);
+  // Clear: her own choice is back exactly.
+  assert.equal((await s.post("/api/admin/overrides", { userId: amy.userId, llm: null }, s.boss)).status, 200);
+  const v = await s.users.forId(amy.userId);
+  assert.equal(v.store.cfg().llm.provider, ownProvider);
+  assert.equal(v.store.cfg().video.engine, "kokoro"); // the audio override stays
+  const last = await (await s.get("/api/admin/users", s.boss)).json();
+  assert.equal(last.audit[0].field, "llm cleared");
+});
