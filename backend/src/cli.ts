@@ -487,6 +487,8 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
           }
         }
       }
+      // S19.8: approved videos whose private copy on YouTube was skipped or failed.
+      await publish.retryPrivate(recentRuns(store, store.today(), 3).toReversed());
       // 4. Stats of my posted videos that are due, verdicts and follow-ups.
       await checkStats();
       // 5. Videos done a day ago (rejected, or on YouTube): their files and MongoDB entry are deleted (E15).

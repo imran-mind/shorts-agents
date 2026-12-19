@@ -251,6 +251,17 @@ test("API, two users: each sees their own profile, runs and ideas; media, keys a
   assert.match((await gen.json()).error, /Connect YouTube first/);
 });
 
+test("S19.8: approving runs the tick for that user only, with their own env", async (t) => {
+  const s = await twoUsers(t);
+  const run = createStore(s.r).runState("2026-12-04");
+  run.approval = { episode: "e05", version: 1, status: "asked", channel: "local", history: [] };
+  run.save();
+  assert.equal((await s.post("/api/approve?ep=e05", {}, s.boss)).status, 200);
+  const job = s.spawned.at(-1)!;
+  assert.deepEqual(job.args, ["tick"]);
+  assert.deepEqual([job.env.SHORTS_TICK_ONE, job.env.SHORTS_USER_ID], ["1", "owner"]); // not every user's tick
+});
+
 test("API, two users: jobs run with the user's folder and keys; one video at a time; Telegram saved per user", async (t) => {
   const s = await twoUsers(t);
   const me = (await (await s.get("/api/auth/me", s.amy)).json()) as { userId: string };
