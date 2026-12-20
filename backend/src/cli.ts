@@ -35,6 +35,7 @@ import { checkKeys, keyReport } from "./lib/keycheck.ts";
 import { jobQuota, quotaExceeded } from "./lib/quota.ts";
 import { snapshotFor, templateProblem, templates } from "./lib/templates.ts";
 import { quotaCommand } from "./quotacmd.ts";
+import { formatReport, timingsReport } from "./lib/timings.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
@@ -116,6 +117,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   plan [--new] [--topic "t"] research to fact-checked script, no video (--topic: you pick the topic)
   run [--new] [--topic "t"] [--layout reel|desktop] [--writer provider:model] [--template <id>] [--angle "text"] [--run <id>]  full pipeline; resumes from the last finished step
   step <name>                re-run one agent on today's run
+  timings [--last 20]        E41: where the time goes: median and p90 per step, sub-step and AI call, critical path marked
   tick                       publish approved, analytics (every 30 min)
   record --upload <id> [--lang en|hi|auto] [--name "t"] [--layout reel|desktop] [--style clean]  E32: a Recording Studio upload → a video over your own voice
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
@@ -459,6 +461,15 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const id = runId(args);
       await runPipeline(pipeOf(id), id, deps);
       return;
+    case "timings": {
+      // E41 S41.1: the last N videos' step, sub-step and AI-call times from their run files.
+      const i = args.indexOf("--last");
+      const last = i >= 0 ? Number(args[i + 1]) : 20;
+      if (!Number.isInteger(last) || last < 1) throw new Error("Usage: timings [--last <n>]");
+      const runs = store.allRuns().map((id) => store.runState(id));
+      console.log(formatReport(timingsReport(runs, [...new Set([...GADGET_PIPE, ...PIPE, ...RECORD_PIPE])], last)));
+      return;
+    }
     case "step": {
       const name = args[0];
       if (!name || !agents.has(name))

@@ -9,6 +9,7 @@ import { metaSchema, scriptSchema, savedTopicSchema, type Meta } from "../lib/sc
 import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
+import { timed } from "../lib/timings.ts";
 
 export const MAX_TITLE = 60;
 /** Acronyms allowed in capitals anywhere; the script's own capitalised words are allowed too. */
@@ -110,7 +111,8 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   }
   if (!meta) throw new Error(`The title and caption still break the rules after a retry: ${failures.join("; ")}`);
 
-  const still = lastJson<{ cover: string; frame: number }>(await deps.exec(process.execPath, ["scripts/cover.mjs", id, String(meta.coverLine)], videoDir));
+  const coverLine = String(meta.coverLine);
+  const still = lastJson<{ cover: string; frame: number }>(await timed(state, "cover.still", () => deps.exec(process.execPath, ["scripts/cover.mjs", id, coverLine], videoDir)));
   // E28: a sensitive topic (health, money, law) carries the disclaimer in its description; AI help is credited.
   const sensitive = (state.safety as { classification?: { sensitive?: string } } | undefined)?.classification?.sensitive;
   const extra = [sensitive && sensitive !== "none" && !meta.description.includes(DISCLAIMER) ? DISCLAIMER : null].filter(Boolean);

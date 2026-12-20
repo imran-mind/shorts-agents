@@ -29,6 +29,10 @@ export interface Usage {
   model?: string;
   /** E23: another AI answered because the chosen one failed. */
   fallback?: boolean;
+  /** E41 S41.1: the call's label, its input tokens and how many of them the provider read from its prompt cache. */
+  label?: string;
+  tokens?: number;
+  cached?: number;
 }
 
 /** A failed call can still cost money, so the error carries its usage. */
@@ -312,7 +316,7 @@ async function askApi<T>(
 ): Promise<{ data: T; usage: Usage }> {
   const missing = needKey(env, provider);
   if (missing) throw new ClaudeError(missing, { usd: 0, ms: 0, provider });
-  const usage: Usage = { usd: 0, ms: 0, provider };
+  const usage: Usage = { usd: 0, ms: 0, provider, label: opts.label };
   const call = provider === "gemini" ? callGemini : callOpenAI;
   const web = (opts.tools ?? []).some((t) => t === "WebSearch" || t === "WebFetch");
   let problem = "";
@@ -330,6 +334,7 @@ Your last answer didn't match the JSON schema (${problem}). Answer again, exactl
     }
     usage.usd += r.usd;
     usage.ms += r.ms;
+    if (r.tokens) (usage.tokens = (usage.tokens ?? 0) + r.tokens), (usage.cached = (usage.cached ?? 0) + (r.cached ?? 0));
     const parsed = schema.safeParse(r.value);
     if (parsed.success) return { data: parsed.data, usage };
     problem = r.value === undefined ? "not JSON" : z.prettifyError(parsed.error).slice(0, 400);
@@ -352,8 +357,19 @@ const replySchema = z.looseObject({
   structured_output: z.unknown().optional(),
   total_cost_usd: z.number().default(0),
   duration_ms: z.number().optional(),
+  usage: z
+    .looseObject({ input_tokens: z.number().optional(), cache_read_input_tokens: z.number().optional(), cache_creation_input_tokens: z.number().optional() })
+    .optional(),
 });
 type Reply = z.infer<typeof replySchema>;
+
+/** E41 S41.1: a Claude reply's input tokens (fresh + cache writes + cache reads) and the cached part. */
+export function claudeTokens(u: Reply["usage"]): { tokens?: number; cached?: number } {
+  if (!u) return {};
+  const cached = u.cache_read_input_tokens ?? 0;
+  const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + cached;
+  return tokens ? { tokens, cached } : {};
+}
 
 /** The result event: the last line of stream-json, or (older output) one JSON object or an array ending in it. */
 export function parseReply(stdout: string): Reply | null {
@@ -521,7 +537,7 @@ function runClaude(
         const message = explain(err.trim() || out, `Claude exited with code ${code} and no valid JSON result`);
         return reject(new ClaudeError(message, { usd: 0, ms: elapsed() }));
       }
-      const usage = { usd: reply.total_cost_usd, ms: reply.duration_ms ?? elapsed() };
+      const usage: Usage = { usd: reply.total_cost_usd, ms: reply.duration_ms ?? elapsed(), label, ...claudeTokens(reply.usage) };
       debugCost(args, usage);
       if (reply.is_error) {
         const message = explain(reply.result || reply.subtype || err, "Claude reported an error");

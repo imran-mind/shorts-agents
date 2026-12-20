@@ -42,7 +42,7 @@ export type Checkpoints = Record<string, StepCheckpoint>;
 export const MAX_RETRIES = 5;
 
 /** Keys every run has that no step "writes" (bookkeeping), left out of a step's outputs. */
-const BOOKKEEPING = new Set(["date", "done", "current", "failed", "log", "costUsd", "costs", "timing", "checkpoints", "retries", "updatedAt"]);
+const BOOKKEEPING = new Set(["date", "done", "current", "failed", "log", "costUsd", "costs", "timing", "subTiming", "checkpoints", "retries", "updatedAt"]);
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** A stable JSON (sorted keys) so the same value always hashes the same. */

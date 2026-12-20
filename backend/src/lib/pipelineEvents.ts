@@ -8,6 +8,9 @@ interface CostLine {
   provider?: string;
   model?: string;
   fallback?: boolean;
+  label?: string;
+  tokens?: number;
+  cached?: number;
 }
 export interface RunLike {
   date: string;
@@ -44,9 +47,20 @@ export function costBreakdown(run: RunLike) {
   };
 }
 
+/** E41 S41.1: StepTimed for a stage (its AI tokens summed) and for each AI call it made (subStep = the call's label). */
+export function timedEvents(run: RunLike, step: string, durationMs: number, costFrom: number) {
+  const lines = run.costs.slice(costFrom).filter((c) => c.step === step);
+  const tokens = lines.reduce((s, c) => s + (c.tokens ?? 0), 0);
+  const cached = lines.reduce((s, c) => s + (c.cached ?? 0), 0);
+  trackEvent("StepTimed", { runId: run.date, step, durationMs, model: lines.at(-1)?.model, ...(tokens ? { tokens, cachedTokens: cached, cacheHit: cached > 0 } : {}) });
+  for (const c of lines)
+    trackEvent("StepTimed", { runId: run.date, step, subStep: c.label ?? "AI call", durationMs: c.ms, model: c.model, ...(c.tokens ? { tokens: c.tokens, cachedTokens: c.cached ?? 0, cacheHit: (c.cached ?? 0) > 0 } : {}) });
+}
+
 export function stageEvent(run: RunLike, step: string, status: "ok" | "failed" | "paused", durationMs: number, costFrom: number, error?: string) {
   trackEvent("VideoStageCompleted", { runId: run.date, stage: step, status, durationMs, ...stageCost(run, step, costFrom) });
   if (status === "failed") trackEvent("VideoGenerationFailed", { runId: run.date, stage: step, error: error?.split("\n")[0]?.slice(0, 200) });
+  timedEvents(run, step, durationMs, costFrom);
 }
 
 /** Once per run, when its video is made (the cover step done): the outcome and its cost. */
@@ -60,6 +74,7 @@ export function completedEvent(run: RunLike): boolean {
   const safety = run.safety as { verdict?: string } | undefined;
   trackEvent("VideoGenerationCompleted", { runId: run.date, durationMs, costUsd: round(run.costUsd), layout: typeof run.layout === "string" ? run.layout : "reel", language: settings?.language, template: tpl?.id, category: tpl?.category ?? undefined, safety: safety?.verdict });
   trackEvent("VideoCostRecorded", costBreakdown(run));
+  trackEvent("StepTimed", { runId: run.date, step: "total", durationMs }); // E41: the total per video
   run.tracked = { ...flags, completed: true };
   return true;
 }

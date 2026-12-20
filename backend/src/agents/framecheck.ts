@@ -10,6 +10,7 @@ import { scriptSchema } from "../lib/schemas.ts";
 import { languageRule, settingsOf } from "../lib/settings.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
+import { timed } from "../lib/timings.ts";
 import { jobTools, readScript, sceneEditsAllowed, scriptPath } from "../lib/episodefiles.ts";
 
 /** The frame check's tools (E17): this episode's plan, the scene library only for the owner, others' files denied. */
@@ -84,11 +85,11 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const sheetFile = join(videoDir, "out", "review", `${id}.jpg`);
   const rounds: { round: number; verdict: string; reverted?: string }[] = [];
 
-  if (!existsSync(sheetFile)) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+  if (!existsSync(sheetFile)) await timed(state, "framecheck.sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
 
   for (let round = 1; round <= cfg.video.maxFixRounds; round++) {
     const snap = snapshot([planFile, scriptPath(videoDir, id), ...sceneFiles]);
-    const { text, usage } = await deps.work(
+    const { text, usage } = await timed(state, "framecheck.check", () => deps.work(
       prompt("framecheck", {
         episode: id,
         round,
@@ -98,7 +99,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
         language_rule: languageRule(settingsOf(state, cfg).language),
       }),
       { cwd: videoDir, ...framecheckTools(videoDir, id, deps.env ?? process.env), model: cfg.models.text, label: `checking ${id}'s frames (round ${round})` },
-    );
+    ));
     state.addCost(usage.usd, usage.ms, "framecheck", usage);
     const verdict = parseVerdict(text);
     const label = verdict.kind === "clean" ? "CLEAN" : verdict.kind === "fixed" ? `FIXED: ${verdict.what}` : `no verdict (${verdict.text})`;
@@ -124,12 +125,12 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
     state.framecheck = { rounds };
     state.save();
 
-    if (changed.length && !problems.length) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+    if (changed.length && !problems.length) await timed(state, "framecheck.sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
     if (verdict.kind !== "fixed" || problems.length) break;
   }
 
   // Final render.
-  const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir));
+  const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await timed(state, "framecheck.render", () => deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir)));
   state.render = { mp4: render.out, mb: render.mb, sheet: sheetFile };
   state.note(`framecheck: rendered ${render.out} (${render.mb} MB in ${render.renderSeconds} s)`);
 }

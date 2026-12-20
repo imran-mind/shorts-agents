@@ -285,6 +285,10 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
           ...(w.provider && w.provider !== "claude" ? { provider: w.provider } : {}),
           ...(w.model ? { model: w.model } : {}),
           ...(w.fallback ? { fallback: true } : {}),
+          // E41 S41.1: what the call was, and its input tokens (and how many came from the provider's cache), for `timings`.
+          ...(w.label ? { label: w.label } : {}),
+          ...(w.tokens ? { tokens: w.tokens } : {}),
+          ...(w.cached ? { cached: w.cached } : {}),
         });
         run.costUsd += usd;
         run.save();

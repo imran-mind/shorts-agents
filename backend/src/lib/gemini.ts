@@ -42,7 +42,7 @@ const responseSchema = z.looseObject({
       }),
     )
     .default([]),
-  usageMetadata: z.looseObject({ promptTokenCount: z.number().optional(), candidatesTokenCount: z.number().optional(), thoughtsTokenCount: z.number().optional() }).optional(),
+  usageMetadata: z.looseObject({ promptTokenCount: z.number().optional(), candidatesTokenCount: z.number().optional(), thoughtsTokenCount: z.number().optional(), cachedContentTokenCount: z.number().optional() }).optional(),
   error: z.looseObject({ message: z.string().optional(), status: z.string().optional() }).optional(),
   promptFeedback: z.looseObject({ blockReason: z.string().optional() }).optional(),
 });
@@ -69,7 +69,7 @@ function parseJson(text: string): unknown {
 }
 
 /** One call: the parsed JSON (or undefined when the text isn't JSON), the raw text, cost and time. */
-export async function callGemini(call: GeminiCall): Promise<{ value: unknown; text: string; usd: number; ms: number }> {
+export async function callGemini(call: GeminiCall): Promise<{ value: unknown; text: string; usd: number; ms: number; tokens?: number; cached?: number }> {
   const started = Date.now();
   live(`▸ Gemini (${call.model}): ${call.label}…`);
   const res = await (call.fetch ?? fetch)(`${GEMINI_URL}/${encodeURIComponent(call.model)}:generateContent`, {
@@ -94,5 +94,6 @@ export async function callGemini(call: GeminiCall): Promise<{ value: unknown; te
   const text = (first?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");
   live(`✓ Gemini done in ${(ms / 1000).toFixed(1)} s · $${usd.toFixed(2)}${searches ? " · grounded with Google Search" : ""}`);
   const value = first?.finishReason && first.finishReason !== "STOP" ? undefined : parseJson(text);
-  return { value, text, usd, ms };
+  // E41 S41.1: Gemini caches repeated prompt prefixes on its own (implicit caching); the cached part is reported here.
+  return { value, text, usd, ms, tokens: body.usageMetadata?.promptTokenCount, cached: body.usageMetadata?.cachedContentTokenCount };
 }

@@ -82,9 +82,9 @@ Status: **plan, waiting for the owner's approval** (2026-12-19). Branch when bui
 ## 7. Stories and phases
 
 ### S41.1 Measure where the time goes
-Status: todo · Phase 1
-- [ ] `timings` CLI + a table per step and sub-step (voice, plan, each LLM call, render, sheet, frame check, cover) from the last 20 runs, plus a fresh timed run; critical path marked.
-- [ ] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md`.
+Status: done (2026-12-20) · Phase 1
+- [x] `timings` CLI + a table per step and sub-step (voice, plan, each LLM call, render, sheet, frame check, cover) from the last 20 runs, plus a fresh timed run; critical path marked. (`lib/timings.ts`, `run.subTiming`; cost lines keep `label`, `tokens`, `cached`. The fresh timed run is the owner's on the VM: this session has no keys or run files.)
+- [x] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md` (expected numbers until the VM's table is pasted in).
 
 ### S41.2 Quick wins: render and parallel calls
 Status: todo · Phase 1 · Depends on: S41.1

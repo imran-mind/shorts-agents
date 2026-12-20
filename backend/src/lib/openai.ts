@@ -37,7 +37,9 @@ const responseSchema = z.looseObject({
   error: z.looseObject({ message: z.string().optional() }).nullable().optional(),
   incomplete_details: z.looseObject({ reason: z.string().optional() }).nullable().optional(),
   output: z.array(z.looseObject({ type: z.string(), content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).optional() })).default([]),
-  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional(),
+  usage: z
+    .looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional(), input_tokens_details: z.looseObject({ cached_tokens: z.number().optional() }).optional() })
+    .optional(),
 });
 
 /** The request body: instructions, the prompt, JSON output with the step's schema, web search if asked. */
@@ -53,7 +55,7 @@ export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): R
 }
 
 /** One call: the parsed JSON (or undefined when the text isn't JSON), the raw text, cost and time. */
-export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number }> {
+export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number; tokens?: number; cached?: number }> {
   const started = Date.now();
   live(`▸ OpenAI (${call.model}): ${call.label}…`);
   const res = await (call.fetch ?? fetch)(OPENAI_URL, {
@@ -83,5 +85,6 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
     value = undefined;
   }
   if (body.status === "incomplete") value = undefined;
-  return { value, text, usd, ms };
+  // E41 S41.1: OpenAI caches a repeated prompt prefix of 1,024+ tokens on its own; the cached part is reported here.
+  return { value, text, usd, ms, tokens: body.usage?.input_tokens, cached: body.usage?.input_tokens_details?.cached_tokens };
 }

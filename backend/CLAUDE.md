@@ -12,6 +12,7 @@ npx tsx src/cli.ts plan              # research → hooks → strategy → scrip
 npx tsx src/cli.ts run               # full pipeline; resumes from the last finished step
 npx tsx src/cli.ts run --new         # start a fresh run today (--writer gemini:gemini-3.5-flash-lite: E23, the AI for this video)
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
+npx tsx src/cli.ts timings           # E41: median/p90 per step, sub-step and AI call over the last 20 videos (--last N), critical path marked
 npx tsx src/cli.ts tick              # publish approved, analytics (every 30 min)
 npx tsx src/cli.ts approve <eNN>     # approve without Telegram
 npx tsx src/cli.ts record --upload <id> --lang hi  # E32: a Recording Studio upload (recordings/incoming/<id>/) → a video over that voice
@@ -69,7 +70,8 @@ src/
     ratelimit.ts         # #24: per-address sliding-window limits (all requests, writes, sign-in); 429 + Retry-After
     seclog.ts            # #24: security events as JSON lines (masked emails; never codes, tokens or keys); publicError()
     events.ts            # #22: trackEvent() + CATALOG: New Relic custom events by fetch (off without keys; never PII or user content)
-    pipelineEvents.ts    # #22: a run's stage, outcome and cost events
+    pipelineEvents.ts    # #22: a run's stage, outcome and cost events; E41: StepTimed per stage, AI call and video
+    timings.ts           # E41 (issue #94): timed() sub-steps (run.subTiming), the parallel groups, the `timings` report + critical path
     gadget.ts            # E38 (issue #89): the 3D Gadget Showcase: gadget input, specs with sources, featured specs, units read aloud, spec ↔ line, the ProductShot/SpecGrid plan
     overrides.ts         # E37 (issue #84): the owner's per-user model overrides: withOverrides (store.cfg()), resolveUserModels, the job's allow list
     checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry

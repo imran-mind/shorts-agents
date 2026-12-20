@@ -21,6 +21,7 @@ All events come from the **backend** (the source of truth) through `trackEvent()
 | `Template3DRendered` | the video step of a 3D Gadget Showcase (E38) | `runId`, `tier` (`2.5d`), `durationMs`, `costUsd`, `fallbackUsed`, `images` (count) |
 | `TemplateSelected` | Video templates → Save (E26) | `template`, `category`, `scope` (`default`) |
 | `LlmCall` | `lib/llm.ts`: every AI call and every failed attempt | `provider`, `model`, `label` (the step's short label, e.g. "writing the script"), `durationMs`, `costUsd`, `ok`, `fallback` |
+| `StepTimed` | E41 (issue #94): `lib/pipelineEvents.ts` (each stage, each AI call in it, the total per video) and `lib/timings.ts` `timed()` (sub-steps: voice, scene plan, sheet, render, frame check, cover) | `runId`, `step` (or `total`), `subStep`, `durationMs`, `model`, `tokens` (input), `cachedTokens`, `cacheHit` |
 | `WorkflowResumed` | `/api/retry` (E33, issue #45) | `runId`, `fromNode`, `reusedNodes` (count), `attempt`, `mode` (`resume` / `from` / `restart`), `legacy` |
 | `NodeRetried` | `pipeline.ts`: a retryable failure tried once more | `runId`, `node`, `attempt`, `auto` |
 | `NodeReused` | `agents/video.ts`: the voice or scene plan reused on a retry | `runId`, `node` (`video.voice` / `video.plan`) |

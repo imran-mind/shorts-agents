@@ -54,7 +54,7 @@ test("ask returns validated data and usage, with the prompt on stdin", async () 
   const fake = fakeClaude(reply({ structured_output: { greeting: "héllo" } }));
   const prompt = 'Say "hi" & 100% → ok\nsecond line';
   const r = await ask(prompt, schema, { model: "opus", spawn: fake.spawn });
-  assert.deepEqual(r, { data: { greeting: "héllo" }, usage: { usd: 0.012, ms: 3400, model: "opus" } }); // E23: the model that answered
+  assert.deepEqual(r, { data: { greeting: "héllo" }, usage: { usd: 0.012, ms: 3400, model: "opus", label: "thinking" } }); // E23: the model that answered
 
   const { command, args, stdin } = fake.call;
   assert.equal(command, "claude");
