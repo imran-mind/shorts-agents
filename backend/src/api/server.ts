@@ -1,4 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema } from "../lib/ownscript.ts";
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
@@ -1363,6 +1364,20 @@ export function createDashboard(deps: ServerDeps): Server {
             if (body.template !== undefined && (typeof body.template !== "string" || templateProblem(body.template)))
               return json(res, 400, { error: typeof body.template === "string" ? templateProblem(body.template) : "Pick a template from the list" });
             const template = typeof body.template === "string" ? body.template : undefined;
+            // E42 (issue #112): the creator's own script: its words are the script (no prompt, angle or gadget with it).
+            let ownScript: string | undefined;
+            let ownTitle: string | undefined;
+            if (body.ownScript !== undefined) {
+              const own = ownScriptInputSchema.safeParse(body.ownScript);
+              if (!own.success) return json(res, 400, { error: `Paste your script (up to ${OWN_SCRIPT_MAX_CHARS.toLocaleString("en-US")} characters)` });
+              const text = cleanScriptText(own.data.text);
+              const language = own.data.language ?? detectLanguage(text);
+              const problem = lengthProblem(checkOwnScript(text, c.store.cfg().script.wordsPerSecond[language]));
+              if (problem) return json(res, 400, { error: problem });
+              if ((template ?? c.store.cfg().template.id) === GADGET_TEMPLATE || body.gadget !== undefined) return json(res, 400, { error: "Your own script isn't used with the 3D Gadget Showcase: pick another template" });
+              ownTitle = own.data.title?.trim() || undefined;
+              ownScript = JSON.stringify({ text, title: ownTitle, language });
+            }
             // E28: the creator's own angle; one argv item (no shell).
             const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";
             if (angle.length > 600) return json(res, 400, { error: "Keep your angle under 600 characters" });
@@ -1385,10 +1400,12 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
+            const r = ownScript
+              ? start(c, "run", ["run", "--new", "--own-script", ownScript, ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : [])], ownTitle)
+              : start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
-              ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
+              ? json(res, 202, { message: ownScript ? "Making your video from your script" : prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
               : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));

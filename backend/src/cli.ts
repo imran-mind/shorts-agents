@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { dirname, join } from "node:path";
 import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
+import * as ownscript from "./agents/ownscript.ts";
 import * as cover from "./agents/cover.ts";
 import * as factcheck from "./agents/factcheck.ts";
 import * as review from "./agents/review.ts";
@@ -64,6 +65,7 @@ import { parseRecordArgs, type RecordingInfo } from "./lib/recording.ts";
 import { autorun, due, lastAutorun, liveLock, lockFile, markerPath, releaseLock, spawnAutorun, type Made } from "./autorun.ts";
 import { validDate } from "./lib/ideas.ts";
 import { GADGET_TEMPLATE, gadgetInputSchema } from "./lib/gadget.ts";
+import { checkOwnScript, cleanScriptText, lengthProblem, ownScriptInputSchema } from "./lib/ownscript.ts";
 
 // #92: no script review stop (the `review` step is gone): the creator approves the finished video.
 const PLAN = ["research", "hooks", "strategy", "script", "factcheck", "safety", "style"];
@@ -73,17 +75,20 @@ const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "
 /** The steps of a run: a recording's, or the full pipeline. */
 /** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator before anything is written. */
 const GADGET_PIPE = ["specs", "specreview", ...PIPE];
+/** E42 (issue #112): "Use my own script": the creator's words are the script; the fact check reports and never rewrites them. */
+const OWN_PIPE = ["ownscript", "factcheck", "safety", "style", "video", "framecheck", "cover", "approval", "publish"];
 // S41.1: the order steps are shown in by `timings` (every pipeline's steps).
-const TIMING_ORDER = ["transcribe", "specs", "specreview", ...PIPE];
+const TIMING_ORDER = ["transcribe", "ownscript", "specs", "specreview", ...PIPE];
 const pipeOf = (id: string): string[] => {
   const run = store.runState(id);
-  return run.recording ? RECORD_PIPE : run.gadget ? GADGET_PIPE : PIPE;
+  return run.recording ? RECORD_PIPE : run.ownScript ? OWN_PIPE : run.gadget ? GADGET_PIPE : PIPE;
 };
 
 // Each agent is added here by its own story.
 const agents = new Map<string, Agent>([
   ["hello", (state) => hello.run(state)],
   ["research", (state) => research.run(state)],
+  ["ownscript", (state) => ownscript.run(state)], // E42: the creator's own script
   ["specs", (state) => specs.run(state)], // E38: the gadget's specs with sources
   ["specreview", (state) => specreview.run(state)], // E38: the creator reviews and picks the specs
   ["hooks", (state) => hooks.run(state)],
@@ -158,7 +163,7 @@ function stampStart(id: string, template?: string): void {
 }
 
 function runId(args: string[]): string {
-  const { fresh, topic, layout, writer, run: given, template, angle, gadget } = parseRunArgs(args);
+  const { fresh, topic, layout, writer, run: given, template, angle, gadget, ownScript } = parseRunArgs(args);
   if (template) {
     const problem = templateProblem(template);
     if (problem) throw new Error(problem);
@@ -211,6 +216,17 @@ function runId(args: string[]): string {
     run.gadget = g;
     run.requestedTopic ??= `${g.name}${g.focus ? `: ${g.focus}` : ""}`;
     run.template = snapshotFor({ video: GADGET_TEMPLATE, saved: store.cfg().template });
+    run.save();
+  }
+  if (ownScript) {
+    // E42 (issue #112): the creator's own script: checked here as well as by the API, kept as they wrote it.
+    const run = store.runState(id);
+    if (run.done.includes("ownscript")) throw new Error(`Run ${id} already has its script: add --new to make another`);
+    const input = ownScriptInputSchema.parse(JSON.parse(ownScript));
+    const text = cleanScriptText(input.text);
+    const problem = lengthProblem(checkOwnScript(text, store.cfg().script.wordsPerSecond[input.language ?? "english"]));
+    if (problem) throw new Error(problem);
+    run.ownScript = { text, title: input.title, language: input.language };
     run.save();
   }
   if (angle) {
