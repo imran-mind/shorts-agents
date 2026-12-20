@@ -46,11 +46,11 @@ export function AdminPage(_: PageProps) {
             <div className="admin-wrap">
               <table className="adminq" id="admin-users">
                 <thead>
-                  <tr><th>User</th><th>Today</th><th>Limit</th><th>Own limit</th><th>Actions</th><th>Audio model</th><th>LLM model</th></tr>
+                  <tr><th>User</th><th>Today</th><th>Limit</th><th>Own limit</th><th>Actions</th><th>Audio model</th><th>LLM model</th><th>Video model</th></tr>
                 </thead>
                 <tbody>
                   {a.data.users.map((u) => (
-                    <UserRow key={`${u.userId}:${u.daily}:${u.unlimited}:${u.audio.provider}:${u.audio.model}:${u.llm.provider}:${u.llm.model}`} u={u} options={a.data!.options} send={send} />
+                    <UserRow key={`${u.userId}:${u.daily}:${u.unlimited}:${u.audio.provider}:${u.audio.model}:${u.llm.provider}:${u.llm.model}:${u.video.provider}:${u.video.model}`} u={u} options={a.data!.options} send={send} />
                   ))}
                 </tbody>
               </table>
@@ -116,6 +116,7 @@ function UserRow({ u, options, send }: { u: AdminUser; options: AdminUsers["opti
       </td>
       <td><ModelPick field="audio" u={u} now={u.audio} options={options.audio} send={send} /></td>
       <td><ModelPick field="llm" u={u} now={u.llm} options={options.llm} send={send} /></td>
+      <td><ModelPick field="video" u={u} now={u.video} options={options.video} send={send} /></td>
     </tr>
   );
 }
@@ -124,17 +125,17 @@ const SOURCE = { admin: "🔒 Admin override", user: "User's choice", default: "
 const optId = (o: { provider: string; model: string }) => `${o.provider}:${o.model}`;
 
 /**
- * E37 (issue #84): one user's audio or LLM model. The picker starts on what their new videos use now; models turned off
+ * E37 (issue #84): one user's audio, LLM or video model. The picker starts on what their new videos use now; models turned off
  * for everyone show "(disabled globally)" and can still be assigned to this user. "Clear override" brings back their own.
  */
-function ModelPick({ field, u, now, options, send }: { field: "audio" | "llm"; u: AdminUser; now: AdminEffectiveModel; options: AdminModelOption[]; send: (path: string, body: AdminOverrideBody) => Promise<void> }) {
+function ModelPick({ field, u, now, options, send }: { field: "audio" | "llm" | "video"; u: AdminUser; now: AdminEffectiveModel; options: AdminModelOption[]; send: (path: string, body: AdminOverrideBody) => Promise<void> }) {
   const [want, setWant] = useState(optId(now));
   const name = u.email ?? u.userId;
   const providers = [...new Set(options.map((o) => o.provider))];
   const chosen = options.find((o) => optId(o) === want);
   return (
     <div className="modelpick" data-field={field}>
-      <select aria-label={`${field === "audio" ? "Audio" : "LLM"} model for ${name}`} value={want} onChange={(e) => setWant(e.target.value)}>
+      <select aria-label={`${field === "audio" ? "Audio" : field === "llm" ? "LLM" : "Video"} model for ${name}`} value={want} onChange={(e) => setWant(e.target.value)}>
         {providers.map((p) => (
           <optgroup key={p} label={options.find((o) => o.provider === p)!.providerLabel}>
             {options.filter((o) => o.provider === p).map((o) => (

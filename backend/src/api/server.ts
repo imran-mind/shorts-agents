@@ -520,13 +520,13 @@ export function createDashboard(deps: ServerDeps): Server {
       const mine = u.store.cfg().quota;
       const m = resolveUserModels(u.store.rawCfg()); // E37: what their new videos use, and why
       const labelled = (field: OverrideField, e: EffectiveModel) => ({ ...e, label: modelLabel(field, e.provider, e.model) });
-      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm) });
+      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm), video: labelled("video", m.video) });
     }
     return {
       defaultDaily: global.defaultDaily,
       timezone: validTimezone(global.timezone),
       users,
-      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm") },
+      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm"), video: overrideOptions("video") },
       audit: [...global.audit].reverse().slice(0, 50),
     };
   }
@@ -1488,7 +1488,7 @@ export function createDashboard(deps: ServerDeps): Server {
               const known = (await users.accounts()).find((a) => a.userId === userId);
               if (!known) return json(res, 404, { error: "No such user" });
               const fields = OVERRIDE_FIELDS.filter((f) => f in body);
-              if (!fields.length) return json(res, 400, { error: "Send audio and/or llm: { provider, model } or null" });
+              if (!fields.length) return json(res, 400, { error: "Send audio, llm and/or video: { provider, model } or null" });
               const wanted: [OverrideField, { provider: string; model: string } | null][] = [];
               for (const field of fields) {
                 const v = body[field] as unknown;

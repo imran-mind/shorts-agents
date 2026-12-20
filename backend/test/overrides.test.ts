@@ -67,3 +67,14 @@ test("issue #104: with the voice picker hidden every user speaks with the defaul
   assert.ok(settingsSections({ fishModel: "s3-pro-free" }).includes("voicePicker"));
   assert.deepEqual(settingsSections({ language: "english" }), ["videoSettings"]);
 });
+
+test("admin video model (#95 follow-up): an override applies over the config default, even a model off for everyone; a stale one is ignored", () => {
+  const c = own();
+  c.adminOverrides = { video: { provider: "claude", model: "opus", ...by } };
+  assert.equal(withOverrides(c, f).models.video, "opus");
+  assert.deepEqual(resolveUserModels(c, f).video, { provider: "claude", model: "opus", source: "admin" });
+  assert.deepEqual(allowListOf(c.adminOverrides, f).map((x) => [x.id, x.model]), [["video", "opus"]]);
+  c.adminOverrides = { video: { provider: "claude", model: "gone-model", ...by } };
+  assert.equal(withOverrides(c, f).models.video, defaultChoices(f).models.video);
+  assert.deepEqual(resolveUserModels(c, f).video, { provider: "claude", model: defaultChoices(f).models.video, source: "default", invalid: true });
+});
