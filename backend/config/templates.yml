@@ -9,7 +9,7 @@
 #   script.*        → the script prompt ("Style of this template"), inside the channel's fixed rules
 #                     (one complete idea, a finished ending, no call to action: an ending can't override them).
 #   visual.style    → the scene theme: box-world | neon | chapters (the styles the video engine renders),
-#                     ai_faceless_story (E42: one AI picture per line instead of scenes; needs FAL_KEY),
+#                     ai_faceless_story (E43: one AI picture per line instead of scenes; needs FAL_KEY),
 #                     or rotate (the channel's usual rotation).
 #   audio.mood      → the music folder: curious | upbeat | calm | tense (omit = the scene plan's mood).
 #   layouts / languages → shown on the card; a mismatch shows a warning and the video still renders.

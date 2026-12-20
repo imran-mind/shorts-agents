@@ -46,7 +46,7 @@ export interface EditDeps {
   videoDir?: string;
   /** The job's environment (default process.env): SHORTS_OWNER decides whether scene files may change (E17). */
   env?: NodeJS.ProcessEnv;
-  /** E42: draws the pictures (default: lib/images.ts). */
+  /** E43: draws the pictures (default: lib/images.ts). */
   images?: typeof generateImages;
 }
 
@@ -67,7 +67,7 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
   const posix = (p: string) => relative(videoDir, p).replaceAll("\\", "/");
   const { language, shape } = settingsOf(state, cfg);
 
-  const story = readFacelessPlan(videoDir, id); // E42: pictures instead of scenes
+  const story = readFacelessPlan(videoDir, id); // E43: pictures instead of scenes
 
   const { text, usage } = await deps.work(
     prompt(story ? "edit-faceless" : "edit", {

@@ -1,4 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
+import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema } from "../lib/ownscript.ts";
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
@@ -50,7 +51,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
     closeSync(fd);
   }
 }
-import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, RETIRED_SETTINGS, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
 import { GADGET_TEMPLATE, IMAGE_TYPES, MAX_IMAGE_BYTES, featuredProblem, featuredSpecSchema, gadgetInputSchema, gadgetOf } from "../lib/gadget.ts";
 import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUserModels, type EffectiveModel, type OverrideField } from "../lib/overrides.ts";
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
@@ -435,9 +436,8 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   const out = new Set<SectionId>();
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (["language", "targetSeconds", "renderer", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
+    if (["language", "targetSeconds", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
-    else if (k === "videoModel") out.add("videoModel");
     else {
       out.add("audioSettings");
       // Issue #104: the voice provider, model and provider voices are hidden with the voice picker.
@@ -521,13 +521,13 @@ export function createDashboard(deps: ServerDeps): Server {
       const mine = u.store.cfg().quota;
       const m = resolveUserModels(u.store.rawCfg()); // E37: what their new videos use, and why
       const labelled = (field: OverrideField, e: EffectiveModel) => ({ ...e, label: modelLabel(field, e.provider, e.model) });
-      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm) });
+      users.push({ userId: a.userId, email: a.email, owner: u.owner, used: q.used, limit: q.limit, daily: mine.daily, unlimited: mine.unlimited, audio: labelled("audio", m.audio), llm: labelled("llm", m.llm), video: labelled("video", m.video) });
     }
     return {
       defaultDaily: global.defaultDaily,
       timezone: validTimezone(global.timezone),
       users,
-      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm") },
+      options: { audio: overrideOptions("audio"), llm: overrideOptions("llm"), video: overrideOptions("video") },
       audit: [...global.audit].reverse().slice(0, 50),
     };
   }
@@ -914,7 +914,7 @@ export function createDashboard(deps: ServerDeps): Server {
     const others = deps.users ? [join(deps.root, "data", "users"), resolve(deps.root, cfg.archive.root, "users")] : [];
     if (others.some((d) => insideRoots(file, [d]))) return false; // the owner's folders hold the other users' folders
     if (insideRoots(file, [c.store.dataDir, resolve(deps.root, cfg.archive.root)])) return true;
-    if (!insideRoots(file, [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.video.project, "public", "images")])) return false; // E42: its pictures
+    if (!insideRoots(file, [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.video.project, "public", "images")])) return false; // E43: its pictures
     if (!deps.users) return true;
     const ep = episodeOfFile(file);
     return !!ep && episodesOf(c).has(ep);
@@ -1364,6 +1364,20 @@ export function createDashboard(deps: ServerDeps): Server {
             if (body.template !== undefined && (typeof body.template !== "string" || templateProblem(body.template)))
               return json(res, 400, { error: typeof body.template === "string" ? templateProblem(body.template) : "Pick a template from the list" });
             const template = typeof body.template === "string" ? body.template : undefined;
+            // E42 (issue #112): the creator's own script: its words are the script (no prompt, angle or gadget with it).
+            let ownScript: string | undefined;
+            let ownTitle: string | undefined;
+            if (body.ownScript !== undefined) {
+              const own = ownScriptInputSchema.safeParse(body.ownScript);
+              if (!own.success) return json(res, 400, { error: `Paste your script (up to ${OWN_SCRIPT_MAX_CHARS.toLocaleString("en-US")} characters)` });
+              const text = cleanScriptText(own.data.text);
+              const language = own.data.language ?? detectLanguage(text);
+              const problem = lengthProblem(checkOwnScript(text, c.store.cfg().script.wordsPerSecond[language]));
+              if (problem) return json(res, 400, { error: problem });
+              if ((template ?? c.store.cfg().template.id) === GADGET_TEMPLATE || body.gadget !== undefined) return json(res, 400, { error: "Your own script isn't used with the 3D Gadget Showcase: pick another template" });
+              ownTitle = own.data.title?.trim() || undefined;
+              ownScript = JSON.stringify({ text, title: ownTitle, language });
+            }
             // E28: the creator's own angle; one argv item (no shell).
             const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";
             if (angle.length > 600) return json(res, 400, { error: "Keep your angle under 600 characters" });
@@ -1386,10 +1400,12 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             const noRoom = uploadRoom(c);
             if (noRoom) return json(res, 429, { error: noRoom });
-            const r = start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
+            const r = ownScript
+              ? start(c, "run", ["run", "--new", "--own-script", ownScript, ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : [])], ownTitle)
+              : start(c, "run", ["run", "--new", ...(prompt ? ["--topic", prompt] : []), ...(layout ? ["--layout", layout] : []), ...(writer ? ["--writer", `${writer.provider}:${writer.model}`] : []), ...(template ? ["--template", template] : []), ...(angle ? ["--angle", angle] : []), ...(gadget ? ["--gadget", gadget] : [])], prompt || undefined);
             if (r.ok && r.queued) return json(res, 202, { message: `Waiting in line (${ordinal(r.queued)}): it starts by itself when the server is free`, queued: r.queued });
             return r.ok
-              ? json(res, 202, { message: prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
+              ? json(res, 202, { message: ownScript ? "Making your video from your script" : prompt ? `Making a video about "${prompt}"` : "Making a video on a topic the AI picks" })
               : json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
@@ -1473,7 +1489,7 @@ export function createDashboard(deps: ServerDeps): Server {
               const known = (await users.accounts()).find((a) => a.userId === userId);
               if (!known) return json(res, 404, { error: "No such user" });
               const fields = OVERRIDE_FIELDS.filter((f) => f in body);
-              if (!fields.length) return json(res, 400, { error: "Send audio and/or llm: { provider, model } or null" });
+              if (!fields.length) return json(res, 400, { error: "Send audio, llm and/or video: { provider, model } or null" });
               const wanted: [OverrideField, { provider: string; model: string } | null][] = [];
               for (const field of fields) {
                 const v = body[field] as unknown;
@@ -1790,7 +1806,11 @@ export function createDashboard(deps: ServerDeps): Server {
         // The profile card's dropdowns: video language and length, saved (MongoDB or config.json) for the next new video.
         return void readBody(req)
           .then(async (body) => {
-            const input = settingsInputSchema.safeParse(body);
+            // Issue #95: the video model and video engine are not settings any more: an old page or an edited request
+            // that still sends them is answered as if they were not there.
+            const sent = body && typeof body === "object" && !Array.isArray(body) ? { ...body } : body;
+            if (sent && typeof sent === "object") for (const k of RETIRED_SETTINGS) delete (sent as Record<string, unknown>)[k];
+            const input = settingsInputSchema.safeParse(sent);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
             // E21: hidden sections can't be changed, and a turned-off provider or model is refused.
             if (settingsSections(input.data).some((s) => !sectionVisible(s))) return json(res, 404, TURNED_OFF);

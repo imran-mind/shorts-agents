@@ -93,7 +93,7 @@ const TELEGRAM: Field[] = [
   { name: "TELEGRAM_CHAT_ID", id: "tg-chat", label: "Chat ID", ph: "123456789" },
 ];
 
-/** E42: the user's own fal.ai key, for the AI Faceless Story's pictures (only on a site where users bring their keys). */
+/** E43: the user's own fal.ai key, for the AI Faceless Story's pictures (only on a site where users bring their keys). */
 export function FalKey({ state }: { state: AppState }) {
   return (
     <>

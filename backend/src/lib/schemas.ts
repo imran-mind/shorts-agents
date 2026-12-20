@@ -77,7 +77,7 @@ export const configSchema = z.strictObject({
     editStyle: z.enum(EDIT_STYLE_IDS).default(DEFAULT_EDIT_STYLE),
     /** E31: the caption style; null = the editing style's own. */
     captionStyle: z.enum(CAPTION_STYLE_IDS).nullable().default(null),
-    /** E42: the look of the AI Faceless Story template's pictures. */
+    /** E43: the look of the AI Faceless Story template's pictures. */
     visualStyle: z.enum(VISUAL_STYLE_IDS).default("dark_tech"),
     voice: z.string(),
     kokoroVoice: z.string(),

@@ -81,10 +81,16 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
     sources = mergeSources(sources, check.data.sources);
     const majors = majorFlags(check.data.flags, lines.length);
     const minors = check.data.flags.filter((f) => f.severity === "minor");
-    const result = { pass: majors.length === 0, rounds: round + 1, flags: check.data.flags, sources, rewrites };
+    // E42 (issue #112): the creator's own script is never rewritten. Its flags are a report, and the run goes on.
+    const reportOnly = !!state.ownScript;
+    const result = { pass: reportOnly || majors.length === 0, reported: reportOnly && majors.length > 0, rounds: round + 1, flags: check.data.flags, sources, rewrites };
     state.factcheck = result;
     state.save();
 
+    if (reportOnly && majors.length > 0) {
+      state.note(`factcheck: ${majors.length} claim(s) to check, reported on the draft (your words are not changed): ${majors.map((f) => `line ${f.line}`).join(", ")}`);
+      return;
+    }
     if (majors.length === 0) {
       state.note(
         `factcheck: pass after ${round + 1} check(s), ${rewrites.length} line(s) rewritten, ${sources.length} sources` +

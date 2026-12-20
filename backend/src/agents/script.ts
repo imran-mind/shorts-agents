@@ -52,7 +52,7 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
 
   const hook = pickHook(store.hookBank.get(), deps.random);
   // Today's language and length are pinned on the run, so fact check, video and edits use the same ones.
-  // S42.5: the script is sized for the voice that will speak it (no --engine = the free Kokoro voice).
+  // S43.5: the script is sized for the voice that will speak it (no --engine = the free Kokoro voice).
   const kokoro = !voiceArgs("e00", voiceOf(cfg.video, state), deps.env ?? process.env, cfg.language).args.includes("--engine");
   const settings = pinSettings(state, cfg, kokoro);
   const { shape } = settingsOf(state, cfg);

@@ -20,7 +20,7 @@ npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private Y
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts quota list        # E24: every user's videos today and limit; quota set --email <e> --limit <n|default|unlimited>, quota reset --email <e>, quota default <n|none>
-npx tsx src/cli.ts timings           # S41.1: time per step and sub-step over the last 20 runs, critical path ★ (--run <id>, --json)
+npx tsx src/cli.ts timings           # S41.1: time per step and sub-step over the last 20 runs, critical path ★ (--run <id>, --json, --check = S41.8 targets)
 npx tsx src/cli.ts check-keys        # E17: one cheap call per saved key, a line each with what to fix (Check my keys)
 npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--port to change); the UI is ../frontend
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
@@ -67,10 +67,10 @@ src/
     gemini.ts            # E21: the text steps on Gemini generateContent (fetch): JSON schema, Google Search, cost from tokens
     safety.ts            # E28 (issue #26): similarity to the creator's videos, the safety verdict + fixes, disclosure, channel health (guidance only)
     templates.ts         # E23 (issue #23): config/templates.yml: categories + versioned video templates, the run snapshot, precedence, the script prompt's style block
-    looks.ts             # E42: the AI faceless story's looks and their prompt suffixes, MOCK_IMAGE_GEN (no imports)
-    storyboard.ts        # E42: one picture prompt per scene on the fact-checked lines, checked in code (no writing, digits, repeats)
-    images.ts            # E42: the ONLY module that calls fal.ai; mock PNGs for $0; files in video/public/images/<eNN>-NN.*
-    faceless.ts          # E42: the AI faceless story's plan: build, check, redraw after an edit
+    looks.ts             # E43: the AI faceless story's looks and their prompt suffixes, MOCK_IMAGE_GEN (no imports)
+    storyboard.ts        # E43: one picture prompt per scene on the fact-checked lines, checked in code (no writing, digits, repeats)
+    images.ts            # E43: the ONLY module that calls fal.ai; mock PNGs for $0; files in video/public/images/<eNN>-NN.*
+    faceless.ts          # E43: the AI faceless story's plan: build, check, redraw after an edit
     features.ts          # E21: config/features.yml: load + validate, pick/resolve (never a turned-off model), syncSaved, publicFeatures
     ratelimit.ts         # #24: per-address sliding-window limits (all requests, writes, sign-in); 429 + Retry-After
     seclog.ts            # #24: security events as JSON lines (masked emails; never codes, tokens or keys); publicError()
@@ -166,7 +166,7 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 - **Genre**: worked out from the user's own channel (`agents/genre.ts`: profile + their own Short titles, or the profile alone, cached per user in `data/genre.json`, rebuilt when the profile changes or weekly, not on every new upload); saved on the run as `run.genre`.
 - **Script**: length from `script.targetSeconds` (10–170 s, picked in the dashboard): `scriptShape()` derives words (± 10% of seconds × `wordsPerSecond[language]`: English 2.6, Hinglish 3.2), lines (seconds/5 to seconds/3.5, at least 3) and the twist line (~60% in); 55 s = 11–16 lines, 129–157 words. Language from `language` (english, or hinglish in Roman script); the script step pins both on the run (`run.settings`) so later steps and edits match. Line 0 is the hook (claim + a question the Short answers). Strategy sets a `takeaway` (one complete idea); the script resolves the opening problem and its last line states that takeaway as a complete sentence ending with a full stop (checked in code; the plan ends on the `Takeaway` scene). No loop ending, cliffhanger or call to action. One line = one scene. Never claim more than the sources support.
 - **Fact check**: every claim checked: against the research brief's facts and sources first (S40.2), on the web for the rest. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
-- **AI faceless story (E42)**: the `ai-faceless-story` template (`visual.style: ai_faceless_story`). The style step pins `run.visualStyle` from `video.visualStyle` (no `FAL_KEY` and no `MOCK_IMAGE_GEN`: a rotating style, with a note). The video step writes a storyboard and draws the pictures beside the voice: one per line, at most 12. `plans/<id>.json` is then a `facelessPlanSchema` (has `template`), rendered by `video/src/FacelessStory.tsx`; frame check and edit use their own prompts (`*-faceless.md`). Picture cost is the `images` step in `costs`, not AI writer spend. In platform mode every user's pictures are on the site's `FAL_KEY`. While the fact check runs, `startEarlyVoice()` speaks the lines into the voice cache, with the free Kokoro voice only (a paid voice waits for the final words).
+- **AI faceless story (E43)**: the `ai-faceless-story` template (`visual.style: ai_faceless_story`). The style step pins `run.visualStyle` from `video.visualStyle` (no `FAL_KEY` and no `MOCK_IMAGE_GEN`: a rotating style, with a note). The video step writes a storyboard and draws the pictures beside the voice: one per line, at most 12. `plans/<id>.json` is then a `facelessPlanSchema` (has `template`), rendered by `video/src/FacelessStory.tsx`; frame check and edit use their own prompts (`*-faceless.md`). Picture cost is the `images` step in `costs`, not AI writer spend. In platform mode every user's pictures are on the site's `FAL_KEY`. While the fact check runs, `startEarlyVoice()` speaks the lines into the voice cache, with the free Kokoro voice only (a paid voice waits for the final words).
 - **Lessons** are mandatory constraints for strategy and script prompts.
 - **Hit** ≥ 3×, **flop** ≤ 0.5× of my median at day 3 (`analytics.*`). Hit → 3 remix hooks + content-map entry `remix`. Flop → exactly one specific, testable lesson.
 - **Episode IDs** are `e01`, `e02`, … and never reused. Slugs are kebab-case, 2–3 words.

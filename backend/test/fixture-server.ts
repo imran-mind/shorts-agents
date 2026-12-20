@@ -75,7 +75,7 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   writeFileSync(join(out, "e07-rag-pipeline.mp4"), Buffer.alloc(2048, 1));
   writeFileSync(join(out, "e07-cover.jpg"), PIXEL);
   writeFileSync(join(out, "review", "e07.jpg"), PIXEL);
-  const pics = join(root, "video", "public", "images"); // E42
+  const pics = join(root, "video", "public", "images"); // E43
   mkdirSync(pics, { recursive: true });
   writeFileSync(join(pics, "e07-01.png"), PIXEL);
   const store = createStore(root, () => new Date("2026-12-04T04:00:00Z"));

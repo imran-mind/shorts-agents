@@ -12,7 +12,7 @@ import { CLONE_LANGUAGE_CODES, type CloneLanguageCode } from "./clonescripts.ts"
 
 /** Every settings section with a visibility flag (the file must list all of them). */
 export const SECTION_IDS = [
-  "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "videoModel", "telegramBot", "channelProfile", "posting",
+  "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "telegramBot", "channelProfile", "posting",
   "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
   "downloadPack", "linkedin", "voicePicker",
 ] as const satisfies readonly SectionId[];
@@ -94,6 +94,13 @@ export const featuresSchema = z.strictObject({
       }),
     })
     .default({ web: { maxSearches: 6, freshDays: 365 } }),
+  /** S41.8 (E41, issue #94): the speed and cost targets `timings --check` holds the last runs to. */
+  performance: z
+    .strictObject({
+      targetMinutes: z.number().positive().max(60),
+      maxCostUsd: z.number().positive(),
+    })
+    .default({ targetMinutes: 5, maxCostUsd: 0.5 }),
   keys: z.strictObject({ mode: z.enum(["platform", "own"]) }),
   sections: z.strictObject(Object.fromEntries(SECTION_IDS.map((id) => [id, z.strictObject({ visible: z.boolean() })])) as Record<SectionId, z.ZodObject<{ visible: z.ZodBoolean }>>),
 });
@@ -328,6 +335,20 @@ export function fixedVoice<V extends { engine: string; fishModel?: string }>(vid
   if (f.sections.voicePicker.visible) return video;
   const d = pick("voice", undefined, undefined, f);
   return { ...video, engine: d.provider, ...(d.provider === "fish" ? { fishModel: d.model } : {}) };
+}
+
+/**
+ * Issue #95: the video model (the Claude model that builds each video) and the video engine (`video.renderer`) are
+ * not user choices: every video uses the feature config's default model and the only renderer. A saved choice in the
+ * user's config is left in the database but never read. Admin overrides and the renderer list are the place to change it.
+ * TODO(#95): remove the saved `models.video` / `video.renderer` fields from user configs once nothing reads them.
+ */
+export function fixedVideoChoices<C extends object>(cfg: C, f: Features = features()): C {
+  const c = cfg as unknown as { models: { video: string }; video: { renderer?: string } };
+  const model = defaultModel(blockOf(f, "video"), "claude");
+  const renderer = "remotion"; // the only renderer (RENDERERS in lib/settings.ts)
+  if (c.models.video === model && c.video.renderer === renderer) return cfg;
+  return { ...c, models: { ...c.models, video: model }, video: { ...c.video, renderer } } as unknown as C;
 }
 
 // ---------- saved settings ----------

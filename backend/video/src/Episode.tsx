@@ -27,7 +27,7 @@ function sceneFor(props: EpisodeProps, plan: ScenePlan | null, line: number): Sc
 
 export const Episode: React.FC<EpisodeProps> = (props) => {
   const { id, timing } = props;
-  // E42: the AI faceless story has pictures instead of scenes; layout, captions, voice and music are the same.
+  // E43: the AI faceless story has pictures instead of scenes; layout, captions, voice and music are the same.
   const story = props.plan && "template" in props.plan ? props.plan : null;
   const plan = props.plan && !("template" in props.plan) ? props.plan : null;
   const theme = themeFor(props.script.style);
@@ -35,7 +35,7 @@ export const Episode: React.FC<EpisodeProps> = (props) => {
   // E31: the editing style (classic = the engine off) and its edit decisions, computed once per episode.
   const style = editStyleOf(props.script.editing);
   const edit = { style, captions: captionStyleOf(style, props.script.captions), decisions: editDecisions(timing, style) };
-  // E42: a vertical story's captions sit higher, 22–32% up from the bottom, over the pictures.
+  // E43: a vertical story's captions sit higher, 22–32% up from the bottom, over the pictures.
   const base = layoutOf(props.script.layout);
   const layout = story && base.id === "reel" ? { ...base, safe: { ...base.safe, captionTop: 1306, captionBottom: 1498 } } : base;
   const cues = timing.lines.map((_, i) => (story ? undefined : sceneFor(props, plan, i).cueWord));

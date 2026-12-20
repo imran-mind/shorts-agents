@@ -418,7 +418,7 @@ def in_order(items: list, work, parallel: int) -> list:
 
 
 class Kokoro:
-    """Kokoro, loaded only when a line must be spoken (S42.5): with every line in the cache nothing is loaded."""
+    """Kokoro, loaded only when a line must be spoken (S43.5): with every line in the cache nothing is loaded."""
 
     def __init__(self):
         self.pipeline = None
@@ -443,7 +443,7 @@ def main() -> int:
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
     ap.add_argument("--parallel", type=int, default=4, help="cloud voices: lines fetched at once (S41.4)")
-    ap.add_argument("--warm", default="", metavar="FILE", help="only speak the lines of this JSON file ({\"lines\": [...]}) into the cache; no episode file is written (S42.5)")
+    ap.add_argument("--warm", default="", metavar="FILE", help="only speak the lines of this JSON file ({\"lines\": [...]}) into the cache; no episode file is written (S43.5)")
     ap.add_argument("--no-cache", action="store_true", help="make every line again (S41.4: lines are cached in tts/.cache)")
     args = ap.parse_args()
 

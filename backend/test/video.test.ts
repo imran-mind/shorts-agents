@@ -223,7 +223,7 @@ test("video (S41.4): cues are fitted to the voice's timing, and cached voice lin
   assert.match(log, /1 scene cue moved to fit the voice \(line 2: knew → and\)/);
 });
 
-test("S42.5: the free voice speaks the lines into the cache beside the fact check; the video step waits for it; a paid voice never starts early", async (t) => {
+test("S43.5: the free voice speaks the lines into the cache beside the fact check; the video step waits for it; a paid voice never starts early", async (t) => {
   const s = setup(t);
   const google = () => ({ ...cfg(), video: { ...cfg().video, engine: "google" as const } });
   startEarlyVoice(s.state, { ...s.deps, store: { cfg: google } }); // Google has a key here: paid per character

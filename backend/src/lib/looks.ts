@@ -1,4 +1,4 @@
-// E42 (issue #108): the AI faceless story's looks, and the words each look adds to every picture prompt (no imports).
+// E43 (issue #108): the AI faceless story's looks, and the words each look adds to every picture prompt (no imports).
 
 /** The scene style of the AI Faceless Story template (config/templates.yml): its name on runs, posted videos and the Remotion theme. */
 export const FACELESS = "ai_faceless_story";

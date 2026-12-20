@@ -101,7 +101,7 @@ export const scenePlanSchema = z.object({
 });
 export type ScenePlan = z.infer<typeof scenePlanSchema>;
 
-/** E42, Claude's answer: the shared visual world and one image prompt per scene. */
+/** E43, Claude's answer: the shared visual world and one image prompt per scene. */
 export const storyboardSchema = z.object({
   mood: z.enum(MOODS),
   visualAnchor: z.string().min(1),
@@ -109,7 +109,7 @@ export const storyboardSchema = z.object({
 });
 export type Storyboard = z.infer<typeof storyboardSchema>;
 
-/** E42: an AI faceless story's plans/<id>.json: the pictures, the lines each covers, and the prompts they were made from. */
+/** E43: an AI faceless story's plans/<id>.json: the pictures, the lines each covers, and the prompts they were made from. */
 export const facelessPlanSchema = z.object({
   template: z.literal("ai_faceless_story"),
   mood: z.enum(MOODS),

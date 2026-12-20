@@ -27,7 +27,7 @@ export async function run(state: Run, deps: StyleDeps = { store: defaultStore })
   const snap = snapshotOf(state);
   const fixed = styleOf(snap);
   if (fixed === FACELESS) {
-    // E42: its pictures need fal.ai (or placeholders); without either the video still gets made, in a rotating style.
+    // E43: its pictures need fal.ai (or placeholders); without either the video still gets made, in a rotating style.
     const env = deps.env ?? process.env;
     if (env.FAL_KEY?.trim() || mockImages(env)) {
       state.style = FACELESS;

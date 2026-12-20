@@ -1,4 +1,4 @@
-// The AI faceless story's plan (E42): storyboard → pictures → plans/<id>.json, its checks, and redrawing after an edit.
+// The AI faceless story's plan (E43): storyboard → pictures → plans/<id>.json, its checks, and redrawing after an edit.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";

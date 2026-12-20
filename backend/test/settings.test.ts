@@ -72,12 +72,12 @@ test("voices: only the listed ones; saved under video", () => {
   assert.deepEqual(raw.video, { engine: "google", voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
 });
 
-test("engines: voice engine and video engine from their lists", () => {
-  assert.ok(settingsInputSchema.safeParse({ engine: "kokoro", renderer: "remotion" }).success);
-  for (const bad of [{ engine: "elevenlabs" }, { renderer: "ffmpeg" }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+test("engines: the voice engine from its list; the video model and engine are not settings (#95)", () => {
+  assert.ok(settingsInputSchema.safeParse({ engine: "kokoro" }).success);
+  for (const bad of [{ engine: "elevenlabs" }, { renderer: "remotion" }, { videoModel: "opus" }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
   const raw: Record<string, unknown> = { video: { engine: "google", voice: "v" } };
-  applySettings(raw, { engine: "kokoro", renderer: "remotion" });
-  assert.deepEqual(raw.video, { engine: "kokoro", voice: "v", renderer: "remotion" });
+  applySettings(raw, { engine: "kokoro" });
+  assert.deepEqual(raw.video, { engine: "kokoro", voice: "v" });
 });
 
 test("engines (E18): Fish Audio and Sarvam, and the Fish model from its list", () => {
@@ -113,7 +113,7 @@ test("profile sections: validated one at a time; other config keys kept", () => 
   assert.deepEqual(raw.publish, { schedule: ["Mon 07:30", "Mon 19:00", "Fri 19:00"], timezone: "Asia/Kolkata", requireApproval: true });
 });
 
-test("E42: the look of the AI pictures is a setting with checked values", () => {
+test("E43: the look of the AI pictures is a setting with checked values", () => {
   const ok = settingsInputSchema.safeParse({ template: "ai-faceless-story", visualStyle: "anime" });
   assert.ok(ok.success);
   assert.equal(settingsInputSchema.safeParse({ visualStyle: "retro" }).success, false, "only the four looks");
@@ -123,7 +123,7 @@ test("E42: the look of the AI pictures is a setting with checked values", () => 
   assert.deepEqual(raw.template, { category: null, id: "ai-faceless-story" });
 });
 
-test("E42: an AI faceless story of 45 s or more has at least 12 lines; short ones and other templates keep their shape", () => {
+test("E43: an AI faceless story of 45 s or more has at least 12 lines; short ones and other templates keep their shape", () => {
   const shapeAt = (seconds: number, template?: string) => {
     const run: Record<string, unknown> = template ? { template: snapshotFor({ video: template }) } : {};
     pinSettings(run, cfg("english", seconds));
@@ -137,7 +137,7 @@ test("E42: an AI faceless story of 45 s or more has at least 12 lines; short one
   assert.deepEqual(shapeAt(90, "ai-faceless-story"), [18, 26]);
 });
 
-test("S42.5: a Hinglish script for the free Kokoro voice gets fewer words, so the video keeps its length", () => {
+test("S43.5: a Hinglish script for the free Kokoro voice gets fewer words, so the video keeps its length", () => {
   const words = (language: "english" | "hinglish", kokoro: boolean) => {
     const run: Record<string, unknown> = {};
     pinSettings(run, cfg(language, 55), kokoro);

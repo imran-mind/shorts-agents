@@ -205,8 +205,7 @@ test("profile: voices and engines save; connections say what's missing and how t
   const voice = page.locator("#a-voice");
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
   await expect(voice.locator("option")).toHaveCount(5);
-  await expect(page.locator("#set-renderer option")).toHaveText(["Remotion · animated scenes"]);
-  await expect(page.locator("#set-renderer")).toHaveValue("remotion");
+  await expect(page.locator("#set-renderer")).toHaveCount(0); // Issue #95: no video engine or video model choice
   await voice.selectOption("en-IN-Chirp3-HD-Charon");
   await page.locator("#a-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
   await expect(page.locator("#a-msg")).toHaveText("Unsaved changes (2)");
@@ -1843,7 +1842,7 @@ test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec
   expect(featured[0]!.source).toBe(src);
 });
 
-test("AI Faceless Story (E42): picked in Video templates, its look is saved at once and survives a reload", async ({ page }) => {
+test("AI Faceless Story (E43): picked in Video templates, its look is saved at once and survives a reload", async ({ page }) => {
   await page.goto("/dashboard/profile");
   const box = page.locator("#vtpl");
   await expect(box.locator("#tpl-looks")).toHaveCount(0);
@@ -1859,7 +1858,7 @@ test("AI Faceless Story (E42): picked in Video templates, its look is saved at o
   expect(await save({ template: null, visualStyle: "dark_tech" })).toBe(200); // back for the other tests
 });
 
-test("video generation (E42): the Video build step shows each picture, its prompt and the cost", async ({ page }) => {
+test("video generation (E43): the Video build step shows each picture, its prompt and the cost", async ({ page }) => {
   await page.goto("/dashboard/runs");
   await page.locator("#n-video").click();
   const info = page.locator("#info");

@@ -50,10 +50,9 @@ When only one option is enabled, the dashboard shows it as a fixed, read-only fi
 | `youtubeConnection` | The form for a user's own Google app (client ID, secret, API key). |
 | `apiKeys` | Every key box (AI, voice), Show key and Check my keys. |
 | `aiWriter` | "Which AI writes your videos". |
-| `videoModel` | Video settings → Video model. |
 | `telegramBot` | Telegram approvals (users then approve in Video drafts). |
 | `channelProfile`, `posting` | The two parts of the channel card. |
-| `videoSettings` | Language, length, renderer. |
+| `videoSettings` | Language, length, layout, editing style. |
 | `audioSettings` | The whole Audio settings card. |
 | `cloneVoice` | Clone my voice. |
 | `voiceSamples` | The ▶ sample buttons. |

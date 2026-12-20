@@ -11,7 +11,7 @@ import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LAYOUTS } from "../lib/layouts.ts";
-import { captionStyleOptions, editStyleOptions, layoutOptions, LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
+import { captionStyleOptions, editStyleOptions, layoutOptions, LENGTH_PRESETS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
 import { VISUAL_LOOKS } from "../lib/looks.ts";
 import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
 import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
@@ -42,7 +42,7 @@ export interface Connections {
   /** E18: a key for each cloned-voice provider. */
   fishVoice: boolean;
   sarvamVoice: boolean;
-  /** E42 */
+  /** E43 */
   falImages: boolean;
 }
 
@@ -261,8 +261,6 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       clones: Object.fromEntries(
         Object.entries(cfg.video.clones).map(([p, byLang]) => [p, Object.fromEntries(Object.entries(byLang ?? {}).map(([l, c]) => [l, { at: c!.at }]))]),
       ),
-      renderer: cfg.video.renderer,
-      renderers: RENDERERS,
       layout: cfg.video.layout,
       layouts: layoutOptions(),
       editStyle: cfg.video.editStyle,
@@ -283,7 +281,6 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
         openai: modelFor("writer", "openai", cfg.llm.openaiModel),
         gemini: modelFor("writer", "gemini", cfg.llm.geminiModel),
       },
-      videoModel: effective.video,
       spend: spendThisMonth(store, now),
       missing: null as string | null,
       claudeLogin: claudeLoginHere(env),

@@ -231,6 +231,12 @@ research:
     maxSearches: 6
     freshDays: 365
 
+performance:
+  # S41.8 (E41, issue #94): the targets `npm run cli -- timings --check` holds the last runs to. Exit code 1 when the
+  # median total time or the median cost per video is over its target. Measured over timed runs only.
+  targetMinutes: 5
+  maxCostUsd: 0.5
+
 keys:
   # platform: every user runs on the site's own keys (the env vars named above), and nobody enters keys.
   # own: each user saves their own keys in Set up (/dashboard/setup) (E16, "bring your own keys").
@@ -251,9 +257,6 @@ sections:
   aiWriter:
     # "Which AI writes your videos": the provider and model choice.
     visible: true
-  videoModel:
-    # Video settings → the model that builds the video's scenes.
-    visible: true
   telegramBot:
     # Telegram: approve videos from the phone. Without it, approve on the dashboard (Video drafts).
     visible: false
@@ -264,7 +267,7 @@ sections:
     # Profile → Posting: publishing times and time zone.
     visible: true
   videoSettings:
-    # Video settings: language, length, renderer.
+    # Video settings: language, length, layout, editing style.
     visible: true
   audioSettings:
     # Audio settings: the voice provider, its model and voices.

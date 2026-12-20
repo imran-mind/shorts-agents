@@ -1,4 +1,4 @@
-// The AI faceless story (E42): full-screen pictures with a slow camera, crossfades, and shade where the words go.
+// The AI faceless story (E43): full-screen pictures with a slow camera, crossfades, and shade where the words go.
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { camera, FADE_FRAMES, shots } from "./kenburns.ts";
 import type { Theme } from "./theme.ts";

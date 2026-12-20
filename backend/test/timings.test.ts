@@ -84,3 +84,23 @@ test("the pipeline saves each step's sub-steps on the run", async (t) => {
   assert.deepEqual(subs.b!.map((s) => [s.sub, s.ms, s.model]), [["llm:writing", 7, "x"]]);
   assert.ok(run.checkpoints && !((run.checkpoints as Record<string, { keys?: string[] }>).a?.keys ?? []).includes("subTimings")); // bookkeeping, not step output
 });
+
+// S41.8 (E41, issue #94): the speed and cost targets from features.yml.
+test("targetMisses: a run over the time or cost target is reported; within both is clean", async () => {
+  const { targetMisses } = await import("../src/lib/timings.ts");
+  const run = (date: string, min: number, cost: number) => ({ date, timing: { render: { ms: min * 60000 } }, costUsd: cost });
+  const slow = timingsReport([run("a", 7, 0.1), run("b", 6, 0.2)], ["render"]);
+  const misses = targetMisses(slow, { targetMinutes: 5, maxCostUsd: 0.5 });
+  assert.equal(misses.length, 1);
+  assert.match(misses[0]!, /median total 6\.5 min is over the 5 min target/);
+  const pricey = timingsReport([run("a", 2, 0.9), run("b", 2, 0.7), run("c", 2, 0.2)], ["render"]);
+  assert.match(targetMisses(pricey, { targetMinutes: 5, maxCostUsd: 0.5 }).join(), /median cost \$0\.700 is over the \$0\.5 target/);
+  assert.deepEqual(targetMisses(timingsReport([run("a", 2, 0.2)], ["render"]), { targetMinutes: 5, maxCostUsd: 0.5 }), []);
+  assert.deepEqual(targetMisses(timingsReport([], ["render"]), { targetMinutes: 5, maxCostUsd: 0.5 }), []);
+});
+
+test("timingsReport: the cost median keeps cents (not rounded to whole dollars)", () => {
+  const rep = timingsReport([{ date: "a", timing: { x: { ms: 1000 } }, costUsd: 0.04 }, { date: "b", timing: { x: { ms: 1000 } }, costUsd: 0.06 }], ["x"]);
+  assert.equal(rep.cost.n, 2);
+  assert.ok(Math.abs(rep.cost.medianUsd - 0.05) < 1e-9);
+});

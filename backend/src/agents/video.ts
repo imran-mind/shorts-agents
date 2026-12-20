@@ -93,14 +93,14 @@ export interface VideoDeps {
   videoDir?: string;
   /** Where GOOGLE_TTS_API_KEY is read (default: process.env). */
   env?: Record<string, string | undefined>;
-  /** E42: draws the pictures (default: lib/images.ts). */
+  /** E43: draws the pictures (default: lib/images.ts). */
   images?: typeof generateImages;
 }
 
 const EARLY_VOICE = "voice";
 
 /**
- * S42.5: the free Kokoro voice starts beside the fact check: it speaks the script's lines into the voice cache, and the
+ * S43.5: the free Kokoro voice starts beside the fact check: it speaks the script's lines into the voice cache, and the
  * video step then makes only the lines the fact check rewrote. Never a paid voice (a rewritten line would be paid twice).
  */
 export function startEarlyVoice(state: Run, deps: Pick<VideoDeps, "exec" | "videoDir" | "env"> & { store: Pick<Store, "cfg"> } = { store: defaultStore, exec }): void {
@@ -178,7 +178,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     if (say.note) state.note(`video: ${say.note}`);
     if (say.clone) state.voiceClone = say.clone; // issue #87: which cloned voice spoke this video (its language; fallback = the other one)
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
-    if (hasEarly(state.date, EARLY_VOICE)) await takeEarly(state, EARLY_VOICE, EARLY_VOICE, "video"); // S42.5: its lines are in the voice cache now
+    if (hasEarly(state.date, EARLY_VOICE)) await takeEarly(state, EARLY_VOICE, EARLY_VOICE, "video"); // S43.5: its lines are in the voice cache now
     const key = partKey({ lines: script.lines, args: say.args });
     const saved = reusable(parts.voice, key, [join(videoDir, "public", "voice", `${id}.wav`), join(videoDir, "src", "timing", `${id}.json`)]);
     let v: { duration: number; words: number; fallbackLines: number[] };
@@ -205,7 +205,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   const planFile = join(videoDir, "src", "plans", `${id}.json`);
   const planDeps = { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd: number, ms: number, who?: CostWho) => state.addCost(usd, ms, "video", who) };
   const makePlan = async (): Promise<ScenePlan | FacelessPlan> => {
-    // E42: the AI faceless story: a storyboard and its pictures (which it reuses itself when nothing changed).
+    // E43: the AI faceless story: a storyboard and its pictures (which it reuses itself when nothing changed).
     if (style === FACELESS) {
       const story = await timed("plan", () => buildFaceless(state, { ...planInput, id, style: visualStyleOf(state) }, { ...planDeps, env: deps.env ?? process.env, images: deps.images }));
       writeJSON(planFile, story);

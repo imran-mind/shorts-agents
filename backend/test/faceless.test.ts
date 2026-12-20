@@ -1,4 +1,4 @@
-// The AI faceless story through the video, frame check and edit steps (E42): Claude, fal.ai, the voice and Remotion are fakes.
+// The AI faceless story through the video, frame check and edit steps (E43): Claude, fal.ai, the voice and Remotion are fakes.
 import { snapshotFor } from "../src/lib/templates.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

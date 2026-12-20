@@ -142,7 +142,7 @@ export const THEMES: Record<string, Theme> = {
     hiBg: "#FFC93C",
     hiFg: "#10213A",
   },
-  // E42: the pictures fill the screen; only the captions, the label and the font use these.
+  // E43: the pictures fill the screen; only the captions, the label and the font use these.
   ai_faceless_story: {
     name: "ai_faceless_story",
     bg: "#05070D",

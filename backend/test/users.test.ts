@@ -244,7 +244,7 @@ test("API, two users: each sees their own profile, runs and ideas; media, keys a
   const video = `/media?p=${encodeURIComponent(join(s.r, "video", "out", "e05-owners-video.mp4"))}`;
   assert.equal((await s.get(video, s.boss)).status, 200);
   assert.equal((await s.get(video, s.amy)).status, 404);
-  const picture = `/media?p=${encodeURIComponent(join(s.r, "video", "public", "images", "e05-01.webp"))}`; // E42
+  const picture = `/media?p=${encodeURIComponent(join(s.r, "video", "public", "images", "e05-01.webp"))}`; // E43
   assert.deepEqual([(await s.get(picture, s.boss)).status, (await s.get(picture, s.amy)).status], [200, 404]);
   assert.equal((await s.get(`/media?p=${encodeURIComponent(join(s.r, "data", "runs", "2026-12-04.json"))}`, s.amy)).status, 404);
 

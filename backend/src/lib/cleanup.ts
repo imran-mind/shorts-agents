@@ -13,7 +13,7 @@ export interface FileInfo {
 export interface CleanupRoots {
   videoOut: string; // video/out
   voice: string; // video/public/voice
-  images?: string; // video/public/images (E42)
+  images?: string; // video/public/images (E43)
   /** S41.4: video/tts/.cache, each spoken line's audio kept for reuse */
   voiceCache?: string;
   research: string; // data/research (browser-mode screenshots)
@@ -40,7 +40,7 @@ export function protectedPath(file: string, roots: Pick<CleanupRoots, "archive" 
  * - render temp files in video/out (*.tmp, *.part) and Remotion temp folders older than a day
  * - contact sheets (video/out/review/*.jpg) older than 14 days
  * - research screenshots (data/research/**.png|jpg) older than 30 days
- * - voice WAVs and AI pictures (E42) of episodes that are archived
+ * - voice WAVs and AI pictures (E43) of episodes that are archived
  * - S41.4: cached voice lines not used for 30 days (a use refreshes their time)
  */
 export function plan(

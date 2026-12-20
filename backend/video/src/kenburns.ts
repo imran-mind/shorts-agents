@@ -1,4 +1,4 @@
-// The AI faceless story's camera and cuts (E42). Pure, so the main package's tests can cover it.
+// The AI faceless story's camera and cuts (E43). Pure, so the main package's tests can cover it.
 import { TAIL_SECONDS, toFrames } from "./layout.ts";
 import type { FacelessPlan, Timing } from "./types.ts";
 

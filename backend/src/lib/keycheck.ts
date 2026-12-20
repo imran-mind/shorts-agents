@@ -11,7 +11,7 @@ export interface KeyCheckDeps {
   youtube?: { connected: boolean; accessToken(): Promise<string> };
   provider?: "claude" | "openai" | "gemini";
   /** E18: the voice engine the user picked, and the ids of their cloned voices. */
-  /** E42: the user picked the AI faceless story, which needs a fal.ai key. */
+  /** E43: the user picked the AI faceless story, which needs a fal.ai key. */
   faceless?: boolean;
   voice?: { engine: string; clones: Partial<Record<"fish" | "sarvam", string>> };
 }
@@ -172,7 +172,7 @@ export async function checkKeys(deps: KeyCheckDeps): Promise<KeyCheck[]> {
   // E18: the cloned-voice providers. Reading the user's clone (or their voice list) is free and proves the key.
   for (const p of ["fish", "sarvam"] as const) out.push(...(await cloneCheck(p, deps, f)));
 
-  // E42: fal.ai. A request without a prompt makes (and bills) nothing: a good key gets a "missing prompt" answer.
+  // E43: fal.ai. A request without a prompt makes (and bills) nothing: a good key gets a "missing prompt" answer.
   if (set("FAL_KEY"))
     out.push(
       await attempt("fal.ai images", async () => {

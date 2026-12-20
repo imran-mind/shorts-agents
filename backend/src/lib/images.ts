@@ -1,4 +1,4 @@
-// E42: the AI faceless story's pictures. The ONLY module that calls fal.ai (FLUX 2 Flash, plain fetch, the user's FAL_KEY).
+// E43: the AI faceless story's pictures. The ONLY module that calls fal.ai (FLUX 2 Flash, plain fetch, the user's FAL_KEY).
 // Every picture is saved in video/public/images/ before Remotion reads it; MOCK_IMAGE_GEN=true draws placeholders for $0.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -33,8 +33,6 @@ export interface AiView {
   provider: Provider;
   /** The model each writer would use. */
   models: Record<Provider, string>;
-  /** The Claude model that builds the video (scenes, frame check, edits). */
-  videoModel: string;
   spend: { month: string; claude: number; openai: number; gemini: number };
   /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Set up"; null = ready. */
   missing: string | null;
@@ -60,7 +58,7 @@ export interface Connections {
   /** E18: a key for each cloned-voice provider. */
   fishVoice: boolean;
   sarvamVoice: boolean;
-  /** E42: a fal.ai key for the AI Faceless Story's pictures. */
+  /** E43: a fal.ai key for the AI Faceless Story's pictures. */
   falImages: boolean;
 }
 
@@ -119,8 +117,8 @@ export interface RunView {
   script?: { slug: string; title: string; lines: string[]; hook?: string; hookType?: string; words?: number };
   factcheck?: { pass: boolean; rounds?: number; flags?: { line: number; claim: string; problem: string; fix: string; severity: "major" | "minor" }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
   style?: string;
-  video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string; /** E42: the AI faceless story's pictures. */ images?: { from: number; to: number; prompt: string; file: string }[] };
-  /** E42: how the pictures were made: placeholders (mock) or fal.ai, and what they cost. */
+  video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string; /** E43: the AI faceless story's pictures. */ images?: { from: number; to: number; prompt: string; file: string }[] };
+  /** E43: how the pictures were made: placeholders (mock) or fal.ai, and what they cost. */
   images?: { mock: boolean; made: number; usd: number; reused: { job: number; why: string }[] };
   framecheck?: { rounds?: { round: number; verdict: string; notes?: string }[] };
   render?: { mp4?: string; mb?: number; sheet?: string };
@@ -208,8 +206,6 @@ export interface Profile {
   cloneLanguages: readonly CloneLanguage[];
   /** E18: how long the recording must be, in seconds. */
   cloneSeconds: { min: number; max: number };
-  renderer: string;
-  renderers: readonly { id: string; label: string }[];
   /** E22: the default layout of new videos, and every layout on offer (the settings cards and the per-video toggle). */
   layout: VideoLayoutId;
   layouts: readonly VideoLayoutOption[];
@@ -218,7 +214,7 @@ export interface Profile {
   editStyles: readonly EditStyleOption[];
   captionStyle: CaptionStyleId | null;
   captionStyles: readonly { id: CaptionStyleId; label: string }[];
-  /** E42: the look of the AI Faceless Story's pictures, and the choices. */
+  /** E43: the look of the AI Faceless Story's pictures, and the choices. */
   visualStyle: string;
   visualStyles: readonly { id: string; label: string }[];
   /** E28: new videos from Create wait for the creator's script review. */
@@ -456,6 +452,8 @@ export interface GenerateBody {
   writer?: { provider: string; model: string };
   /** E23: this video's template (Create → Template → Change); omitted = the user's default. */
   template?: string;
+  /** E42 (issue #112): the creator's own script (Create → Use my own script): its words are the script. Replaces the prompt. */
+  ownScript?: { text: string; title?: string; language?: "english" | "hinglish" };
   /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
   angle?: string;
   /** E38: the gadget, for the 3D Gadget Showcase template (required with it). */
@@ -541,13 +539,12 @@ export interface SettingsBody {
   /** S18.6: the Sarvam voice for English / Hinglish videos: a built-in voice id or "clone". */
   sarvamVoice?: string;
   sarvamHinglishVoice?: string;
-  renderer?: string;
   /** E22: the default layout of new videos. */
   layout?: VideoLayoutId;
   /** E31: the editing style and caption style of new videos (null = the editing style's own captions). */
   editStyle?: EditStyleId;
   captionStyle?: CaptionStyleId | null;
-  /** E42: the look of the AI Faceless Story's pictures. */
+  /** E43: the look of the AI Faceless Story's pictures. */
   visualStyle?: string;
   /** E16: which AI does the text steps, and its model. */
   provider?: Provider;
@@ -555,7 +552,6 @@ export interface SettingsBody {
   openaiModel?: string;
   /** E21: Gemini's model, and the Claude model that builds the video. A turned-off choice → 400. */
   geminiModel?: string;
-  videoModel?: string;
   /** E28: review each new video's script before its video is made. */
   reviewScript?: boolean;
   /** E23: the channel category and the default template (GET /api/templates); null clears. */
@@ -660,7 +656,7 @@ export interface AuthSignedIn extends ApiMessage {
 
 /** Every settings section with a visibility flag. A hidden one is not rendered and its routes answer 404. */
 export type SectionId =
-  | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
+  | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "telegramBot" | "channelProfile" | "posting"
   | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
   | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
@@ -726,7 +722,7 @@ export interface AdminUsers {
   timezone: string;
   users: AdminUser[];
   /** E37: every voice and writer model in the feature config, on or off, for the override pickers. */
-  options: { audio: AdminModelOption[]; llm: AdminModelOption[] };
+  options: { audio: AdminModelOption[]; llm: AdminModelOption[]; video: AdminModelOption[] };
   /** The latest changes, newest first (at most 50). */
   audit: { at: string; by: string; user: string; field: string; from: string; to: string }[];
 }
@@ -743,6 +739,7 @@ export interface AdminUser {
   /** E37: the voice and AI model this user's new videos use, and where each comes from. */
   audio: AdminEffectiveModel;
   llm: AdminEffectiveModel;
+  video: AdminEffectiveModel;
 }
 
 // ---------- E37: per-user model overrides (issue #84) ----------
@@ -777,6 +774,7 @@ export interface AdminOverrideBody {
   userId: string;
   audio?: { provider: string; model: string } | null;
   llm?: { provider: string; model: string } | null;
+  video?: { provider: string; model: string } | null;
 }
 /** POST /api/admin/quota → 200 ApiMessage: change one user's limit (daily: null = the default), unlimited, or reset today. */
 export interface AdminQuotaBody {

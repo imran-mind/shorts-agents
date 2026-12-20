@@ -1,8 +1,8 @@
-# E42 · AI faceless story template
+# E43 · AI faceless story template
 
 [← Backlog](../backlog.md)
 
-**Phase:** 30 · **Goal:** a new video template, **AI faceless story**: 12 AI-illustrated 9:16 scenes, each with a slow camera move, crossfades, a scrim and the usual word-highlighted Hindi captions · **Milestone:** with `MOCK_IMAGE_GEN` on, a Hindi AI/tech topic renders end to end with 12 scenes and the run log shows `$0.00`
+**Phase:** 31 · **Goal:** a new video template, **AI faceless story**: 12 AI-illustrated 9:16 scenes, each with a slow camera move, crossfades, a scrim and the usual word-highlighted Hindi captions · **Milestone:** with `MOCK_IMAGE_GEN` on, a Hindi AI/tech topic renders end to end with 12 scenes and the run log shows `$0.00`
 Source: GitHub issue imran-mind/shorts-agents#108 (the issue's cost, timing and "existing styles unchanged" limits apply).
 
 Adapted to this repo (the issue was written for another stack):
@@ -12,7 +12,7 @@ Adapted to this repo (the issue was written for another stack):
 - **Mock images are PNG, not WebP.** Pillow is Python and no WebP encoder is in the stack. A PNG gradient written with `node:zlib` needs no dependency.
 - **Images come from fal.ai** (`fal-ai/flux-2/flash`) through plain `fetch` with `FAL_KEY`: the site's in platform mode (so the site pays, about $0.06 a video), else the user's own. Owner-approved 2026-12-20 (`tech-stack.md`).
 
-### S42.1 Style choice and visual style in settings
+### S43.1 Style choice and visual style in settings
 Status: done (2026-12-20) · Depends on: none
 Built as: the `ai-faceless-story` template (`visual.style: ai_faceless_story`, reel only) and one setting, `video.visualStyle` (`dark_tech` default).
 - [x] The template in `templates.yml` (badge New, description, tags) and `video.visualStyle` in the config.
@@ -21,8 +21,8 @@ Built as: the `ai-faceless-story` template (`visual.style: ai_faceless_story`, r
 - [x] Tests: an invalid look is rejected; the value applies to the config; the run pins the look (style tests).
 - [x] e2e: pick the template and a look, save, reload.
 
-### S42.2 Script with visual anchor and image prompts
-Status: done (2026-12-20) · Depends on: S42.1
+### S43.2 Script with visual anchor and image prompts
+Status: done (2026-12-20) · Depends on: S43.1
 Built after the fact check (in the video step), not inside the script call: the fact check may rewrite lines, and the pictures must match the final words.
 - [x] `lib/storyboard.ts` + `prompts/storyboard.md` + `storyboardSchema`: `visualAnchor` and one English `imagePrompt` per scene for the final lines; the style step pins the look on the run.
 - [x] One image per line, at most 12 (longer scripts share an image between neighbours); a script of 45 s or more has at least 12 lines, so it gets 12 images. Shorter videos get fewer.
@@ -31,8 +31,8 @@ Built after the fact check (in the video step), not inside the script call: the 
 - [x] The style step uses the new style for a pinned run; without a fal.ai key (or mock mode) it falls back to a rotating style with a note.
 - [x] Tests for each.
 
-### S42.3 Image service with mock mode and cache
-Status: done (2026-12-20) · Depends on: S42.2
+### S43.3 Image service with mock mode and cache
+Status: done (2026-12-20) · Depends on: S43.2
 - [x] `lib/images.ts` `generateImages()`: pictures in `video/public/images/<eNN>-NN.webp` (the folder Remotion reads), never a remote URL; deleted by cleanup once the episode is archived.
 - [x] Mock (`MOCK_IMAGE_GEN=true`): 12 local 1080×1920 PNGs in under 2 s with a gradient, grid, ring and badge per scene; $0.
 - [x] Live: `fetch` to `fal.run/fal-ai/flux-2/flash`, 6 at once, 2 retries with backoff, a failed download never pays twice. fal.ai bills $0.005 per **megapixel**, so pictures are 720×1280 (0.92 MP) to stay at about $0.06 a video.
@@ -40,16 +40,16 @@ Status: done (2026-12-20) · Depends on: S42.2
 - [x] `FAL_KEY` is a user key (encrypted, masked; Set up; hidden in platform mode, where the site's is used), in Check my keys, the privacy page, `.env.example` and the VM's volumes.
 - [x] Tests with a mocked `fetch`; e2e for the key. Not checked yet: a live call with a real key (the owner's).
 
-### S42.4 Remotion faceless scene
-Status: done (2026-12-20) · Depends on: S42.3
+### S43.4 Remotion faceless scene
+Status: done (2026-12-20) · Depends on: S43.3
 - [x] `video/src/FacelessStory.tsx`, rendered through the same `Episode` path (so the sheet, cover and render scripts work unchanged): zoom in, zoom out, pan right, pan left by scene, eased.
 - [x] A 12-frame crossfade; each picture stays under the next until it has faded in, so no cut shows black. Vignette and bottom shade.
 - [x] The existing word-highlighted captions at 22–32% from the bottom; a small "AI-generated" label on top; music ducked under the voice as before.
 - [x] Hindi captions stay in Roman script (Hinglish), as everywhere in this project: not Devanagari as the issue says.
-- [x] Tests for the camera and the timing; a 57 s mock render whose contact sheet was looked at. (Corrected in S42.5: this line first said every frame was checked for black flashes; that check only ran on S42.5's video.)
+- [x] Tests for the camera and the timing; a 57 s mock render whose contact sheet was looked at. (Corrected in S43.5: this line first said every frame was checked for black flashes; that check only ran on S43.5's video.)
 
-### S42.5 Pipeline routing, frame check and mock end-to-end
-Status: in progress (built 2026-12-20; the 5-minute target is missed) · Depends on: S42.4
+### S43.5 Pipeline routing, frame check and mock end-to-end
+Status: in progress (built 2026-12-20; the 5-minute target is missed) · Depends on: S43.4
 - [x] The video step branches on the style (`lib/faceless.ts`): storyboard and pictures while the voice is made; the other styles keep their path.
 - [x] The pictures show in the run's video step: each prompt and thumbnail, the count and the cost; an `images` line in the costs and the log.
 - [x] Edits redraw only the scenes whose prompt or look changed.

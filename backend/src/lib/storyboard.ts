@@ -1,4 +1,4 @@
-// Storyboard (E42): ask() writes one shared visual world and an image prompt per scene for the fact-checked lines;
+// Storyboard (E43): ask() writes one shared visual world and an image prompt per scene for the fact-checked lines;
 // checked in code, then each prompt gets the world and the look's suffix.
 import type { ask } from "./llm.ts";
 import { prompt } from "./prompts.ts";

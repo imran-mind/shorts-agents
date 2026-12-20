@@ -13,6 +13,8 @@ import { quotaBanner, quotaFull, quotaLine } from "../../lib/quota.ts";
 import { templateName } from "../../lib/templates.ts";
 import { useTemplates } from "../profile/VideoTemplates.tsx";
 import { GADGET_TEMPLATE, GadgetFields, emptyGadget, gadgetBody } from "./GadgetFields.tsx";
+import { emptyOwnScript, loadOwnScript, OwnScriptFields, ownScriptBody, type OwnScriptDraft } from "./OwnScriptFields.tsx";
+import { lengthStatus, estimateSeconds, cleanText, detectLanguage, wordCount } from "../../lib/ownScript.ts";
 
 type Note = { text: string; cls: "ok" | "err" | "warn" } | null;
 const Msg = ({ id, note, small = true }: { id: string; note: Note; small?: boolean }) => (
@@ -42,6 +44,9 @@ function MakeNow({ s }: { s: AppState }) {
   const [prompt, setPrompt] = useState("");
   const [angle, setAngle] = useState(""); // E28: the creator's own take, the main source of originality
   const [note, setNote] = useState<Note>(null);
+  // E42 (issue #112): "Write with AI" (the default) or "Use my own script": the creator's words are the script.
+  const [mode, setMode] = useState<"ai" | "own">("ai");
+  const [own, setOwn] = useState<OwnScriptDraft>(loadOwnScript);
   // #91: Make a video now uses the saved settings for everything (Video settings, Profile → AI settings): no per-video
   // layout, writer or template. The template only decides whether the gadget fields show (E38).
   const templates = useTemplates();
@@ -49,6 +54,12 @@ function MakeNow({ s }: { s: AppState }) {
   const [gadget, setGadget] = useState(emptyGadget);
   const showcase = (templates?.selected.template ?? templates?.defaultTemplate) === GADGET_TEMPLATE;
   const gBody = showcase ? gadgetBody(gadget) : null;
+  const ownMode = mode === "own" && !showcase;
+  const ownText = cleanText(own.text);
+  const ownLang = own.language === "auto" ? detectLanguage(ownText) : own.language;
+  const ownSeconds = estimateSeconds(ownText, ownLang);
+  const ownStatus = lengthStatus(ownSeconds, wordCount(ownText));
+  const ownOk = ownStatus === "fits" || ownStatus === "tight";
   const daily = s.dailyVideos;
   const full = quotaFull(daily); // E24: this user's daily video quota (the banner above says so too)
   const busy = !!(s.job || s.autorun || s.waiting || full);
@@ -66,6 +77,17 @@ function MakeNow({ s }: { s: AppState }) {
       setNote({ text, cls: /daily video quota/.test(text) ? "warn" : "err" }); // E24: the quota (a race, another tab) is a warning
     }
   };
+  const generateOwn = async () => {
+    try {
+      const r = await post<ApiMessage & { queued?: number }>("/api/generate", { ownScript: ownScriptBody(own) } satisfies GenerateBody);
+      setOwn(emptyOwnScript());
+      if (r.queued) setNote({ text: r.message, cls: "ok" });
+      else go("runs");
+    } catch (x) {
+      const text = (x as Error).message;
+      setNote({ text, cls: /daily video quota/.test(text) ? "warn" : "err" });
+    }
+  };
   const busyNote: Note = busy
     ? full
       ? { text: quotaBanner(daily.limit ?? 0).en, cls: "warn" }
@@ -75,7 +97,12 @@ function MakeNow({ s }: { s: AppState }) {
     <section className="panel" id="gen" aria-labelledby="gen-h">
       <h2 id="gen-h" style={{ fontSize: 22 }}>Make a video now</h2>
       <p className="small">Write what the video is about, or leave it empty and the AI picks a topic that's doing well. It waits for your approval like every video.</p>
-      <label htmlFor="gen-prompt" className="small" style={{ display: "block", marginTop: 10 }}>Video prompt (optional)</label>
+      <div className="bar" role="tablist" aria-label="How to write the video" style={{ marginTop: 10, gap: 8 }}>
+        <Button id="gen-mode-ai" main={!ownMode} aria-selected={!ownMode} role="tab" action={() => setMode("ai")}>Write with AI</Button>
+        <Button id="gen-mode-own" main={ownMode} aria-selected={ownMode} role="tab" disabled={showcase} title={showcase ? "Your own script isn't used with the 3D Gadget Showcase" : undefined} action={() => setMode("own")}>Use my own script</Button>
+      </div>
+      {ownMode ? <OwnScriptFields value={own} onChange={setOwn} /> : null}
+      {!ownMode && <><label htmlFor="gen-prompt" className="small" style={{ display: "block", marginTop: 10 }}>Video prompt (optional)</label>
       {daily.limit !== null && (
         <p className="small" id="gen-daily">
           {quotaLine(daily)}
@@ -84,15 +111,21 @@ function MakeNow({ s }: { s: AppState }) {
       <textarea id="gen-prompt" rows={2} maxLength={300} placeholder="What is an AI model, in layman's terms" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       <label htmlFor="gen-angle" className="small" style={{ display: "block", marginTop: 10 }}>Your angle (optional)</label>
       <textarea id="gen-angle" rows={2} maxLength={600} placeholder="Your opinion, an example from your life, or what most videos get wrong about it" value={angle} onChange={(e) => setAngle(e.target.value)} />
-      <p className="small" id="gen-angle-tip">Your own view makes the video yours: original videos are what YouTube pays for.</p>
+      <p className="small" id="gen-angle-tip">Your own view makes the video yours: original videos are what YouTube pays for.</p></>}
       <p className="small" id="gen-settings">
         Uses your <a href="/dashboard/profile#vset">Video settings</a> (layout, template, editing) and your AI settings.
         {templates ? <> Template: <b id="gen-tpl-name">{templateName(templates, templates.selected.template)}</b>.</> : null}
       </p>
       {showcase && <GadgetFields value={gadget} onChange={setGadget} />}
       <div className="bar" style={{ marginTop: 8 }}>
-        <Button main id="gen-go" disabled={busy || (showcase && !gBody)} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>
-        <Button id="gen-ai" disabled={busy || showcase} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate("")}>Let AI pick</Button>
+        {ownMode ? (
+          <Button main id="own-go" disabled={busy || !ownOk} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={generateOwn}>Create video from my script</Button>
+        ) : (
+          <>
+            <Button main id="gen-go" disabled={busy || (showcase && !gBody)} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate(prompt.trim())}>Generate video</Button>
+            <Button id="gen-ai" disabled={busy || showcase} title={full ? "Your daily video quota is used up: it resets at 12:00 AM IST" : undefined} action={() => generate("")}>Let AI pick</Button>
+          </>
+        )}
         <Msg id="gen-msg" note={note ?? busyNote} />
       </div>
     </section>

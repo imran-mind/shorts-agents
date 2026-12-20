@@ -141,7 +141,7 @@ test("check keys (E19): on the site's shared YouTube app — no key to test, the
   assert.match(off["YouTube login"]!.text, /Press Connect YouTube \(the site's app: no keys needed\)/);
 });
 
-test("check keys (E42): fal.ai is tried with a request that makes no picture; only a user of the template is told to add it", async () => {
+test("check keys (E43): fal.ai is tried with a request that makes no picture; only a user of the template is told to add it", async () => {
   const bodies: unknown[] = [];
   const answers = (status: number) => (async (url: string, init?: RequestInit) => (String(url).includes("fal.run") && bodies.push(init?.body), new Response("{}", { status: String(url).includes("fal.run") ? status : 200 }))) as unknown as typeof fetch;
   const line = async (status: number, env = { FAL_KEY: "fal-secret-0123456789:abcdef" }) => byWhat(await checkKeys({ env, fetch: answers(status) }))["fal.ai images"];

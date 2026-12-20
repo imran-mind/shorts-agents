@@ -52,7 +52,7 @@ export function validateEpisode(videoDir: string, id: string, lines: string[]): 
   try {
     const raw = JSON.parse(readFileSync(join(videoDir, "src", "plans", `${id}.json`), "utf8")) as unknown;
     if (raw && typeof raw === "object" && "template" in raw) {
-      const story = facelessPlanSchema.safeParse(raw); // E42
+      const story = facelessPlanSchema.safeParse(raw); // E43
       return story.success ? [...problems, ...checkFacelessPlan(story.data, id, lines.length, videoDir)] : [...problems, `the plan is no longer valid: ${story.error.issues[0]?.message ?? ""}`];
     }
     const plan = scenePlanSchema.safeParse(raw);
@@ -92,7 +92,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const scenesDir = join(videoDir, "src", "scenes");
   const sceneFiles = readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f));
   const sheetFile = join(videoDir, "out", "review", `${id}.jpg`);
-  const story = readFacelessPlan(videoDir, id); // E42: pictures instead of scenes
+  const story = readFacelessPlan(videoDir, id); // E43: pictures instead of scenes
   const rounds: { round: number; verdict: string; reverted?: string }[] = [];
 
   if (!existsSync(sheetFile)) await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));

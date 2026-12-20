@@ -34,12 +34,12 @@ async function styled(template: string | null, env: Record<string, string>, look
   return { style: state.style, look: state.visualStyle, note: notes.join("\n") };
 }
 
-test("E42: the AI Faceless Story template draws pictures in the user's look, with a key or in mock mode", async () => {
+test("E43: the AI Faceless Story template draws pictures in the user's look, with a key or in mock mode", async () => {
   assert.deepEqual(await styled("ai-faceless-story", { FAL_KEY: "k" }), { style: "ai_faceless_story", look: "anime", note: "style: AI Faceless Story (anime)" });
   assert.equal((await styled("ai-faceless-story", { MOCK_IMAGE_GEN: "true" })).style, "ai_faceless_story");
 });
 
-test("E42: without a fal.ai key the video falls back to a rotating style and says so; other templates are unchanged", async () => {
+test("E43: without a fal.ai key the video falls back to a rotating style and says so; other templates are unchanged", async () => {
   const r = await styled("ai-faceless-story", { MOCK_IMAGE_GEN: "false" });
   assert.deepEqual([r.style, r.look], ["box-world", undefined]);
   assert.match(r.note, /needs a fal\.ai key/);
