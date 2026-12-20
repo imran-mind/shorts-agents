@@ -106,6 +106,23 @@ export interface RunTimes {
   date: string;
   timing?: unknown;
   subTimings?: unknown;
+  costUsd?: unknown;
+}
+
+/** S41.8: the targets a video must meet (features.yml `performance`). */
+export interface Targets {
+  targetMinutes: number;
+  maxCostUsd: number;
+}
+
+/** S41.8: the targets the median run missed (empty when every target is met). */
+export function targetMisses(rep: TimingsReport, t: Targets): string[] {
+  if (!rep.runs.length) return [];
+  const out: string[] = [];
+  const minutes = rep.total.medianMs / 60000;
+  if (minutes > t.targetMinutes) out.push(`median total ${minutes.toFixed(1)} min is over the ${t.targetMinutes} min target`);
+  if (rep.cost.n && rep.cost.medianUsd > t.maxCostUsd) out.push(`median cost $${rep.cost.medianUsd.toFixed(3)} is over the $${t.maxCostUsd} target`);
+  return out;
 }
 
 export interface Stats {
@@ -135,6 +152,8 @@ export interface StepRow extends Stats {
 export interface TimingsReport {
   runs: string[];
   total: Stats;
+  /** S41.8: what each timed run cost (USD): count and median. */
+  cost: { n: number; medianUsd: number };
   steps: StepRow[];
   criticalPath: string[];
 }
@@ -219,7 +238,12 @@ export function timingsReport(runs: RunTimes[], order: readonly string[], deps?:
   const path = criticalPath(steps, Object.fromEntries(rows.map((r) => [r.step, r.medianMs])), deps);
   for (const r of rows) r.critical = path.includes(r.step);
   const totals = timed.map((r) => Object.values(stepTimes(r)).reduce((a, t) => a + (typeof t?.ms === "number" ? t.ms : 0), 0));
-  return { runs: timed.map((r) => r.date), total: stats(totals), steps: rows, criticalPath: path };
+  const costs = timed.map((r) => (typeof r.costUsd === "number" ? r.costUsd : NaN)).filter(Number.isFinite);
+  const sorted = [...costs].sort((a, b) => a - b);
+  const mid = sorted.length / 2;
+  const medianUsd = !sorted.length ? 0 : sorted.length % 2 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  const cost = { n: costs.length, medianUsd };
+  return { runs: timed.map((r) => r.date), total: stats(totals), cost, steps: rows, criticalPath: path };
 }
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;

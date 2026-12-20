@@ -20,7 +20,7 @@ npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private Y
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts quota list        # E24: every user's videos today and limit; quota set --email <e> --limit <n|default|unlimited>, quota reset --email <e>, quota default <n|none>
-npx tsx src/cli.ts timings           # S41.1: time per step and sub-step over the last 20 runs, critical path ★ (--run <id>, --json)
+npx tsx src/cli.ts timings           # S41.1: time per step and sub-step over the last 20 runs, critical path ★ (--run <id>, --json, --check = S41.8 targets)
 npx tsx src/cli.ts check-keys        # E17: one cheap call per saved key, a line each with what to fix (Check my keys)
 npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--port to change); the UI is ../frontend
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes

@@ -94,6 +94,13 @@ export const featuresSchema = z.strictObject({
       }),
     })
     .default({ web: { maxSearches: 6, freshDays: 365 } }),
+  /** S41.8 (E41, issue #94): the speed and cost targets `timings --check` holds the last runs to. */
+  performance: z
+    .strictObject({
+      targetMinutes: z.number().positive().max(60),
+      maxCostUsd: z.number().positive(),
+    })
+    .default({ targetMinutes: 5, maxCostUsd: 0.5 }),
   keys: z.strictObject({ mode: z.enum(["platform", "own"]) }),
   sections: z.strictObject(Object.fromEntries(SECTION_IDS.map((id) => [id, z.strictObject({ visible: z.boolean() })])) as Record<SectionId, z.ZodObject<{ visible: z.ZodBoolean }>>),
 });
