@@ -44,3 +44,10 @@ Video files are MP4/JPG and are git-ignored per repo rules; the build step must 
 3. Pause/play, unmute, reduced motion, data saver, visibility pause.
 4. Tests (`npm run typecheck`, `npm test`, `npm run e2e`).
 5. Lighthouse mobile before and after on `/`.
+
+## Hosting (2026-12-21)
+
+- The MP4s live in `gs://<BLOB_BUCKET>/hero-media/` (private). The deploy copies them into the site, so they are served from `/hero-media/` on our own domain and the CSP (`media-src 'self'`) stays as it is. `VITE_HERO_MEDIA_BASE` is not needed.
+- The bucket's 30-day delete rule covers only `users/`; website files are kept.
+- The deploy account may read only `hero-media/` (granted by `deploy/setup-gcp.sh`). Without the videos the deploy still passes and the hero shows its poster.
+- To change a video: upload it under the same name, then re-run Deploy.
