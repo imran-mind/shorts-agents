@@ -55,7 +55,7 @@ test("AI writer: Claude, OpenAI and Gemini, each on its cheapest model; video mo
   await expect(page.locator("#ai-key")).toHaveCount(0);
   await profile(page);
   await expect(page.locator("#ai-provider")).toHaveCount(0);
-  await expect(page.locator("#set-vmodel.fixed")).toContainText("Sonnet");
+  await expect(page.locator("#set-vmodel")).toHaveCount(0); // Issue #95: the video model is the config's, not a choice
 });
 
 test("no key boxes, no Telegram, no Check my keys anywhere", async ({ page }) => {

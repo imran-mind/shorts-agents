@@ -26,8 +26,6 @@ export const VOICE_ENGINES = [
   { id: "fish", label: "Fish Audio · your own cloned voice" },
   { id: "sarvam", label: "Sarvam · Indian voices, or your own cloned voice" },
 ] as const satisfies readonly { id: VoiceEngineId; label: string }[];
-/** Video engines (video.renderer). */
-export const RENDERERS = [{ id: "remotion", label: "Remotion · animated scenes" }] as const;
 
 /** E31: the editing and caption styles the dashboard offers (Video settings), from lib/editing.ts. */
 export const editStyleOptions = () => EDIT_STYLE_IDS.map((id) => ({ id, label: EDIT_STYLES[id].label, blurb: EDIT_STYLES[id].blurb }));
@@ -61,6 +59,9 @@ export function runLayout(run: RunLike, cfg: Pick<Config, "video">): LayoutId {
 
 const oneOf = (list: readonly string[]) => z.string().refine((v) => list.includes(v), { message: `pick one of ${list.join(", ")}` });
 
+/** Issue #95: fields the dashboard no longer offers; the server ignores them (never a choice of the user). */
+export const RETIRED_SETTINGS = ["renderer", "videoModel"] as const;
+
 /** What the dashboard may change (all optional; at least one). */
 export const settingsInputSchema = z
   .strictObject({
@@ -75,7 +76,6 @@ export const settingsInputSchema = z
     fishModel: z.enum(FISH_MODEL_IDS).optional(),
     sarvamVoice: z.string().refine((v) => isSarvamVoice("english", v), "pick a Sarvam English voice or your cloned voice").optional(),
     sarvamHinglishVoice: z.string().refine((v) => isSarvamVoice("hinglish", v), "pick a Sarvam Hindi voice or your cloned voice").optional(),
-    renderer: z.enum(["remotion"]).optional(),
     layout: z.enum(LAYOUT_IDS).optional(),
     // E31: the editing style and caption style of new videos (null = the editing style's own captions).
     editStyle: z.enum(EDIT_STYLE_IDS).optional(),
@@ -86,7 +86,6 @@ export const settingsInputSchema = z
     openaiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gpt-6-luna").optional(),
     // E21: Gemini, and the model that builds the video (Claude).
     geminiModel: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,60}$/, "a model name like gemini-3.5-flash-lite").optional(),
-    videoModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
     // E28: review each new video's script before its video is made.
     reviewScript: z.boolean().optional(),
     // E23: the channel category and the default video template (config/templates.yml); null clears.
@@ -137,7 +136,6 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.fishModel) raw.video = { ...(raw.video as object), fishModel: input.fishModel };
   if (input.sarvamVoice) raw.video = { ...(raw.video as object), sarvamVoice: input.sarvamVoice };
   if (input.sarvamHinglishVoice) raw.video = { ...(raw.video as object), sarvamHinglishVoice: input.sarvamHinglishVoice };
-  if (input.renderer) raw.video = { ...(raw.video as object), renderer: input.renderer };
   if (input.layout) raw.video = { ...(raw.video as object), layout: input.layout };
   if (input.editStyle) raw.video = { ...(raw.video as object), editStyle: input.editStyle };
   if (input.captionStyle !== undefined) raw.video = { ...(raw.video as object), captionStyle: input.captionStyle };
@@ -146,7 +144,6 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };
   if (input.geminiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), geminiModel: input.geminiModel };
   if (input.claudeModel) raw.models = { ...(raw.models as object), text: input.claudeModel, research: input.claudeModel };
-  if (input.videoModel) raw.models = { ...(raw.models as object), video: input.videoModel };
   if (input.reviewScript !== undefined) raw.review = { ...(raw.review as object | undefined), script: input.reviewScript };
   const template = { category: null, id: null, ...(raw.template as object | undefined) };
   if (input.category !== undefined) raw.template = { ...template, category: input.category };
@@ -166,7 +163,6 @@ export function disabledChoice(input: SettingsInput, f: Features = features()): 
   if (input.claudeModel && !allowed("writer", "claude", input.claudeModel, f)) return off(`Claude ${input.claudeModel} for writing`);
   if (input.openaiModel && !allowed("writer", "openai", input.openaiModel, f)) return off(`OpenAI ${input.openaiModel}`);
   if (input.geminiModel && !allowed("writer", "gemini", input.geminiModel, f)) return off(`Gemini ${input.geminiModel}`);
-  if (input.videoModel && !allowed("video", "claude", input.videoModel, f)) return off(`Claude ${input.videoModel} for building videos`);
   return null;
 }
 

@@ -4,7 +4,7 @@
 // their own choice back exactly. store.cfg() returns the config with them applied (`withOverrides`), so every job,
 // scheduled or not, follows them without the agents knowing; store.rawCfg() is the user's own, for their settings.
 import type { FeatureBlockId, ModelSource } from "../api/types.ts";
-import { blockOf, features, fixedVoice, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
+import { blockOf, features, fixedVideoChoices, fixedVoice, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
 
 export interface ModelOverride {
   provider: string;
@@ -43,9 +43,10 @@ type WithOverrides = SavedChoices & { adminOverrides?: AdminOverrides };
  */
 export function withOverrides<C extends WithOverrides>(cfg: C, f: Features = features()): C {
   const o = cfg.adminOverrides;
-  const voice = fixedVoice(cfg.video, f); // issue #104: no voice picker = the default voice (before any override)
-  if (!o?.audio && !o?.llm) return voice === cfg.video ? cfg : { ...cfg, video: voice };
-  const out = structuredClone(cfg);
+  const base = fixedVideoChoices(cfg, f); // issue #95: the video model and engine are the config's, never the user's
+  const voice = fixedVoice(base.video, f); // issue #104: no voice picker = the default voice (before any override)
+  if (!o?.audio && !o?.llm) return voice === base.video ? base : { ...base, video: voice };
+  const out = structuredClone(base);
   out.video = { ...out.video, ...voice };
   const a = o.audio;
   if (a && overrideValid("audio", a, f)) {

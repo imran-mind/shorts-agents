@@ -33,8 +33,6 @@ export interface AiView {
   provider: Provider;
   /** The model each writer would use. */
   models: Record<Provider, string>;
-  /** The Claude model that builds the video (scenes, frame check, edits). */
-  videoModel: string;
   spend: { month: string; claude: number; openai: number; gemini: number };
   /** What's missing before videos can be made, e.g. "Add your OpenAI API key in Set up"; null = ready. */
   missing: string | null;
@@ -204,8 +202,6 @@ export interface Profile {
   cloneLanguages: readonly CloneLanguage[];
   /** E18: how long the recording must be, in seconds. */
   cloneSeconds: { min: number; max: number };
-  renderer: string;
-  renderers: readonly { id: string; label: string }[];
   /** E22: the default layout of new videos, and every layout on offer (the settings cards and the per-video toggle). */
   layout: VideoLayoutId;
   layouts: readonly VideoLayoutOption[];
@@ -534,7 +530,6 @@ export interface SettingsBody {
   /** S18.6: the Sarvam voice for English / Hinglish videos: a built-in voice id or "clone". */
   sarvamVoice?: string;
   sarvamHinglishVoice?: string;
-  renderer?: string;
   /** E22: the default layout of new videos. */
   layout?: VideoLayoutId;
   /** E31: the editing style and caption style of new videos (null = the editing style's own captions). */
@@ -546,7 +541,6 @@ export interface SettingsBody {
   openaiModel?: string;
   /** E21: Gemini's model, and the Claude model that builds the video. A turned-off choice → 400. */
   geminiModel?: string;
-  videoModel?: string;
   /** E28: review each new video's script before its video is made. */
   reviewScript?: boolean;
   /** E23: the channel category and the default template (GET /api/templates); null clears. */
@@ -651,7 +645,7 @@ export interface AuthSignedIn extends ApiMessage {
 
 /** Every settings section with a visibility flag. A hidden one is not rendered and its routes answer 404. */
 export type SectionId =
-  | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "videoModel" | "telegramBot" | "channelProfile" | "posting"
+  | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "telegramBot" | "channelProfile" | "posting"
   | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
   | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */

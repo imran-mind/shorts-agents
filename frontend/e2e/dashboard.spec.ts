@@ -205,8 +205,7 @@ test("profile: voices and engines save; connections say what's missing and how t
   const voice = page.locator("#a-voice");
   await expect(voice).toHaveValue("en-IN-Chirp3-HD-Fenrir");
   await expect(voice.locator("option")).toHaveCount(5);
-  await expect(page.locator("#set-renderer option")).toHaveText(["Remotion · animated scenes"]);
-  await expect(page.locator("#set-renderer")).toHaveValue("remotion");
+  await expect(page.locator("#set-renderer")).toHaveCount(0); // Issue #95: no video engine or video model choice
   await voice.selectOption("en-IN-Chirp3-HD-Charon");
   await page.locator("#a-hvoice").selectOption("hi-IN-Chirp3-HD-Orus");
   await expect(page.locator("#a-msg")).toHaveText("Unsaved changes (2)");
