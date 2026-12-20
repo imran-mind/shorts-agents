@@ -77,6 +77,11 @@ function setRunning(run: Run, step: string, on: boolean): void {
   if (on) now.push(step);
   run.running = now;
   run.current = now[0] ?? null;
+  // S41.6: when each running step started, for the time-left estimate on Video generation.
+  const since = { ...((run.runningSince ?? {}) as Record<string, number>) };
+  if (on) since[step] = Date.now();
+  else delete since[step];
+  run.runningSince = since;
 }
 
 type Outcome = "ok" | "paused" | "failed";
@@ -291,6 +296,8 @@ export function runPipeline(steps: readonly string[], id: string, deps: Pipeline
       // A process that stopped mid-step left steps "running": nothing runs yet in this one.
       run.running = [];
       run.current = null;
+      run.runningSince = {};
+      run.pipeline = [...steps]; // S41.6: the steps of this run, for the time-left estimate
       for (;;) {
         redoStale(run, nodes, new Set(running.keys()), redos);
         if (!stopped)

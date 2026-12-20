@@ -7,6 +7,9 @@ import { baseline, verdictSnapshot } from "../agents/analytics.ts";
 import { approvalOf } from "../agents/approval.ts";
 import { median } from "../lib/stats.ts";
 import { publishSlot, slotLabel } from "../lib/schedule.ts";
+import { timeLeftMs } from "../lib/eta.ts";
+import { timingsReport } from "../lib/timings.ts";
+import type { AppState } from "./types.ts";
 import type { Posted } from "../lib/schemas.ts";
 import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
@@ -206,6 +209,29 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "allRuns" | "runS
   return out;
 }
 
+/**
+ * S41.6: the step medians from the last 20 timed runs, for the time-left estimate. Cached by the run list, because
+ * it reads up to 20 run files; a new run changes the list and so refreshes it.
+ */
+let stepMedians: { key: string; medians: Record<string, number>; basedOn: number } | null = null;
+function recentMedians(store: Store): { medians: Record<string, number>; basedOn: number } {
+  const ids = store.allRuns().slice(-20).reverse();
+  const key = ids.join("|");
+  if (stepMedians?.key === key) return stepMedians;
+  const rep = timingsReport(ids.map((id) => store.runState(id)), []);
+  stepMedians = { key, medians: Object.fromEntries(rep.steps.map((s) => [s.step, s.medianMs])), basedOn: rep.runs.length };
+  return stepMedians;
+}
+
+/** S41.6: "about N min left" for a run that is going (null when it isn't, or there are no timed runs to go by). */
+export function timeLeftOf(store: Store, run: { running?: string[]; done: string[]; pipeline?: string[]; runningSince?: Record<string, number> } | null, now: Date): AppState["timeLeft"] {
+  if (!run?.running?.length || !run.pipeline?.length) return null;
+  const { medians, basedOn } = recentMedians(store);
+  if (!basedOn) return null;
+  const ms = timeLeftMs({ steps: run.pipeline, done: run.done, runningSince: run.runningSince ?? {}, medians, now: now.getTime() });
+  return { minutes: Math.max(1, Math.ceil(ms / 60000)), basedOn };
+}
+
 /** Everything the page shows, for one run (default: the latest). */
 export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, date?: string) {
   const effective = resolve(store.cfg()); // E21: what runs, after the feature config
@@ -213,6 +239,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
   const runs = store.allRuns();
   const id = date && runs.includes(date) ? date : runs.at(-1);
   const run = id ? JSON.parse(JSON.stringify(store.runState(id))) : null; // plain data, no methods
+  const timeLeft = timeLeftOf(store, run, now);
   if (run?.safety) run.safety = safetyView(run) ?? undefined; // E28: the checklist, not the classifier's raw notes
   const posted = store.posted.get();
   const conn = connections(store.dataDir, env);
@@ -224,6 +251,7 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
     now: now.toISOString(),
     runs: runs.toReversed(),
     run,
+    timeLeft,
     connections: conn,
     profile: {
       name: cfg.channel,

@@ -302,6 +302,8 @@ export interface AppState {
   now: string;
   runs: string[];
   run: RunView | null;
+  /** S41.6: about how many minutes the running video has left (null when nothing runs or there's no history yet). */
+  timeLeft: { minutes: number; basedOn: number } | null;
   connections: Connections;
   profile: Profile;
   rules: { hit: number; flop: number; verdictDay: number };
