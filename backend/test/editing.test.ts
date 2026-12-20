@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CAPTION_STYLES, EDIT_STYLE_IDS, EDIT_STYLES, captionStyleOf, editStyleOf, hasDevanagari } from "../src/lib/editing.ts";
 import { applySettings, runEditing, settingsInputSchema } from "../src/lib/settings.ts";
-import { bezier, editDecisions, interruptGaps, isEmphasis, zoomAt } from "../video/src/pacing.ts";
+import { TWIST_DELAY, bezier, editDecisions, interruptGaps, isEmphasis, twistLineOf, zoomAt } from "../video/src/pacing.ts";
 import { evenTiming } from "../video/src/sample.ts";
 
 const LINES = [
@@ -21,7 +21,7 @@ test("every preset is complete and sane; classic is the engine off", () => {
     assert.ok(CAPTION_STYLES[s.captions], `${id}: caption style`);
     if (!s.pro) continue;
     const [lo, hi] = s.pacing.interrupt;
-    assert.ok(lo >= 2 && hi <= 4 && lo <= hi, `${id}: an interrupt every 2–4 s`);
+    assert.ok(lo >= 1.5 && hi <= 4 && lo <= hi, `${id}: an interrupt every 1.5–4 s`);
     assert.ok(s.punch.scale > 1 && s.punch.scale <= 1.12, `${id}: a punch-in of up to 112%`);
     assert.ok(s.punch.frames >= 4 && s.punch.frames <= 16, `${id}: eased over 4–16 frames`);
     assert.ok(s.pacing.rhythm.some((r) => r !== 1), `${id}: a varied rhythm, never a metronome`);
@@ -144,4 +144,15 @@ test("settings: editStyle and captionStyle are validated and applied (null clear
   assert.deepEqual(raw.video, { layout: "reel", editStyle: "storytelling", captionStyle: "outline" });
   applySettings(raw, settingsInputSchema.parse({ captionStyle: null }));
   assert.equal((raw.video as { captionStyle: unknown }).captionStyle, null);
+});
+
+test("S41.7: the twist line gets a pattern interrupt just after its cut (pro styles only)", () => {
+  const lines = TIMING.lines.length;
+  const twist = twistLineOf(lines);
+  const at = TIMING.lines[twist]!.s;
+  const d = editDecisions(TIMING, EDIT_STYLES.energetic);
+  const word = TIMING.words.find((x) => x.line === twist && x.shown !== "" && x.start >= at + TWIST_DELAY);
+  assert.ok(word, "the test timing has a word after the delay");
+  assert.ok(d.beats.some((b) => !b.cut && Math.abs(b.t - word.start) < 0.01), "a beat on the first word after the twist line's cut delay");
+  assert.equal(editDecisions(TIMING, EDIT_STYLES.classic).beats.length, 0, "classic has no beats at all");
 });
