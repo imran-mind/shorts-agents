@@ -18,6 +18,8 @@ export const ownScriptInputSchema = z.object({
   text: z.string().max(OWN_SCRIPT_MAX_CHARS),
   title: z.string().max(120).optional(),
   language: z.enum(OWN_SCRIPT_LANGUAGES).optional(),
+  /** Phase 2: wait for the creator's decisions on flagged claims (default on). */
+  pauseForReview: z.boolean().optional(),
 });
 export type OwnScriptInput = z.infer<typeof ownScriptInputSchema>;
 
@@ -85,4 +87,68 @@ export function scriptFromText(text: string, title?: string): { slug: string; ti
   const lines = splitLines(text);
   const chosen = title?.trim() || lines[0]!.split(/\s+/).slice(0, 8).join(" ");
   return { slug: slugOf(chosen) || "my-script", title: chosen, lines };
+}
+
+// ---------- Phase 2 (S42.3): the creator decides on flagged claims ----------
+
+export const FACT_CHOICES = ["fix", "keep", "edit"] as const;
+export type FactChoice = (typeof FACT_CHOICES)[number];
+
+/** POST /api/factcheck/review: one decision for each flagged line. */
+export const factReviewBodySchema = z.object({
+  decisions: z.array(z.object({ line: z.number().int().min(0), choice: z.enum(FACT_CHOICES), text: z.string().max(600).optional() })).max(200),
+});
+export type FactDecision = z.infer<typeof factReviewBodySchema>["decisions"][number];
+
+export interface FlagLike {
+  line: number;
+  claim: string;
+  problem: string;
+  fix: string;
+  severity: "major" | "minor";
+}
+
+/** The lines with a flag (every severity), in order, that are real lines of the script. */
+export function flaggedLines(flags: readonly FlagLike[], lineCount: number): number[] {
+  return [...new Set(flags.filter((f) => f.line >= 0 && f.line < lineCount).map((f) => f.line))].sort((a, b) => a - b);
+}
+
+/** The verdict shown for a flag: ❌ likely incorrect (major), ⚠️ needs a source (minor). */
+export const verdictOf = (f: Pick<FlagLike, "severity">) => (f.severity === "major" ? "incorrect" : "unclear");
+
+export interface FactChange {
+  line: number;
+  before: string;
+  after: string;
+  choice: FactChoice;
+}
+
+/**
+ * Applies the creator's choices. Only flagged lines can change: "fix" takes the suggested fix, "edit" their own
+ * text, "keep" leaves the line as written. Every flagged line needs exactly one choice; nothing is changed silently.
+ */
+export function applyFactDecisions(lines: readonly string[], flags: readonly FlagLike[], decisions: readonly FactDecision[]): { lines: string[]; changes: FactChange[] } {
+  const need = flaggedLines(flags, lines.length);
+  const by = new Map<number, FactDecision>();
+  for (const d of decisions) {
+    if (!need.includes(d.line)) throw new Error(`Line ${d.line + 1} has no flagged claim to decide on`);
+    if (by.has(d.line)) throw new Error(`Line ${d.line + 1} was decided twice`);
+    if (d.choice === "edit" && !(d.text ?? "").trim()) throw new Error(`Line ${d.line + 1}: write your version, or keep the line as it is`);
+    by.set(d.line, d);
+  }
+  const missing = need.filter((l) => !by.has(l));
+  if (missing.length) throw new Error(`Decide on every flagged claim (${missing.map((l) => `line ${l + 1}`).join(", ")})`);
+  const next = [...lines];
+  const changes: FactChange[] = [];
+  for (const l of need) {
+    const d = by.get(l)!;
+    const flag = flags.find((f) => f.line === l)!;
+    const after = d.choice === "fix" ? flag.fix.trim() : d.choice === "edit" ? (d.text ?? "").trim() : lines[l]!;
+    if (d.choice === "fix" && !after) throw new Error(`Line ${l + 1} has no suggested fix: keep your version or write your own`);
+    if (after !== lines[l]) {
+      next[l] = after;
+      changes.push({ line: l, before: lines[l]!, after, choice: d.choice });
+    }
+  }
+  return { lines: next, changes };
 }

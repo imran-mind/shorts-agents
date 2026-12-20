@@ -110,6 +110,8 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.review?.status === "waiting" && !r.failed) st.script = "you";
   // E38: a gadget showcase waits for the creator's spec review.
   if (r.gadget?.review?.status === "waiting" && !r.failed) st.specreview = "you";
+  // E42 Phase 2 (S42.3): the creator's own script waits for their decisions on flagged claims.
+  if (r.factReview?.status === "waiting" && !r.failed) st.factcheck = "you";
   const p = S.stores.posted.find((x) => x.episode === r.episode);
   if (p?.verdict) {
     st.analytics = "done";
@@ -131,7 +133,8 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.script?.lines) sub.script = `${r.script.lines.length} lines${r.script.words ? `, ${r.script.words} words` : ""}`;
   if (r.review?.status === "waiting" && !r.failed) sub.script = "waiting for your review";
   if (r.gadget?.review?.status === "waiting" && !r.failed) sub.specreview = "waiting for your review";
-  if (r.factcheck) sub.factcheck = r.factcheck.pass ? `passed, ${(r.factcheck.sources ?? []).length} sources` : `${(r.factcheck.flags ?? []).length} flags`;
+  if (r.factReview?.status === "waiting" && !r.failed) sub.factcheck = "waiting for your review";
+  else if (r.factcheck) sub.factcheck = r.factcheck.pass ? `passed, ${(r.factcheck.sources ?? []).length} sources` : `${(r.factcheck.flags ?? []).length} flags`;
   if (r.style) sub.style = r.style;
   if (r.safety?.verdict) sub.safety = r.safety.verdict === "safe" ? "Safe" : r.safety.verdict === "review" ? "Review" : "High risk";
   if (r.video) sub.video = `${r.episode ?? ""} · ${Math.round(r.video.duration ?? 0)} s`;

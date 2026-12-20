@@ -2,7 +2,7 @@
 
 [← Backlog](../backlog.md)
 
-Status: **in progress** (Phase 1 built 2026-12-20 on `feature/paste-own-script`; owner review pending). Epic issue: imran-mind/shorts-agents#112.
+Status: **in progress** (Phase 1 built 2026-12-20 on `feature/paste-own-script`, PR #114; Phase 2 built 2026-12-20 on `feature/bring-your-own-script-phase-2`; owner review pending). Epic issue: imran-mind/shorts-agents#112.
 
 Goal: in Create, the creator can paste their own script (up to 120 seconds). The AI doesn't write it: a fact check reports on
 it (never rewrites it), then the video is made from their exact words. Phase 1 = Stories 1, 2, 4, 5 (fact check report-only).
@@ -28,10 +28,10 @@ Status: in progress (2026-12-20: live estimate with colors and the Create block;
 - [ ] Calibrate words-per-minute from real TTS output (E42 Phase 3)
 
 ### S42.3 · Fact check of the user's script
-Status: in progress (2026-12-20: report only. The existing fact check runs; a flag is recorded on the draft and the run goes on. Nothing is rewritten. Pause-for-review is later)
-- [x] The fact check runs on the pasted script, reports flags and sources, and never changes a line (`agents/factcheck.ts`, `reported`)
-- [ ] Per-claim review screen: Accept suggested fix / Keep my version / Edit
-- [ ] Setting "Pause for review if issues are found" (default on) and the `awaiting_user_review` status
+Status: in progress (2026-12-20, Phase 2: the run pauses for the creator's decision on each flagged claim, with a review screen and a per-video setting. Not yet checked: opinion lines are not excluded from the check, and the draft card has no fact-check badge)
+- [x] The fact check runs on the pasted script, reports flags and sources, and never changes a line without the creator's choice (`agents/factcheck.ts`)
+- [x] Per-claim review screen: Accept suggested fix / Keep my version / Edit (`pages/runs/FactReview.tsx`, `POST /api/factcheck/review`)
+- [x] Setting "Pause for review if issues are found" on Create (default on; off: the video goes on, the report is on the draft). Waiting shows as "your turn" on the fact-check step (`run.factReview.status` = `waiting`); the epic's `awaiting_user_review` is this status
 - [ ] Opinion and personal lines are not checked; sensitive topics use the safety guidance
 
 ### S42.4 · Straight into video creation

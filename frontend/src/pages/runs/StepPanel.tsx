@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button.tsx";
 import { SafetyCard } from "../../ui/SafetyCard.tsx";
 import { ReviewEditor } from "./ReviewEditor.tsx";
 import { SpecReview } from "./SpecReview.tsx";
+import { FactReview } from "./FactReview.tsx";
 
 const by = Object.fromEntries(NODES.map((n) => [n.id, n]));
 const STATE: Record<NodeState, string> = { done: "done", running: "running", you: "your turn", failed: "failed" };
@@ -118,6 +119,8 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
       ) : null;
     case "factcheck": {
       const f = r.factcheck;
+      // E42 Phase 2 (S42.3): the creator's own script waits for their decision on each flagged claim.
+      if (r.factReview?.status === "waiting" && !r.failed && f) return <FactReview key={r.date} runId={r.date} flags={f.flags ?? []} lines={r.script?.lines ?? []} />;
       if (!f) return null;
       return (
         <>
