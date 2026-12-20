@@ -4,7 +4,7 @@ import type { CloneLanguage, Connections } from "@contract";
 import { canClone, defaultCloneLanguage, ENGINE_NEEDS, hasClone, readingTime, sarvamChoice, sarvamGroups, sarvamLabel, simpleVoiceNow, voiceNow } from "./voice.ts";
 import { clock, encodeWav, level, resample } from "./wav.ts";
 
-const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false };
+const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false, falImages: false };
 
 test("voice now: the voice new videos really get, and what's missing for the one picked", () => {
   assert.deepEqual(voiceNow("kokoro", none, {}), { on: false, short: "Free Kokoro voice", text: "Free Kokoro voice" });

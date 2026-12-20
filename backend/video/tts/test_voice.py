@@ -166,6 +166,17 @@ class ParallelAndCache(unittest.TestCase):
         other, _ = self.speak("--rate", "1.1")
         self.assertEqual(other["cachedLines"], 0)
 
+    def test_warm_fills_the_cache_and_writes_no_episode(self):
+        import json
+
+        lines = self.root / "lines.json"
+        lines.write_text((self.root / "src" / "scripts" / "e01.json").read_text(encoding="utf-8"), encoding="utf-8")
+        sys.argv = ["voice.py", "warm", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir", "--warm", str(lines)]
+        self.assertEqual(self.voice.main(), 0)
+        self.assertFalse((self.root / "src" / "timing" / "warm.json").exists())
+        made, _ = self.speak()
+        self.assertEqual((made["cachedLines"], len(self.calls)), (3, 3))
+
     def test_cache_names_hold_no_words_and_change_with_every_setting(self):
         k = self.voice.cache_key("google", {"voice": "v", "rate": 1.0}, "secret words")
         self.assertRegex(k, r"^[0-9a-f]{40}$")

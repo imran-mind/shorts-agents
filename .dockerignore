@@ -6,6 +6,7 @@ deploy/prod.env
 backend/data
 backend/video/out
 backend/video/public/voice
+backend/video/public/images
 backend/video/public/music
 backend/video/tts/.venv
 backend/video/src/scripts.json

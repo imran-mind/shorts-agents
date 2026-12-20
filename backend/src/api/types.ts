@@ -19,9 +19,9 @@ export const DASHBOARD_HEADER = "x-shorts-dashboard";
 export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 export type Language = "english" | "hinglish";
 export type ApprovalStatus = "asked" | "edit-asked" | "edit" | "approved" | "retry" | "relayout" | "rejected";
-export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
+export type SecretName = "YT_API_KEY" | "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY" | "FAL_KEY";
 /** E16: the keys a user saves for themselves (Set up). */
-export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY";
+export type UserKeyName = "YT_CLIENT_ID" | "YT_CLIENT_SECRET" | "YT_API_KEY" | "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_CHAT_ID" | "GOOGLE_TTS_API_KEY" | "FISH_AUDIO_API_KEY" | "SARVAM_API_KEY" | "GEMINI_API_KEY" | "FAL_KEY";
 /** E18: the providers that clone the user's own voice. */
 export type CloneProvider = "fish" | "sarvam";
 export type Provider = "claude" | "openai" | "gemini";
@@ -60,6 +60,8 @@ export interface Connections {
   /** E18: a key for each cloned-voice provider. */
   fishVoice: boolean;
   sarvamVoice: boolean;
+  /** E42: a fal.ai key for the AI Faceless Story's pictures. */
+  falImages: boolean;
 }
 
 /** S40.2: the web research brief, cleaned in code (sources https only, ranked by tier 1 official … 4 blog). */
@@ -117,7 +119,9 @@ export interface RunView {
   script?: { slug: string; title: string; lines: string[]; hook?: string; hookType?: string; words?: number };
   factcheck?: { pass: boolean; rounds?: number; flags?: { line: number; claim: string; problem: string; fix: string; severity: "major" | "minor" }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
   style?: string;
-  video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string };
+  video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string; /** E42: the AI faceless story's pictures. */ images?: { from: number; to: number; prompt: string; file: string }[] };
+  /** E42: how the pictures were made: placeholders (mock) or fal.ai, and what they cost. */
+  images?: { mock: boolean; made: number; usd: number; reused: { job: number; why: string }[] };
   framecheck?: { rounds?: { round: number; verdict: string; notes?: string }[] };
   render?: { mp4?: string; mb?: number; sheet?: string };
   meta?: { title: string; description?: string; hashtags?: string[]; tags?: string[]; pinnedComment?: string; cover?: string; coverLine?: number };
@@ -214,6 +218,9 @@ export interface Profile {
   editStyles: readonly EditStyleOption[];
   captionStyle: CaptionStyleId | null;
   captionStyles: readonly { id: CaptionStyleId; label: string }[];
+  /** E42: the look of the AI Faceless Story's pictures, and the choices. */
+  visualStyle: string;
+  visualStyles: readonly { id: string; label: string }[];
   /** E28: new videos from Create wait for the creator's script review. */
   reviewScript: boolean;
   schedule: string;
@@ -540,6 +547,8 @@ export interface SettingsBody {
   /** E31: the editing style and caption style of new videos (null = the editing style's own captions). */
   editStyle?: EditStyleId;
   captionStyle?: CaptionStyleId | null;
+  /** E42: the look of the AI Faceless Story's pictures. */
+  visualStyle?: string;
   /** E16: which AI does the text steps, and its model. */
   provider?: Provider;
   claudeModel?: string;

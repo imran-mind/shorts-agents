@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 
 /** The names a user may save (their values go into that user's job environment). */
 // E21: GEMINI_API_KEY too (a user's own in keys mode "own"; the site's in "platform").
-export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY", "GEMINI_API_KEY"] as const;
+export const USER_SECRET_NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_TTS_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY", "GEMINI_API_KEY", "FAL_KEY"] as const;
 /** The names before the Google voice became a user key: what an older "copied from .env" record covered. */
 // A fixed list (E18): names added later (the Google voice, Fish Audio, Sarvam) are copied from .env once, even for older records.
 export const IMPORTED_BEFORE_VOICE: readonly UserSecretName[] = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
@@ -75,5 +75,6 @@ export function checkSecret(name: UserSecretName, value: string): string | null 
   if (name === "FISH_AUDIO_API_KEY" && !/^[A-Za-z0-9_.-]{20,200}$/.test(value)) return "That doesn't look like a Fish Audio API key (fish.audio → API keys: letters and digits, no spaces)";
   if (name === "SARVAM_API_KEY" && !/^[A-Za-z0-9_.-]{20,200}$/.test(value)) return "That doesn't look like a Sarvam API key (dashboard.sarvam.ai → API keys: letters and digits, no spaces)";
   if (name === "GEMINI_API_KEY" && !/^AIza[0-9A-Za-z_-]{30,}$/.test(value)) return "A Gemini API key starts with AIza (aistudio.google.com → Get API key)";
+  if (name === "FAL_KEY" && !/^[A-Za-z0-9_.:-]{20,300}$/.test(value)) return "That doesn't look like a fal.ai key (fal.ai/dashboard/keys: copy the whole key, with its colon)";
   return null;
 }

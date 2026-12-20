@@ -13,6 +13,7 @@ export interface FileInfo {
 export interface CleanupRoots {
   videoOut: string; // video/out
   voice: string; // video/public/voice
+  images?: string; // video/public/images (E42)
   /** S41.4: video/tts/.cache, each spoken line's audio kept for reuse */
   voiceCache?: string;
   research: string; // data/research (browser-mode screenshots)
@@ -39,11 +40,11 @@ export function protectedPath(file: string, roots: Pick<CleanupRoots, "archive" 
  * - render temp files in video/out (*.tmp, *.part) and Remotion temp folders older than a day
  * - contact sheets (video/out/review/*.jpg) older than 14 days
  * - research screenshots (data/research/**.png|jpg) older than 30 days
- * - voice WAVs of episodes that are archived
+ * - voice WAVs and AI pictures (E42) of episodes that are archived
  * - S41.4: cached voice lines not used for 30 days (a use refreshes their time)
  */
 export function plan(
-  files: { out: FileInfo[]; review: FileInfo[]; research: FileInfo[]; tmp: FileInfo[]; voice: FileInfo[]; voiceCache?: FileInfo[] },
+  files: { out: FileInfo[]; review: FileInfo[]; research: FileInfo[]; tmp: FileInfo[]; voice: FileInfo[]; images?: FileInfo[]; voiceCache?: FileInfo[] },
   archived: Set<string>,
   now: number,
   roots: Pick<CleanupRoots, "archive" | "data">,
@@ -57,6 +58,10 @@ export function plan(
   for (const f of files.voice) {
     const ep = /^(e\d{2,})\.wav$/i.exec(basename(f.path))?.[1]?.toLowerCase();
     if (!f.dir && ep && archived.has(ep)) out.push({ path: f.path, why: `voice of ${ep}, which is archived` });
+  }
+  for (const f of files.images ?? []) {
+    const ep = /^(e\d{2,})-\d{2}(-\d+)?\.(png|webp|jpg)$/i.exec(basename(f.path))?.[1]?.toLowerCase();
+    if (!f.dir && ep && archived.has(ep)) out.push({ path: f.path, why: `image of ${ep}, which is archived` });
   }
   for (const f of files.voiceCache ?? [])
     if (!f.dir && /\.(wav|json)$/i.test(f.path) && old(f, 30)) out.push({ path: f.path, why: "cached voice line unused for 30 days" });
@@ -82,6 +87,7 @@ export function scan(roots: CleanupRoots) {
     research: list(roots.research, true),
     tmp: list(roots.tmp),
     voice: list(roots.voice),
+    images: roots.images ? list(roots.images) : [],
     voiceCache: roots.voiceCache ? list(roots.voiceCache) : [],
   };
 }
@@ -112,6 +118,7 @@ export function defaultRoots(root: string, dataDir: string, videoProject: string
   return {
     videoOut: resolve(root, videoProject, "out"),
     voice: resolve(root, videoProject, "public", "voice"),
+    images: resolve(root, videoProject, "public", "images"),
     voiceCache: resolve(root, videoProject, "tts", ".cache"),
     research: join(dataDir, "research"),
     tmp: tmpdir(),

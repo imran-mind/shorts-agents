@@ -22,7 +22,7 @@ function Privacy(): ReactNode {
       <ul>
         <li><b>Your email address</b>, to send you login codes and to know which videos and settings are yours.</li>
         <li>
-          <b>Your keys</b> (YouTube app, Claude or OpenAI, the Google voice, Fish Audio or Sarvam, Telegram), only the ones you add. They are stored encrypted, shown back to you
+          <b>Your keys</b> (YouTube app, Claude or OpenAI, the Google voice, Fish Audio or Sarvam, fal.ai, Telegram), only the ones you add. They are stored encrypted, shown back to you
           only masked, and used only for your own videos. Nobody else's videos ever use them.
         </li>
         <li><b>Your channel profile and settings</b>: name, niche, audience, schedule, and the ideas you add.</li>
@@ -68,7 +68,7 @@ function Privacy(): ReactNode {
       <h2>What we send elsewhere</h2>
       <p>
         To make your videos, your scripts and prompts go to the AI you pick (Anthropic's Claude, OpenAI or Google Gemini), the voice text to Google, Fish Audio or Sarvam (the
-        voice you pick, with your own key), and your videos to your own YouTube channel and Telegram. Each of those services bills you on your own account and handles the data
+        voice you pick, with your own key), the picture descriptions to fal.ai if you use the AI Faceless Story template, and your videos to your own YouTube channel and Telegram. Each of those services bills you on your own account and handles the data
         under its own privacy policy.
       </p>
       <h2>Your voice</h2>

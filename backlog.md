@@ -62,5 +62,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E39 · Simpler video making](backlog/E39-simpler-video-making.md) | 27 | Make a video now uses the saved Video settings (no Write with, Layout, Template pickers) and no video waits for a script review | A video from Make a video now runs to the end and arrives for final approval | 2/2 |
 | [E40 · Web research stories, creator taste, unique videos](backlog/E40-web-research-stories.md) | 28 | Web research with sources replaces outlier research; the creator's taste shapes the story; two users with the same topic get different videos | 3 topics × 3 users: sourced facts, different videos | 2/6 |
 | [E41 · Fast video workflow, built to go viral](backlog/E41-fast-video-workflow.md) | 29 | Parallel steps, a tuned render and no waiting cut ~17 min to under 5 with the same quality, plus a virality score | 10 videos under 5 min, quality same or better | 1/8 |
+| [E42 · AI faceless story template](backlog/E42-ai-faceless-story.md) | 30 | A template that tells the script with up to 12 AI pictures, camera moves and crossfades | A Hinglish AI topic renders end to end in mock mode for $0.00, in under 5 minutes | 4/5 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { lastJson, nextEpisodeId, run, type ScriptsFile, type VideoDeps } from "../src/agents/video.ts";
+import { lastJson, nextEpisodeId, run, startEarlyVoice, type ScriptsFile, type VideoDeps } from "../src/agents/video.ts";
+import { episodeIdsIn } from "../src/lib/episodefiles.ts";
 import type { ask } from "../src/lib/llm.ts";
 import type { ScenePlan } from "../src/lib/scenes.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
@@ -220,4 +221,26 @@ test("video (S41.4): cues are fitted to the voice's timing, and cached voice lin
   const log = s.state.log.join("\n");
   assert.match(log, /2 of 3 lines from the voice cache/);
   assert.match(log, /1 scene cue moved to fit the voice \(line 2: knew → and\)/);
+});
+
+test("S42.5: the free voice speaks the lines into the cache beside the fact check; the video step waits for it; a paid voice never starts early", async (t) => {
+  const s = setup(t);
+  const google = () => ({ ...cfg(), video: { ...cfg().video, engine: "google" as const } });
+  startEarlyVoice(s.state, { ...s.deps, store: { cfg: google } }); // Google has a key here: paid per character
+  assert.deepEqual(s.calls, []);
+  const order: string[] = [];
+  const exec = (async (cmd: string, args: string[], cwd: string) => {
+    const warm = args.includes("--warm");
+    if (warm) {
+      assert.deepEqual(JSON.parse(readFileSync(args.at(-1)!, "utf8")), { lines: [...LINES] });
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    order.push(warm ? "warm" : args[0]!);
+    return s.deps.exec(cmd, args, cwd);
+  }) as VideoDeps["exec"];
+  const free = { ...s.deps, exec, env: {} };
+  startEarlyVoice(s.state, free);
+  await run(s.state, free);
+  assert.deepEqual(order.slice(0, 2), ["warm", "tts/voice.py"]);
+  assert.ok(!episodeIdsIn(s.videoDir).includes("warm"), "no episode file is made for it");
 });

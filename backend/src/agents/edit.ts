@@ -5,7 +5,10 @@ import { join, relative, resolve } from "node:path";
 import { ask, work } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { checkPlan, planScenes } from "../lib/scenePlan.ts";
+import { imageViews, readFacelessPlan, redraw } from "../lib/faceless.ts";
+import type { generateImages } from "../lib/images.ts";
 import { scenePlanSchema } from "../lib/scenes.ts";
+import { VISUAL_STYLE_IDS } from "../lib/looks.ts";
 import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
@@ -43,6 +46,8 @@ export interface EditDeps {
   videoDir?: string;
   /** The job's environment (default process.env): SHORTS_OWNER decides whether scene files may change (E17). */
   env?: NodeJS.ProcessEnv;
+  /** E42: draws the pictures (default: lib/images.ts). */
+  images?: typeof generateImages;
 }
 
 export const defaultEditDeps = (): EditDeps => ({ store: defaultStore, work, ask, exec, factcheck: (s) => factcheck.run(s) });
@@ -62,8 +67,11 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
   const posix = (p: string) => relative(videoDir, p).replaceAll("\\", "/");
   const { language, shape } = settingsOf(state, cfg);
 
+  const story = readFacelessPlan(videoDir, id); // E42: pictures instead of scenes
+
   const { text, usage } = await deps.work(
-    prompt("edit", {
+    prompt(story ? "edit-faceless" : "edit", {
+      styles: VISUAL_STYLE_IDS.join(", "),
       episode: id,
       request: request.trim(),
       plan: posix(planFile),
@@ -102,8 +110,8 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       const say = voiceArgs(id, voiceOf(cfg.video, state), process.env, language); // E37: the run's own voice model
       if (say.note) state.note(`edit: ${say.note}`);
       lastJson(await deps.exec(venvPython(videoDir), say.args, videoDir));
-      const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));
-      if (!plan.success || checkPlan(plan.data, checked).length) {
+      const plan = story ? null : scenePlanSchema.safeParse(JSON.parse(readFileSync(planFile, "utf8")));
+      if (plan && (!plan.success || checkPlan(plan.data, checked).length)) {
         const topic = savedTopicSchema.safeParse(state.topic);
         const fresh = await planScenes(
           { title: before.title, lines: checked, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language },
@@ -116,6 +124,14 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
       if (problems.length) throw new Error(problems.join("; "));
       if (changed.some((f) => f.endsWith(".tsx")))
         await deps.exec(process.execPath, [join(videoDir, "node_modules", "typescript", "bin", "tsc"), "--noEmit"], videoDir);
+    }
+    if (story) {
+      const problems = validateEpisode(videoDir, id, scriptSchema.parse(state.script).lines);
+      const after = readFacelessPlan(videoDir, id);
+      if (problems.length || !after) throw new Error(problems.join("; ") || "the plan isn't an AI faceless story any more");
+      const drawn = await redraw(state, id, story, after, { videoDir, env: deps.env ?? process.env, images: deps.images });
+      writeJSON(planFile, drawn);
+      state.video = { ...(state.video as object), images: imageViews(drawn, videoDir) };
     }
   } catch (e) {
     restore(snap);

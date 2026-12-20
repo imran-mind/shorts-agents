@@ -21,14 +21,17 @@ export function VideoTemplates({ p }: { p: Profile }) {
   const list = useTemplates();
   const [choice, setChoice] = useState<{ category: string | null; template: string | null } | null>(null);
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(null);
+  const [look, setLook] = useState(p.visualStyle);
   const now = choice ?? list?.selected ?? { category: null, template: null };
   const save = async (change: SettingsBody, next: typeof now) => {
     try {
       await post<ApiMessage>("/api/settings", change satisfies SettingsBody);
       setChoice(next);
       setMsg({ text: change.template ? `Saved: ${templateName(list!, change.template)} applies to new videos.` : "Saved.", cls: "ok" });
+      return true;
     } catch (x) {
       setMsg({ text: `Not saved: ${(x as Error).message}`, cls: "bad" });
+      return false;
     }
   };
   return (
@@ -45,10 +48,32 @@ export function VideoTemplates({ p }: { p: Profile }) {
         category={now.category}
         onCategory={(c) => void save({ category: c }, { ...now, category: c })}
         selected={now.template ?? list?.defaultTemplate ?? null}
-        onUse={(t) => save({ template: t, ...(now.category ? { category: now.category } : {}) }, { ...now, template: t })}
+        onUse={async (t) => void (await save({ template: t, ...(now.category ? { category: now.category } : {}) }, { ...now, template: t }))}
         layout={p.layout}
         language={p.language}
       />
+      {list?.templates.find((t) => t.id === now.template)?.style === "ai_faceless_story" && (
+        <div id="tpl-looks">
+          <p className="small" id="tpl-looks-h">The look of the AI pictures</p>
+          <div className="pills" role="group" aria-labelledby="tpl-looks-h">
+            {p.visualStyles.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`pill${look === s.id ? " on" : ""}`}
+                aria-pressed={look === s.id}
+                onClick={async () => {
+                  const before = look;
+                  setLook(s.id); // shown at once; put back if the save fails
+                  if (!(await save({ visualStyle: s.id }, now))) setLook(before);
+                }}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <p className={`small${msg ? ` ${msg.cls}` : ""}`} id="tpl-msg" role="status">{msg?.text ?? ""}</p>
     </section>
   );

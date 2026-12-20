@@ -2,7 +2,7 @@
 // "Sign in with Google" and "Find my chat ID" run the backend's login / telegram-id and show their output here.
 import { useState, type ReactNode } from "react";
 import type { Command, Connections } from "@contract";
-import { AiKeys, CheckKeys, runCmd, TelegramKeys, YouTubeKeys } from "./UserKeys.tsx";
+import { AiKeys, CheckKeys, FalKey, runCmd, TelegramKeys, YouTubeKeys } from "./UserKeys.tsx";
 import { sarvamChoice, voiceNow } from "../../lib/voice.ts";
 import { useAuth } from "../../app/Auth.tsx";
 import { keysInDb } from "../../lib/auth.ts";
@@ -101,6 +101,7 @@ function UserSetup() {
           body: <p className="small" id="voice-now">{voice.text}. Pick the voice{keys ? ", add its key" : ""} and record your own voice in <a href="/dashboard/profile?sec=audio" id="voice-goto">Profile → Audio settings</a>.</p>,
         }]
       : []),
+    ...(keys ? [{ k: "fal", on: c.falImages, title: "fal.ai (optional: pictures for the AI Faceless Story template)", body: <FalKey state={state} />, counts: false }] : []),
   ];
   const counted = steps.filter((s) => s.counts);
   const done = counted.filter((s) => s.on).length;

@@ -12,6 +12,7 @@ import type { Store } from "../lib/store.ts";
 import { scriptShape } from "../lib/scriptCheck.ts";
 import { LAYOUTS } from "../lib/layouts.ts";
 import { captionStyleOptions, editStyleOptions, layoutOptions, LENGTH_PRESETS, RENDERERS, VOICE_ENGINES, VOICES } from "../lib/settings.ts";
+import { VISUAL_LOOKS } from "../lib/looks.ts";
 import { CLONE_LANGUAGES } from "../lib/clonescripts.ts";
 import { CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, FISH_MODELS, SARVAM_VOICES } from "../lib/voices.ts";
 import { ideasBetween } from "../lib/ideas.ts";
@@ -41,6 +42,8 @@ export interface Connections {
   /** E18: a key for each cloned-voice provider. */
   fishVoice: boolean;
   sarvamVoice: boolean;
+  /** E42 */
+  falImages: boolean;
 }
 
 export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connections {
@@ -52,6 +55,7 @@ export function connections(dataDir: string, env: NodeJS.ProcessEnv): Connection
     googleVoice: !!env.GOOGLE_TTS_API_KEY,
     fishVoice: !!env.FISH_AUDIO_API_KEY,
     sarvamVoice: !!env.SARVAM_API_KEY,
+    falImages: !!env.FAL_KEY,
   };
 }
 
@@ -62,14 +66,14 @@ export function spendThisMonth(store: Pick<Store, "allRuns" | "runState">, now: 
   const spend = { month, claude: 0, openai: 0, gemini: 0 };
   for (const id of store.allRuns()) {
     if (!id.startsWith(month)) continue;
-    for (const c of store.runState(id).costs ?? []) spend[c.provider ?? "claude"] += c.usd;
+    for (const c of store.runState(id).costs ?? []) if (c.step !== "images") spend[c.provider ?? "claude"] += c.usd;
   }
   for (const k of ["claude", "openai", "gemini"] as const) spend[k] = Math.round(spend[k] * 10_000) / 10_000;
   return spend;
 }
 
 /** The .env keys the Profile page shows (masked; Show asks /api/secret on this computer). */
-export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY", "GEMINI_API_KEY"] as const;
+export const SECRET_NAMES = ["YT_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GOOGLE_TTS_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "FISH_AUDIO_API_KEY", "SARVAM_API_KEY", "GEMINI_API_KEY", "FAL_KEY"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 /** "AIzaSyD…7Qx2" → "AIza••••••••7Qx2"; short values are all dots, so they never show. */
@@ -265,6 +269,8 @@ export function dashboardState(store: Store, env: NodeJS.ProcessEnv, now: Date, 
       editStyles: editStyleOptions(),
       captionStyle: cfg.video.captionStyle,
       captionStyles: captionStyleOptions(),
+      visualStyle: cfg.video.visualStyle,
+      visualStyles: VISUAL_LOOKS,
       reviewScript: cfg.review.script,
       schedule: `${cfg.publish.schedule.join(", ")} (${cfg.publish.timezone})`,
       slots: cfg.publish.schedule,

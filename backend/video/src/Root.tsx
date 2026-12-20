@@ -9,7 +9,7 @@ import { Sheet, type SheetProps } from "./Sheet.tsx";
 import { sheetSize } from "./sheetLayout.ts";
 import { FPS, LAYOUTS, layoutOf, TAIL_SECONDS, toFrames } from "./layout.ts";
 import { SAMPLE } from "./sample.ts";
-import type { EpisodeProps, ScenePlan, ScriptEntry, Timing } from "./types.ts";
+import type { EpisodeProps, FacelessPlan, ScenePlan, ScriptEntry, Timing } from "./types.ts";
 
 /** Every JSON file in a folder, by name without extension ("e01"). */
 function byId<T>(context: WebpackContext): Map<string, T> {
@@ -19,7 +19,7 @@ function byId<T>(context: WebpackContext): Map<string, T> {
 // One script file per episode (src/scripts/<id>.json), so each job can be limited to its own episode's files.
 const scripts = byId<ScriptEntry>(require.context("./scripts", false, /\.json$/));
 const timings = byId<Timing>(require.context("./timing", false, /\.json$/));
-const plans = byId<ScenePlan>(require.context("./plans", false, /\.json$/));
+const plans = byId<ScenePlan | FacelessPlan>(require.context("./plans", false, /\.json$/));
 
 /** Episodes ready to render: a script and its timing. */
 export const episodes: EpisodeProps[] = [...scripts].flatMap(([id, script]) => {

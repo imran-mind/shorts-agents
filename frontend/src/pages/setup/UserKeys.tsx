@@ -87,10 +87,24 @@ const GOOGLE: Field[] = [
   { name: "YT_CLIENT_SECRET", id: "g-secret", label: "Client secret", ph: "GOCSPX-…", secret: true },
   { name: "YT_API_KEY", id: "g-key", label: "API key", ph: "AIza…", secret: true },
 ];
+const FAL: Field[] = [{ name: "FAL_KEY", id: "fal-key", label: "fal.ai API key", ph: "Paste your fal.ai key", secret: true }];
 const TELEGRAM: Field[] = [
   { name: "TELEGRAM_BOT_TOKEN", id: "tg-token", label: "Bot token", ph: "123456789:AA…", secret: true },
   { name: "TELEGRAM_CHAT_ID", id: "tg-chat", label: "Chat ID", ph: "123456789" },
 ];
+
+/** E42: the user's own fal.ai key, for the AI Faceless Story's pictures (only on a site where users bring their keys). */
+export function FalKey({ state }: { state: AppState }) {
+  return (
+    <>
+      <ol className="how">
+        <li>Sign up at <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noreferrer">fal.ai</a>, add a little credit, and create an API key.</li>
+        <li>Paste it below. The pictures cost about $0.06 a video, billed to your fal.ai account. Without a key, videos use a rotating style.</li>
+      </ol>
+      <KeyForm prefix="fal" what="fal.ai key" fields={FAL} saved={savedKeys(state)} removeAsk="Remove your fal.ai key? The AI Faceless Story needs it." />
+    </>
+  );
+}
 
 /**
  * YouTube. E19: when the site has its own YouTube app, a user only presses Connect YouTube; their own Google app is

@@ -1,5 +1,6 @@
 // The owner's profile settings (video language and length) and the values each run was made with.
-import { isCategory, templateProblem } from "./templates.ts";
+import { isCategory, snapshotOf, styleOf, templateProblem } from "./templates.ts";
+import { FACELESS, MAX_IMAGES, VISUAL_STYLE_IDS, type VisualStyle } from "./looks.ts";
 import { z } from "zod";
 import { DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
 import { allowed, blockOf, features, type Features } from "./features.ts";
@@ -80,6 +81,8 @@ export const settingsInputSchema = z
     // E31: the editing style and caption style of new videos (null = the editing style's own captions).
     editStyle: z.enum(EDIT_STYLE_IDS).optional(),
     captionStyle: z.enum(CAPTION_STYLE_IDS).nullable().optional(),
+    // E42: the look of the AI Faceless Story's pictures.
+    visualStyle: z.enum(VISUAL_STYLE_IDS).optional(),
     // E16: which AI writes, and its model. Claude: Claude Code's short names; OpenAI: any model name.
     provider: z.enum(PROVIDERS).optional(),
     claudeModel: z.enum(["sonnet", "opus", "haiku"]).optional(),
@@ -96,7 +99,7 @@ export const settingsInputSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
 
-const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(170) });
+const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(170), wordsPerSecond: z.number().positive().optional() });
 export type RunSettings = z.infer<typeof pinnedSchema>;
 
 /** Scripts written before these settings existed: English, 12–16 lines, 170–210 words. */
@@ -104,17 +107,28 @@ export const LEGACY_SHAPE: ScriptShape = { minWords: 170, maxWords: 210, minLine
 
 type RunLike = Record<string, unknown>;
 
+/** S42.5: the free Kokoro voice reads Hinglish slower than the provider voices (measured 2.6 and 2.7 words a second; config has 3.2). */
+export const KOKORO_HINGLISH_PACE = 2.65;
+
 /** The script step pins today's settings on the run, so later steps and edits use the same ones. */
-export function pinSettings(run: RunLike, cfg: Pick<Config, "language" | "script">): RunSettings {
-  const settings = { language: cfg.language, targetSeconds: cfg.script.targetSeconds };
+export function pinSettings(run: RunLike, cfg: Pick<Config, "language" | "script">, kokoro = false): RunSettings {
+  const pace = kokoro && cfg.language === "hinglish" && cfg.script.wordsPerSecond.hinglish > KOKORO_HINGLISH_PACE ? { wordsPerSecond: KOKORO_HINGLISH_PACE } : {};
+  const settings = { language: cfg.language, targetSeconds: cfg.script.targetSeconds, ...pace };
   run.settings = settings;
   return settings;
 }
 
+/** E42: the look a run's pictures are drawn in: pinned by the style step. */
+export const visualStyleOf = (run: RunLike): VisualStyle => VISUAL_STYLE_IDS.find((s) => s === run.visualStyle) ?? "dark_tech";
+
+/** E42: one picture per line, so an AI faceless story long enough for 12 lines has at least 12. */
+const shapeFor = (run: RunLike, shape: ScriptShape): ScriptShape =>
+  styleOf(snapshotOf(run)) === FACELESS ? { ...shape, minLines: Math.max(shape.minLines, Math.min(MAX_IMAGES, shape.maxLines)) } : shape;
+
 /** The language and script shape a run was made with: pinned, legacy (an older script), or today's config. */
 export function settingsOf(run: RunLike, cfg: Pick<Config, "language" | "script">): { language: Language; shape: ScriptShape; legacy: boolean } {
   const pinned = pinnedSchema.safeParse(run.settings);
-  if (pinned.success) return { language: pinned.data.language, shape: scriptShape(pinned.data.targetSeconds, cfg.script.wordsPerSecond[pinned.data.language]), legacy: false };
+  if (pinned.success) return { language: pinned.data.language, shape: shapeFor(run, scriptShape(pinned.data.targetSeconds, pinned.data.wordsPerSecond ?? cfg.script.wordsPerSecond[pinned.data.language])), legacy: false };
   if (run.script !== undefined) return { language: "english", shape: LEGACY_SHAPE, legacy: true };
   return { language: cfg.language, shape: scriptShape(cfg.script.targetSeconds, cfg.script.wordsPerSecond[cfg.language]), legacy: false };
 }
@@ -141,6 +155,7 @@ export function applySettings(raw: Record<string, unknown>, input: SettingsInput
   if (input.layout) raw.video = { ...(raw.video as object), layout: input.layout };
   if (input.editStyle) raw.video = { ...(raw.video as object), editStyle: input.editStyle };
   if (input.captionStyle !== undefined) raw.video = { ...(raw.video as object), captionStyle: input.captionStyle };
+  if (input.visualStyle) raw.video = { ...(raw.video as object), visualStyle: input.visualStyle };
   const llm = { provider: "claude", openaiModel: DEFAULT_OPENAI_MODEL, ...(raw.llm as object | undefined) };
   if (input.provider) raw.llm = { ...llm, provider: input.provider };
   if (input.openaiModel) raw.llm = { ...llm, ...(raw.llm as object | undefined), openaiModel: input.openaiModel };

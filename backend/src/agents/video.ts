@@ -2,24 +2,29 @@
 // It never changes the script's words.
 import { timed } from "../lib/timings.ts";
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import type { Timing } from "../../video/src/types.ts";
 import { join, resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { pickTrack, tracksFor } from "../lib/music.ts";
 import { moodOf, snapshotOf } from "../lib/templates.ts";
 import { fitPlan, planScenes } from "../lib/scenePlan.ts";
-import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
+import { scriptSchema, savedTopicSchema, type CostWho } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { sectionVisible } from "../lib/features.ts";
-import { runEditing, runLayout, settingsOf } from "../lib/settings.ts";
+import { runEditing, runLayout, settingsOf, visualStyleOf } from "../lib/settings.ts";
 import { venvPython, voiceArgs } from "../lib/video.ts";
 import { voiceOf } from "../lib/overrides.ts";
 import { featuredProblem, gadgetOf, showcasePlan, type RunGadget } from "../lib/gadget.ts";
-import type { ScenePlan } from "../lib/scenes.ts";
+import type { FacelessPlan, ScenePlan } from "../lib/scenes.ts";
+import { buildFaceless, imageViews } from "../lib/faceless.ts";
+import type { generateImages } from "../lib/images.ts";
+import { FACELESS } from "../lib/looks.ts";
 import { episodeIdsIn, readScript, writeScript, type ScriptEntry } from "../lib/episodefiles.ts";
 import { createHash } from "node:crypto";
 import { stable } from "../lib/checkpoint.ts";
+import { hasEarly, startEarly, takeEarly } from "../lib/early.ts";
 import { trackEvent } from "../lib/events.ts";
 
 /** E33 (issue #45): what the voice and the scene plan were made from, so a retry reuses them when nothing changed. */
@@ -88,6 +93,35 @@ export interface VideoDeps {
   videoDir?: string;
   /** Where GOOGLE_TTS_API_KEY is read (default: process.env). */
   env?: Record<string, string | undefined>;
+  /** E42: draws the pictures (default: lib/images.ts). */
+  images?: typeof generateImages;
+}
+
+const EARLY_VOICE = "voice";
+
+/**
+ * S42.5: the free Kokoro voice starts beside the fact check: it speaks the script's lines into the voice cache, and the
+ * video step then makes only the lines the fact check rewrote. Never a paid voice (a rewritten line would be paid twice).
+ */
+export function startEarlyVoice(state: Run, deps: Pick<VideoDeps, "exec" | "videoDir" | "env"> & { store: Pick<Store, "cfg"> } = { store: defaultStore, exec }): void {
+  const script = scriptSchema.safeParse(state.script);
+  if (!script.success || state.recording) return;
+  const cfg = deps.store.cfg();
+  const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
+  const python = venvPython(videoDir);
+  const say = voiceArgs("warm", voiceOf(cfg.video, state), deps.env ?? process.env, settingsOf(state, cfg).language);
+  if (say.args.includes("--engine") || !existsSync(python)) return;
+  startEarly(state.date, EARLY_VOICE, "video", EARLY_VOICE, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "shorts-voice-"));
+    try {
+      const file = join(dir, "lines.json");
+      writeFileSync(file, JSON.stringify({ lines: script.data.lines }));
+      await deps.exec(python, [...say.args, "--warm", file], videoDir);
+      return true;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function run(state: Run, deps: VideoDeps = { store: defaultStore, ask, exec }): Promise<void> {
@@ -144,6 +178,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     if (say.note) state.note(`video: ${say.note}`);
     if (say.clone) state.voiceClone = say.clone; // issue #87: which cloned voice spoke this video (its language; fallback = the other one)
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
+    if (hasEarly(state.date, EARLY_VOICE)) await takeEarly(state, EARLY_VOICE, EARLY_VOICE, "video"); // S42.5: its lines are in the voice cache now
     const key = partKey({ lines: script.lines, args: say.args });
     const saved = reusable(parts.voice, key, [join(videoDir, "public", "voice", `${id}.wav`), join(videoDir, "src", "timing", `${id}.json`)]);
     let v: { duration: number; words: number; fallbackLines: number[] };
@@ -168,7 +203,14 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
 
   const planInput = { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language };
   const planFile = join(videoDir, "src", "plans", `${id}.json`);
-  const makePlan = async (): Promise<ScenePlan> => {
+  const planDeps = { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd: number, ms: number, who?: CostWho) => state.addCost(usd, ms, "video", who) };
+  const makePlan = async (): Promise<ScenePlan | FacelessPlan> => {
+    // E42: the AI faceless story: a storyboard and its pictures (which it reuses itself when nothing changed).
+    if (style === FACELESS) {
+      const story = await timed("plan", () => buildFaceless(state, { ...planInput, id, style: visualStyleOf(state) }, { ...planDeps, env: deps.env ?? process.env, images: deps.images }));
+      writeJSON(planFile, story);
+      return story;
+    }
     // E33: a retry reuses the scene plan made from the same words and layout (S41.2: not the voice's length, which
     // the plan never read, so it can be made beside the voice).
     const planKey = partKey({ ...planInput, layout });
@@ -182,7 +224,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     const gadget = gadgetOf(state);
     const made = gadget
       ? showcaseFor(state, gadget, script.lines, id, videoDir, store.dataDir)
-      : await timed("plan", () => planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) }));
+      : await timed("plan", () => planScenes(planInput, planDeps));
     writeJSON(planFile, made);
     parts.plan = { key: planKey };
     state.videoParts = parts;
@@ -197,7 +239,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // S41.4: the plan was written from the words only; its cues are fitted to the voice's timing now.
   const timingNow = readJSON(join(videoDir, "src", "timing", `${id}.json`), null) as Timing | null;
   let plan = planDone.value;
-  if (timingNow?.lines?.length) {
+  if (timingNow?.lines?.length && !("template" in plan)) {
     const fitted = fitPlan(plan, timingNow);
     if (fitted.moved.length) {
       plan = fitted.plan;
@@ -220,6 +262,8 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   // 6. Contact sheet.
   const sheet = lastJson<{ sheet: string; seconds: number }>(await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir)));
 
+  const story = "template" in plan ? plan : null;
+  const scenes = "template" in plan ? plan.scenes.map(() => "Picture") : plan.scenes.map((s) => s.scene);
   state.video = {
     episode: id,
     slug: script.slug,
@@ -228,12 +272,13 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     mood,
     music,
     duration: voice.duration,
-    scenes: plan.scenes.map((s) => s.scene),
+    scenes,
     sheet: sheet.sheet,
+    ...(story ? { images: imageViews(story, videoDir) } : {}),
   };
-  const types = new Set(plan.scenes.map((s) => s.scene)).size;
+  const types = new Set(scenes).size;
   state.note(
-    `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${plan.scenes.length} scenes, ${types} types, mood ${mood}, ` +
+    `video: ${id} ${layout === "reel" ? "" : `${layout} `}planned (${story ? `${scenes.length} pictures` : `${scenes.length} scenes, ${types} types`}, mood ${mood}, ` +
       `${music ? `music ${music}` : `no music: add tracks to video/public/music/${mood}/`}), contact sheet ${sheet.sheet}`,
   );
 }

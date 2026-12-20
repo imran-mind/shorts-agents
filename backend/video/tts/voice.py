@@ -2,6 +2,7 @@
 
 Usage: python tts/voice.py <eNN> [--engine kokoro|google|fish|sarvam] [--voice af_heart] [--model s3-pro-free] [--lang en-IN]
        [--gap 0.25] [--speed 1.15] [--rate 1.0] [--parallel 4] [--no-cache]
+       python tts/voice.py warm --warm <file> [the same voice options]   (speaks lines into the cache only)
 
 Reads the lines of <eNN> from src/scripts/<eNN>.json, speaks the left side of [spoken|SHOWN] markup,
 and writes public/voice/<eNN>.wav plus src/timing/<eNN>.json:
@@ -416,6 +417,20 @@ def in_order(items: list, work, parallel: int) -> list:
         return list(pool.map(lambda ix: work(*ix), enumerate(items)))
 
 
+class Kokoro:
+    """Kokoro, loaded only when a line must be spoken (S42.5): with every line in the cache nothing is loaded."""
+
+    def __init__(self):
+        self.pipeline = None
+
+    def __call__(self, text: str, **how):
+        if self.pipeline is None:
+            from kokoro import KPipeline
+
+            self.pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
+        return self.pipeline(text, **how)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode")
@@ -428,11 +443,14 @@ def main() -> int:
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
     ap.add_argument("--parallel", type=int, default=4, help="cloud voices: lines fetched at once (S41.4)")
+    ap.add_argument("--warm", default="", metavar="FILE", help="only speak the lines of this JSON file ({\"lines\": [...]}) into the cache; no episode file is written (S42.5)")
     ap.add_argument("--no-cache", action="store_true", help="make every line again (S41.4: lines are cached in tts/.cache)")
     args = ap.parse_args()
 
     script_file = VIDEO / "src" / "scripts" / f"{args.episode}.json"
-    if not re.fullmatch(r"e\d{2,}", args.episode) or not script_file.exists():
+    if args.warm:
+        script_file = Path(args.warm)
+    elif not re.fullmatch(r"e\d{2,}", args.episode) or not script_file.exists():
         print(f"{args.episode} has no script: src/scripts/{args.episode}.json is missing", file=sys.stderr)
         return 1
     entry = json.loads(script_file.read_text(encoding="utf-8"))
@@ -450,9 +468,7 @@ def main() -> int:
             return 1
         pipeline = None
     else:
-        from kokoro import KPipeline
-
-        pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
+        pipeline = Kokoro()
     gap = np.zeros(int(args.gap * SAMPLE_RATE), dtype=np.float32)
     audio: list[np.ndarray] = []
     offset = 0.0
@@ -555,6 +571,10 @@ def main() -> int:
         if i < len(entry["lines"]) - 1:
             audio.append(gap)
             offset += args.gap
+
+    if args.warm:
+        print(json.dumps({"warmed": len(spans), "cachedLines": len(hits)}))
+        return 0
 
     wav = VIDEO / "public" / "voice" / f"{args.episode}.wav"
     wav.parent.mkdir(parents=True, exist_ok=True)

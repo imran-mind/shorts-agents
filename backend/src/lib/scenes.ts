@@ -1,6 +1,7 @@
 // The scene library's props schemas: the scene planner's output is validated against these, and the
 // video package (video/src/scenes) imports the types. Keep the two in sync.
 import { z } from "zod";
+import { VISUAL_STYLE_IDS } from "./looks.ts";
 
 /** Simple line icons drawn in video/src/scenes/icons.tsx. No brand logos. */
 export const ICONS = [
@@ -99,3 +100,31 @@ export const scenePlanSchema = z.object({
   scenes: z.array(sceneEntrySchema),
 });
 export type ScenePlan = z.infer<typeof scenePlanSchema>;
+
+/** E42, Claude's answer: the shared visual world and one image prompt per scene. */
+export const storyboardSchema = z.object({
+  mood: z.enum(MOODS),
+  visualAnchor: z.string().min(1),
+  scenes: z.array(z.object({ scene: z.number().int(), imagePrompt: z.string().min(1) })),
+});
+export type Storyboard = z.infer<typeof storyboardSchema>;
+
+/** E42: an AI faceless story's plans/<id>.json: the pictures, the lines each covers, and the prompts they were made from. */
+export const facelessPlanSchema = z.object({
+  template: z.literal("ai_faceless_story"),
+  mood: z.enum(MOODS),
+  visualStyle: z.enum(VISUAL_STYLE_IDS),
+  visualAnchor: z.string().min(1),
+  scenes: z
+    .array(
+      z.object({
+        from: z.int().min(0),
+        to: z.int().min(0),
+        prompt: z.string().min(1),
+        /** The file under video/public/. */
+        image: z.string().regex(/^images\/e\d{2,}-\d{2}(-\d+)?\.(png|webp|jpg)$/),
+      }),
+    )
+    .min(1),
+});
+export type FacelessPlan = z.infer<typeof facelessPlanSchema>;
