@@ -2,7 +2,7 @@
 
 [← Backlog](../backlog.md)
 
-Status: **plan, waiting for the owner's approval** (2026-12-19). Branch when built: `feature/web-research-stories`.
+Status: **in progress** (plan approved by the owner starting S40.1, 2026-12-20). Branch when built: `feature/web-research-stories`.
 
 ## 1. Codebase findings
 
@@ -84,9 +84,10 @@ Status: **plan, waiting for the owner's approval** (2026-12-19). Branch when bui
 ## 8. Stories and phases
 
 ### S40.1 Stop researching other YouTube Shorts
-Status: todo · Phase 1
-- [ ] Research no longer searches channels or outliers; no `search.list` / discovery calls; outliers out of the hooks and strategy prompts.
-- [ ] Older runs with outliers open, resume and show as before; the graph shows the new names.
+Status: done (2026-12-20) · Phase 1
+- [x] Research no longer searches channels or outliers; no `search.list` / discovery calls; outliers out of the hooks and strategy prompts.
+- [x] Older runs with outliers open, resume and show as before; the graph shows the new names.
+- [x] Built: `research` measures only my own channel (`measureMyChannel`) and the genre (also without a YouTube key, from the profile), saves `run.genre`; `hooks` adds nothing to the bank (no AI call) until S40.2; `prompts/hooks.md`, `channelfit.md`, `offtopic.md` and their schemas removed; `research.searches`, `research.channels`, `maxDiscover`, `outlierMultiple` and `discovered-channels.json` stay in the config/store, unused (the owner's open question on `research.channels`). Dashboard: "Web research" / Hooks text, the research panel shows the genre, or an older run's outliers.
 
 ### S40.2 Deep web research brief
 Status: todo · Phase 1 · Depends on: S40.1

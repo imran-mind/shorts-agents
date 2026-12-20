@@ -382,7 +382,7 @@ test("retry (E33, issue #45): preview, resume reuses finished steps, redo from a
   const plan = async (q: string) => (await (await fetch(`${s.base}/api/retry/plan?run=${id}${q}`)).json()) as Record<string, unknown>;
   const p = await plan("");
   assert.deepEqual([p.from, p.fromLabel, p.legacy], ["video", "Video", false]);
-  assert.deepEqual(p.reused, ["Research", "Hooks", "Topic", "Script", "Fact check", "Safety check", "Style"]);
+  assert.deepEqual(p.reused, ["Web research", "Hooks", "Topic", "Script", "Fact check", "Safety check", "Style"]);
   assert.deepEqual(p.rerun, ["Video", "Render", "Cover"]);
   assert.equal(p.estimateUsd as number >= 0.2, true);
 

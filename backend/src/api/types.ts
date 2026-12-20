@@ -86,6 +86,8 @@ export interface RunView {
   timing?: Record<string, { started: string; ms: number }>;
   episode?: string;
   requestedTopic?: string;
+  /** S40.1: the creator's genre (research). Older runs also have `outliers` (other channels' Shorts, no longer searched). */
+  genre?: string;
   outliers?: { id: string; url?: string; title: string; channel?: string; views?: number; multiple?: number }[];
   offTopic?: unknown[];
   hooks?: { hook: string; type: string }[];

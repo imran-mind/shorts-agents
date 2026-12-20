@@ -1,5 +1,5 @@
 // The user's genre, derived from their own channel: their profile and the titles of their own recent Shorts.
-// Research uses it to stay inside that genre: its searches, which channels it learns from, which outliers it keeps.
+// Research uses it to keep the topic and (S40.2) the web research inside the creator's genre.
 // Built by Claude, checked in code, saved per user in data/genre.json, rebuilt only when the profile changes or weekly.
 import { createHash } from "node:crypto";
 import { live } from "../lib/live.ts";

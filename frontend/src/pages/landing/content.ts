@@ -63,7 +63,7 @@ export const FEATURES = [
 ] as const;
 
 export const AGENTS = [
-  { name: "Content Agent", role: "Researches trends and outliers, writes the hook and the script, and fact-checks it.", hue: "v" },
+  { name: "Content Agent", role: "Researches your topic, writes the hook and the script, and fact-checks it.", hue: "v" },
   { name: "Shorts Agent", role: "Turns the script into a finished Short: voice, captions, animation and cover.", hue: "p" },
   { name: "Scheduler Agent", role: "Picks the slot, asks for your one-tap approval and schedules the post.", hue: "o" },
   { name: "Analytics Agent", role: "Reads day-3 results, writes lessons and makes the next video better.", hue: "g" },

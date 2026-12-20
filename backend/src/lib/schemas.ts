@@ -322,29 +322,6 @@ export const genreFileSchema = z.array(
 );
 export type GenreFile = z.infer<typeof genreFileSchema>;
 
-/** Channel fit: each sampled Short title on or off the genre. */
-export const titleFitSchema = z.object({
-  labels: z.array(z.object({ id: z.string(), fits: z.boolean() })),
-});
-
-export const topicLabelsSchema = z.object({
-  labels: z.array(z.object({ id: z.string(), onTopic: z.boolean(), note: z.string() })),
-});
-export type TopicLabels = z.infer<typeof topicLabelsSchema>;
-
-export const hooksSchema = z.object({
-  hooks: z.array(
-    z.object({
-      hook: z.string(),
-      type: z.enum(HOOK_TYPES),
-      sourceId: z.string(), // the outlier's id, copied from the prompt
-      sourceTitle: z.string(),
-      topic: z.string(),
-    }),
-  ),
-});
-export type Hooks = z.infer<typeof hooksSchema>;
-
 export const strategySchema = z.object({
   topic: z.string().min(1), // copied exactly from the content map, or a new one
   fromMap: z.boolean(),

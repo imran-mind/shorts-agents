@@ -44,6 +44,8 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
   const p: PostedView | undefined = S.stores.posted.find((x) => x.episode === r.episode);
   switch (id) {
     case "research":
+      // S40.1: new runs keep only the genre; a run from before it shows its outliers as it did.
+      if (!r.outliers) return (<><H>Your genre</H><p className="small">{r.genre ?? "Not worked out yet."} Other creators' Shorts are no longer studied.</p></>);
       return (<><H>Outliers</H><List items={r.outliers} empty="No outliers in this run.">{(o) => <><Link url={o.url}>{o.title}</Link> <span className="small">· {o.channel} · {fmt(o.views)} views · {o.multiple}×</span></>}</List></>);
     case "specs":
     case "specreview": {
