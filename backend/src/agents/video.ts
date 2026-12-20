@@ -1,5 +1,6 @@
 // Video agent: episode ID → src/scripts/<id>.json → voice (Google or Kokoro) + timing → scene plan → music → contact sheet.
 // It never changes the script's words.
+import { timed } from "../lib/timings.ts";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import type { Timing } from "../../video/src/types.ts";
@@ -147,7 +148,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
       state.note(`video: reused the voice from the last attempt (${voice.duration.toFixed(1)} s)`);
       trackEvent("NodeReused", { runId: state.date, node: "video.voice" });
     } else {
-      voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await deps.exec(python, say.args, videoDir));
+      voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await timed("voice", () => deps.exec(python, say.args, videoDir)));
       parts.voice = { key, ...voice };
       state.videoParts = parts;
       state.save();
@@ -170,7 +171,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     ? oldPlan
     : gadget
       ? showcaseFor(state, gadget, script.lines, id, videoDir, store.dataDir)
-      : await planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) });
+      : await timed("plan", () => planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) }));
   if (oldPlan?.scenes?.length) {
     state.note(`video: reused the scene plan from the last attempt (${plan.scenes.length} scenes)`);
     trackEvent("NodeReused", { runId: state.date, node: "video.plan" });
@@ -193,7 +194,7 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   if (current.lines.join("\n") !== script.lines.join("\n")) throw new Error(`src/scripts/${id}.json no longer matches the fact-checked script`);
 
   // 6. Contact sheet.
-  const sheet = lastJson<{ sheet: string; seconds: number }>(await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
+  const sheet = lastJson<{ sheet: string; seconds: number }>(await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir)));
 
   state.video = {
     episode: id,

@@ -20,6 +20,7 @@ All events come from the **backend** (the source of truth) through `trackEvent()
 | `AdminModelOverrideSet` / `AdminModelOverrideCleared` | Admin → Users → model overrides (E37) | `targetUserId`, `field` (`audio` / `llm`), `from`, `to` (`provider:model`) |
 | `Template3DRendered` | the video step of a 3D Gadget Showcase (E38) | `runId`, `tier` (`2.5d`), `durationMs`, `costUsd`, `fallbackUsed`, `images` (count) |
 | `TemplateSelected` | Video templates → Save (E26) | `template`, `category`, `scope` (`default`) |
+| `StepTimed` | `pipeline.ts` (E41 S41.1): each step as it ends (`subStep` `total`), each of its timed sub-steps (voice, plan, music, sheet, render, frame check, still) and AI calls (`llm:<label>`), and once per video the total (`step` `all`) | `runId`, `step`, `subStep`, `durationMs`, `provider`, `model`, `tokensIn`, `tokensOut`, `cachedTokens`, `cacheHit`, `ok` |
 | `LlmCall` | `lib/llm.ts`: every AI call and every failed attempt | `provider`, `model`, `label` (the step's short label, e.g. "writing the script"), `durationMs`, `costUsd`, `ok`, `fallback` |
 | `WorkflowResumed` | `/api/retry` (E33, issue #45) | `runId`, `fromNode`, `reusedNodes` (count), `attempt`, `mode` (`resume` / `from` / `restart`), `legacy` |
 | `NodeRetried` | `pipeline.ts`: a retryable failure tried once more | `runId`, `node`, `attempt`, `auto` |

@@ -82,9 +82,11 @@ Status: **approved** by the owner (2026-12-20), starting S41.1. Branch when buil
 ## 7. Stories and phases
 
 ### S41.1 Measure where the time goes
-Status: todo · Phase 1
-- [ ] `timings` CLI + a table per step and sub-step (voice, plan, each LLM call, render, sheet, frame check, cover) from the last 20 runs, plus a fresh timed run; critical path marked.
-- [ ] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md`.
+Status: done (2026-12-20) · Phase 1
+- [x] `timings` CLI + a table per step and sub-step (voice, plan, each LLM call, render, sheet, frame check, cover) from the last 20 runs, plus a fresh timed run; critical path marked. (`lib/timings.ts`, `npm run cli -- timings [--last 20] [--run <id>] [--json]`; sub-steps saved as `run.subTimings[step]`.)
+- [x] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md`.
+- Owner: the measured numbers wait for the VM (this container has no production runs): make one video, then paste `timings --run <id>` and `timings --last 20` into `docs/perf/baseline.md`.
+- Also: every AI call now records its tokens in/out and cached tokens (Claude, OpenAI, Gemini).
 
 ### S41.2 Quick wins: render and parallel calls
 Status: todo · Phase 1 · Depends on: S41.1

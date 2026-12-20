@@ -12,6 +12,7 @@ export const OPENAI_URL = "https://api.openai.com/v1/responses";
 export interface OpenAIUsage {
   input_tokens?: number;
   output_tokens?: number;
+  input_tokens_details?: { cached_tokens?: number };
 }
 
 /** The cost of one reply: tokens × the model's price (features.yml), plus web searches. */
@@ -37,7 +38,7 @@ const responseSchema = z.looseObject({
   error: z.looseObject({ message: z.string().optional() }).nullable().optional(),
   incomplete_details: z.looseObject({ reason: z.string().optional() }).nullable().optional(),
   output: z.array(z.looseObject({ type: z.string(), content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).optional() })).default([]),
-  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional(),
+  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional(), input_tokens_details: z.looseObject({ cached_tokens: z.number().optional() }).optional() }).optional(),
 });
 
 /** The request body: instructions, the prompt, JSON output with the step's schema, web search if asked. */
@@ -53,7 +54,7 @@ export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): R
 }
 
 /** One call: the parsed JSON (or undefined when the text isn't JSON), the raw text, cost and time. */
-export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number }> {
+export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number; tokensIn?: number; tokensOut?: number; cachedTokens?: number }> {
   const started = Date.now();
   live(`▸ OpenAI (${call.model}): ${call.label}…`);
   const res = await (call.fetch ?? fetch)(OPENAI_URL, {
@@ -83,5 +84,7 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
     value = undefined;
   }
   if (body.status === "incomplete") value = undefined;
-  return { value, text, usd, ms };
+  const u = body.usage;
+  const tokens = u?.input_tokens !== undefined ? { tokensIn: u.input_tokens, tokensOut: u.output_tokens ?? 0, cachedTokens: u.input_tokens_details?.cached_tokens ?? 0 } : {};
+  return { value, text, usd, ms, ...tokens };
 }
