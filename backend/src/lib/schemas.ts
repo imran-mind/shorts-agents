@@ -402,6 +402,18 @@ export const viralityAiSchema = z.object({
 });
 export type ViralityAi = z.infer<typeof viralityAiSchema>;
 
+/** S41.7 (E41, issue #94): three hook candidates for this video's topic, from the research brief. */
+export const hookCandidatesSchema = z.object({
+  hooks: z.array(z.object({ hook: z.string().min(10).max(240), type: z.string().min(1).max(40) })).length(3),
+});
+
+/** S41.7: each candidate scored 0–10 on curiosity, clarity and the opening (in the same order). */
+export const hookScoresSchema = z.object({
+  scores: z
+    .array(z.object({ curiosity: z.number().int().min(0).max(10), clarity: z.number().int().min(0).max(10), opening: z.number().int().min(0).max(10) }))
+    .length(3),
+});
+
 export const classificationSchema = z.object({
   sensitive: z.enum(["none", "medical", "financial", "legal", "other"]),
   givesAdvice: z.boolean(),

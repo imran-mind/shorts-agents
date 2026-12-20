@@ -1,4 +1,5 @@
 // Script agent: writes today's script from the topic and a proven hook, checked in code.
+import { hookForScript } from "./hooks.ts";
 import { gadgetOf, gadgetRules, speakUnits } from "../lib/gadget.ts";
 import { snapshotOf, templateRules } from "../lib/templates.ts";
 import { SIMILAR_AT, similarityNote, similarityTo } from "../lib/safety.ts";
@@ -46,7 +47,8 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
   if (!parsed.success) throw new Error("No topic in this run yet: run `step strategy` first");
   const topic = parsed.data;
 
-  const hook = pickHook(store.hookBank.get(), deps.random);
+  // S41.7: the hook the hooks step scored for this video; else a pick from the bank.
+  const hook = hookForScript(state) ?? pickHook(store.hookBank.get(), deps.random);
   // Today's language and length are pinned on the run, so fact check, video and edits use the same ones.
   const settings = pinSettings(state, cfg);
   const { shape } = settingsOf(state, cfg);
