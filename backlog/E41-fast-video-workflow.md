@@ -98,8 +98,13 @@ Status: built (2026-12-20), owner check and real-run times pending (from S41.1's
 - [ ] Before/after times of real runs (10 videos): `timings --last 20` on the VM before and after the deploy.
 
 ### S41.3 The pipeline as a graph
-Status: todo · Phase 2 · Depends on: S41.2
-- [ ] Nodes with `needs`, a concurrency limit, serialized saves, resume/cost/quota working; the graph view shows parallel nodes.
+Status: built (2026-12-20), owner check pending · Phase 2 · Depends on: S41.2
+- [x] Nodes with `needs` (`backend/src/lib/nodes.ts`: each step needs the one before it except `style` (none: runs beside research), `safety` (the script: runs beside the fact check) and `video` (fact check + safety + style); a recording's video needs the step before it). `runPipeline` starts every ready node in pipeline order, at most `MAX_PARALLEL` (2) at once (the render is one step, so it never runs twice); after a failure or pause nothing new starts and the steps already running finish.
+- [x] Saves stay serialized (one process, one run object, synchronous file write, MongoDB saves queued); each step's checkpoint keeps only its own keys (a per-step view of the run records what it set), its own cost and a fingerprint from the steps it needs; the writer pin (`withWriter`) and S41.1's sub-step timings (`withSubTimings`) follow each step's own async work (AsyncLocalStorage).
+- [x] A done step is made again when what it read changed (`REDO_WHEN`: the safety check, when the fact check rewrote the script; at most 2 times a run); its checkpoint keeps `inputKey`.
+- [x] `run.running: string[]` (every step running now; `current` stays the first for older readers); resume, retries (E33), costs, the daily cost cap and the quota work as before (the pipeline order is still a valid order of the graph; "redo from a step" redoes it and every step after it).
+- [x] The graph view: a Safety check node beside the fact check (same column), wires script → safety, fact check + safety + style → video; every step in `running` shows running; Your videos shows both stages ("Fact-checking… · Checking monetization safety…").
+- [ ] "About N min left" on Video generation: S41.6.
 
 ### S41.4 Faster voice and scene plan
 Status: todo · Phase 2 · Depends on: S41.2

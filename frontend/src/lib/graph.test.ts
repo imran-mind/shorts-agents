@@ -66,3 +66,18 @@ test("restartTopic: the owner's topic first, then the run's pick, else none; res
   assert.match(restartQuestion("RAG"), /^Start a new run from the first step about "RAG"\? It makes a video/);
   assert.match(restartQuestion(undefined), /on a topic the AI picks\?/);
 });
+
+test("statusOf (S41.3): every step in `running` shows running; the safety check sits beside the fact check", () => {
+  const S = {
+    run: { date: "2026-12-20", done: ["research", "hooks", "strategy", "script", "style"], current: "factcheck", running: ["factcheck", "safety"], failed: null, log: [], costUsd: 0, costs: [] },
+    job: { cmd: "run", started: "" },
+    stores: { posted: [], hookBankCount: 0, contentMap: [], lessons: [], hookBank: [] },
+    rules: { hit: 3, flop: 0.5, verdictDay: 3 },
+  } as unknown as AppState;
+  const { st } = statusOf(S);
+  assert.deepEqual([st.factcheck, st.safety, st.style, st.video], ["running", "running", "done", undefined]);
+  const at = (id: string) => NODES.find((n) => n.id === id)!;
+  assert.equal(at("safety").x, at("factcheck").x); // parallel steps share a column
+  for (const from of ["factcheck", "safety", "style"]) assert.ok(EDGES.some((e) => e.a === from && e.b === "video"), `${from} → video`);
+  assert.ok(!EDGES.some((e) => e.a === "factcheck" && e.b === "style"));
+});

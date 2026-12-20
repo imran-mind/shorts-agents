@@ -24,7 +24,9 @@ export const NODES: GraphNode[] = [
   // E38 (issue #89): 3D Gadget Showcase videos only: the specs are looked up, then the creator reviews them.
   { id: "specs", x: 40, y: 220, t: "Spec research", ai: true, d: "3D Gadget Showcase: looks up the gadget's specs on the maker's pages, each with its source.", io: "Gadget → specs + sources" },
   { id: "specreview", x: 290, y: 220, t: "Spec review", d: "You check the specs and pick 4 to 8 to feature. Nothing is invented.", io: "Specs → featured specs" },
-  { id: "style", x: 1290, y: 360, t: "Pick a style", d: "Rotates the visual styles so results can be compared.", io: "Last styles → today's style" },
+  // S41.3: the safety check runs beside the fact check (same column); the style is picked at the start, beside research.
+  { id: "safety", x: 1290, y: 220, t: "Safety check", ai: true, d: "Runs beside the fact check: checks the script for sensitive advice, clickbait and closeness to your past videos. A rewritten script is checked again.", io: "Script → safe, review or high risk" },
+  { id: "style", x: 1290, y: 360, t: "Pick a style", d: "Runs at the start, beside research: rotates the visual styles so results can be compared.", io: "Last styles → today's style" },
   { id: "video", x: 1040, y: 360, t: "Video build", ai: true, d: "Voice, scene plan, music and a contact sheet.", io: "Script → episode" },
   { id: "framecheck", x: 790, y: 360, t: "Frame check", ai: true, d: "Checks the contact sheet, fixes scenes, renders the MP4.", io: "Episode → MP4" },
   { id: "cover", x: 540, y: 360, t: "Cover + caption", ai: true, d: "Title, description, tags, pinned comment and the cover frame.", io: "Script → metadata + cover" },
@@ -46,7 +48,7 @@ export const EDGES: Edge[] = [
   e("trigger", "research"), e("trigger", "specs", { label: "gadget" }), e("specs", "specreview"), e("specreview", "strategy", { arc: true }), e("research", "hooks"), e("hooks", "strategy"), e("strategy", "script"), e("script", "factcheck"),
   e("factcheck", "script", { arc: true, label: "rewrite" }),
   e("hooks", "bank"), e("bank", "script", { loop: true }), e("map", "strategy", { loop: true }), e("lessons", "script", { loop: true }),
-  e("factcheck", "style"), e("style", "video"), e("video", "framecheck"), e("framecheck", "cover"), e("cover", "approval"), e("approval", "publish"),
+  e("script", "safety"), e("factcheck", "video"), e("safety", "video"), e("style", "video"), e("video", "framecheck"), e("framecheck", "cover"), e("cover", "approval"), e("approval", "publish"),
   e("publish", "analytics", { label: "3 days" }), e("analytics", "remix", { label: "hit" }), e("analytics", "lesson", { label: "flop" }),
 ];
 export const GROUPS: [string, number, number, number, number][] = [
@@ -79,7 +81,7 @@ export function wire(A: Pos, [aw, ah]: Dim, B: Pos, [bw, bh]: Dim, arc = false):
 }
 
 export type NodeState = "done" | "running" | "you" | "failed";
-const PIPE = ["specs", "specreview", "research", "hooks", "strategy", "script", "factcheck", "style", "video", "framecheck", "cover", "approval", "publish"];
+const PIPE = ["specs", "specreview", "research", "hooks", "strategy", "script", "factcheck", "safety", "style", "video", "framecheck", "cover", "approval", "publish"];
 const APPROVAL: Record<string, string> = { asked: "waiting for you", "edit-asked": "waiting for your edit", edit: "making your edit", approved: "approved", retry: "making it again", rejected: "rejected" };
 
 /** Each node's state and one-line summary for the shown run. */
@@ -89,10 +91,12 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   const r = S.run;
   if (!r) return { st, sub };
   const running = !!(S.job && ["plan", "run", "tick"].includes(S.job.cmd));
+  // S41.3: several steps can run at once (`running`); older runs have only `current`.
+  const now = r.running?.length ? r.running : r.current ? [r.current] : [];
   for (const id of PIPE) {
     if (r.done.includes(id)) st[id] = "done";
     else if (r.failed === id) st[id] = "failed";
-    else if (r.current === id && running) st[id] = "running";
+    else if (now.includes(id) && running) st[id] = "running";
   }
   if (r.done.length) st.trigger = "done";
   const a = r.approval;
@@ -129,6 +133,7 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   if (r.gadget?.review?.status === "waiting" && !r.failed) sub.specreview = "waiting for your review";
   if (r.factcheck) sub.factcheck = r.factcheck.pass ? `passed, ${(r.factcheck.sources ?? []).length} sources` : `${(r.factcheck.flags ?? []).length} flags`;
   if (r.style) sub.style = r.style;
+  if (r.safety?.verdict) sub.safety = r.safety.verdict === "safe" ? "Safe" : r.safety.verdict === "review" ? "Review" : "High risk";
   if (r.video) sub.video = `${r.episode ?? ""} · ${Math.round(r.video.duration ?? 0)} s`;
   if (r.render) sub.framecheck = `${r.render.mb ?? "?"} MB`;
   if (r.meta) sub.cover = r.meta.title;

@@ -97,6 +97,8 @@ export interface RunView {
   date: string;
   done: string[];
   current: string | null;
+  /** S41.3: every step running now (several at once); `current` is the first of them. Older runs have none. */
+  running?: string[];
   failed: string | null;
   log: string[];
   costUsd: number;

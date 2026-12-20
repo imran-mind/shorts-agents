@@ -445,6 +445,8 @@ export const runDataSchema = z.looseObject({
   date: z.string(), // the run id, e.g. "2026-12-03" or "2026-12-03-2"
   done: z.array(z.string()).default([]),
   current: z.string().nullable().default(null),
+  /** S41.3: every step running now (several at once); `current` is the first of them. */
+  running: z.array(z.string()).optional(),
   failed: z.string().nullable().default(null),
   log: z.array(z.string()).default([]),
   costUsd: z.number().default(0),

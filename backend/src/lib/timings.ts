@@ -3,6 +3,8 @@
 // on the run as `run.subTimings[step]` and sends one StepTimed event each. `timingsReport()` turns the last runs into a
 // table per step and sub-step with the critical path marked (`npm run cli -- timings`).
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 /** One timed piece of a step. `at` is ms since the step started; `in` is the sub-step it ran inside (AI calls). */
 export interface SubTiming {
   sub: string;
@@ -27,27 +29,43 @@ export interface CallUsage {
   cachedTokens?: number;
 }
 
-let current: { t0: number; subs: SubTiming[]; open: string[] } | null = null;
+interface Scope {
+  t0: number;
+  subs: SubTiming[];
+  open: string[];
+}
+let global: Scope | null = null;
+/** S41.3: each step running at once collects its own sub-steps (the scope follows its async work). */
+const scopes = new AsyncLocalStorage<Scope>();
+const scope = (): Scope | null => scopes.getStore() ?? global;
 
-/** Starts collecting a step's sub-steps (the pipeline, before the agent runs). */
+/** Starts collecting a step's sub-steps outside a scope (one step at a time). */
 export function beginSubTimings(t0 = Date.now()): void {
-  current = { t0, subs: [], open: [] };
+  global = { t0, subs: [], open: [] };
 }
 
 /** Stops collecting and returns what the step recorded. */
 export function endSubTimings(): SubTiming[] {
-  const subs = current?.subs ?? [];
-  current = null;
+  const subs = global?.subs ?? [];
+  global = null;
   return subs;
 }
 
+/** S41.3: runs one step's work with its own sub-step collection; `subs` fills as it runs (also when it throws). */
+export function withSubTimings<T>(t0: number, fn: () => Promise<T>): { subs: SubTiming[]; done: Promise<T> } {
+  const s: Scope = { t0, subs: [], open: [] };
+  return { subs: s.subs, done: scopes.run(s, fn) };
+}
+
 function add(line: SubTiming): void {
+  const current = scope();
   if (!current) return; // outside a pipeline step (an API route, a test): nothing to collect
   current.subs.push(line);
 }
 
 /** Runs `fn` as the named sub-step and records its wall time (also when it throws). */
 export async function timed<T>(sub: string, fn: () => Promise<T> | T): Promise<T> {
+  const current = scope();
   const start = Date.now();
   const parent = current?.open.at(-1);
   current?.open.push(sub);
@@ -64,6 +82,7 @@ export async function timed<T>(sub: string, fn: () => Promise<T> | T): Promise<T
 
 /** One AI call (ask/work, each attempt): its time, model, tokens and cache hits. */
 export function noteLlm(label: string | undefined, usage: CallUsage, ok = true): void {
+  const current = scope();
   if (!current) return;
   const end = Date.now();
   const parent = current.open.at(-1);
