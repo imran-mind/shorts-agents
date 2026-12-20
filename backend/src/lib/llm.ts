@@ -2,6 +2,7 @@
 // ask()  -> lean call that returns schema-valid data (no tools unless listed)
 // work() -> agentic call with file tools in a working folder
 // Both stream Claude's events (stream-json), so every tool call shows in Live logs as it happens (lib/live.ts).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { trackEvent } from "./events.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { basename } from "node:path";
@@ -66,10 +67,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * E23: the AI this video was made with (Create → "Write with"), pinned on the run. pipeline.ts sets it around each
  * step, so every text step of that video, and its later edits, use it instead of the profile's choice.
  */
-let pinned: { provider: Provider; model: string } | undefined;
+let pinnedGlobal: { provider: Provider; model: string } | undefined;
 export function pinWriter(w: { provider: Provider; model: string } | undefined): void {
-  pinned = w;
+  pinnedGlobal = w;
 }
+/** S41.3: the writer pinned for the code running now (one step of several running at once), else the global pin. */
+const writerScope = new AsyncLocalStorage<{ w: { provider: Provider; model: string } | undefined }>();
+/** Runs `fn` with this writer pinned for it and everything it starts (its own early work too), beside other steps. */
+export function withWriter<T>(w: { provider: Provider; model: string } | undefined, fn: () => Promise<T>): Promise<T> {
+  return writerScope.run({ w }, fn);
+}
+const pinnedNow = () => {
+  const scoped = writerScope.getStore();
+  return scoped ? scoped.w : pinnedGlobal;
+};
 
 export interface AskOptions {
   /** Short role prompt; replaces Claude Code's own system prompt. */
@@ -149,6 +160,7 @@ export async function ask<T>(
   const llm = opts.llm ?? cfg().llm;
   // E21: the provider and model come through the feature config: a turned-off one is never called (its default is).
   // E23: a video's own choice (pinWriter) wins over the profile's.
+  const pinned = pinnedNow();
   const provider = pinned?.provider ?? llm.provider;
   const saved = pinned
     ? pinned.provider === "claude" ? (opts.model ?? pinned.model) : pinned.model

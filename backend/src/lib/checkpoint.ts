@@ -32,6 +32,8 @@ export interface StepCheckpoint {
   /** The files it made, checked again before a retry reuses them. */
   files?: FileRef[];
   error?: { message: string; kind: ErrorKind; reason: string };
+  /** S41.3: a hash of what the step read, for a step made again when that changes (lib/nodes.ts REDO_WHEN). */
+  inputKey?: string;
   /** Set when a later "Retry from here" or "Start over" replaced this checkpoint. */
   replacedAt?: string;
 }
@@ -42,7 +44,7 @@ export type Checkpoints = Record<string, StepCheckpoint>;
 export const MAX_RETRIES = 5;
 
 /** Keys every run has that no step "writes" (bookkeeping), left out of a step's outputs. */
-const BOOKKEEPING = new Set(["date", "done", "current", "failed", "log", "costUsd", "costs", "timing", "subTimings", "checkpoints", "retries", "updatedAt"]);
+const BOOKKEEPING = new Set(["date", "done", "current", "running", "failed", "log", "costUsd", "costs", "timing", "subTimings", "checkpoints", "retries", "updatedAt"]);
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** A stable JSON (sorted keys) so the same value always hashes the same. */

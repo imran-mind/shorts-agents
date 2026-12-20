@@ -19,6 +19,11 @@ test("videoRow: making shows its step and progress; failed says where; completed
   assert.equal(videoRow(run("2026-12-10", { done: ["research"], current: "hooks" }), false).state, "failed");
 });
 
+test("videoRow (S41.3): two steps running at once both show", () => {
+  const r = videoRow(run("2026-12-10-2", { done: ["research", "hooks", "strategy", "script", "style"], current: "factcheck", running: ["factcheck", "safety"] }), true);
+  assert.deepEqual([r.step, r.stage], ["factcheck", "Fact-checking… · Checking monetization safety…"]);
+});
+
 test("videoList: every video on its own, newest first; only the run being made is 'making'; the waiting one on top", () => {
   const runs = [
     run("2026-12-10", { done: [...MAKING], episode: "e05", render: { mp4: "a.mp4" } }),

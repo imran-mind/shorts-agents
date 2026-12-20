@@ -43,7 +43,9 @@ const classifyPrompt = (title: string, lines: readonly string[]) => prompt("safe
 
 /**
  * S41.2: starts the classification call now, beside the fact check (both only read the script). The step uses it
- * when the fact check left the words as they were; a rewritten script is classified again.
+ * when the fact check left the words as they were; a rewritten script is classified again. Since S41.3 the safety
+ * step itself runs beside the fact check (lib/nodes.ts), so the pipeline no longer starts this; a caller running
+ * steps one by one still can.
  */
 export function startEarlySafety(state: Run, deps: SafetyDeps = { store: defaultStore, ask }): void {
   const parsed = scriptSchema.safeParse(state.script);

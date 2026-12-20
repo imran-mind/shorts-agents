@@ -109,8 +109,11 @@ export function videoRow(run: RunData, making: boolean): VideoRow {
   const next = steps.find((s) => !done.has(s)) ?? null;
   const progress = Math.round((made / steps.length) * 100);
   if (making) {
-    const step = run.current ?? next;
-    return { ...base, state: "making", step, stage: step ? `${STAGE_TEXT[step] ?? step}…` : "Starting…", progress, draft: null };
+    // S41.3: several steps can run at once ("Fact-checking… · Checking monetization safety…").
+    const now = Array.isArray(run.running) && run.running.length ? (run.running as string[]) : run.current ? [run.current] : [];
+    const step = now[0] ?? next;
+    const stage = now.length ? now.map((s) => `${STAGE_TEXT[s] ?? s}…`).join(" · ") : step ? `${STAGE_TEXT[step] ?? step}…` : "Starting…";
+    return { ...base, state: "making", step, stage, progress, draft: null };
   }
   // E28: stopped for the creator's script review (not a failure).
   if (!run.failed && (run.review as { status?: string } | undefined)?.status === "waiting")

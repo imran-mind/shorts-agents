@@ -53,7 +53,7 @@ node scripts/render.mjs <eNN>                    # render MP4 to video/out/
 ```
 src/
   cli.ts                 # command router; owns the pipeline order
-  pipeline.ts            # runs steps in order, resume, step timing, failure handling, notifications
+  pipeline.ts            # runs a run's steps as a graph (S41.3: lib/nodes.ts, up to MAX_PARALLEL at once), resume, step timing, failure handling, notifications
   tick.ts                # the 30-min job: Telegram decisions, publish, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>
@@ -76,6 +76,7 @@ src/
     checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry
     downloadpack.ts      # E34 (issue #46): platform limits, upload text from the video's metadata, file names, signed links, metadata.txt, a streaming ZIP
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
+    nodes.ts             # S41.3 (issue #94): the pipeline as a graph: each step's needs (NEEDS), ready steps, MAX_PARALLEL, REDO_WHEN (no imports)
     early.ts             # S41.2 (issue #94): work started beside a slower step (safety during the fact check, cover text during the video), picked up by key
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
@@ -121,7 +122,7 @@ The masters archive stays at the repository root (`../archive`, a Google Drive s
 
 1. **One run file per run.** `data/runs/<YYYY-MM-DD>[-n].json` holds `{ date, done: string[], current, failed, log: string[], costUsd, costs, timing, ...step outputs }`. Each step reads what it needs from it and writes its outputs back. The API reads the same file.
 2. **Steps are resumable and idempotent.** The pipeline skips steps in `done`. Any step can be re-run alone with `step <name>`. A step must be safe to run twice (no duplicate uploads, no duplicate hook-bank entries).
-3. **Save after every step.** Set `current` before, push to `done` after, record `failed` + a log line on error, then stop and notify (Telegram) instead of continuing.
+3. **Save after every step.** Set `running`/`current` before (S41.3: several steps can run at once; each writes only its own keys and never assumes it runs alone), push to `done` after, record `failed` + a log line on error, then stop and notify (Telegram) instead of continuing.
 4. **All Claude calls go through `lib/llm.ts`.**
    - `ask<T>(prompt, schema, opts)`: no tools, returns `structured_output` validated against the schema. Flags: `-p --output-format stream-json --verbose --json-schema <schema> --model <model> --no-session-persistence --strict-mcp-config`.
    - `work(prompt, { cwd, allowedTools, model })`: agentic call with file tools, used for the video build, frame check and edits. Always pass the episode's rules from `lib/episodefiles.ts` `jobTools()` (E17): path-scoped `--allowedTools` (reads inside `video/src`, edits only to that episode's plan and script, the scene library only for the owner) and `--disallowedTools` for every other episode. Never `acceptEdits` (it would allow any edit in the folder), never a bare `Read`/`Edit` (a bare `Read` reaches `backend/.env`), never `bypassPermissions`. `claude` gets only `claudeEnv()`: the system basics and the Claude key, never `SECRETS_KEY`, `MONGODB_URI` or `SMTP_*`. Each episode's script is `video/src/scripts/<id>.json` (read and write it with `readScript`/`writeScript`).
