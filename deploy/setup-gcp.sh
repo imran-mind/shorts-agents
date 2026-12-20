@@ -31,11 +31,12 @@ step "Artifact Registry: $REPO ($REGION)"
 exists g artifacts repositories describe "$REPO" --location="$REGION" ||
   g artifacts repositories create "$REPO" --location="$REGION" --repository-format=docker --description="Shorts Agent images"
 
-step "Bucket gs://$BUCKET (private; anything older than 30 days is deleted as a safety net)"
+step "Bucket gs://$BUCKET (private; user videos older than 30 days are deleted as a safety net)"
 exists g storage buckets describe "gs://$BUCKET" ||
   g storage buckets create "gs://$BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+# Only users/ expires: website files such as hero-media/ are kept.
 LIFECYCLE="$(mktemp)"
-echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":30}}]}' > "$LIFECYCLE"
+echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":30,"matchesPrefix":["users/"]}}]}' > "$LIFECYCLE"
 g storage buckets update "gs://$BUCKET" --lifecycle-file="$(winpath "$LIFECYCLE")"
 rm -f "$LIFECYCLE"
 
@@ -43,7 +44,10 @@ step "Service accounts"
 exists g iam service-accounts describe "$VM_SA" || g iam service-accounts create shorts-vm --display-name="Shorts Agent VM"
 exists g iam service-accounts describe "$DEPLOY_SA" || g iam service-accounts create shorts-deploy --display-name="Shorts Agent deploy (GitHub Actions)"
 # The VM: only its bucket, pulling images, reading its secret, writing logs.
-g storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$VM_SA" --role=roles/storage.objectAdmin >/dev/null
+g storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$VM_SA" --role=roles/storage.objectAdmin --condition=None >/dev/null
+# The deploy account: reads only the website's hero videos (#110), never the users' videos.
+g storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$DEPLOY_SA" --role=roles/storage.objectViewer \
+  --condition="title=hero-media-only,expression=resource.name.startsWith('projects/_/buckets/$BUCKET/objects/hero-media/')" >/dev/null
 g artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION" --member="serviceAccount:$VM_SA" --role=roles/artifactregistry.reader >/dev/null
 g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$VM_SA" --role=roles/logging.logWriter --condition=None >/dev/null
 # GitHub Actions: push images, reach the VM through IAP with OS Login (sudo), act as the VM's account.

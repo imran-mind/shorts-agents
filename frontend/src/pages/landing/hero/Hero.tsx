@@ -1,9 +1,9 @@
-// E20 · the hero: the storyline animation behind, a dark gradient over it, and the headline, rotating word and CTAs.
-import { useEffect, useState, type ReactNode } from "react";
+// E20 · the hero: the background video (issue #110) with a dark gradient over it, and the headline, rotating word and CTAs.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { HERO } from "../content.ts";
 import { Magnetic } from "../Magnetic.tsx";
-import { Storyline } from "./Storyline.tsx";
+import { HeroVideo } from "./HeroVideo.tsx";
 
 function RotatingWord(): ReactNode {
   const reduce = useReducedMotion();
@@ -54,9 +54,10 @@ export function useIdle(): boolean {
 
 export function Hero(): ReactNode {
   const idle = useIdle();
+  const heroEl = useRef<HTMLElement>(null);
   return (
-    <section className="hero" aria-labelledby="hero-h">
-      {idle ? <Storyline /> : <div className="storyline" aria-hidden="true" />}
+    <section className="hero" aria-labelledby="hero-h" ref={heroEl}>
+      <HeroVideo idle={idle} hero={heroEl} />
       <div className="hero-shade" aria-hidden="true" />
       <div className="wrap hero-in">
         <div className="hero-copy">

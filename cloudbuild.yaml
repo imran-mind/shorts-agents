@@ -18,6 +18,16 @@ options:
     - DOCKER_BUILDKIT=1
 timeout: 3600s
 steps:
+  # The hero videos (#110) aren't in Git: from the private bucket into the site. Without them the hero shows its poster.
+  - id: hero-media
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        BUCKET="${_BLOB_BUCKET}"; [ -n "$$BUCKET" ] || BUCKET="shorts-videos-$PROJECT_ID"
+        gcloud storage cp "gs://$$BUCKET/hero-media/hero-desktop.mp4" "gs://$$BUCKET/hero-media/hero-mobile.mp4" frontend/public/hero-media/ ||
+          echo "WARNING: the hero videos weren't copied; the landing page shows the poster only"
   - id: app
     name: gcr.io/cloud-builders/docker
     entrypoint: bash

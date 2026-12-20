@@ -14,7 +14,7 @@ test("landing: the headline, the SEO title, and Sign in / Get started lead to th
   await expect(page).toHaveTitle("Let's Go Social: Your social media, run by AI agents");
   await expect(page.locator("#hero-h")).toHaveText("Your social media, run by AI agents.");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /AI agents/);
-  await expect(page.locator(".storyline svg")).toBeVisible();
+  await expect(page.locator(".hero-media .hero-poster")).toBeVisible();
   await page.locator("#nav-signin").click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator("#login h1")).toHaveText("Sign in");
@@ -67,12 +67,24 @@ test("landing on a phone: the menu opens and closes, nothing scrolls sideways", 
   }
 });
 
-test("landing with reduced motion: the storyline shows its last act, still", async ({ page }) => {
+test("landing with reduced motion: the hero shows its poster, no video until Play video is pressed", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.locator(".storyline")).toHaveAttribute("data-act", "3");
-  await page.waitForTimeout(500);
-  await expect(page.locator(".storyline")).toHaveAttribute("data-act", "3");
+  await expect(page.locator(".hero-media .hero-poster")).toBeVisible();
+  await expect(page.locator("video.hero-video")).toHaveCount(0);
+  await page.locator(".hero-video-btn").click();
+  await expect(page.locator("video.hero-video")).toHaveCount(1);
+});
+
+test("landing on a phone: the video button is clear of the text and can be pressed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const btn = page.locator(".hero-video-btn");
+  await btn.click(); // Playwright fails this when another element would take the tap
+  await expect(page.locator("video.hero-video")).toHaveCount(1);
+  const note = (await page.locator(".hero-note").boundingBox())!;
+  expect((await btn.boundingBox())!.y).toBeGreaterThanOrEqual(note.y + note.height);
 });
 
 test("routes: signed out, the dashboard sends you to sign in and back to where you were", async ({ page }) => {
