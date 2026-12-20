@@ -57,6 +57,7 @@ When only one option is enabled, the dashboard shows it as a fixed, read-only fi
 | `audioSettings` | The whole Audio settings card. |
 | `cloneVoice` | Clone my voice. |
 | `voiceSamples` | The ▶ sample buttons. |
+| `voicePicker` | Issue #104: the Voice and Fish Audio model pickers, the voice key box and provider voices in Audio settings. Off (the default): users see only "Your Voice Audio" and every video uses the default voice (admin overrides still apply); their saved choice is kept. |
 | `runMode` | Create videos → on demand / scheduled. |
 | `ideas` | Create videos → ideas by date. |
 | `setupPage` | The first-visit Set up connections page (it then redirects to Profile). |

@@ -437,7 +437,11 @@ export function settingsSections(input: SettingsInput): SectionId[] {
     if (["language", "targetSeconds", "renderer", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
     else if (k === "videoModel") out.add("videoModel");
-    else out.add("audioSettings");
+    else {
+      out.add("audioSettings");
+      // Issue #104: the voice provider, model and provider voices are hidden with the voice picker.
+      if (["engine", "fishModel", "voice", "hinglishVoice", "sarvamVoice", "sarvamHinglishVoice"].includes(k)) out.add("voicePicker");
+    }
   }
   return [...out];
 }
@@ -1687,7 +1691,8 @@ export function createDashboard(deps: ServerDeps): Server {
             if (old && old.id !== id) await deleteVoice(p, old.id, { key, fetch: deps.fetch }).catch(() => undefined); // best effort: the new voice is saved
             trackEvent("VoiceCloneCreated", { userId: c.userId, provider: p, language: lang });
             const which = cloneLanguage(lang).code === "hi-IN" ? "Hindi" : "English";
-            return json(res, 200, { message: `Your ${which} voice is cloned at ${label}: new ${which === "Hindi" ? "Hindi and Hinglish" : "English"} videos speak with it`, at });
+            const where = sectionVisible("voicePicker") ? ` at ${label}` : ""; // issue #104: no provider names in the simple page
+            return json(res, 200, { message: `Your ${which} voice is ${where ? "cloned" : "saved"}${where}: new ${which === "Hindi" ? "Hindi and Hinglish" : "English"} videos speak with it`, at });
           })
           .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }))
           .finally(() => cloning.delete(c.userId));
@@ -1776,6 +1781,7 @@ export function createDashboard(deps: ServerDeps): Server {
             }
           });
           const which = gone.length === 1 ? `${gone[0] === "hi-IN" ? "Hindi" : "English"} ` : "";
+          if (!sectionVisible("voicePicker")) return json(res, 200, { message: `Your ${which}voice is removed${key ? "" : " here; ask support to delete the copy kept by our voice partner"}` }); // issue #104
           return json(res, 200, { message: `Your ${which}cloned voice is deleted at ${label}${note}` });
         })().catch((e: unknown) => json(res, 502, { error: e instanceof Error ? e.message : String(e) }));
       }

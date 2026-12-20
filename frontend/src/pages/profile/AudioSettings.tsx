@@ -4,13 +4,15 @@
 // - Fish Audio / Sarvam: the user's key, the Fish model, and their own cloned voice. They read a paragraph aloud here;
 //   the recording goes once to the provider and only the provider's id is kept.
 // - Sarvam (S18.6) also has its own voices, one per video language; every voice has a Play sample button.
+// Issue #104: while the voicePicker section is off (the default), the page is only "Your Voice Audio": no voice or
+// model pickers, no key box and no provider names; the site's default voice speaks (SimpleAudioSettings).
 // Module level (frontend rule 8): the 2 s state poll never remounts these forms or the recorder.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiMessage, AppState, CloneLanguage, CloneLanguageCode, CloneProvider, KeysBody, Language, Profile, PublicModel, SecretValue, SettingsBody, VoiceCloned, VoicePreviewBody } from "@contract";
 import { useAppState } from "../../api/AppState.tsx";
 import { post, postAudio, postForAudio, q } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
-import { canClone, CLONE, defaultCloneLanguage, ENGINE_NEEDS, hasClone, isEngine, readingTime, sarvamChoice, suggestedCloneLanguage, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
+import { canClone, CLONE, defaultCloneLanguage, ENGINE_NEEDS, hasClone, isEngine, readingTime, sarvamChoice, simpleVoiceNow, suggestedCloneLanguage, sarvamGroups, sarvamLabel, voiceNow, type EngineId } from "../../lib/voice.ts";
 import { clock, encodeWav, level, resample } from "../../lib/wav.ts";
 import { dayLabel } from "../../lib/format.ts";
 import { useFeatures } from "../../app/Features.tsx";
@@ -35,7 +37,34 @@ const SIGNUP: Record<"google" | "fish" | "sarvam", string[]> = {
   sarvam: ["Sign up at dashboard.sarvam.ai (new accounts get free credits) and create an API key.", "Paste it below. Sarvam bills your account per character; its own voices work right away, and cloning your voice (beta) is optional."],
 };
 
-export function AudioSettings({ p, state, own }: { p: Profile; state: AppState; own: boolean }) {
+type Props = { p: Profile; state: AppState; own: boolean };
+
+export function AudioSettings(props: Props) {
+  return useFeatures().visible("voicePicker") ? <FullAudioSettings {...props} /> : <SimpleAudioSettings p={props.p} state={props.state} />;
+}
+
+/**
+ * Issue #104: the simple page: which voice speaks now, in plain words, and "Your Voice Audio" (record, play, record
+ * again, remove). `p.engine` is the voice the videos really use (the site's default, or the owner's override).
+ */
+function SimpleAudioSettings({ p, state }: { p: Profile; state: AppState }) {
+  const { f, visible } = useFeatures();
+  const needs = ENGINE_NEEDS[isEngine(p.engine) ? p.engine : "kokoro"];
+  const now = simpleVoiceNow(p.engine, state.connections, p.clones);
+  const keySaved = !!needs.key && !!state.connections[needs.key.conn];
+  const provider = needs.clone && visible("cloneVoice") && f.cloneProviders.includes(needs.clone) ? needs.clone : null;
+  return (
+    <section className="panel" id="aset" aria-label="Audio settings">
+      <h3>Audio settings</h3>
+      <p className="small">
+        Who speaks your videos. Now: <b id="a-now" className={now.on ? "ok" : ""}>{now.text}</b>
+      </p>
+      {provider && <CloneVoice provider={provider} name="your voice" neutral p={p} keySaved={keySaved} inUse />}
+    </section>
+  );
+}
+
+function FullAudioSettings({ p, state, own }: Props) {
   const { refresh } = useAppState();
   // E21: only the voices the feature config offers; a saved one that's turned off shows (and runs) as the default.
   const { f, visible } = useFeatures();
@@ -247,7 +276,7 @@ const langWord = (code: CloneLanguageCode): string => (code === "hi-IN" ? "Hindi
  * The user's cloned voices at one provider: the narration language (issue #87: one clone per language), its status,
  * and the recorder that makes it.
  */
-function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: CloneProvider; name: string; p: Profile; keySaved: boolean; inUse: boolean }) {
+function CloneVoice({ provider, name, p, keySaved, inUse, neutral = false }: { provider: CloneProvider; name: string; p: Profile; keySaved: boolean; inUse: boolean; neutral?: boolean }) {
   const { refresh } = useAppState();
   const mine = p.clones[provider];
   const [lang, setLang] = useState<CloneLanguageCode | undefined>(() => defaultCloneLanguage(p.cloneLanguages, p.language, mine, lastLang()));
@@ -370,7 +399,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
   const videosOf = (code: CloneLanguageCode) => (code === "hi-IN" ? "Hindi and Hinglish" : "English");
   return (
     <div className="clone" id="a-clone" data-provider={provider}>
-      <h4>{provider === "sarvam" ? "Or clone your own voice at Sarvam" : `Your voice at ${name}`}</h4>
+      <h4>{provider === "sarvam" && !neutral ? "Or clone your own voice at Sarvam" : "Your Voice Audio"}</h4>
       {p.cloneLanguages.length > 1 && (
         <div className="clone-lang">
           <label htmlFor="a-clone-lang">Narration language</label>
@@ -384,9 +413,11 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
       )}
       <p className="small" id="a-clone-state">
         {clone ? (
-          <>Cloned on <b>{dayLabel(clone.at)}</b> · {word}: {inUse ? `new ${videosOf(readIn!.code)} videos speak with it.` : "pick \u201cYour cloned voice\u201d above to use it."}</>
+          <>{neutral ? "Recorded" : "Cloned"} on <b>{dayLabel(clone.at)}</b> · {word}: {inUse ? `new ${videosOf(readIn!.code)} videos speak with it.` : "pick \u201cYour cloned voice\u201d above to use it."}</>
         ) : other ? (
           <>No {word} voice yet: your {langWord(other.code)} voice speaks {videosOf(readIn!.code)} videos until you record one below.</>
+        ) : neutral ? (
+          "Not recorded yet: until you record your voice, videos use a free standard voice."
         ) : provider === "sarvam" ? (
           "Not cloned yet. Optional: Sarvam\u2019s own voices above work without it."
         ) : (
@@ -403,10 +434,10 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
       {clone && !recorder && (
         <div className="bar">
           <button type="button" id="a-rerecord" onClick={() => setOpen(true)} disabled={!keySaved}>Record again</button>
-          <Button id="a-clone-remove" onClick={(e) => !confirm(`Delete your ${word} cloned voice at ${name}? ${other ? `Your ${langWord(other.code)} voice speaks every video until you record it again.` : "Videos use the free Kokoro voice until you record it again."}`) && e.preventDefault()} action={remove}>Remove my {word} voice</Button>
+          <Button id="a-clone-remove" onClick={(e) => !confirm(`${neutral ? `Delete your ${word} voice?` : `Delete your ${word} cloned voice at ${name}?`} ${other ? `Your ${langWord(other.code)} voice speaks every video until you record it again.` : neutral ? "Videos use a free standard voice until you record it again." : "Videos use the free Kokoro voice until you record it again."}`) && e.preventDefault()} action={remove}>Remove my {word} voice</Button>
         </div>
       )}
-      {recorder && !keySaved && <p className="small warn" id="a-clone-nokey">Save your {name} key above first, then record your voice here.</p>}
+      {recorder && !keySaved && <p className="small warn" id="a-clone-nokey">{neutral ? "Recording your voice isn't available right now: videos use a free standard voice. Please try again later." : `Save your ${name} key above first, then record your voice here.`}</p>}
       {recorder && keySaved && (
         <div className="rec">
           <p className="small" id="a-read-time">Read this aloud at your normal pace ({readingTime(readIn?.seconds ?? Math.round(limits.min * 2))}):</p>
@@ -423,7 +454,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
           )}
           <label className="check">
             <input type="checkbox" id="a-consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={phase === "sending"} />
-            <span>This is my own voice. I agree to send this recording to {name} to make a private copy of my voice, used only for my videos. I can delete it here at any time.</span>
+            <span>This is my own voice. I agree to send this recording to {neutral ? "our voice partner" : name} to make a private copy of my voice, used only for my videos. I can delete it here at any time.</span>
           </label>
           <div className="bar recbar">
             {phase !== "recording" ? (
@@ -447,7 +478,7 @@ function CloneVoice({ provider, name, p, keySaved, inUse }: { provider: ClonePro
               {blocked && <span className="small" id="a-clone-why">{blocked}</span>}
             </div>
           )}
-          {phase === "sending" && <p className="small" id="a-sending">Sending your recording to {name}…</p>}
+          {phase === "sending" && <p className="small" id="a-sending">{neutral ? "Sending your recording…" : `Sending your recording to ${name}…`}</p>}
         </div>
       )}
       {note && <p className={`small ${note.cls}`} id="a-clone-msg" role="status">{note.text}</p>}

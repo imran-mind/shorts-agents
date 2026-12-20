@@ -21,6 +21,7 @@ import {
   type RunData,
 } from "./schemas.ts";
 import { withOverrides } from "./overrides.ts";
+import { features, type Features } from "./features.ts";
 
 export const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -193,12 +194,15 @@ export function createStore(root: string, now: () => Date = () => new Date(), da
 
   /** What the user's videos run with: their config with the owner's model overrides applied (E37, lib/overrides.ts). */
   let viewOf: Config | undefined;
+  let viewFeatures: Features | undefined;
   let view: Config | undefined;
   function cfg(): Config {
     const raw = rawCfg();
-    if (viewOf !== raw) {
+    const f = features(); // issue #104: the view depends on the feature config too (the voice picker)
+    if (viewOf !== raw || viewFeatures !== f) {
       viewOf = raw;
-      view = withOverrides(raw);
+      viewFeatures = f;
+      view = withOverrides(raw, f);
     }
     return view!;
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CloneLanguage, Connections } from "@contract";
-import { canClone, defaultCloneLanguage, ENGINE_NEEDS, hasClone, readingTime, sarvamChoice, sarvamGroups, sarvamLabel, voiceNow } from "./voice.ts";
+import { canClone, defaultCloneLanguage, ENGINE_NEEDS, hasClone, readingTime, sarvamChoice, sarvamGroups, sarvamLabel, simpleVoiceNow, voiceNow } from "./voice.ts";
 import { clock, encodeWav, level, resample } from "./wav.ts";
 
 const none: Connections = { youtubeKey: false, youtubeLogin: false, telegram: false, googleVoice: false, fishVoice: false, sarvamVoice: false };
@@ -85,4 +85,13 @@ test("narration language (#87): the last pick, else this provider's one clone, e
   assert.equal(hasClone({ "en-IN": { at: "x" } }), true);
   assert.equal(readingTime(40), "about 40 seconds");
   assert.equal(readingTime(65), "about 1 min 5 s");
+});
+test("simple voice now (issue #104): plain words, no provider or model names", () => {
+  const fish = { ...none, fishVoice: true };
+  assert.deepEqual(simpleVoiceNow("fish", fish, { fish: { "en-IN": { at: "x" } } }), { on: true, text: "Your own voice" });
+  assert.deepEqual(simpleVoiceNow("fish", fish, {}), { on: false, text: "A free standard voice, until you record your voice below" });
+  assert.equal(simpleVoiceNow("fish", none, { fish: { "en-IN": { at: "x" } } }).on, false); // no key on the site: the free voice
+  assert.deepEqual(simpleVoiceNow("kokoro", none, {}), { on: false, text: "A free standard voice" });
+  assert.deepEqual(simpleVoiceNow("google", { ...none, googleVoice: true }, {}), { on: true, text: "A voice chosen for your account" });
+  for (const e of ["fish", "kokoro", "google", "sarvam"]) assert.doesNotMatch(simpleVoiceNow(e, fish, {}).text, /Fish|Kokoro|Google|Sarvam|S3/);
 });

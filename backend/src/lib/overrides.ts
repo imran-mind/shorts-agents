@@ -4,7 +4,7 @@
 // their own choice back exactly. store.cfg() returns the config with them applied (`withOverrides`), so every job,
 // scheduled or not, follows them without the agents knowing; store.rawCfg() is the user's own, for their settings.
 import type { FeatureBlockId, ModelSource } from "../api/types.ts";
-import { blockOf, features, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
+import { blockOf, features, fixedVoice, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
 
 export interface ModelOverride {
   provider: string;
@@ -43,8 +43,10 @@ type WithOverrides = SavedChoices & { adminOverrides?: AdminOverrides };
  */
 export function withOverrides<C extends WithOverrides>(cfg: C, f: Features = features()): C {
   const o = cfg.adminOverrides;
-  if (!o?.audio && !o?.llm) return cfg;
+  const voice = fixedVoice(cfg.video, f); // issue #104: no voice picker = the default voice (before any override)
+  if (!o?.audio && !o?.llm) return voice === cfg.video ? cfg : { ...cfg, video: voice };
   const out = structuredClone(cfg);
+  out.video = { ...out.video, ...voice };
   const a = o.audio;
   if (a && overrideValid("audio", a, f)) {
     out.video = { ...out.video, engine: a.provider, ...(a.provider === "fish" ? { fishModel: a.model } : {}) };
@@ -77,6 +79,7 @@ function ownAudio(cfg: SavedChoices): { provider: string; model: string | undefi
  * locked fields. `cfg` is the user's OWN config (store.rawCfg()), with `adminOverrides`.
  */
 export function resolveUserModels(cfg: WithOverrides, f: Features = features()): { audio: EffectiveModel; llm: EffectiveModel } {
+  cfg = { ...cfg, video: fixedVoice(cfg.video, f) }; // issue #104
   const own = resolve(cfg, f);
   const defaults = { voice: pick("voice", undefined, undefined, f), writer: pick("writer", undefined, undefined, f) };
   const one = (field: OverrideField, ownChoice: { provider: string; model: string }, saidProvider: string, saidModel: string | undefined): EffectiveModel => {

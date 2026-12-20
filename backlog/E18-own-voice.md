@@ -90,3 +90,12 @@ Owner (2026-12-19): keep one voice per language (Fish holds many models per acco
 - [x] `audio.voice.cloneLanguages` in `features.yml` lists the languages offered (`[en-IN, hi-IN]`); the clone route refuses others.
 - [x] Fish Audio gets the exact paragraph as `texts` (the transcript, S18.7); Sarvam gets the language. `VoiceCloneCreated` carries the language. Later: `VoiceCloneLanguageSelected` waits for the New Relic Browser agent (E30).
 - [x] Tests: the migration, `cloneFor`, two clones side by side, replace and remove one language, the fallback note; Playwright: Hindi script and font, the mismatch warning, `lang=en-IN` sent, the per-language state.
+
+### S18.10 Simple Audio settings: only "Your Voice Audio" (issue #104)
+Status: done (2026-12-20) · Depends on: S18.9
+Answers to the issue's questions: (1) the key box is hidden (the site's key pays); (2) Google / Sarvam / Kokoro are hidden from users only, kept in code and in Admin → Users overrides; (3) the narration language picker stays (English vs Hindi clones); (4) yes: `sections.voicePicker` in `features.yml` (false = the simple page; true = the full settings again).
+- [x] Audio settings shows only the "Now:" line and "Your Voice Audio" (record, play sample, record again, remove; narration language): no Voice dropdown, Fish model, key box or provider voices.
+- [x] No provider or model names on the page (heading, "Now:", notes, consent, confirm dialogs, clone/remove messages from the API): "your voice", "a free standard voice", "our voice partner".
+- [x] Every video speaks with the default voice (Fish Audio + its default model; the free voice until the user records theirs): `fixedVoice()` in `store.cfg()` (`withOverrides`), before the owner's override, which still wins. The saved choice is never changed, so turning the picker on brings it back; old videos keep `run.voiceModel`. Saving a voice provider or model answers 404 while the picker is hidden.
+- [x] Tests: `simpleVoiceNow`, `fixedVoice` + override + section mapping; Playwright: the real config shows the simple page with no provider names. The full page's tests (E18) still run with the picker on.
+- Rollback: `voicePicker: { visible: true }` in features.yml (or a `features.<env>.yml`), no data to undo.

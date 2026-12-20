@@ -29,15 +29,17 @@ async function profile(page: Page) {
   await expect(page.locator("#aset")).toBeVisible();
 }
 
-test("audio: only the enabled voices; Fish's one model is a fixed field tagged Most affordable; no key box", async ({ page }) => {
+test("audio (issue #104): only Your Voice Audio: no voice or model picker, no key box, no provider names", async ({ page }) => {
   await profile(page);
-  // The fixture's saved voice is Google, turned off here: it shows (and runs) as the default, Fish.
-  await expect(page.locator("select#a-engine")).toHaveValue("fish");
-  await expect(page.locator("select#a-engine option")).toHaveText([/Fish/, /Kokoro/]);
-  await expect(page.locator("#a-fish-model.fixed")).toContainText("S3 Pro (free)");
-  await expect(page.locator("#a-fish-model .tag")).toHaveText("Most affordable");
+  // The fixture's saved voice is Google; with the picker hidden every video speaks with the default (Fish, Kokoro until recorded).
+  await expect(page.locator("#a-engine")).toHaveCount(0);
+  await expect(page.locator("#a-fish-model")).toHaveCount(0);
   await expect(page.locator("#a-key")).toHaveCount(0);
-  await expect(page.locator("#aset")).not.toContainText("API key");
+  await expect(page.locator("#a-save")).toHaveCount(0);
+  await expect(page.locator("#a-clone h4")).toHaveText("Your Voice Audio");
+  await expect(page.locator("#a-now")).toHaveText(/free standard voice/);
+  await expect(page.locator("#a-clone-lang")).toBeVisible(); // English vs Hindi clones stay
+  await expect(page.locator("#aset")).not.toContainText(/Fish|Kokoro|Google|Sarvam|S3 Pro|API key/);
 });
 
 test("AI writer: Claude, OpenAI and Gemini, each on its cheapest model; video model fixed to Sonnet", async ({ page }) => {
