@@ -40,3 +40,7 @@ frontend/dist-e2e/
 deploy/prod.env
 deploy.conf
 .audit/
+
+# Hero background video (issue #110): sources and the MP4s are kept out of Git; the poster is committed
+frontend/public/hero-media/source/
+frontend/public/hero-media/*.mp4
