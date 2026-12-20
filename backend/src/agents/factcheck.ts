@@ -1,10 +1,12 @@
 // Fact-check agent: web-checks every claim; major problems get the flagged lines rewritten (max N times).
+import { briefText } from "../lib/brief.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { factcheckSchema, revisionSchema, scriptSchema, type Factcheck } from "../lib/schemas.ts";
 import { checkScript, shown, totalWords } from "../lib/scriptCheck.ts";
 import { settingsOf } from "../lib/settings.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
+import { briefOf } from "./strategy.ts";
 
 type Flag = Factcheck["flags"][number];
 type Source = Factcheck["sources"][number];
@@ -40,6 +42,14 @@ export function applyRevision(lines: string[], flags: Flag[], revised: { line: n
   return next;
 }
 
+/** S40.2: the research brief for the fact check, or what to do without one. */
+export const briefBlock = (state: object) => {
+  const brief = briefOf(state);
+  return brief
+    ? `${briefText(brief)}\n\nCheck each claim against these facts and their sources first. Search the web only for claims they don't cover, or when a fact is marked dated.`
+    : "(no research brief for this run: check every claim on the web)";
+};
+
 const numbered = (lines: string[], show: (l: string) => string) => lines.map((l, i) => `${i}: ${show(l)}`).join("\n");
 
 // ---------- The factcheck step ----------
@@ -57,12 +67,13 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
   const topic = (state.topic as { topic?: string } | undefined)?.topic ?? parsedScript.data.title;
   const { language, shape: limits } = settingsOf(state, cfg);
   const maxRewrites = cfg.script.maxRewrites;
+  const brief = briefBlock(state);
 
   let sources: Source[] = [];
   const rewrites: Rewrite[] = [];
   for (let round = 0; ; round++) {
     const check = await deps.ask(
-      prompt("factcheck", { topic, script: numbered(lines, shown), language }),
+      prompt("factcheck", { topic, script: numbered(lines, shown), language, brief }),
       factcheckSchema,
       { model: cfg.models.text, tools: ["WebSearch", "WebFetch"], label: `fact-checking ${lines.length} lines on the web` },
     );

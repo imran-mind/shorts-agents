@@ -20,6 +20,7 @@ npx tsx src/cli.ts draft <eNN>       # upload an approved episode as a private Y
 npx tsx src/cli.ts login             # YouTube OAuth, saves refresh token to data/ (with users it moves into MongoDB, sealed: S19.5)
 npx tsx src/cli.ts telegram-id       # prints TELEGRAM_CHAT_ID after you message the bot
 npx tsx src/cli.ts quota list        # E24: every user's videos today and limit; quota set --email <e> --limit <n|default|unlimited>, quota reset --email <e>, quota default <n|none>
+npx tsx src/cli.ts timings           # S41.1: time per step and sub-step over the last 20 runs, critical path ★ (--run <id>, --json)
 npx tsx src/cli.ts check-keys        # E17: one cheap call per saved key, a line each with what to fix (Check my keys)
 npx tsx src/cli.ts dashboard         # the JSON API on http://127.0.0.1:4788 (--port to change); the UI is ../frontend
 npx tsx src/cli.ts schedule          # install the 30-min tick (--print to preview); unschedule removes
@@ -75,6 +76,7 @@ src/
     checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry
     downloadpack.ts      # E34 (issue #46): platform limits, upload text from the video's metadata, file names, signed links, metadata.txt, a streaming ZIP
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
+    early.ts             # S41.2 (issue #94): work started beside a slower step (safety during the fact check, cover text during the video), picked up by key
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
     persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export
@@ -153,10 +155,11 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 
 ## Key domain rules
 
-- **Research (S40.1)** reads only the user's own channel (their normal: the median of their last `research.lastN` Shorts) and their genre; it never searches YouTube, reads other channels or collects outliers. Older runs keep `run.outliers` for display. The web research brief comes in S40.2 (`backlog/E40-web-research-stories.md`).
+- **Research (S40.1)** reads only the user's own channel (their normal: the median of their last `research.lastN` Shorts) and their genre; it never searches YouTube, reads other channels or collects outliers. Older runs keep `run.outliers` for display.
+- **Web research brief (S40.2)**: the research step's one web call (`prompts/research.md`, ≤ `research.web.maxSearches` in features.yml) becomes `run.research`, cleaned in `lib/brief.ts` (every fact keeps an https source; social and video sites never count; sources ranked by tier; dated facts marked; < 3 facts = low confidence, the script stays general). No topic asked → trend mode picks one from fresh news in the genre. Strategy, hooks (the brief's angles) and the fact check read it through `briefOf()`; a run without one works as before.
 - **Genre**: worked out from the user's own channel (`agents/genre.ts`: profile + their own Short titles, or the profile alone, cached per user in `data/genre.json`, rebuilt when the profile changes or weekly, not on every new upload); saved on the run as `run.genre`.
 - **Script**: length from `script.targetSeconds` (10–170 s, picked in the dashboard): `scriptShape()` derives words (± 10% of seconds × `wordsPerSecond[language]`: English 2.6, Hinglish 3.2), lines (seconds/5 to seconds/3.5, at least 3) and the twist line (~60% in); 55 s = 11–16 lines, 129–157 words. Language from `language` (english, or hinglish in Roman script); the script step pins both on the run (`run.settings`) so later steps and edits match. Line 0 is the hook (claim + a question the Short answers). Strategy sets a `takeaway` (one complete idea); the script resolves the opening problem and its last line states that takeaway as a complete sentence ending with a full stop (checked in code; the plan ends on the `Takeaway` scene). No loop ending, cliffhanger or call to action. One line = one scene. Never claim more than the sources support.
-- **Fact check**: web search for every claim. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
+- **Fact check**: every claim checked: against the research brief's facts and sources first (S40.2), on the web for the rest. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
 - **Lessons** are mandatory constraints for strategy and script prompts.
 - **Hit** ≥ 3×, **flop** ≤ 0.5× of my median at day 3 (`analytics.*`). Hit → 3 remix hooks + content-map entry `remix`. Flop → exactly one specific, testable lesson.
 - **Episode IDs** are `e01`, `e02`, … and never reused. Slugs are kebab-case, 2–3 words.

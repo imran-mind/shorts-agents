@@ -62,6 +62,24 @@ export interface Connections {
   sarvamVoice: boolean;
 }
 
+/** S40.2: the web research brief, cleaned in code (sources https only, ranked by tier 1 official … 4 blog). */
+export interface ResearchBriefView {
+  mode: "topic" | "trend";
+  topic: string;
+  whyNow: string;
+  summary: string;
+  facts: { id: string; text: string; sourceIds: string[]; date: string; kind: "fact" | "number" | "news" | "expert" | "example"; dated: boolean }[];
+  sources: { id: string; url: string; title: string; publisher: string; date: string; tier: number }[];
+  timeline: { when: string; what: string }[];
+  angles: { id: string; title: string; hook: string; why: string }[];
+  myths: { myth: string; truth: string; sourceIds: string[] }[];
+  openQuestions: string[];
+  confidence: "high" | "medium" | "low";
+  fresh: boolean;
+  dropped: { facts: number; sources: number };
+  at: string;
+}
+
 export interface Approval {
   episode: string;
   version: number;
@@ -88,6 +106,8 @@ export interface RunView {
   requestedTopic?: string;
   /** S40.1: the creator's genre (research). Older runs also have `outliers` (other channels' Shorts, no longer searched). */
   genre?: string;
+  /** S40.2: the web research brief the topic and fact check are built from (none on older runs or when it failed). */
+  research?: ResearchBriefView;
   outliers?: { id: string; url?: string; title: string; channel?: string; views?: number; multiple?: number }[];
   offTopic?: unknown[];
   hooks?: { hook: string; type: string }[];

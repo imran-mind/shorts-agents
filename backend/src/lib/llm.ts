@@ -13,6 +13,7 @@ import { callGemini } from "./gemini.ts";
 import { features, pick, type WriterProvider } from "./features.ts";
 import type { Config, Provider } from "./schemas.ts";
 import { cfg } from "./store.ts";
+import { noteLlm } from "./timings.ts";
 
 export type SpawnClaude = (
   command: string,
@@ -29,6 +30,10 @@ export interface Usage {
   model?: string;
   /** E23: another AI answered because the chosen one failed. */
   fallback?: boolean;
+  /** S41.1: tokens read (cached ones included), written, and read from the prompt cache. */
+  tokensIn?: number;
+  tokensOut?: number;
+  cachedTokens?: number;
 }
 
 /** A failed call can still cost money, so the error carries its usage. */
@@ -212,11 +217,13 @@ async function askWith<T>(
   for (let attempt = 0; ; attempt++) {
     try {
       const r = provider === "claude" ? await askClaude(model, prompt, schema, jsonSchema, env, opts) : await askApi(provider, prompt, schema, jsonSchema, model, env, opts);
+      noteLlm(opts.label, { ...r.usage, provider, model }); // S41.1
       return { data: r.data, usage: { ...r.usage, usd: r.usage.usd + spent.usd, ms: r.usage.ms + spent.ms, model } };
     } catch (e) {
       if (!(e instanceof ClaudeError)) throw e;
       // #22: every failed attempt (a retry or a fallback follows, or the step fails).
       trackEvent("LlmCall", { provider, model, label: opts.label, durationMs: e.usage.ms, costUsd: e.usage.usd, ok: false, fallback: false });
+      noteLlm(opts.label, { ...e.usage, provider, model }, false);
       spent.usd += e.usage.usd;
       spent.ms += e.usage.ms;
       const wait = retryWaits[attempt];
@@ -293,9 +300,11 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   try {
     const { reply, usage } = await runClaude(args, prompt, opts.cwd, opts.spawn, opts.label, opts.env);
     trackEvent("LlmCall", { provider: "claude", model, label: opts.label, durationMs: usage.ms, costUsd: usage.usd, ok: true, fallback: false });
+    noteLlm(opts.label, { ...usage, model }); // S41.1
     return { text: reply.result ?? "", usage: { ...usage, model } };
   } catch (e) {
     if (e instanceof ClaudeError) trackEvent("LlmCall", { provider: "claude", model, label: opts.label, durationMs: e.usage.ms, costUsd: e.usage.usd, ok: false, fallback: false });
+    if (e instanceof ClaudeError) noteLlm(opts.label, { ...e.usage, model }, false);
     throw e;
   }
 }
@@ -330,6 +339,11 @@ Your last answer didn't match the JSON schema (${problem}). Answer again, exactl
     }
     usage.usd += r.usd;
     usage.ms += r.ms;
+    if (r.tokensIn !== undefined) {
+      usage.tokensIn = (usage.tokensIn ?? 0) + r.tokensIn;
+      usage.tokensOut = (usage.tokensOut ?? 0) + (r.tokensOut ?? 0);
+      usage.cachedTokens = (usage.cachedTokens ?? 0) + (r.cachedTokens ?? 0);
+    }
     const parsed = schema.safeParse(r.value);
     if (parsed.success) return { data: parsed.data, usage };
     problem = r.value === undefined ? "not JSON" : z.prettifyError(parsed.error).slice(0, 400);
@@ -352,8 +366,16 @@ const replySchema = z.looseObject({
   structured_output: z.unknown().optional(),
   total_cost_usd: z.number().default(0),
   duration_ms: z.number().optional(),
+  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional(), cache_read_input_tokens: z.number().optional(), cache_creation_input_tokens: z.number().optional() }).optional(),
 });
 type Reply = z.infer<typeof replySchema>;
+
+/** S41.1: Claude's token counts (input counts the cached and cache-written tokens too). */
+export function claudeTokens(u: Reply["usage"]): Pick<Usage, "tokensIn" | "tokensOut" | "cachedTokens"> {
+  if (!u || u.input_tokens === undefined) return {};
+  const cached = u.cache_read_input_tokens ?? 0;
+  return { tokensIn: u.input_tokens + cached + (u.cache_creation_input_tokens ?? 0), tokensOut: u.output_tokens ?? 0, cachedTokens: cached };
+}
 
 /** The result event: the last line of stream-json, or (older output) one JSON object or an array ending in it. */
 export function parseReply(stdout: string): Reply | null {
@@ -521,7 +543,7 @@ function runClaude(
         const message = explain(err.trim() || out, `Claude exited with code ${code} and no valid JSON result`);
         return reject(new ClaudeError(message, { usd: 0, ms: elapsed() }));
       }
-      const usage = { usd: reply.total_cost_usd, ms: reply.duration_ms ?? elapsed() };
+      const usage = { usd: reply.total_cost_usd, ms: reply.duration_ms ?? elapsed(), ...claudeTokens(reply.usage) };
       debugCost(args, usage);
       if (reply.is_error) {
         const message = explain(reply.result || reply.subtype || err, "Claude reported an error");

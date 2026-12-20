@@ -2,6 +2,7 @@
 // videos (in code), classifies it for sensitive advice, distressing content and clickbait (one cheap AI call),
 // records what AI the video uses and whether YouTube's altered/synthetic disclosure applies, and saves the verdict
 // with its reasons and fixes (run.safety). Guidance only: it never blocks the video.
+import type { z } from "zod";
 import { hasClone } from "../lib/clonescripts.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
@@ -9,6 +10,7 @@ import { classificationSchema, scriptSchema, type Config, type RunData } from ".
 import { shown } from "../lib/scriptCheck.ts";
 import { disclosureFor, safetyOf, similarityTo, type AiUse, type PastVideo } from "../lib/safety.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
+import { earlyKey, startEarly, takeEarly } from "../lib/early.ts";
 
 /** The creator's other videos that have a script, oldest first. */
 export function pastVideos(runs: readonly RunData[], except: string): PastVideo[] {
@@ -36,6 +38,25 @@ export interface SafetyDeps {
   ask: typeof ask;
 }
 
+/** The classification prompt for a script (the early call and the step must ask exactly the same). */
+const classifyPrompt = (title: string, lines: readonly string[]) => prompt("safety", { title, script: lines.map((l, i) => `${i}: ${shown(l)}`).join("\n") });
+
+/**
+ * S41.2: starts the classification call now, beside the fact check (both only read the script). The step uses it
+ * when the fact check left the words as they were; a rewritten script is classified again.
+ */
+export function startEarlySafety(state: Run, deps: SafetyDeps = { store: defaultStore, ask }): void {
+  const parsed = scriptSchema.safeParse(state.script);
+  if (!parsed.success) return;
+  const text = classifyPrompt(parsed.data.title, parsed.data.lines);
+  const model = deps.store.cfg().models.text;
+  startEarly(state.date, "safety check", "safety", earlyKey({ text, model }), async (addCost) => {
+    const { data, usage } = await deps.ask(text, classificationSchema, { model, label: "checking monetization safety (beside the fact check)" });
+    addCost(usage.usd, usage.ms, usage);
+    return data;
+  });
+}
+
 export async function run(state: Run, deps: SafetyDeps = { store: defaultStore, ask }): Promise<void> {
   const cfg = deps.store.cfg();
   const parsed = scriptSchema.safeParse(state.script);
@@ -44,12 +65,14 @@ export async function run(state: Run, deps: SafetyDeps = { store: defaultStore, 
   const past = pastVideos(deps.store.allRuns().map((id) => deps.store.runState(id)), state.date);
   const similarity = similarityTo({ title: script.title, lines: script.lines, hookType: (state.script as { hookType?: string }).hookType }, past);
 
-  const { data: classification, usage } = await deps.ask(
-    prompt("safety", { title: script.title, script: script.lines.map((l, i) => `${i}: ${shown(l)}`).join("\n") }),
-    classificationSchema,
-    { model: cfg.models.text, label: "checking monetization safety" },
-  );
-  state.addCost(usage.usd, usage.ms, "safety", usage);
+  const text = classifyPrompt(script.title, script.lines);
+  const early = await takeEarly<z.infer<typeof classificationSchema>>(state, "safety check", earlyKey({ text, model: cfg.models.text }), "safety");
+  let classification = early;
+  if (!classification) {
+    const { data, usage } = await deps.ask(text, classificationSchema, { model: cfg.models.text, label: "checking monetization safety" });
+    state.addCost(usage.usd, usage.ms, "safety", usage);
+    classification = data;
+  }
 
   const ai = aiUseOf(cfg);
   const disclosure = disclosureFor(ai);

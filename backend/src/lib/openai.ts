@@ -1,6 +1,7 @@
 // E16: the text steps on OpenAI, for a user who picks it. One Responses API call with plain fetch (no SDK): the reply
 // must match the step's JSON schema (re-checked with Zod, one retry), web search when the step asks for it, and the
 // cost worked out from the token counts. The OPENAI_API_KEY comes from the user's own keys (Set up).
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { live } from "./live.ts";
 import { features, tokenPrice, webSearchUsd, type Features } from "./features.ts";
@@ -12,6 +13,7 @@ export const OPENAI_URL = "https://api.openai.com/v1/responses";
 export interface OpenAIUsage {
   input_tokens?: number;
   output_tokens?: number;
+  input_tokens_details?: { cached_tokens?: number };
 }
 
 /** The cost of one reply: tokens × the model's price (features.yml), plus web searches. */
@@ -37,8 +39,14 @@ const responseSchema = z.looseObject({
   error: z.looseObject({ message: z.string().optional() }).nullable().optional(),
   incomplete_details: z.looseObject({ reason: z.string().optional() }).nullable().optional(),
   output: z.array(z.looseObject({ type: z.string(), content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).optional() })).default([]),
-  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional(),
+  usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional(), input_tokens_details: z.looseObject({ cached_tokens: z.number().optional() }).optional() }).optional(),
 });
+
+/**
+ * S41.2: OpenAI caches a prompt's repeated start (1,024 tokens or more) by itself; this key sends the calls of one
+ * kind (same model and instructions) to the same cache, so more of them hit it. Holds no user data: a hash only.
+ */
+export const promptCacheKey = (model: string, system: string): string => `shorts-${createHash("sha256").update(`${model}\n${system}`).digest("hex").slice(0, 16)}`;
 
 /** The request body: instructions, the prompt, JSON output with the step's schema, web search if asked. */
 export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): Record<string, unknown> {
@@ -48,12 +56,13 @@ export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): R
     input: call.prompt,
     text: { format: { type: "json_schema", name: "answer", schema: call.jsonSchema, strict: false } },
     ...(call.web ? { tools: [{ type: "web_search" }] } : {}),
+    prompt_cache_key: promptCacheKey(call.model, call.system),
     store: false,
   };
 }
 
 /** One call: the parsed JSON (or undefined when the text isn't JSON), the raw text, cost and time. */
-export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number }> {
+export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; text: string; usd: number; ms: number; tokensIn?: number; tokensOut?: number; cachedTokens?: number }> {
   const started = Date.now();
   live(`▸ OpenAI (${call.model}): ${call.label}…`);
   const res = await (call.fetch ?? fetch)(OPENAI_URL, {
@@ -75,7 +84,8 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
   }
   for (let i = 0; i < searches; i++) live("🔎 web search");
   const text = body.output.flatMap((o) => (o.type === "message" ? (o.content ?? []) : [])).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("");
-  live(`✓ OpenAI done in ${(ms / 1000).toFixed(1)} s · $${usd.toFixed(2)}${searches ? ` · ${searches} web search${searches === 1 ? "" : "es"}` : ""}`);
+  const cached = body.usage?.input_tokens_details?.cached_tokens ?? 0;
+  live(`✓ OpenAI done in ${(ms / 1000).toFixed(1)} s · $${usd.toFixed(2)}${searches ? ` · ${searches} web search${searches === 1 ? "" : "es"}` : ""}${cached ? ` · ${cached} tokens from cache` : ""}`);
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -83,5 +93,7 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
     value = undefined;
   }
   if (body.status === "incomplete") value = undefined;
-  return { value, text, usd, ms };
+  const u = body.usage;
+  const tokens = u?.input_tokens !== undefined ? { tokensIn: u.input_tokens, tokensOut: u.output_tokens ?? 0, cachedTokens: u.input_tokens_details?.cached_tokens ?? 0 } : {};
+  return { value, text, usd, ms, ...tokens };
 }

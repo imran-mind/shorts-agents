@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 // @ts-expect-error: plain .mjs script without types
-import { episode, isTempError, retryOnTempError } from "../video/scripts/remotion.mjs";
+import { bundleKey, concurrencyOf, episode, isTempError, retryOnTempError } from "../video/scripts/remotion.mjs";
 import { grid, sheetFrames, sheetSize } from "../video/src/sheetLayout.ts";
 
 test("contact sheet: n evenly spaced frames, a near-square grid", () => {
@@ -40,4 +43,31 @@ test("cover frame: the middle of the chosen line, inside the video", async () =>
   assert.equal(coverFrame(timing, 1, 1000), 120);
   assert.equal(coverFrame(timing, 1, 100), 99);
   assert.throws(() => coverFrame(timing, 4, 100), /Line 4 doesn't exist/);
+});
+
+test("S41.2: render concurrency is every CPU, or RENDER_CONCURRENCY (a number or a percentage), never above the CPUs", () => {
+  assert.equal(concurrencyOf({}, 4), 4);
+  assert.equal(concurrencyOf({ RENDER_CONCURRENCY: "2" }, 4), 2);
+  assert.equal(concurrencyOf({ RENDER_CONCURRENCY: "50%" }, 8), 4);
+  assert.equal(concurrencyOf({ RENDER_CONCURRENCY: "16" }, 4), 4);
+  assert.equal(concurrencyOf({ RENDER_CONCURRENCY: "0" }, 4), 4);
+  assert.equal(concurrencyOf({ RENDER_CONCURRENCY: "1%" }, 4), 1);
+});
+
+test("S41.2: the warm bundle's key changes with the episode's data and assets, and only then", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "bundle-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const video = join(root, "video");
+  mkdirSync(join(video, "src", "plans"), { recursive: true });
+  mkdirSync(join(video, "public", "voice"), { recursive: true });
+  writeFileSync(join(video, "package.json"), "{}");
+  writeFileSync(join(video, "src", "plans", "e01.json"), '{"scenes":[]}');
+  writeFileSync(join(video, "public", "voice", "e01.wav"), "RIFF");
+  const a = bundleKey(video);
+  assert.equal(bundleKey(video), a);
+  writeFileSync(join(video, "src", "plans", "e01.json"), '{"scenes":[1]}'); // a frame-check fix
+  const b = bundleKey(video);
+  assert.notEqual(b, a);
+  writeFileSync(join(video, "public", "voice", "e01.wav"), "RIFF-new-voice");
+  assert.notEqual(bundleKey(video), b);
 });

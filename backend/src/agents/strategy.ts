@@ -1,7 +1,9 @@
 // Strategy agent: picks today's topic from the content map (or invents one) and marks it "today".
+import { briefText } from "../lib/brief.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import {
+  researchBriefSavedSchema,
   strategySchema,
   type ChannelStats,
   type ContentMap,
@@ -121,6 +123,21 @@ export function requestLine(topic: unknown): string {
     : "";
 }
 
+/** S40.2: the run's research brief (null for older runs and when the web research failed). */
+export const briefOf = (state: object) => {
+  const parsed = researchBriefSavedSchema.safeParse((state as { research?: unknown }).research);
+  return parsed.success ? parsed.data : null;
+};
+
+/** S40.2: the brief as the strategy prompt's {{research}} block. */
+export function researchLine(brief: ReturnType<typeof briefOf>, trendTopic: string | undefined): string {
+  if (!brief) return "(no web research for this run: use what you know, and claim nothing you are unsure of)";
+  return [
+    trendTopic ? `The research picked today's topic from fresh news in our genre: "${trendTopic}". Use exactly this topic.` : "",
+    briefText(brief),
+  ].filter(Boolean).join("\n");
+}
+
 export interface StrategyDeps {
   store: Pick<Store, "cfg" | "channelStats" | "contentMap" | "lessons" | "today">;
   ask: typeof ask;
@@ -132,7 +149,12 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
   if (seeded > 0) state.note(`strategy: added ${seeded} of my Shorts to the content map as made`);
 
   const map = store.contentMap.get();
+  const brief = briefOf(state);
+  const asked = typeof state.requestedTopic === "string" && state.requestedTopic.trim() ? state.requestedTopic : undefined;
+  // S40.2: with no topic asked for, the research's trend pick is the topic.
+  const trendTopic = !asked && brief?.mode === "trend" ? brief.topic : undefined;
   const vars = {
+    research: researchLine(brief, trendTopic),
     performance: performanceSummary(store.channelStats.get()),
     lessons: lessonLines(store.lessons.get()),
     proven: provenLines(map),
@@ -148,9 +170,9 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
       label: retry ? "picking the topic again" : "picking the topic and angle",
     });
     state.addCost(usage.usd, usage.ms, "strategy", usage);
-    const requested = typeof state.requestedTopic === "string" ? state.requestedTopic : undefined;
+    const requested = asked ?? trendTopic;
     if (requested) {
-      // The owner named the topic: keep their words; the model only chooses the angle and twist.
+      // The owner named the topic (or the research picked it): keep its words; the model only chooses the angle and twist.
       choice = { ...data, topic: requested, fromMap: map.some((t) => (t.status === "proven" || t.status === "remix") && sameTopic(t.topic, requested)) };
       break;
     }

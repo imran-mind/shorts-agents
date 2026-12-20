@@ -3,7 +3,7 @@
 // (Remotion's bundled ffmpeg has no select/tile filters, so the tiling happens in Remotion itself.)
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { episode, remotion, retryOnTempError, VIDEO } from "./remotion.mjs";
+import { episode, remotion, retryOnTempError, source, VIDEO } from "./remotion.mjs";
 
 const [id, nArg] = process.argv.slice(2);
 try {
@@ -13,8 +13,9 @@ try {
   mkdirSync(review, { recursive: true });
   const sheet = join(review, `${id}.jpg`);
   const started = Date.now();
+  const from = await source(); // S41.2: the warm bundle the render reuses
   await retryOnTempError(() =>
-    remotion(["still", `${id}-sheet`, sheet, `--props=${JSON.stringify({ n })}`, "--image-format=jpeg", "--jpeg-quality=85", "--log=error"]),
+    remotion(["still", ...from, `${id}-sheet`, sheet, `--props=${JSON.stringify({ n })}`, "--image-format=jpeg", "--jpeg-quality=85", "--log=error"]),
   );
   console.log(JSON.stringify({ sheet, tiles: n, seconds: Math.round((Date.now() - started) / 1000) }));
 } catch (e) {

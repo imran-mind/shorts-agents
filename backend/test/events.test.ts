@@ -77,6 +77,6 @@ test("pipeline events: a stage's cost and AI, the breakdown, and Completed only 
   assert.equal(completedEvent(run), false); // once
   await flushEvents();
   const types = (JSON.parse(sent[0]!) as { eventType: string; durationMs?: number }[]).map((e) => e.eventType);
-  assert.deepEqual(types, ["VideoStageCompleted", "VideoGenerationFailed", "VideoGenerationCompleted", "VideoCostRecorded"]);
+  assert.deepEqual(types, ["VideoStageCompleted", "VideoGenerationFailed", "VideoGenerationCompleted", "VideoCostRecorded", "StepTimed"]);
   setEventSink({});
 });

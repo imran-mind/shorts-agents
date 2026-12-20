@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { run, type ResearchDeps } from "../src/agents/research.ts";
-import { genreSchema } from "../src/lib/schemas.ts";
+import { genreSchema, researchBriefSchema } from "../src/lib/schemas.ts";
 import type { ask } from "../src/lib/llm.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
 import type { Video } from "../src/lib/youtube.ts";
@@ -25,7 +25,26 @@ const GENRE = {
   searches: ["phone battery explained", "phone heat", "how chips work", "phone camera explained"],
 };
 
-function setup(t: TestContext, { key = true } = {}) {
+/** A web research brief the fake AI returns: one social source and one unsourced fact for the code to drop. */
+const BRIEF = {
+  topic: "Phones run hot when charging fast", whyNow: "A new charging standard shipped in 2026-10.", summary: "Fast charging heats batteries.",
+  facts: [
+    { id: "F1", text: "Lithium-ion cells age faster above 35 °C.", sourceIds: ["S1"], date: "2025-05", kind: "fact" },
+    { id: "F2", text: "Qi2 2.2 allows 25 W wireless charging.", sourceIds: ["S2"], date: "2026-10", kind: "news" },
+    { id: "F3", text: "A phone left in a car can pass 50 °C.", sourceIds: ["S3"], date: "", kind: "example" },
+    { id: "F4", text: "Made up number.", sourceIds: [], date: "", kind: "number" },
+  ],
+  sources: [
+    { id: "S1", url: "https://batteryuniversity.com/article/bu-410", title: "Charging at high temperatures", publisher: "Battery University", date: "2025-05", tier: 3 },
+    { id: "S2", url: "https://www.wirelesspowerconsortium.com/qi2", title: "Qi2", publisher: "WPC", date: "2026-10", tier: 1 },
+    { id: "S3", url: "https://www.nist.gov/heat", title: "Heat", publisher: "NIST", date: "", tier: 2 },
+    { id: "S4", url: "https://www.youtube.com/shorts/abc", title: "a Short", publisher: "YouTube", date: "", tier: 3 },
+  ],
+  timeline: [], angles: [{ id: "A1", title: "Myth buster", hook: "Your charger isn't the problem. Heat is?", why: "everyone charges" }],
+  myths: [], openQuestions: [], confidence: "high",
+};
+
+function setup(t: TestContext, { key = true, brief = "ok" as "ok" | "fail" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "shorts-research-step-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const store = createStore(root, () => new Date(2026, 10, 28, 9));
@@ -34,8 +53,14 @@ function setup(t: TestContext, { key = true } = {}) {
   const scanned: string[] = [];
   const handles: string[] = [];
   const genreCalls: string[] = [];
-  const other: string[] = []; // any AI call but the genre
-  const fakeAsk = (async (text: string, schema: { parse(v: unknown): unknown }) => {
+  const other: string[] = []; // any AI call but the genre and the web brief
+  const briefCalls: { text: string; tools?: string[] }[] = [];
+  const fakeAsk = (async (text: string, schema: { parse(v: unknown): unknown }, opts?: { tools?: string[] }) => {
+    if (schema === researchBriefSchema) {
+      briefCalls.push({ text, tools: opts?.tools });
+      if (brief === "fail") throw new Error("overloaded");
+      return { data: schema.parse(BRIEF), usage: { usd: 0.05, ms: 900 } };
+    }
     if (schema !== genreSchema) {
       other.push(text);
       throw new Error("research made an AI call other than the genre");
@@ -58,7 +83,7 @@ function setup(t: TestContext, { key = true } = {}) {
     uploadsPlaylist: async () => { throw new Error("another channel looked up"); },
   };
   const deps: ResearchDeps = { store: { ...store, cfg: () => config }, yt, ask: fakeAsk, now: () => new Date(2026, 10, 28, 9) };
-  return { deps, store, scanned, handles, genreCalls, other };
+  return { deps, store, scanned, handles, genreCalls, other, briefCalls };
 }
 
 test("research reads only my own channel: no search, no other channels, no outliers", async (t) => {
@@ -70,8 +95,40 @@ test("research reads only my own channel: no search, no other channels, no outli
   assert.equal(state.outliers, undefined);
   assert.equal(state.genre, "Phone tech explainers");
   assert.equal(s.store.channelStats.get()?.median, 200);
-  assert.match(state.log.at(-1) ?? "", /genre Phone tech explainers; my normal 200 views; no other channels searched/);
-  assert.deepEqual([state.costUsd, state.costs[0]?.step], [0.01, "research"]);
+  assert.ok(state.log.some((l) => /genre Phone tech explainers; my normal 200 views; no other channels searched/.test(l)));
+  assert.deepEqual([Math.round(state.costUsd * 100) / 100, state.costs[0]?.step], [0.06, "research"]);
+});
+
+test("S40.2: one web research call; no topic = trend mode, the brief cleaned in code", async (t) => {
+  const s = setup(t);
+  const state = s.store.runState("2026-11-28");
+  await run(state, s.deps);
+  assert.equal(s.briefCalls.length, 1);
+  assert.deepEqual(s.briefCalls[0]?.tools, ["WebSearch", "WebFetch"]);
+  assert.match(s.briefCalls[0]?.text ?? "", /trend mode/);
+  assert.match(s.briefCalls[0]?.text ?? "", /at most 6 times/);
+  const b = state.research as { mode: string; topic: string; facts: { id: string; dated: boolean }[]; sources: { id: string; tier: number }[]; confidence: string; fresh: boolean };
+  assert.equal(b.mode, "trend");
+  assert.deepEqual(b.facts.map((f) => [f.id, f.dated]), [["F1", true], ["F2", false], ["F3", false]]); // F4 has no source; F1 is over a year old
+  assert.deepEqual(b.sources.map((x) => [x.id, x.tier]), [["S2", 1], ["S3", 1], ["S1", 3]]); // the Short is dropped; nist.gov is official
+  assert.equal(b.fresh, false);
+  assert.match(state.log.at(-1) ?? "", /picked "Phones run hot when charging fast".*3 sourced facts from 3 sources, confidence high; 1 dated fact.*dropped 1 unsourced fact/);
+});
+
+test("S40.2: an asked topic is researched in its own words; a failed call leaves no brief and the run goes on", async (t) => {
+  const s = setup(t);
+  const state = s.store.runState("2026-11-28");
+  state.requestedTopic = "Why phones get hot";
+  await run(state, s.deps);
+  assert.match(s.briefCalls[0]?.text ?? "", /The topic: "Why phones get hot"\. Research exactly this topic/);
+  assert.deepEqual([(state.research as { topic: string }).topic, (state.research as { mode: string }).mode, (state.research as { whyNow: string }).whyNow], ["Why phones get hot", "topic", ""]);
+
+  const f = setup(t, { brief: "fail" });
+  const failed = f.store.runState("2026-11-28");
+  await run(failed, f.deps);
+  assert.equal(failed.research, undefined);
+  assert.equal(failed.genre, "Phone tech explainers");
+  assert.match(failed.log.at(-1) ?? "", /web research failed \(overloaded\)/);
 });
 
 test("without a YouTube key: no YouTube calls, the genre comes from the profile", async (t) => {
