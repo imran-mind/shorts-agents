@@ -35,7 +35,8 @@ import { ask, claudeLoginHere } from "./lib/llm.ts";
 import { createAuth, login } from "./lib/oauth.ts";
 import { checkKeys, keyReport } from "./lib/keycheck.ts";
 import { jobQuota, quotaExceeded } from "./lib/quota.ts";
-import { snapshotFor, templateProblem, templates } from "./lib/templates.ts";
+import { FACELESS } from "./lib/looks.ts";
+import { findTemplate, snapshotFor, templateProblem, templates } from "./lib/templates.ts";
 import { quotaCommand } from "./quotacmd.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
@@ -112,6 +113,7 @@ const deps: PipelineDeps = {
   // S41.2: the title/caption/tags are written beside the video (S41.3: the safety check is its own step beside the
   // fact check now, lib/nodes.ts).
   early: (run, step) => {
+    if (step === "factcheck" && !run.done.includes("video")) video.startEarlyVoice(run); // S43.5
     if (step === "video" && !run.done.includes("cover")) cover.startEarlyMeta(run);
   },
   // Failures go to Telegram when it's set up; otherwise they're only in the run log.
@@ -687,6 +689,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         env: process.env,
         provider: llm.provider,
         voice: { engine: video.engine, clones },
+        faceless: findTemplate(store.cfg().template.id)?.visual.style === FACELESS,
         youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() },
       });
       console.log(keyReport(checks));

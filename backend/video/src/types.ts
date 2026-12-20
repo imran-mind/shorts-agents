@@ -1,9 +1,9 @@
 // The data an episode is rendered from: script (scripts/<id>.json), word timing (timing/) and scene plan (plans/).
 import type { CaptionStyleId, EditStyleId } from "../../src/lib/editing.ts";
 import type { LayoutId } from "../../src/lib/layouts.ts";
-import type { ScenePlan } from "../../src/lib/scenes.ts";
+import type { FacelessPlan, ScenePlan } from "../../src/lib/scenes.ts";
 
-export type { SceneEntry, ScenePlan, SceneName } from "../../src/lib/scenes.ts";
+export type { FacelessPlan, SceneEntry, ScenePlan, SceneName } from "../../src/lib/scenes.ts";
 
 export type TimedWord = {
   /** What the voice said. */
@@ -42,5 +42,5 @@ export type EpisodeProps = {
   id: string;
   script: ScriptEntry;
   timing: Timing;
-  plan: ScenePlan | null;
+  plan: ScenePlan | FacelessPlan | null;
 };

@@ -22,9 +22,9 @@ umask 022
 
 # State on the VM's disk, owned by the app's user (node, uid 1000).
 S=/opt/shorts/state
-mkdir -p $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/caddy-data $S/caddy-config
+mkdir -p $S/data $S/video-out $S/voice $S/images $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/caddy-data $S/caddy-config
 [ -s $S/scripts.json ] || echo '{}' > $S/scripts.json
-chown -R 1000:1000 $S/data $S/video-out $S/voice $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/scripts.json
+chown -R 1000:1000 $S/data $S/video-out $S/voice $S/images $S/music $S/scripts $S/plans $S/timing $S/archive $S/claude $S/scripts.json
 
 # Free disk before pulling: every image no container uses (the running ones stay), stopped containers and the
 # build cache. Each deploy adds ~2 GB of images; deleting only week-old ones filled the disk (ENOSPC on start-up).

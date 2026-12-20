@@ -7,6 +7,8 @@ import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { scriptSchema, savedTopicSchema, type HookBank, type Lessons, type ScriptOutput } from "../lib/schemas.ts";
 import { checkScript, totalWords } from "../lib/scriptCheck.ts";
+import { voiceOf } from "../lib/overrides.ts";
+import { voiceArgs } from "../lib/video.ts";
 import { pinSettings, settingsOf } from "../lib/settings.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
@@ -37,6 +39,8 @@ export interface ScriptDeps {
   store: Pick<Store, "cfg" | "hookBank" | "lessons"> & Partial<Pick<Store, "allRuns" | "runState">>;
   ask: typeof ask;
   random?: () => number;
+  /** Where the voice keys are read (default: process.env). */
+  env?: Record<string, string | undefined>;
 }
 
 export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, ask }): Promise<void> {
@@ -48,7 +52,9 @@ export async function run(state: Run, deps: ScriptDeps = { store: defaultStore, 
 
   const hook = pickHook(store.hookBank.get(), deps.random);
   // Today's language and length are pinned on the run, so fact check, video and edits use the same ones.
-  const settings = pinSettings(state, cfg);
+  // S43.5: the script is sized for the voice that will speak it (no --engine = the free Kokoro voice).
+  const kokoro = !voiceArgs("e00", voiceOf(cfg.video, state), deps.env ?? process.env, cfg.language).args.includes("--engine");
+  const settings = pinSettings(state, cfg, kokoro);
   const { shape } = settingsOf(state, cfg);
   const vars = {
     language: settings.language,

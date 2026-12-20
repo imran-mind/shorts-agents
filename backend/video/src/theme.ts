@@ -142,6 +142,33 @@ export const THEMES: Record<string, Theme> = {
     hiBg: "#FFC93C",
     hiFg: "#10213A",
   },
+  // E43: the pictures fill the screen; only the captions, the label and the font use these.
+  ai_faceless_story: {
+    name: "ai_faceless_story",
+    bg: "#05070D",
+    pattern: "glow",
+    fg: "#FFFFFF",
+    muted: "#B8BECF",
+    accent: "#FFD60A",
+    accent2: "#00E5FF",
+    good: "#39FF9F",
+    bad: "#FF4D6D",
+    card: "#11151F",
+    cardFg: "#FFFFFF",
+    border: "#FFD60A",
+    borderWidth: 4,
+    radius: 28,
+    shadow: "0 16px 40px rgba(0, 0, 0, 0.45)",
+    glow: "none",
+    font: FONT,
+    mono: MONO,
+    progressBar: false,
+    chapters: false,
+    captionBg: "rgba(5, 7, 13, 0.6)",
+    captionFg: "#FFFFFF",
+    hiBg: "#FFD60A",
+    hiFg: "#05070D",
+  },
 };
 
 /** The theme for a configured style; unknown names fall back to box-world. */

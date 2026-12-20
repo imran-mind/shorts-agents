@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CLONE_LANGUAGE_CODES, migrateClones } from "./clonescripts.ts";
 import { CAPTION_STYLE_IDS, DEFAULT_EDIT_STYLE, EDIT_STYLE_IDS } from "./editing.ts";
 import { DEFAULT_LAYOUT, LAYOUT_IDS } from "./layouts.ts";
+import { VISUAL_STYLE_IDS } from "./looks.ts";
 import { CLONE_PROVIDERS, FISH_MODEL_IDS, isSarvamVoice, SARVAM_DEFAULT, VOICE_ENGINE_IDS } from "./voices.ts";
 
 // ---------- config.json ----------
@@ -76,6 +77,8 @@ export const configSchema = z.strictObject({
     editStyle: z.enum(EDIT_STYLE_IDS).default(DEFAULT_EDIT_STYLE),
     /** E31: the caption style; null = the editing style's own. */
     captionStyle: z.enum(CAPTION_STYLE_IDS).nullable().default(null),
+    /** E43: the look of the AI Faceless Story template's pictures. */
+    visualStyle: z.enum(VISUAL_STYLE_IDS).default("dark_tech"),
     voice: z.string(),
     kokoroVoice: z.string(),
     /** The Google voice for Hinglish videos. */

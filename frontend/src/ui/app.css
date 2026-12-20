@@ -821,3 +821,6 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .specs-table input[type=text]{width:100%}
 .specs-table .src{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:767px){.gadget-row{grid-template-columns:1fr}.specs-table .src{display:none}}
+.pics{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}
+.pics li{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:start}
+.pics img{width:72px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;border:1.5px solid var(--line)}

@@ -90,6 +90,7 @@ const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".wav": "audio/wav",
@@ -913,7 +914,7 @@ export function createDashboard(deps: ServerDeps): Server {
     const others = deps.users ? [join(deps.root, "data", "users"), resolve(deps.root, cfg.archive.root, "users")] : [];
     if (others.some((d) => insideRoots(file, [d]))) return false; // the owner's folders hold the other users' folders
     if (insideRoots(file, [c.store.dataDir, resolve(deps.root, cfg.archive.root)])) return true;
-    if (!insideRoots(file, [resolve(deps.root, cfg.video.project, "out")])) return false;
+    if (!insideRoots(file, [resolve(deps.root, cfg.video.project, "out"), resolve(deps.root, cfg.video.project, "public", "images")])) return false; // E43: its pictures
     if (!deps.users) return true;
     const ep = episodeOfFile(file);
     return !!ep && episodesOf(c).has(ep);

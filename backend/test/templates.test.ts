@@ -134,7 +134,7 @@ test("settings: category and template are checked and saved; null clears", () =>
 
 test("templatesList: what the gallery shows, the saved choice checked; run --template", () => {
   const l = templatesList({ category: "horror", id: "dark-cinematic-narration" }, f);
-  assert.equal(l.categories.find((c) => c.id === "horror")!.own, 4);
+  assert.equal(l.categories.find((c) => c.id === "horror")!.own, 5); // E43: + AI Faceless Story
   assert.deepEqual(l.selected, { category: "horror", template: "dark-cinematic-narration" });
   assert.deepEqual(templatesList({ category: "gone", id: "anime-horror" }, f).selected, { category: null, template: null });
   const t = l.templates.find((x) => x.id === "dark-cinematic-narration")!;

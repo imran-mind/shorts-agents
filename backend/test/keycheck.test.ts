@@ -140,3 +140,14 @@ test("check keys (E19): on the site's shared YouTube app — no key to test, the
   const off = byWhat(await checkKeys({ env, fetch: s.f, youtube: { connected: false, accessToken: async () => "" } }));
   assert.match(off["YouTube login"]!.text, /Press Connect YouTube \(the site's app: no keys needed\)/);
 });
+
+test("check keys (E43): fal.ai is tried with a request that makes no picture; only a user of the template is told to add it", async () => {
+  const bodies: unknown[] = [];
+  const answers = (status: number) => (async (url: string, init?: RequestInit) => (String(url).includes("fal.run") && bodies.push(init?.body), new Response("{}", { status: String(url).includes("fal.run") ? status : 200 }))) as unknown as typeof fetch;
+  const line = async (status: number, env = { FAL_KEY: "fal-secret-0123456789:abcdef" }) => byWhat(await checkKeys({ env, fetch: answers(status) }))["fal.ai images"];
+  assert.equal((await line(422))?.ok, true);
+  assert.match((await line(401))?.text ?? "", /refused this key/);
+  assert.deepEqual(bodies, ["{}", "{}"]);
+  assert.equal(byWhat(await checkKeys({ env: {}, fetch: answers(422) }))["fal.ai images"], undefined);
+  assert.equal(byWhat(await checkKeys({ env: {}, fetch: answers(422), faceless: true }))["fal.ai images"]?.ok, false);
+});

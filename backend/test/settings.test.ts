@@ -1,3 +1,4 @@
+import { snapshotFor } from "../src/lib/templates.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkScript, scriptShape } from "../src/lib/scriptCheck.ts";
@@ -110,4 +111,40 @@ test("profile sections: validated one at a time; other config keys kept", () => 
   assert.deepEqual([raw.channel, raw.handle, raw.language], ["Imran", "@imran0404", "english"]);
   applyProfile(raw, { section: "posting", values: { schedule: ["Fri 19:00", "Mon 07:30", "Mon 19:00"], timezone: "Asia/Kolkata" } });
   assert.deepEqual(raw.publish, { schedule: ["Mon 07:30", "Mon 19:00", "Fri 19:00"], timezone: "Asia/Kolkata", requireApproval: true });
+});
+
+test("E43: the look of the AI pictures is a setting with checked values", () => {
+  const ok = settingsInputSchema.safeParse({ template: "ai-faceless-story", visualStyle: "anime" });
+  assert.ok(ok.success);
+  assert.equal(settingsInputSchema.safeParse({ visualStyle: "retro" }).success, false, "only the four looks");
+  const raw: Record<string, unknown> = { video: { engine: "google" } };
+  applySettings(raw, ok.data!);
+  assert.deepEqual(raw.video, { engine: "google", visualStyle: "anime" });
+  assert.deepEqual(raw.template, { category: null, id: "ai-faceless-story" });
+});
+
+test("E43: an AI faceless story of 45 s or more has at least 12 lines; short ones and other templates keep their shape", () => {
+  const shapeAt = (seconds: number, template?: string) => {
+    const run: Record<string, unknown> = template ? { template: snapshotFor({ video: template }) } : {};
+    pinSettings(run, cfg("english", seconds));
+    const { minLines, maxLines } = settingsOf(run, cfg("english", seconds)).shape;
+    return [minLines, maxLines];
+  };
+  assert.deepEqual(shapeAt(55), [11, 16]);
+  assert.deepEqual(shapeAt(55, "ai-faceless-story"), [12, 16]);
+  assert.deepEqual(shapeAt(45, "ai-faceless-story"), [12, 13]);
+  assert.deepEqual(shapeAt(15, "ai-faceless-story"), [4, 4]);
+  assert.deepEqual(shapeAt(90, "ai-faceless-story"), [18, 26]);
+});
+
+test("S43.5: a Hinglish script for the free Kokoro voice gets fewer words, so the video keeps its length", () => {
+  const words = (language: "english" | "hinglish", kokoro: boolean) => {
+    const run: Record<string, unknown> = {};
+    pinSettings(run, cfg(language, 55), kokoro);
+    const { minWords, maxWords } = settingsOf(run, cfg(language, 55)).shape;
+    return [minWords, maxWords];
+  };
+  assert.deepEqual(words("hinglish", true), [131, 160]);
+  assert.deepEqual(words("hinglish", false), [158, 194]);
+  assert.deepEqual(words("english", true), words("english", false));
 });

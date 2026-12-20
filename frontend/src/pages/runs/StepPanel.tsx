@@ -141,6 +141,20 @@ function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: s
             <dt>Music</dt><dd>{v.music || "none"}</dd>
             <dt>Scenes</dt><dd>{(v.scenes ?? []).join(", ")}</dd>
           </dl>
+          {v.images && (
+            <>
+              <H>Pictures</H>
+              {r.images && <p className="small">{r.images.mock ? "Placeholders (MOCK_IMAGE_GEN): $0.00" : `${r.images.made} drawn by fal.ai: $${r.images.usd.toFixed(2)}`}{r.images.reused.length > 0 && ` · ${r.images.reused.length} reused a neighbour's`}</p>}
+              <ol className="pics">
+                {v.images.map((x, i) => (
+                  <li key={i}>
+                    <img src={media(x.file)} alt={`Picture ${i + 1}`} loading="lazy" />
+                    <span className="small"><b>{i + 1}</b> · line {x.from === x.to ? x.from : `${x.from}–${x.to}`}<br />{x.prompt}</span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           {v.sheet && (<><H>Contact sheet</H><a href={media(v.sheet)} target="_blank" rel="noopener noreferrer"><img className="sheet" src={media(v.sheet)} alt={`Contact sheet of ${r.episode}`} /></a></>)}
         </>
       );

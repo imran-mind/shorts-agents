@@ -6,7 +6,8 @@ import { join, relative, resolve } from "node:path";
 import { needKey, work } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { checkPlan } from "../lib/scenePlan.ts";
-import { scenePlanSchema } from "../lib/scenes.ts";
+import { checkFacelessPlan, imageViews, readFacelessPlan } from "../lib/faceless.ts";
+import { facelessPlanSchema, scenePlanSchema, type FacelessPlan } from "../lib/scenes.ts";
 import { scriptSchema } from "../lib/schemas.ts";
 import { languageRule, settingsOf } from "../lib/settings.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -49,7 +50,12 @@ export function validateEpisode(videoDir: string, id: string, lines: string[]): 
   const problems: string[] = [];
   if ((readScript(videoDir, id)?.lines ?? []).join("\n") !== lines.join("\n")) problems.push("the script's words changed");
   try {
-    const plan = scenePlanSchema.safeParse(JSON.parse(readFileSync(join(videoDir, "src", "plans", `${id}.json`), "utf8")));
+    const raw = JSON.parse(readFileSync(join(videoDir, "src", "plans", `${id}.json`), "utf8")) as unknown;
+    if (raw && typeof raw === "object" && "template" in raw) {
+      const story = facelessPlanSchema.safeParse(raw); // E43
+      return story.success ? [...problems, ...checkFacelessPlan(story.data, id, lines.length, videoDir)] : [...problems, `the plan is no longer valid: ${story.error.issues[0]?.message ?? ""}`];
+    }
+    const plan = scenePlanSchema.safeParse(raw);
     if (!plan.success) problems.push(`the plan no longer matches the scene schemas: ${plan.error.issues[0]?.message ?? ""}`);
     else problems.push(...checkPlan(plan.data, lines));
   } catch (e) {
@@ -57,6 +63,9 @@ export function validateEpisode(videoDir: string, id: string, lines: string[]): 
   }
   return problems;
 }
+
+/** What a story's pictures were drawn from. */
+const words = (p: FacelessPlan) => JSON.stringify([p.visualStyle, p.visualAnchor, p.scenes.map((s) => s.prompt)]);
 
 export interface FramecheckDeps {
   store: Pick<Store, "cfg">;
@@ -83,6 +92,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const scenesDir = join(videoDir, "src", "scenes");
   const sceneFiles = readdirSync(scenesDir).filter((f) => f.endsWith(".tsx")).map((f) => join(scenesDir, f));
   const sheetFile = join(videoDir, "out", "review", `${id}.jpg`);
+  const story = readFacelessPlan(videoDir, id); // E43: pictures instead of scenes
   const rounds: { round: number; verdict: string; reverted?: string }[] = [];
 
   if (!existsSync(sheetFile)) await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
@@ -90,7 +100,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   for (let round = 1; round <= cfg.video.maxFixRounds; round++) {
     const snap = snapshot([planFile, scriptPath(videoDir, id), ...sceneFiles]);
     const { text, usage } = await deps.work(
-      prompt("framecheck", {
+      prompt(story ? "framecheck-faceless" : "framecheck", {
         episode: id,
         round,
         max_rounds: cfg.video.maxFixRounds,
@@ -107,6 +117,9 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
 
     // Check the fix in code; revert it if it broke the plan, the words or the build.
     let problems = changed.length ? validateEpisode(videoDir, id, lines) : [];
+    const now = story && changed.length && !problems.length ? readFacelessPlan(videoDir, id) : null;
+    if (story && now === null && changed.length && !problems.length) problems = ["the plan isn't an AI faceless story any more"];
+    if (story && now && words(now) !== words(story)) problems = ["the prompts changed, but pictures aren't drawn again here"];
     if (!problems.length && changed.some((f) => f.endsWith(".tsx"))) {
       try {
         await timed("typecheck", () => deps.exec(process.execPath, [join(videoDir, "node_modules", "typescript", "bin", "tsc"), "--noEmit"], videoDir));
@@ -128,6 +141,9 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
     if (changed.length && !problems.length) await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
     if (verdict.kind !== "fixed" || problems.length) break;
   }
+
+  const final = story && readFacelessPlan(videoDir, id);
+  if (final) state.video = { ...(state.video as object), images: imageViews(final, videoDir) };
 
   // Final render.
   const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await timed("render", () => deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir)));

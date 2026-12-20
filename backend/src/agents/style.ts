@@ -1,5 +1,6 @@
 // Style agent: rotates the visual styles so analytics can compare them. Plain code, no AI.
 import type { Config, Posted } from "../lib/schemas.ts";
+import { FACELESS, mockImages } from "../lib/looks.ts";
 import { snapshotOf, styleOf } from "../lib/templates.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
@@ -17,13 +18,25 @@ export function pickStyle(styles: Config["styles"], posted: Posted): string {
 
 export interface StyleDeps {
   store: Pick<Store, "cfg" | "posted">;
+  /** Where FAL_KEY and MOCK_IMAGE_GEN are read (default: process.env). */
+  env?: Record<string, string | undefined>;
 }
 
 export async function run(state: Run, deps: StyleDeps = { store: defaultStore }): Promise<void> {
   // E23: a template that sets a scene style wins over the rotation.
   const snap = snapshotOf(state);
   const fixed = styleOf(snap);
-  if (fixed) {
+  if (fixed === FACELESS) {
+    // E43: its pictures need fal.ai (or placeholders); without either the video still gets made, in a rotating style.
+    const env = deps.env ?? process.env;
+    if (env.FAL_KEY?.trim() || mockImages(env)) {
+      state.style = FACELESS;
+      state.visualStyle = deps.store.cfg().video.visualStyle;
+      state.note(`style: ${snap!.name} (${state.visualStyle})`);
+      return;
+    }
+    state.note(`style: ${snap!.name} needs a fal.ai key (FAL_KEY), so this video uses a rotating style`);
+  } else if (fixed) {
     state.style = fixed;
     state.note(`style: ${fixed} (template ${snap!.name})`);
     return;

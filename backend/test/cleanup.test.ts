@@ -13,6 +13,7 @@ function tree(t: { after(fn: () => void): void }) {
   const roots: CleanupRoots = {
     videoOut: join(base, "video", "out"),
     voice: join(base, "video", "public", "voice"),
+    images: join(base, "video", "public", "images"),
     research: join(base, "data", "research"),
     tmp: join(base, "tmp"),
     archive: join(base, "archive"),
@@ -35,6 +36,7 @@ test("deletes what can be made again, keeps the rest", (t) => {
     put(join(roots.videoOut, "review", "e06.jpg"), 13), // sheet newer than 14 days
     put(join(roots.research, "s1.png"), 29),
     put(join(roots.voice, "e06.wav"), 90), // not archived
+    put(join(roots.images!, "e06-01.webp"), 90),
     put(join(roots.tmp, "remotion-fresh"), 0, true),
     put(join(roots.tmp, "someone-elses-folder"), 90, true),
     put(join(roots.archive, "2026", "e05-x", "e05.jpg"), 90),
@@ -45,16 +47,18 @@ test("deletes what can be made again, keeps the rest", (t) => {
     put(join(roots.videoOut, "review", "e05.jpg"), 15),
     put(join(roots.research, "old", "s0.png"), 31),
     put(join(roots.voice, "e05.wav"), 1),
+    put(join(roots.images!, "e05-01.webp"), 1),
+    put(join(roots.images!, "e05-03-2.png"), 1),
     put(join(roots.tmp, "remotion-webpack-bundle-abc"), 2, true),
   ];
   const dry = cleanup(roots, new Set(["e05"]), NOW, true);
-  assert.equal(dry.lines.length, 5);
+  assert.equal(dry.lines.length, 7);
   assert.ok(gone.every((g) => existsSync(g)), "dry run deletes nothing");
 
   const res = cleanup(roots, new Set(["e05"]), NOW);
-  assert.equal(res.lines.length, 5);
+  assert.equal(res.lines.length, 7);
   assert.ok(res.lines.some((l) => /voice of e05, which is archived/.test(l)));
-  assert.equal(res.bytes, 400); // four files of 100 bytes; the folder counts 0
+  assert.equal(res.bytes, 600); // six files of 100 bytes; the folder counts 0
   for (const g of gone) assert.equal(existsSync(g), false, g);
   for (const k of keep) assert.equal(existsSync(k), true, k);
 });

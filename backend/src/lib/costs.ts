@@ -49,7 +49,7 @@ export function costReport(runs: CostRun[], today: string): string[] {
 
 /** The line every run ends with. */
 export function runSummary(run: CostRun): string {
-  const calls = run.costs.length;
+  const calls = run.costs.filter((c) => c.step !== "images").length; // E43: pictures are fal.ai's, not Claude's
   const secs = Math.round(run.costs.reduce((s, c) => s + c.ms, 0) / 1000);
   const top = perStep([run]).slice(0, 3).map((s) => `${s.step} ${money(s.avgUsd)}`).join(", ");
   return `cost: ${money(run.costUsd)} over ${calls} Claude call${calls === 1 ? "" : "s"}, ${secs}s${top ? ` (${top})` : ""}`;

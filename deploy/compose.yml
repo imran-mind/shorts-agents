@@ -15,6 +15,7 @@ x-app: &app
     - /opt/shorts/state/data:/app/backend/data
     - /opt/shorts/state/video-out:/app/backend/video/out
     - /opt/shorts/state/voice:/app/backend/video/public/voice
+    - /opt/shorts/state/images:/app/backend/video/public/images # E43
     - /opt/shorts/state/music:/app/backend/video/public/music
     - /opt/shorts/state/scripts.json:/app/backend/video/src/scripts.json # the old shared file: split once, then left empty
     - /opt/shorts/state/scripts:/app/backend/video/src/scripts # E17: one script file per episode

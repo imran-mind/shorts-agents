@@ -13,10 +13,11 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { LAYOUT_IDS } from "./layouts.ts";
+import { FACELESS } from "./looks.ts";
 import { MOODS } from "./scenes.ts";
 
 /** The scene styles the video engine renders today (video/src/theme.ts); `rotate` = the channel's usual rotation. */
-export const RENDERED_STYLES = ["box-world", "neon", "chapters", "3d"] as const; // E38: "3d" = the gadget showcase studio
+export const RENDERED_STYLES = ["box-world", "neon", "chapters", "3d", FACELESS] as const; // E38: "3d" = the gadget showcase studio; E43: AI pictures
 /** Styles a template may name; those not rendered yet need `renders: false`. */
 export const VISUAL_STYLES = [...RENDERED_STYLES, "rotate", "whiteboard", "anime", "infographic", "documentary", "photoreal", "stock"] as const;
 

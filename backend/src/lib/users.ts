@@ -229,7 +229,7 @@ export function createUsers(deps: UsersDeps) {
       for (const n of USER_SECRET_NAMES) if (saved[n] && b && savedKeyUsable(n)) env[n] = b.open(saved[n]);
       if (features().keys.mode === "platform") {
         env.SHORTS_KEYS = "platform";
-        for (const n of providerKeyNames()) if (deps.env[n]?.trim()) env[n] = deps.env[n]!.trim();
+        for (const n of [...providerKeyNames(), "FAL_KEY"]) if (deps.env[n]?.trim()) env[n] = deps.env[n]!.trim();
       }
       // E19: no YouTube app of their own → the site's shared one (the OAuth pair together; the API key on its own).
       if (!(env.YT_CLIENT_ID && env.YT_CLIENT_SECRET) && hasSharedYouTube(deps.env)) {

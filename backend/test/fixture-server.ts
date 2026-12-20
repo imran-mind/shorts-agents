@@ -75,6 +75,9 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   writeFileSync(join(out, "e07-rag-pipeline.mp4"), Buffer.alloc(2048, 1));
   writeFileSync(join(out, "e07-cover.jpg"), PIXEL);
   writeFileSync(join(out, "review", "e07.jpg"), PIXEL);
+  const pics = join(root, "video", "public", "images"); // E43
+  mkdirSync(pics, { recursive: true });
+  writeFileSync(join(pics, "e07-01.png"), PIXEL);
   const store = createStore(root, () => new Date("2026-12-04T04:00:00Z"));
 
   const day3 = (views: number, avp: number) => [{ day: 3, at: "2026-11-30T10:00:00Z", views, averageViewPercentage: avp, likes: Math.round(views / 20), source: "analytics" as const }];
@@ -122,7 +125,8 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
     script: { slug: "rag-pipeline", title: "What Is a RAG Pipeline?", lines: ["Your [A I|AI] bot can't read your docs. Or can it?", "It looks things up first.", "and that is why your bot"], hook: "Your [tool] can't [x]. Or can it?", hookType: "Question", words: 180 },
     factcheck: { pass: true, rounds: 1, flags: [], sources: [{ url: "https://arxiv.org/abs/2005.11401", supports: "RAG combines retrieval with generation" }, { url: "javascript:alert(1)", supports: "must not become a link" }], rewrites: [] },
     style: "neon",
-    video: { episode: "e07", slug: "rag-pipeline", style: "neon", mood: "calm", music: null, duration: 58.2, scenes: ["BigText", "IconPop", "LoopEnd"], sheet: join(out, "review", "e07.jpg") },
+    video: { episode: "e07", slug: "rag-pipeline", style: "neon", mood: "calm", music: null, duration: 58.2, scenes: ["BigText", "IconPop", "LoopEnd"], sheet: join(out, "review", "e07.jpg"), images: [{ from: 0, to: 1, prompt: "A silver robot in a vast blue archive", file: join(pics, "e07-01.png") }] },
+    images: { mock: true, made: 0, usd: 0, reused: [] },
     framecheck: { rounds: [{ round: 1, verdict: "PASS" }] },
     render: { mp4: join(out, "e07-rag-pipeline.mp4"), mb: 0.1, sheet: join(out, "review", "e07.jpg") },
     meta: { title: "What Is a RAG Pipeline?", description: "Line one.\nLine two.", hashtags: ["#shorts", "#ai"], tags: ["rag"], pinnedComment: "Would you trust it?", cover: join(out, "e07-cover.jpg"), coverLine: 1 },

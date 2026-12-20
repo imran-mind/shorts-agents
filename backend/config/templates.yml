@@ -9,6 +9,7 @@
 #   script.*        → the script prompt ("Style of this template"), inside the channel's fixed rules
 #                     (one complete idea, a finished ending, no call to action: an ending can't override them).
 #   visual.style    → the scene theme: box-world | neon | chapters (the styles the video engine renders),
+#                     ai_faceless_story (E43: one AI picture per line instead of scenes; needs FAL_KEY),
 #                     or rotate (the channel's usual rotation).
 #   audio.mood      → the music folder: curious | upbeat | calm | tense (omit = the scene plan's mood).
 #   layouts / languages → shown on the card; a mismatch shows a warning and the video still renders.
@@ -94,6 +95,22 @@ templates:
     editing: { pacing: steady }
     captions: { preset: classic }
     audio: { mood: calm, musicVolume: low }
+
+  - id: ai-faceless-story
+    version: 1
+    name: AI Faceless Story
+    description: AI-illustrated vertical scenes with cinematic zoom, smooth transitions and bold captions.
+    categories: [tech, education, science, stories, horror, history, motivation, facts]
+    order: 5
+    tags: [AI illustrations, Ken Burns, Storytelling]
+    badges: [new]
+    layouts: [reel]
+    languages: [english, hinglish]
+    script: { tone: dramatic, hook: story, body: narrative, ending: callback, rules: "Every line shows one clear moment that can be painted as a picture." }
+    visual: { style: ai_faceless_story, look: "One AI picture per line, up to 12; pick the look in Video templates" }
+    editing: { pacing: steady }
+    captions: { preset: word-highlight }
+    audio: {}
 
   # ---------- Education & Explainers ----------
   - id: step-by-step-explainer

@@ -1274,7 +1274,7 @@ test("video templates (E23): category, gallery, detail, default saved; Create us
   await box.locator("#tpl-cat-search").fill("रहस्य");
   await expect(box.locator("#tpl-cat option")).toHaveCount(2);
   await box.locator("#tpl-cat").selectOption("horror");
-  await expect(box.locator("#tpl-count")).toHaveText("7 styles for Horror & Mystery");
+  await expect(box.locator("#tpl-count")).toHaveText("8 styles for Horror & Mystery");
   await expect(box.locator("#tpl-msg")).toHaveText("Saved.");
   const card = box.locator('.tcard[data-template="dark-cinematic-narration"]');
   await expect(card).toContainText("Popular");
@@ -1840,4 +1840,30 @@ test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec
   const featured = review.featured as { name: string; value: string; source: string }[];
   expect(featured.map((f) => `${f.name}: ${f.value}`)).toEqual(["Battery: 5100 mAh", "Main camera: 200 MP", "Refresh rate: 120 Hz", "Weight: 187 g", "Chip: Nova G3"]);
   expect(featured[0]!.source).toBe(src);
+});
+
+test("AI Faceless Story (E43): picked in Video templates, its look is saved at once and survives a reload", async ({ page }) => {
+  await page.goto("/dashboard/profile");
+  const box = page.locator("#vtpl");
+  await expect(box.locator("#tpl-looks")).toHaveCount(0);
+  const save = (body: object) => page.evaluate((b) => fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json", "x-shorts-dashboard": "1" }, body: JSON.stringify(b) }).then((r) => r.status), body);
+  expect(await save({ template: "ai-faceless-story" })).toBe(200);
+  await page.reload();
+  const looks = box.getByRole("group", { name: "The look of the AI pictures" });
+  await expect(looks.getByRole("button")).toHaveText(["Dark Tech", "3D Pixar", "Anime", "Comic Book"]);
+  await looks.getByRole("button", { name: "Anime" }).click();
+  await expect(box.locator("#tpl-msg")).toHaveText("Saved.");
+  await page.reload();
+  await expect(looks.getByRole("button", { name: "Anime" })).toHaveAttribute("aria-pressed", "true");
+  expect(await save({ template: null, visualStyle: "dark_tech" })).toBe(200); // back for the other tests
+});
+
+test("video generation (E43): the Video build step shows each picture, its prompt and the cost", async ({ page }) => {
+  await page.goto("/dashboard/runs");
+  await page.locator("#n-video").click();
+  const info = page.locator("#info");
+  await expect(info).toContainText("Placeholders (MOCK_IMAGE_GEN): $0.00");
+  await expect(info).toContainText("A silver robot in a vast blue archive");
+  const pic = info.getByAltText("Picture 1");
+  await expect.poll(() => pic.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 });
