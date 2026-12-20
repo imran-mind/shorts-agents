@@ -711,7 +711,7 @@ export interface AdminUsers {
   timezone: string;
   users: AdminUser[];
   /** E37: every voice and writer model in the feature config, on or off, for the override pickers. */
-  options: { audio: AdminModelOption[]; llm: AdminModelOption[] };
+  options: { audio: AdminModelOption[]; llm: AdminModelOption[]; video: AdminModelOption[] };
   /** The latest changes, newest first (at most 50). */
   audit: { at: string; by: string; user: string; field: string; from: string; to: string }[];
 }
@@ -728,6 +728,7 @@ export interface AdminUser {
   /** E37: the voice and AI model this user's new videos use, and where each comes from. */
   audio: AdminEffectiveModel;
   llm: AdminEffectiveModel;
+  video: AdminEffectiveModel;
 }
 
 // ---------- E37: per-user model overrides (issue #84) ----------
@@ -762,6 +763,7 @@ export interface AdminOverrideBody {
   userId: string;
   audio?: { provider: string; model: string } | null;
   llm?: { provider: string; model: string } | null;
+  video?: { provider: string; model: string } | null;
 }
 /** POST /api/admin/quota → 200 ApiMessage: change one user's limit (daily: null = the default), unlimited, or reset today. */
 export interface AdminQuotaBody {

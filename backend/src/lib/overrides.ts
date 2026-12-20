@@ -4,7 +4,7 @@
 // their own choice back exactly. store.cfg() returns the config with them applied (`withOverrides`), so every job,
 // scheduled or not, follows them without the agents knowing; store.rawCfg() is the user's own, for their settings.
 import type { FeatureBlockId, ModelSource } from "../api/types.ts";
-import { blockOf, features, fixedVideoChoices, fixedVoice, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
+import { blockOf, defaultModel, features, fixedVideoChoices, fixedVoice, known, pick, resolve, writerModelOf, type Features, type SavedChoices } from "./features.ts";
 
 export interface ModelOverride {
   provider: string;
@@ -16,10 +16,12 @@ export interface ModelOverride {
 export interface AdminOverrides {
   audio?: ModelOverride;
   llm?: ModelOverride;
+  /** Issue #95 follow-up: the Claude model that builds the video (the only video model in the config). */
+  video?: ModelOverride;
 }
 export type OverrideField = keyof AdminOverrides;
-export const OVERRIDE_FIELDS: readonly OverrideField[] = ["audio", "llm"];
-export const blockOfField = (field: OverrideField): FeatureBlockId => (field === "audio" ? "voice" : "writer");
+export const OVERRIDE_FIELDS: readonly OverrideField[] = ["audio", "llm", "video"];
+export const blockOfField = (field: OverrideField): FeatureBlockId => (field === "audio" ? "voice" : field === "video" ? "video" : "writer");
 
 /** An override still names a provider + model in the config (on or off: the owner may allow a turned-off one). */
 export function overrideValid(field: OverrideField, o: Pick<ModelOverride, "provider" | "model">, f: Features = features()): boolean {
@@ -45,14 +47,16 @@ export function withOverrides<C extends WithOverrides>(cfg: C, f: Features = fea
   const o = cfg.adminOverrides;
   const base = fixedVideoChoices(cfg, f); // issue #95: the video model and engine are the config's, never the user's
   const voice = fixedVoice(base.video, f); // issue #104: no voice picker = the default voice (before any override)
-  if (!o?.audio && !o?.llm) return voice === base.video ? base : { ...base, video: voice };
+  const v = o?.video && overrideValid("video", o.video, f) ? o.video : undefined;
+  if (!o?.audio && !o?.llm && !v) return voice === base.video ? base : { ...base, video: voice };
   const out = structuredClone(base);
   out.video = { ...out.video, ...voice };
-  const a = o.audio;
+  if (v) out.models = { ...out.models, video: v.model }; // the admin's video model applies after the config default
+  const a = o?.audio;
   if (a && overrideValid("audio", a, f)) {
     out.video = { ...out.video, engine: a.provider, ...(a.provider === "fish" ? { fishModel: a.model } : {}) };
   }
-  const l = o.llm;
+  const l = o?.llm;
   if (l && overrideValid("llm", l, f)) {
     out.llm = { ...out.llm, provider: l.provider } as C["llm"];
     if (l.provider === "claude") out.models = { ...out.models, text: l.model };
@@ -79,7 +83,7 @@ function ownAudio(cfg: SavedChoices): { provider: string; model: string | undefi
  * E37: the effective audio and LLM model of one user and where each comes from, for the admin page and the user's
  * locked fields. `cfg` is the user's OWN config (store.rawCfg()), with `adminOverrides`.
  */
-export function resolveUserModels(cfg: WithOverrides, f: Features = features()): { audio: EffectiveModel; llm: EffectiveModel } {
+export function resolveUserModels(cfg: WithOverrides, f: Features = features()): { audio: EffectiveModel; llm: EffectiveModel; video: EffectiveModel } {
   cfg = { ...cfg, video: fixedVoice(cfg.video, f) }; // issue #104
   const own = resolve(cfg, f);
   const defaults = { voice: pick("voice", undefined, undefined, f), writer: pick("writer", undefined, undefined, f) };
@@ -93,9 +97,16 @@ export function resolveUserModels(cfg: WithOverrides, f: Features = features()):
     return { ...ownChoice, source: chosen && !isDefault ? "user" : "default", ...(o ? { invalid: true } : {}) };
   };
   const audioOwn = ownAudio(cfg);
+  // The video model is never the user's choice: the config's default, or the admin's override.
+  const videoDefault = { provider: "claude", model: defaultModel(blockOf(f, "video"), "claude") };
+  const ov = cfg.adminOverrides?.video;
+  const video: EffectiveModel = ov && overrideValid("video", ov, f)
+    ? { provider: "claude", model: ov.model, source: "admin" }
+    : { ...videoDefault, source: "default", ...(ov ? { invalid: true } : {}) };
   return {
     audio: one("audio", { provider: own.engine, model: own.engine === "fish" ? own.fishModel : pick("voice", own.engine, undefined, f).model }, audioOwn.provider, audioOwn.model),
     llm: one("llm", own.writer, cfg.llm.provider, writerModelOf(cfg, cfg.llm.provider)),
+    video,
   };
 }
 
