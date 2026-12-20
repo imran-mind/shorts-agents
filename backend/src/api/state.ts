@@ -216,7 +216,7 @@ export function needsYou(store: Pick<Store, "cfg" | "posted" | "allRuns" | "runS
 let stepMedians: { key: string; medians: Record<string, number>; basedOn: number } | null = null;
 function recentMedians(store: Store): { medians: Record<string, number>; basedOn: number } {
   const ids = store.allRuns().slice(-20).reverse();
-  const key = ids.join("|");
+  const key = [store.dataDir, ...ids].join("|"); // per user: run ids are dates, so two users can have the same ones
   if (stepMedians?.key === key) return stepMedians;
   const rep = timingsReport(ids.map((id) => store.runState(id)), []);
   stepMedians = { key, medians: Object.fromEntries(rep.steps.map((s) => [s.step, s.medianMs])), basedOn: rep.runs.length };
