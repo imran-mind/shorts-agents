@@ -129,8 +129,10 @@ Status: todo · Phase 3 · Depends on: S41.3, E40 S40.2
 - [ ] 3 scored hooks, tighter retention pacing, optional loop ending, title + cover + first frame together, a virality score with 1–3 fixes on the draft card, compared with day-3 views.
 
 ### S41.8 Speed and quality targets
-Status: todo · Phase 3 · Depends on: S41.1
-- [ ] Targets in features.yml (total time, per step, max cost); a nightly sample run that fails on +20% time or lower quality scores; a New Relic dashboard of time, cost and scores.
+Status: partly built (2026-12-20) · Phase 3 · Depends on: S41.1
+- [x] Targets in features.yml (`performance`: `targetMinutes` 5, `maxCostUsd` 0.5); `npm run cli -- timings --check` exits 1 when the median total time or median cost of the last 20 timed runs is over its target (`lib/timings.ts` `targetMisses`); the report shows the median cost.
+- [ ] A nightly sample run that fails on +20% time or lower quality scores (needs a real run with keys; quality scores wait for S41.7).
+- [ ] A New Relic dashboard of time, cost and scores.
 
 ## 8. Test plan
 

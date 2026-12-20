@@ -26,7 +26,7 @@ import * as style from "./agents/style.ts";
 import * as transcribe from "./agents/transcribe.ts";
 import * as video from "./agents/video.ts";
 import { parseRunArgs } from "./lib/args.ts";
-import { timingsReport, timingsText } from "./lib/timings.ts";
+import { targetMisses, timingsReport, timingsText } from "./lib/timings.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
 import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
@@ -127,7 +127,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   tick                       publish approved, analytics (every 30 min)
   record --upload <id> [--lang en|hi|auto] [--name "t"] [--layout reel|desktop] [--style clean]  E32: a Recording Studio upload → a video over your own voice
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
-  timings [--last 20] [--run <id>] [--json]  S41.1: time per step and sub-step (median, p90), critical path marked
+  timings [--last 20] [--run <id>] [--json] [--check]  S41.1: time per step and sub-step (median, p90), critical path marked; S41.8: --check exits 1 when a target in features.yml is missed
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
   draft <eNN>                upload an approved episode as a private draft (no publish time)
@@ -685,6 +685,14 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       const ids = one ? [one] : store.allRuns().slice(-n).reverse();
       const rep = timingsReport(ids.map((id) => store.runState(id)), TIMING_ORDER);
       console.log(args.includes("--json") ? JSON.stringify(rep, null, 2) : timingsText(rep));
+      if (args.includes("--check")) {
+        // S41.8: hold the runs to the targets in features.yml (performance); exit 1 when one is missed (nightly check).
+        const misses = targetMisses(rep, features().performance);
+        if (misses.length) {
+          console.error(`Target missed: ${misses.join("; ")}`);
+          process.exitCode = 1;
+        } else console.log(rep.runs.length ? "All targets met." : "No timed runs to check.");
+      }
       return;
     }
     case "telegram-id": {
