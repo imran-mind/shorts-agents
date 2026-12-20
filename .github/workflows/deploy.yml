@@ -42,7 +42,7 @@ jobs:
         # Not in Git. If they can't be read, the site still deploys and the hero shows its poster.
         run: |
           gcloud storage cp "gs://${{ vars.BLOB_BUCKET }}/hero-media/hero-desktop.mp4" "gs://${{ vars.BLOB_BUCKET }}/hero-media/hero-mobile.mp4" frontend/public/hero-media/ ||
-            echo "::warning::The hero videos weren't copied; the landing page shows the poster only. Re-run deploy/setup-gcp.sh for the deploy account's access."
+            echo "::warning::The hero videos weren't copied; the landing page shows the poster only. Check the deploy account's hero-media access (deploy/setup-gcp.sh, Service accounts)."
       - name: Build and push the app image
         uses: docker/build-push-action@v6
         with:
