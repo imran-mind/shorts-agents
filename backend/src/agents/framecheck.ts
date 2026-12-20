@@ -1,6 +1,9 @@
 // Frame check: work() reviews the contact sheet and fixes the plan (or a scene); code re-validates every fix,
 // reverts a broken one, re-renders the sheet, then renders the final MP4.
 import { timed } from "../lib/timings.ts";
+import { blobFromEnv } from "../lib/blob.ts";
+import { userIdOf } from "../lib/db.ts";
+import { startEarlyUpload } from "../lib/videofiles.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { needKey, work } from "../lib/llm.ts";
@@ -149,4 +152,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await timed("render", () => deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir)));
   state.render = { mp4: render.out, mb: render.mb, sheet: sheetFile };
   state.note(`framecheck: rendered ${render.out} (${render.mb} MB in ${render.renderSeconds} s)`);
+  // S41.6: the MP4 starts uploading now, while the cover is made; approval takes it if it's still this file and version.
+  const version = ((state.approval as { version?: number } | undefined)?.version ?? 0) + 1;
+  startEarlyUpload(state, render.out, { blob: blobFromEnv(process.env), userId: userIdOf(process.env), version });
 }

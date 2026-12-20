@@ -59,7 +59,7 @@ export async function takeEarly<T>(run: Run, name: string, key: string, step: st
     return undefined;
   }
   if (entry.key !== key) {
-    run.note(`${step}: the script changed after the early ${name}; doing it again`);
+    run.note(`${step}: the early ${name} no longer matches what it was made from; doing it again`);
     return undefined;
   }
   return got.value as T;

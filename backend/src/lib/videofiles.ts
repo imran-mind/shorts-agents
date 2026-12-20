@@ -1,9 +1,10 @@
 // A run's video files and Cloud Storage (E15): upload when the video is ready, get the file back when a step needs
 // it, and delete everything one day after the video is done. Without a bucket (BLOB_BUCKET unset) files stay local.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { blobKey, isGs, type BlobStore } from "./blob.ts";
+import { earlyKey, startEarly } from "./early.ts";
 import type { RunData } from "./schemas.ts";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,7 +35,7 @@ const sheetOf = (run: RunData) => (run.video as { sheet?: string } | undefined)?
  * Uploads the run's MP4, cover and contact sheet for this version (once; a new version replaces the old objects).
  * Returns the bucket URLs, or null when there is no bucket.
  */
-export async function saveToBlob(run: RunData & { save(): void }, blob: BlobStore | null, userId: string, version: number, now: Date): Promise<RunBlob | null> {
+export async function saveToBlob(run: RunData & { save(): void }, blob: BlobStore | null, userId: string, version: number, now: Date, preMp4?: string): Promise<RunBlob | null> {
   if (!blob) return null;
   const episode = String(run.episode ?? "");
   const mp4 = render(run)?.mp4;
@@ -42,7 +43,8 @@ export async function saveToBlob(run: RunData & { save(): void }, blob: BlobStor
   const old = run.blob as RunBlob | undefined;
   if (old?.version === version) return old;
   const put = (file: string | undefined) => (file && existsSync(file) ? blob.put(file, blobKey(userId, episode, version, basename(file))) : Promise.resolve(undefined));
-  const [m, cover, sheet] = await Promise.all([put(mp4), put(meta(run)?.cover), put(sheetOf(run))]);
+  // S41.6: the MP4 may already be in the bucket (uploaded while the cover was made); the same key, so nothing to redo.
+  const [m, cover, sheet] = await Promise.all([preMp4 ?? put(mp4), put(meta(run)?.cover), put(sheetOf(run))]);
   const saved: RunBlob = { version, mp4: m!, ...(cover ? { cover } : {}), ...(sheet ? { sheet } : {}), at: now.toISOString() };
   run.blob = saved;
   run.save();
@@ -52,6 +54,28 @@ export async function saveToBlob(run: RunData & { save(): void }, blob: BlobStor
 
 async function removeBlobs(b: RunBlob, blob: BlobStore): Promise<void> {
   for (const u of [b.mp4, b.cover, b.sheet]) if (isGs(u)) await blob.remove(u);
+}
+
+/**
+ * S41.6 (E41, issue #94): the key an early upload of this MP4 is made under: the file (path, size, time), its version
+ * and owner. approval takes the early upload only when it matches; any other file or version uploads again.
+ */
+export function uploadKey(mp4: string, version: number, userId: string, episode: string): string {
+  const st = existsSync(mp4) ? statSync(mp4) : null;
+  return earlyKey({ mp4, size: st?.size ?? null, mtime: st?.mtimeMs ?? null, version, userId, episode });
+}
+
+/**
+ * S41.6: starts the MP4's upload as soon as the final render is done, so it runs while the cover is made. No bucket
+ * (or no episode) → nothing. Never throws: a failed upload is kept and approval uploads it again.
+ */
+export function startEarlyUpload(run: { date: string; episode?: unknown }, mp4: string, opts: { blob: BlobStore | null; userId: string; version: number }): void {
+  const episode = String(run.episode ?? "");
+  const blob = opts.blob;
+  if (!blob || !episode || !existsSync(mp4)) return;
+  startEarly(run.date, "upload", "approval", uploadKey(mp4, opts.version, opts.userId, episode), async () =>
+    blob.put(mp4, blobKey(opts.userId, episode, opts.version, basename(mp4))),
+  );
 }
 
 /** The local MP4 the step can read: the working copy if it's still here, else downloaded from the bucket into `tmpDir`. */

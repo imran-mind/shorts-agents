@@ -64,8 +64,10 @@ export function RunsPage({ params }: PageProps) {
   };
 
   // The status line: a running job first, then what this page just did, then how the last job ended.
+  // S41.6: about how long the video has left, from recent runs' step times.
+  const left = S?.timeLeft ? ` · about ${S.timeLeft.minutes} min left` : "";
   const status = S?.job
-    ? { text: `${S.job.cmd} is running (since ${new Date(S.job.started).toLocaleTimeString()})` }
+    ? { text: `${S.job.cmd} is running (since ${new Date(S.job.started).toLocaleTimeString()})${left}` }
     : note ?? (S?.last ? { text: `last: ${S.last.cmd} ${S.last.code === 0 ? "finished" : `stopped (exit ${S.last.code})`} at ${new Date(S.last.ended).toLocaleTimeString()}` } : null);
   const log = S?.run?.log ?? [];
   const rewriting = !!S?.run?.factcheck?.rewrites?.length;

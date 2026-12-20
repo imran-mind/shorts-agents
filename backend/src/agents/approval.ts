@@ -8,7 +8,8 @@ import { telegramFromEnv, type Button, type Telegram } from "../lib/telegram.ts"
 import { Paused } from "../pipeline.ts";
 import { blobFromEnv, type BlobStore } from "../lib/blob.ts";
 import { userIdOf } from "../lib/db.ts";
-import { saveToBlob } from "../lib/videofiles.ts";
+import { saveToBlob, uploadKey } from "../lib/videofiles.ts";
+import { takeEarly } from "../lib/early.ts";
 import { editEpisode } from "./edit.ts";
 import { relayoutEpisode } from "./relayout.ts";
 import type { LayoutId } from "../lib/layouts.ts";
@@ -136,8 +137,11 @@ export async function run(state: Run, deps: ApprovalDeps = defaultDeps): Promise
   // E15: the video goes to Cloud Storage before it's shown, so the dashboard and MongoDB have its URL.
   const blob = (deps.blob ?? (() => blobFromEnv(process.env)))();
   if (blob) {
-    await saveToBlob(state, blob, deps.userId ?? userIdOf(process.env), version, now);
-    state.note(`approval: ${id} v${version} stored in Cloud Storage`);
+    const userId = deps.userId ?? userIdOf(process.env);
+    // S41.6: the MP4 may be uploading already (started when the render finished); used only if it's this file and version.
+    const early = await takeEarly<string>(state, "upload", uploadKey(render.mp4, version, userId, id), "approval");
+    await saveToBlob(state, blob, userId, version, now, early);
+    state.note(`approval: ${id} v${version} stored in Cloud Storage${early ? " (uploaded while the cover was made)" : ""}`);
   }
   const postAt = slotLabel(nextSlot(cfg.publish.schedule, cfg.publish.timezone, now, { notBefore: cfg.publish.notBefore }), cfg.publish.timezone);
   const caption = approvalCaption(state, { version, postAt, changed });

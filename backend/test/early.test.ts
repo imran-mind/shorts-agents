@@ -40,7 +40,7 @@ test("early work for other inputs is paid for but not used; a failed one is not 
     return 1;
   });
   assert.equal(await takeEarly(run, "safety check", earlyKey({ lines: ["new"] }), "safety"), undefined);
-  assert.match(run.log.join("\n"), /script changed after the early safety check/);
+  assert.match(run.log.join("\n"), /the early safety check no longer matches what it was made from/);
   startEarly(run.date, "title and caption", "cover", "k", async () => {
     throw new ClaudeError("overloaded", { usd: 0.005, ms: 9 });
   });

@@ -104,7 +104,7 @@ Status: built (2026-12-20), owner check pending · Phase 2 · Depends on: S41.2
 - [x] A done step is made again when what it read changed (`REDO_WHEN`: the safety check, when the fact check rewrote the script; at most 2 times a run); its checkpoint keeps `inputKey`.
 - [x] `run.running: string[]` (every step running now; `current` stays the first for older readers); resume, retries (E33), costs, the daily cost cap and the quota work as before (the pipeline order is still a valid order of the graph; "redo from a step" redoes it and every step after it).
 - [x] The graph view: a Safety check node beside the fact check (same column), wires script → safety, fact check + safety + style → video; every step in `running` shows running; Your videos shows both stages ("Fact-checking… · Checking monetization safety…").
-- [ ] "About N min left" on Video generation: S41.6.
+- [x] "About N min left" on Video generation: S41.6 (built).
 
 ### S41.4 Faster voice and scene plan
 Status: built (2026-12-20), owner check with a real cloud voice pending · Phase 2 · Depends on: S41.2
@@ -121,8 +121,12 @@ Status: built 2026-12-20, owner picks · Phase 2 · Depends on: S41.2
 - [x] Cover and sheet from the render's frames: not done (the sheet is needed before the render; stills take ~1 s; an MP4 frame is a worse cover)
 
 ### S41.6 No waiting
-Status: todo · Phase 2 · Depends on: S41.3
-- [ ] Only the final approval waits (#92 done); warm job worker on the shared server; background uploads; "about N min left" on Video generation.
+Status: partly built (2026-12-20), owner check pending · Phase 2 · Depends on: S41.3
+- [x] Only the final approval waits: the script review was removed in #92 (done), so the run goes straight to the approval step.
+- [x] Background upload: the MP4 starts uploading when the final render is done (`framecheck` → `startEarlyUpload`, `lib/videofiles.ts`), while the cover is made; approval takes it only when it is the same file and version (`uploadKey`), else uploads it as before (`saveToBlob(…, preMp4)`).
+- [x] "About N min left" on Video generation: `lib/eta.ts` `timeLeftMs` (the longest chain of steps still to do, each step's median over the last 20 timed runs; a running step counts what it has left), `api/state.ts` `timeLeft` (cached by the run list), shown in the status line. The pipeline records `run.pipeline` and `run.runningSince` for it.
+- [ ] Warm job worker on the shared server (no cold start per video): needs the VM set-up, the owner's call.
+- [ ] The owner's check: a real run with the time left and the early upload in its log ("uploaded while the cover was made").
 
 ### S41.7 Built to go viral
 Status: todo · Phase 3 · Depends on: S41.3, E40 S40.2
