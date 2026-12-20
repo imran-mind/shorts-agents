@@ -100,6 +100,23 @@ export function makeFixture(): { root: string; store: ReturnType<typeof createSt
   Object.assign(run, {
     episode: "e07",
     outliers: [{ id: "o1", url: "https://www.youtube.com/shorts/o1aaaaaaaaa", title: "RAG explained fast", channel: "Some Channel", views: 120000, multiple: 6.1 }],
+    genre: "Software development",
+    // S40.2: the web research brief (a javascript: source must never become a link).
+    research: {
+      mode: "trend", topic: "what is a RAG pipeline", whyNow: "Retrieval is now built into the big chat apps (2026-11).", summary: "RAG lets a model read your documents at question time instead of learning them.",
+      facts: [
+        { id: "F1", text: "RAG combines a retriever with a text generator.", sourceIds: ["S1"], date: "2020-05", kind: "fact", dated: true },
+        { id: "F2", text: "A support bot answers from the help centre it retrieves.", sourceIds: ["S2", "S3"], date: "", kind: "example", dated: false },
+      ],
+      sources: [
+        { id: "S2", url: "https://docs.example.com/rag", title: "RAG guide", publisher: "Example Docs", date: "2026-11", tier: 1 },
+        { id: "S1", url: "https://arxiv.org/abs/2005.11401", title: "Retrieval-Augmented Generation", publisher: "arXiv", date: "2020-05", tier: 2 },
+        { id: "S3", url: "javascript:alert(2)", title: "bad link", publisher: "Bad", date: "", tier: 4 },
+      ],
+      timeline: [], angles: [{ id: "A1", title: "The bot that reads first", hook: "Your bot never learned your docs. So how does it know?", why: "every team has one" }],
+      myths: [{ myth: "RAG retrains the model.", truth: "It only adds retrieved text to the prompt.", sourceIds: ["S1"] }],
+      openQuestions: [], confidence: "medium", fresh: false, dropped: { facts: 1, sources: 2 }, at: "2026-12-04T03:41:00Z",
+    },
     hooks: [{ hook: "Your chatbot forgets everything. Here's the fix?", type: "Question" }],
     topic: { topic: "what is a RAG pipeline", fromMap: true, angle: "Show a chatbot failing, then retrieval fixing it", twist: "The model never learns your docs; it reads them each time", why: "proven" },
     script: { slug: "rag-pipeline", title: "What Is a RAG Pipeline?", lines: ["Your [A I|AI] bot can't read your docs. Or can it?", "It looks things up first.", "and that is why your bot"], hook: "Your [tool] can't [x]. Or can it?", hookType: "Question", words: 180 },

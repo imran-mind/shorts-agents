@@ -85,6 +85,15 @@ export const featuresSchema = z.strictObject({
     }),
     video: z.strictObject({ providers }),
   }),
+  /** S40.2: the web research brief: how many web searches one video's research may make, and when a fact is dated. */
+  research: z
+    .strictObject({
+      web: z.strictObject({
+        maxSearches: z.int().min(1).max(10).default(6),
+        freshDays: z.int().positive().default(365),
+      }),
+    })
+    .default({ web: { maxSearches: 6, freshDays: 365 } }),
   keys: z.strictObject({ mode: z.enum(["platform", "own"]) }),
   sections: z.strictObject(Object.fromEntries(SECTION_IDS.map((id) => [id, z.strictObject({ visible: z.boolean() })])) as Record<SectionId, z.ZodObject<{ visible: z.ZodBoolean }>>),
 });
@@ -279,6 +288,9 @@ export function tokenPrice(providerId: WriterProvider, model: string, f: Feature
 }
 
 /** USD per web search for a writer provider. */
+/** S40.2: the research brief's search budget and freshness window. */
+export const researchWeb = (f: Features = features()) => f.research.web;
+
 export const webSearchUsd = (p: WriterProvider, f: Features = features()): number => f.ai.writer.webSearch[p] ?? 0.01;
 
 /** Issue #87: the recording languages on offer for a voice clone. */

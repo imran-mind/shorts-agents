@@ -31,6 +31,16 @@ test("profile and KPIs come from local data; the sidebar has no connection pills
 test("node graph: states and detail panels", async ({ page }) => {
   await expect(page.locator("#n-script")).toHaveAttribute("data-s", "done");
   await expect(page.locator("#n-approval")).toHaveAttribute("data-s", "you");
+  // S40.2: the research brief: facts with source links, angles, myths, ranked sources, confidence.
+  await expect(page.locator("#n-research")).toContainText("2 facts · 3 sources");
+  await page.locator("#n-research").click();
+  await expect(page.locator("#brief")).toContainText("Picked from fresh news: what is a RAG pipeline");
+  await expect(page.locator("#brief-confidence")).toContainText("Medium confidence · some facts may be out of date · genre: Software development");
+  await expect(page.locator("#brief")).toContainText("RAG combines a retriever with a text generator.");
+  await expect(page.locator("#brief")).toContainText("The bot that reads first");
+  await expect(page.locator("#brief")).toContainText("RAG retrains the model.");
+  await expect(page.locator('#brief a[href="https://arxiv.org/abs/2005.11401"]').first()).toBeVisible();
+  await expect(page.locator('#brief a[href^="javascript:"]')).toHaveCount(0);
   await page.locator("#n-factcheck").click();
   await expect(page.locator("#info")).toContainText("arxiv.org");
   // a javascript: source URL must not become a link

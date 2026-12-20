@@ -33,6 +33,7 @@ The rules it checks:
 | `label`, `tag` | The text users see. A tag (e.g. "Most affordable") shows next to the option. |
 | `price` | USD per 1M tokens (`in` / `out`) for the AI writers: used for each run's cost lines. Read from the official pricing pages (2026-12-09). |
 | `ai.writer.webSearch` | USD per web search, for the cost lines. |
+| `research.web` | S40.2: the web research brief: `maxSearches` (searches one video's research may make, default 6) and `freshDays` (a fact older than this is marked dated, default 365). |
 | `ai.writer.fallback` | E23: providers asked, in order, when the chosen AI still fails after two retries (rate limit, outage); skipped when off or without a key. `[]` = none. |
 | `audio.voice.cloneProviders` | Where Clone my voice may record to (only the enabled ones count). |
 | `audio.voice.cloneLanguages` | Issue #87: the narration languages a voice can be cloned in (`en-IN`, `hi-IN`), in this order; one clone per language. |

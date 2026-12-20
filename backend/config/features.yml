@@ -223,6 +223,14 @@ ai:
             label: "Haiku 5.5"
             price: { in: 0.10, out: 0.50 }
 
+research:
+  # S40.2 (E40): the web research brief that each video's script is built from. One AI call with the provider's own
+  # web search, on the cheap text model. maxSearches caps the searches it may make (6 ≈ $0.06 on Claude or OpenAI;
+  # Gemini bills one grounded prompt); a fact or source older than freshDays is marked dated.
+  web:
+    maxSearches: 6
+    freshDays: 365
+
 keys:
   # platform: every user runs on the site's own keys (the env vars named above), and nobody enters keys.
   # own: each user saves their own keys in Set up (/dashboard/setup) (E16, "bring your own keys").

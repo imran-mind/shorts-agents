@@ -90,9 +90,10 @@ Status: done (2026-12-20) · Phase 1
 - [x] Built: `research` measures only my own channel (`measureMyChannel`) and the genre (also without a YouTube key, from the profile), saves `run.genre`; `hooks` adds nothing to the bank (no AI call) until S40.2; `prompts/hooks.md`, `channelfit.md`, `offtopic.md` and their schemas removed; `research.searches`, `research.channels`, `maxDiscover`, `outlierMultiple` and `discovered-channels.json` stay in the config/store, unused (the owner's open question on `research.channels`). Dashboard: "Web research" / Hooks text, the research panel shows the genre, or an older run's outliers.
 
 ### S40.2 Deep web research brief
-Status: todo · Phase 1 · Depends on: S40.1
-- [ ] One web research call (≤ 6 searches) with the brief schema above, a URL for every fact, ranked sources, freshness, low confidence stated.
-- [ ] Let AI pick uses the trend mode; the fact check checks against the brief.
+Status: done (2026-12-20) · Phase 1 · Depends on: S40.1
+- [x] One web research call (≤ 6 searches) with the brief schema above, a URL for every fact, ranked sources, freshness, low confidence stated.
+- [x] Let AI pick uses the trend mode; the fact check checks against the brief.
+- [x] Built: `research` makes one `ask()` with WebSearch/WebFetch on `models.text` (`prompts/research.md`, `researchBriefSchema`); the cap is `research.web.maxSearches` (features.yml, default 6; told in the prompt: the Claude CLI has no per-call search cap) and `freshDays` (365). `lib/brief.ts` cleans it in code: https only, social / video sites dropped, tiers fixed for known sites (gov / standards / `docs.` = 1, papers / `.edu` = 2, news / encyclopaedias = 3, blogs = 4; other sites keep the AI's), ranked by tier then date, facts and myths without a kept source dropped, dated facts marked, < 3 facts = low confidence; saved as `run.research` (`mode`, `fresh`, `dropped`). With no topic asked for, the same call runs in trend mode (fresh news in the genre's topics, never "Already made"), and strategy keeps that topic; strategy and the fact check get the brief (`briefText`); hooks are the brief's angles (no AI call, never in the bank). A failed call is a note and the run goes on without a brief. Dashboard: the Web research panel shows the brief (facts with source links via `safeUrl`, angles, myths, ranked sources, confidence). Left for later: the script citing fact ids (S40.3), the draft card's Sources list and the cost / event lines (S40.6). `research.channels` stays (style references for S40.4, PR #97).
 
 ### S40.3 A compelling story from the brief
 Status: todo · Phase 1 · Depends on: S40.2
