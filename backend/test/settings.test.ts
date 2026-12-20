@@ -71,12 +71,12 @@ test("voices: only the listed ones; saved under video", () => {
   assert.deepEqual(raw.video, { engine: "google", voice: "en-IN-Chirp3-HD-Puck", hinglishVoice: "hi-IN-Chirp3-HD-Charon" });
 });
 
-test("engines: voice engine and video engine from their lists", () => {
-  assert.ok(settingsInputSchema.safeParse({ engine: "kokoro", renderer: "remotion" }).success);
-  for (const bad of [{ engine: "elevenlabs" }, { renderer: "ffmpeg" }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
+test("engines: the voice engine from its list; the video model and engine are not settings (#95)", () => {
+  assert.ok(settingsInputSchema.safeParse({ engine: "kokoro" }).success);
+  for (const bad of [{ engine: "elevenlabs" }, { renderer: "remotion" }, { videoModel: "opus" }]) assert.equal(settingsInputSchema.safeParse(bad).success, false, JSON.stringify(bad));
   const raw: Record<string, unknown> = { video: { engine: "google", voice: "v" } };
-  applySettings(raw, { engine: "kokoro", renderer: "remotion" });
-  assert.deepEqual(raw.video, { engine: "kokoro", voice: "v", renderer: "remotion" });
+  applySettings(raw, { engine: "kokoro" });
+  assert.deepEqual(raw.video, { engine: "kokoro", voice: "v" });
 });
 
 test("engines (E18): Fish Audio and Sarvam, and the Fish model from its list", () => {

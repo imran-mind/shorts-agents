@@ -50,7 +50,7 @@ export function readLogFrom(file: string, since: number): { text: string; next: 
     closeSync(fd);
   }
 }
-import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
+import { applyProfile, applySchedule, applySettings, disabledChoice, profileInputSchema, RETIRED_SETTINGS, scheduleInputSchema, settingsInputSchema, VOICES, type SettingsInput } from "../lib/settings.ts";
 import { GADGET_TEMPLATE, IMAGE_TYPES, MAX_IMAGE_BYTES, featuredProblem, featuredSpecSchema, gadgetInputSchema, gadgetOf } from "../lib/gadget.ts";
 import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUserModels, type EffectiveModel, type OverrideField } from "../lib/overrides.ts";
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
@@ -434,9 +434,8 @@ export function settingsSections(input: SettingsInput): SectionId[] {
   const out = new Set<SectionId>();
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (["language", "targetSeconds", "renderer", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
+    if (["language", "targetSeconds", "layout", "category", "template", "reviewScript"].includes(k)) out.add("videoSettings");
     else if (["provider", "claudeModel", "openaiModel", "geminiModel"].includes(k)) out.add("aiWriter");
-    else if (k === "videoModel") out.add("videoModel");
     else {
       out.add("audioSettings");
       // Issue #104: the voice provider, model and provider voices are hidden with the voice picker.
@@ -1789,7 +1788,11 @@ export function createDashboard(deps: ServerDeps): Server {
         // The profile card's dropdowns: video language and length, saved (MongoDB or config.json) for the next new video.
         return void readBody(req)
           .then(async (body) => {
-            const input = settingsInputSchema.safeParse(body);
+            // Issue #95: the video model and video engine are not settings any more: an old page or an edited request
+            // that still sends them is answered as if they were not there.
+            const sent = body && typeof body === "object" && !Array.isArray(body) ? { ...body } : body;
+            if (sent && typeof sent === "object") for (const k of RETIRED_SETTINGS) delete (sent as Record<string, unknown>)[k];
+            const input = settingsInputSchema.safeParse(sent);
             if (!input.success) return json(res, 400, { error: input.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`).join("; ") });
             // E21: hidden sections can't be changed, and a turned-off provider or model is refused.
             if (settingsSections(input.data).some((s) => !sectionVisible(s))) return json(res, 404, TURNED_OFF);

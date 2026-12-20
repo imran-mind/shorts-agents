@@ -13,6 +13,7 @@ import { createDashboard, routeSection } from "../src/api/server.ts";
 import {
   FEATURES_DIR,
   defaultChoices,
+  fixedVideoChoices,
   loadFeatures,
   openFeatures,
   pick,
@@ -67,7 +68,7 @@ test("features.yml: loads; the defaults are the cheapest; every default is enabl
   assert.deepEqual(r, { engine: "fish", fishModel: "s3-pro-free", writer: { provider: "claude", model: "haiku" }, research: "haiku", video: "sonnet" });
   assert.equal(REAL.keys.mode, "platform");
   for (const s of ["apiKeys", "telegramBot", "youtubeConnection"] as const) assert.equal(sectionVisible(s, REAL), false, s);
-  for (const s of ["youtubeStatusBadge", "aiWriter", "audioSettings", "videoModel"] as const) assert.equal(sectionVisible(s, REAL), true, s);
+  for (const s of ["youtubeStatusBadge", "aiWriter", "audioSettings"] as const) assert.equal(sectionVisible(s, REAL), true, s);
 });
 
 test("features.yml: a bad file stops start-up with a clear message", (t) => {
@@ -144,8 +145,7 @@ test("the public config: only what the page shows, never key names, prices, turn
 test("settings: a turned-off provider or model is refused by name", () => {
   assert.match(disabledChoice({ openaiModel: "gpt-5.4-mini" }, REAL) ?? "", /turned off/);
   assert.match(disabledChoice({ engine: "google" }, REAL) ?? "", /turned off/);
-  assert.match(disabledChoice({ videoModel: "opus" }, REAL) ?? "", /turned off/);
-  assert.equal(disabledChoice({ provider: "gemini", geminiModel: "gemini-3.5-flash-lite", videoModel: "sonnet", engine: "fish" }, REAL), null);
+  assert.equal(disabledChoice({ provider: "gemini", geminiModel: "gemini-3.5-flash-lite", engine: "fish" }, REAL), null);
 });
 
 test("hidden sections: their routes are named, and with the real config answer 404; the public config is served", async (t) => {
@@ -168,7 +168,8 @@ test("hidden sections: their routes are named, and with the real config answer 4
   assert.equal((await post("/api/cmd?c=telegram-id")).status, 404);
   assert.equal((await post("/api/secret", { name: "OPENAI_API_KEY" })).status, 404);
   assert.equal((await post("/api/settings", { openaiModel: "gpt-5.4-mini" })).status, 400);
-  assert.equal((await post("/api/settings", { videoModel: "sonnet" })).status, 200);
+  // Issue #95: the retired video model field is ignored (the rest of the change is saved).
+  assert.equal((await post("/api/settings", { videoModel: "opus", targetSeconds: 55 })).status, 200);
   const pub = (await (await fetch(base + "/api/config/public")).json()) as { sections: Record<string, boolean> };
   assert.equal(pub.sections.telegramBot, false);
   assert.ok(!JSON.stringify(pub).includes("apiKeyEnv"));
@@ -269,4 +270,11 @@ test("YouTube status: connected only after a refresh works; reconnect when Googl
   assert.equal(await checkYouTube({ ...c, clientId: "client-2", fetch: google(true) }), "reconnect"); // made with another app
   writeToken(dir, { refresh_token: "r", scope: SCOPES[0], created: "x", clientId: "client-1" }, {});
   assert.equal(await checkYouTube({ ...c, fetch: google(true) }), "reconnect"); // a permission is missing
+});
+
+test("video model and engine (#95): every video uses the config's model and the only renderer, whatever was saved", () => {
+  const saved = { models: { video: "opus", text: "sonnet", research: "sonnet" }, video: { renderer: "ffmpeg", engine: "fish" } } as unknown as { models: { video: string }; video: { renderer: string } };
+  const fixed = fixedVideoChoices(saved, REAL);
+  assert.deepEqual([fixed.models.video, fixed.video.renderer], ["sonnet", "remotion"]);
+  assert.equal(fixedVideoChoices(fixed, REAL), fixed); // already right: the same object back
 });

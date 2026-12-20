@@ -14,7 +14,7 @@ import type { PageProps } from "../index.ts";
 import { Section, useFeatures } from "../../app/Features.tsx";
 import { navigate } from "../../app/router.ts";
 import { dashboardPath } from "../../lib/paths.ts";
-import { current, fixed, modelsOf, optionText, sectionTarget } from "../../lib/features.ts";
+import { sectionTarget } from "../../lib/features.ts";
 
 /** E21: /dashboard/profile?sec=<id> scrolls to that section; a hidden (or unknown) one goes to the plain Profile. */
 function useSectionLink(sec: string | null, ready: boolean) {
@@ -49,7 +49,7 @@ export function ProfilePage({ params }: PageProps) {
           <ChannelCard p={state.profile} />
           <div className="cards">
             <div className="stack">
-              {(visible("videoSettings") || visible("videoModel")) && <VideoSettings p={state.profile} videoModel={state.ai.videoModel} />}
+              {visible("videoSettings") && <VideoSettings p={state.profile} />}
               <Section id="audioSettings">
                 <AudioSettings p={state.profile} state={state} own={own} />
               </Section>
@@ -283,18 +283,16 @@ function SectionForm({ sec, p, onDone }: { sec: Section; p: Profile; onDone(mess
 // E21: + the Claude model that builds the video (only the enabled ones are offered).
 // E22: + the default layout of new videos (cards with a phone or monitor frame).
 // E31: + the editing style and the caption style ("" in the form = the editing style's own captions, null on the API).
-type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "renderer" | "videoModel" | "layout" | "editStyle">> & { captionStyle: string };
-const settingsOf = (p: Profile, videoModel: string): Settings => ({
-  language: p.language, targetSeconds: p.targetSeconds, renderer: p.renderer, videoModel, layout: p.layout,
+type Settings = Required<Pick<SettingsBody, "language" | "targetSeconds" | "layout" | "editStyle">> & { captionStyle: string };
+const settingsOf = (p: Profile): Settings => ({
+  language: p.language, targetSeconds: p.targetSeconds, layout: p.layout,
   editStyle: p.editStyle, captionStyle: p.captionStyle ?? "",
 });
 const changed = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).filter((k) => String(a[k]) !== String(b[k]));
 
-function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
-  const { f, visible } = useFeatures();
-  const videoModels = modelsOf(f.video, "claude");
-  const fromServer = settingsOf(p, current(f.video, "claude", videoModel) ?? videoModel);
-  const one = fixed(videoModels);
+function VideoSettings({ p }: { p: Profile }) {
+  const { visible } = useFeatures();
+  const fromServer = settingsOf(p);
   const [saved, setSaved] = useState(fromServer);
   const [cur, setCur] = useState(fromServer);
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(null);
@@ -345,23 +343,7 @@ function VideoSettings({ p, videoModel }: { p: Profile; videoModel: string }) {
             <>
               <div><dt><label htmlFor="set-lang">Video language</label></dt><dd>{select("set-lang", "language", [["english", "English"], ["hinglish", "Hinglish (Roman script)"]])}</dd></div>
               <div><dt><label htmlFor="set-len">Video length</label></dt><dd>{select("set-len", "targetSeconds", p.lengths.map((n) => [n, `${n} seconds`]))}</dd></div>
-              <div><dt><label htmlFor="set-renderer">Video engine</label></dt><dd>{select("set-renderer", "renderer", p.renderers.map((e) => [e.id, e.label]))}</dd></div>
             </>
-          )}
-          {visible("videoModel") && videoModels.length > 0 && (
-            <div>
-              <dt><label htmlFor="set-vmodel">Video model</label></dt>
-              <dd>
-                {one ? (
-                  <span className="fixed" id="set-vmodel" data-setting="videoModel">
-                    {one.label}
-                    {one.tag && <i className="tag">{one.tag}</i>}
-                  </span>
-                ) : (
-                  select("set-vmodel", "videoModel", videoModels.map((m) => [m.id, optionText(m)]))
-                )}
-              </dd>
-            </div>
           )}
           {visible("videoSettings") && p.layouts.length > 1 && (
             <div style={{ gridColumn: "1/-1" }}>
