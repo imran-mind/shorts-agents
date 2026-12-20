@@ -26,6 +26,15 @@ export const PARALLEL: readonly (readonly string[])[] = [
   ["video.voice", "video.plan"],
 ];
 
+/** A video's time: its steps' time, where a parallel group counts only its longest step. */
+export function wallMs(timing: unknown): number {
+  const t = (timing ?? {}) as Record<string, { ms?: number }>;
+  const ms = (k: string) => (typeof t[k]?.ms === "number" ? t[k]!.ms! : 0);
+  let total = Object.keys(t).reduce((s, k) => s + ms(k), 0);
+  for (const g of PARALLEL) if (g.every((k) => !k.includes("."))) total -= g.reduce((s, k) => s + ms(k), 0) - Math.max(...g.map(ms));
+  return total;
+}
+
 /** Times one sub-step (`<step>.<part>`), adds it to run.subTiming (re-runs add up) and sends StepTimed. */
 export async function timed<T>(run: { date: string; subTiming?: unknown }, key: string, fn: () => Promise<T> | T): Promise<T> {
   const t0 = Date.now();
@@ -57,7 +66,7 @@ export interface Row {
 
 export interface Report {
   runs: number;
-  /** Median total per video (sum of its steps' time). */
+  /** Median total per video (its steps' time; a parallel group counts its longest step). */
   totalMedianMs: number;
   rows: Row[];
 }
@@ -79,9 +88,8 @@ export function timingsReport(all: readonly RunTimes[], order: readonly string[]
   const calls = new Map<string, { ms: number[]; perRun: number[]; tokens: number; cached: number }>();
   const totals: number[] = [];
   for (const r of runs) {
-    let total = 0;
-    for (const [s, t] of stepMs(r)) (steps.get(s) ?? steps.set(s, []).get(s)!).push(t.ms), (total += t.ms);
-    totals.push(total);
+    for (const [s, t] of stepMs(r)) (steps.get(s) ?? steps.set(s, []).get(s)!).push(t.ms);
+    totals.push(wallMs(r.timing));
     for (const [k, t] of Object.entries((r.subTiming ?? {}) as Record<string, SubTiming>)) if (typeof t?.ms === "number") (subs.get(k) ?? subs.set(k, []).get(k)!).push(t.ms);
     const perRun = new Map<string, number>();
     for (const c of r.costs ?? []) {

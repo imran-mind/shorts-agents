@@ -1,7 +1,7 @@
 // Final render: node scripts/render.mjs <eNN>  →  out/<eNN>-<slug>.mp4 (H.264). Retries once on a temp-folder error.
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { episode, remotion, retryOnTempError, VIDEO } from "./remotion.mjs";
+import { concurrency, episode, remotion, retryOnTempError, source, VIDEO } from "./remotion.mjs";
 
 const id = process.argv[2];
 try {
@@ -9,7 +9,9 @@ try {
   const out = join(VIDEO, "out", `${id}-${script.slug}.mp4`);
   mkdirSync(join(VIDEO, "out"), { recursive: true });
   const started = Date.now();
-  await retryOnTempError(() => remotion(["render", id, out, "--codec=h264", "--log=error"]));
+  // E41 S41.2: the warm bundle and every core; same codec, size, fps and quality as before.
+  const from = await source();
+  await retryOnTempError(() => remotion(["render", ...from, id, out, "--codec=h264", `--concurrency=${concurrency()}`, "--log=error"]));
   const seconds = (Date.now() - started) / 1000;
   console.log(JSON.stringify({ out, frames, mb: +(statSync(out).size / 1e6).toFixed(1), renderSeconds: Math.round(seconds) }));
 } catch (e) {

@@ -53,7 +53,7 @@ node scripts/render.mjs <eNN>                    # render MP4 to video/out/
 ```
 src/
   cli.ts                 # command router; owns the pipeline order
-  pipeline.ts            # runs steps in order, resume, step timing, failure handling, notifications
+  pipeline.ts            # runs steps in order (E41: `TOGETHER` groups side by side: factcheck ‖ safety), resume, step timing, failure handling, notifications
   tick.ts                # the 30-min job: Telegram decisions, publish, analytics; approve/reject locally
   autorun.ts             # a scheduled day: its ideas (data/ideas.json) up to ops.maxPerDay, else an AI pick
   agents/                # one file per agent, exporting run(state): Promise<void>

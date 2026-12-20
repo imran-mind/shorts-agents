@@ -122,18 +122,26 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   writeScript(videoDir, id, { slug: script.slug, title: script.title, lines: [...script.lines], style, music: readScript(videoDir, id)?.music ?? null, layout, editing: editing.editing, ...(editing.captions ? { captions: editing.captions } : {}) });
   state.save();
 
-  // 3. Voice + word timing: E32, a recording's own voice and the transcript's timing; else a generated voice.
+  // 3 + 4. E41 S41.2: the voice and the scene plan side by side: the plan is made from the words only, not the timing.
   const { language } = settingsOf(state, cfg);
   const parts: VideoParts = { ...((state.videoParts as VideoParts | undefined) ?? {}) };
-  const recorded = recordedVoice(state, store.dataDir);
-  let voice: { duration: number; words: number; fallbackLines: number[] };
-  if (recorded) {
-    mkdirSync(join(videoDir, "public", "voice"), { recursive: true });
-    copyFileSync(recorded.voice, join(videoDir, "public", "voice", `${id}.wav`));
-    writeJSON(join(videoDir, "src", "timing", `${id}.json`), recorded.timing);
-    voice = { duration: recorded.timing.duration, words: recorded.timing.words.length, fallbackLines: [] };
-    state.note(`video: ${id} your recorded voice, ${voice.duration.toFixed(1)} s, ${voice.words} words`);
-  } else {
+  const keep = (k: "voice" | "plan", v: VideoParts["voice"] | VideoParts["plan"]) => {
+    (parts as Record<string, unknown>)[k] = v;
+    state.videoParts = { ...((state.videoParts as VideoParts | undefined) ?? {}), [k]: v };
+    state.save();
+  };
+
+  // 3. Voice + word timing: E32, a recording's own voice and the transcript's timing; else a generated voice.
+  const makeVoice = async (): Promise<{ duration: number; words: number; fallbackLines: number[] }> => {
+    const recorded = recordedVoice(state, store.dataDir);
+    if (recorded) {
+      mkdirSync(join(videoDir, "public", "voice"), { recursive: true });
+      copyFileSync(recorded.voice, join(videoDir, "public", "voice", `${id}.wav`));
+      writeJSON(join(videoDir, "src", "timing", `${id}.json`), recorded.timing);
+      const v = { duration: recorded.timing.duration, words: recorded.timing.words.length, fallbackLines: [] };
+      state.note(`video: ${id} your recorded voice, ${v.duration.toFixed(1)} s, ${v.words} words`);
+      return v;
+    }
     const python = venvPython(videoDir);
     if (!existsSync(python))
       throw new Error(`Kokoro's Python venv is missing (${python}). Create it with the commands under "Video engine" in CLAUDE.md`);
@@ -143,44 +151,49 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     // E33: a retry with the same words and voice settings reuses the voice it already made (no new cost, same audio).
     const key = partKey({ lines: script.lines, args: say.args });
     const saved = reusable(parts.voice, key, [join(videoDir, "public", "voice", `${id}.wav`), join(videoDir, "src", "timing", `${id}.json`)]);
+    let v: { duration: number; words: number; fallbackLines: number[] };
     if (saved) {
-      voice = { duration: saved.duration, words: saved.words, fallbackLines: saved.fallbackLines };
-      state.note(`video: reused the voice from the last attempt (${voice.duration.toFixed(1)} s)`);
+      v = { duration: saved.duration, words: saved.words, fallbackLines: saved.fallbackLines };
+      state.note(`video: reused the voice from the last attempt (${v.duration.toFixed(1)} s)`);
       trackEvent("NodeReused", { runId: state.date, node: "video.voice" });
     } else {
-      voice = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await timed(state, "video.voice", () => deps.exec(python, say.args, videoDir)));
-      parts.voice = { key, ...voice };
-      state.videoParts = parts;
-      state.save();
+      v = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await timed(state, "video.voice", () => deps.exec(python, say.args, videoDir)));
+      keep("voice", { key, ...v });
     }
     state.note(
-      `video: ${id} voice ${voice.duration.toFixed(1)} s, ${voice.words} words` +
-        (voice.fallbackLines.length ? ` (estimated timing on lines ${voice.fallbackLines.join(", ")})` : ""),
+      `video: ${id} voice ${v.duration.toFixed(1)} s, ${v.words} words` + (v.fallbackLines.length ? ` (estimated timing on lines ${v.fallbackLines.join(", ")})` : ""),
     );
-  }
+    return v;
+  };
 
   // 4. Scene plan.
   const planInput = { title: script.title, lines: script.lines, topic: topic.success ? topic.data.topic : undefined, twist: topic.success ? topic.data.twist : undefined, language };
   const planFile = join(videoDir, "src", "plans", `${id}.json`);
-  // E33: a retry reuses the scene plan made from the same words, layout and timing.
-  const planKey = partKey({ ...planInput, layout, duration: voice.duration });
-  const oldPlan = reusable(parts.plan, planKey, [planFile]) ? (readJSON(planFile) as Awaited<ReturnType<typeof planScenes>> | null) : null;
-  // E38 (issue #89): a 3D Gadget Showcase is planned in code (2.5D product shots with spec call-outs, no AI call).
-  const gadget = gadgetOf(state);
-  const plan = oldPlan?.scenes?.length
-    ? oldPlan
-    : gadget
+  const makePlan = async (): Promise<ScenePlan> => {
+    // E33: a retry reuses the scene plan made from the same words and layout.
+    const planKey = partKey({ ...planInput, layout });
+    const oldPlan = reusable(parts.plan, planKey, [planFile]) ? (readJSON(planFile) as ScenePlan | null) : null;
+    if (oldPlan?.scenes?.length) {
+      state.note(`video: reused the scene plan from the last attempt (${oldPlan.scenes.length} scenes)`);
+      trackEvent("NodeReused", { runId: state.date, node: "video.plan" });
+      return oldPlan;
+    }
+    // E38 (issue #89): a 3D Gadget Showcase is planned in code (2.5D product shots with spec call-outs, no AI call).
+    const gadget = gadgetOf(state);
+    const made = gadget
       ? showcaseFor(state, gadget, script.lines, id, videoDir, store.dataDir)
       : await timed(state, "video.plan", () => planScenes(planInput, { cfg: store.cfg, ask: deps.ask, videoDir, onCost: (usd, ms, who) => state.addCost(usd, ms, "video", who) }));
-  if (oldPlan?.scenes?.length) {
-    state.note(`video: reused the scene plan from the last attempt (${plan.scenes.length} scenes)`);
-    trackEvent("NodeReused", { runId: state.date, node: "video.plan" });
-  } else {
-    writeJSON(planFile, plan);
-    parts.plan = { key: planKey };
-    state.videoParts = parts;
-    state.save();
-  }
+    writeJSON(planFile, made);
+    keep("plan", { key: planKey });
+    return made;
+  };
+
+  // Both finish before the step goes on or fails, so a failed one never leaves the other writing in the background.
+  const [voiceDone, planDone] = await Promise.allSettled([makeVoice(), makePlan()]);
+  if (voiceDone.status === "rejected") throw voiceDone.reason;
+  if (planDone.status === "rejected") throw planDone.reason;
+  const voice = voiceDone.value;
+  const plan = planDone.value;
 
   // 5. Music: a track for the mood, not one of the last 3 used.
   const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);

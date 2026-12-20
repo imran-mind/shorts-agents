@@ -87,9 +87,9 @@ Status: done (2026-12-20) · Phase 1
 - [x] `StepTimed` event (step, sub-step, ms, model, tokens, cache hit) and the total per video; baseline saved in `docs/perf/baseline.md` (expected numbers until the VM's table is pasted in).
 
 ### S41.2 Quick wins: render and parallel calls
-Status: todo · Phase 1 · Depends on: S41.1
-- [ ] Warm bundle + `--concurrency`; voice ‖ plan ‖ music ‖ cover text; factcheck ‖ safety; prompt caching where the provider allows it.
-- [ ] Same resolution, codec and fps; before/after times recorded.
+Status: done (2026-12-20) · Phase 1 · Depends on: S41.1
+- [x] Warm bundle + `--concurrency`; voice ‖ plan ‖ music ‖ cover text; factcheck ‖ safety; prompt caching where the provider allows it. (`video/scripts/remotion.mjs` `warmBundle()` + `concurrency()`; `agents/video.ts` voice ‖ plan, music stays after the plan (it needs the plan's mood, < 1 ms); cover text stays in the cover step until the graph (S41.3); `pipeline.ts` `TOGETHER`: factcheck ‖ safety, safety again after a rewrite; prompt caching: OpenAI, Gemini and the Claude CLI cache on their own, now measured per call; explicit `cache_control` needs a direct Claude API path, later.)
+- [x] Same resolution, codec and fps; before/after times recorded (`docs/perf/baseline.md`: a 6 s test clip on 4 vCPU, render 15 → 11 s, sheet 16 → 5 s, cover still 3 → 1 s, identical H.264 1080×1920 30 fps 188 frames; the 10-video before/after on the VM is the owner's).
 
 ### S41.3 The pipeline as a graph
 Status: todo · Phase 2 · Depends on: S41.2

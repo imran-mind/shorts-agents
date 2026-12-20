@@ -52,5 +52,15 @@ What changed (same resolution, codec, fps and quality settings):
   prompt; the cache hits are now measured per call. Explicit `cache_control` needs a direct Claude API path (not
   the CLI), so it waits for a later story.
 
-Expected saving: 2–5 min per video (render and sheet bundling 1–3 min, voice ‖ plan 1–2 min, factcheck ‖ safety
+Measured in the build session (a 6 s test episode, 4 vCPU, no AI calls; old = `REMOTION_WARM_BUNDLE=0` and
+Remotion's default of half the cores):
+
+| Part | Before | After |
+|---|---|---|
+| contact sheet (first bundle) | 16 s | 5 s |
+| render | 15 s | 11 s |
+| cover still | 3 s | 1 s |
+| output | H.264 1080×1920, 30 fps, 188 frames, AAC | the same |
+
+Expected saving on a real 55 s video: 2–5 min per video (render and sheet bundling 1–3 min, voice ‖ plan 1–2 min, factcheck ‖ safety
 20–40 s). Paste the measured "after" table here from `timings --last 10` once 10 videos are made on the VM.

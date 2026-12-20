@@ -1,5 +1,6 @@
 // #22: what a run tells New Relic: each stage as it ends, and the video's outcome once (pure shaping + trackEvent).
 import { trackEvent } from "./events.ts";
+import { wallMs } from "./timings.ts";
 
 interface CostLine {
   step: string;
@@ -67,8 +68,7 @@ export function stageEvent(run: RunLike, step: string, status: "ok" | "failed" |
 export function completedEvent(run: RunLike): boolean {
   const flags = (run.tracked ?? {}) as { completed?: boolean };
   if (flags.completed || !run.done.includes("cover")) return false;
-  const timing = (run.timing ?? {}) as Record<string, { ms: number }>;
-  const durationMs = Object.values(timing).reduce((s, t) => s + (t.ms ?? 0), 0);
+  const durationMs = wallMs(run.timing); // E41: factcheck ‖ safety count once
   const tpl = run.template as { id?: string; category?: string | null } | undefined;
   const settings = run.settings as { language?: string } | undefined;
   const safety = run.safety as { verdict?: string } | undefined;

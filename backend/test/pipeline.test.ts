@@ -156,3 +156,62 @@ test("a paused step stops the run without failing it, and the next run retries i
   const run2 = await runPipeline(["a", "wait", "b"], "2026-12-05", { store, agents });
   assert.deepEqual([run2.done, ran], [["a", "wait", "b"], ["a", "b"]]);
 });
+
+/** E41 S41.2: factcheck and safety, each waiting for the other to have started (one after the other would hang). */
+function groupSetup(t: TestContext, opts: { rewrite?: boolean; failSafety?: boolean } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "shorts-pipeline-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = createStore(root);
+  const calls: string[] = [];
+  let started = 0;
+  let both!: () => void;
+  const bothStarted = new Promise<void>((r) => (both = r));
+  const start = async () => (++started === 2 && both(), bothStarted);
+  const agents = new Map<string, Agent>([
+    ["script", async (run) => void (calls.push("script"), (run.script = { lines: ["x"] }))],
+    ["factcheck", async (run) => {
+      calls.push("factcheck");
+      await start();
+      run.factcheck = { pass: true, rewrites: opts.rewrite ? [{ line: 0 }] : [] };
+      run.addCost(0.02, 5, "factcheck");
+    }],
+    ["safety", async (run) => {
+      calls.push("safety");
+      if (calls.filter((c) => c === "safety").length === 1) await start();
+      if (opts.failSafety) throw new Error("safety broke");
+      run.safety = { verdict: "safe", lines: (run.script as { lines: string[] }).lines };
+      run.addCost(0.01, 5, "safety");
+    }],
+    ["style", async (run) => void (calls.push("style"), (run.style = "neon"))],
+  ]);
+  return { store, deps: { store, agents, retryDelayMs: 1 }, calls };
+}
+const GROUP_PIPE = ["script", "factcheck", "safety", "style"];
+
+test("E41 S41.2: factcheck ‖ safety run side by side, are marked in order, and keep their own checkpoints", async (t) => {
+  const s = groupSetup(t);
+  await runPipeline(GROUP_PIPE, ID, s.deps);
+  assert.deepEqual(s.calls, ["script", "factcheck", "safety", "style"]);
+  const run = s.store.runState(ID);
+  assert.deepEqual([run.done, run.current, run.failed], [GROUP_PIPE, null, null]);
+  const cps = run.checkpoints as Record<string, { keys: string[]; costUsd: number }>;
+  assert.deepEqual(cps.factcheck!.keys, ["factcheck"]);
+  assert.deepEqual(cps.safety!.keys, ["safety"]);
+  assert.deepEqual([cps.factcheck!.costUsd, cps.safety!.costUsd], [0.02, 0.01]);
+});
+
+test("E41 S41.2: a fact-check rewrite runs safety once more on the final words", async (t) => {
+  const s = groupSetup(t, { rewrite: true });
+  await runPipeline(GROUP_PIPE, ID, s.deps);
+  assert.deepEqual(s.calls, ["script", "factcheck", "safety", "safety", "style"]);
+  assert.deepEqual(s.store.runState(ID).done, GROUP_PIPE);
+});
+
+test("E41 S41.2: a failure in the group stops the run; the step beside it stays done", async (t) => {
+  const s = groupSetup(t, { failSafety: true });
+  await runPipeline(GROUP_PIPE, ID, s.deps);
+  assert.equal(takeExitCode(), 1);
+  const run = s.store.runState(ID);
+  assert.deepEqual([run.done, run.failed], [["script", "factcheck"], "safety"]);
+  assert.equal(s.calls.includes("style"), false);
+});

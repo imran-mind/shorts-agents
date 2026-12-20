@@ -158,3 +158,33 @@ test("video (E33, issue #45): a retry reuses the voice and scene plan made from 
   assert.equal(s.calls[0]?.startsWith("python"), true);
   assert.equal(s.state.costs.length, costs + 1);
 });
+
+test("video (E41 S41.2): the voice and the scene plan run side by side; a failed voice waits for the plan, then fails the step", async (t) => {
+  const s = setup(t);
+  let release!: () => void;
+  const planAsked = new Promise<void>((r) => (release = r));
+  const exec = s.deps.exec;
+  // The voice only finishes once the plan's AI call has started: run one after the other, this would never finish.
+  s.deps.exec = (async (cmd: string, args: string[], cwd: string) => (args[0] === "tts/voice.py" ? (await planAsked, exec(cmd, args, cwd)) : exec(cmd, args, cwd))) as VideoDeps["exec"];
+  const ask = s.deps.ask;
+  s.deps.ask = (async (...a: Parameters<typeof ask>) => (release(), ask(...a))) as typeof ask;
+  await run(s.state, s.deps);
+  const sub = s.state.subTiming as Record<string, { n: number }>;
+  assert.equal(sub["video.voice"]!.n, 1);
+  assert.equal(sub["video.plan"]!.n, 1);
+
+  const f = setup(t);
+  let planDone = false;
+  f.deps.exec = (async (_c: string, args: string[]) => {
+    if (args[0] === "tts/voice.py") throw new Error("voice broke");
+    return "{}";
+  }) as VideoDeps["exec"];
+  const fAsk = f.deps.ask;
+  f.deps.ask = (async (...a: Parameters<typeof fAsk>) => {
+    await new Promise((r) => setTimeout(r, 20));
+    planDone = true;
+    return fAsk(...a);
+  }) as typeof fAsk;
+  await assert.rejects(run(f.state, f.deps), /voice broke/);
+  assert.equal(planDone, true);
+});

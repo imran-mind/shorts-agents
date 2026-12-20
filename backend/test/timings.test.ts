@@ -17,7 +17,7 @@ const run = (date: string, f: number, s: number, voice: number, plan: number) =>
 test("timingsReport: medians, p90, steps in pipeline order, the critical path", () => {
   const r = timingsReport([run("2026-12-01", 5000, 1000, 3000, 2000), run("2026-12-02", 7000, 1000, 1000, 4000), { date: "2026-12-03", timing: {} }], ORDER);
   assert.equal(r.runs, 2);
-  assert.equal(r.totalMedianMs, 1000 + 2000 + 5000 + 1000 + 5000); // the lower median (nearest rank)
+  assert.equal(r.totalMedianMs, 1000 + 2000 + 5000 + 5000); // the lower median (nearest rank); safety runs beside the fact check
   const names = r.rows.map((x) => x.name);
   assert.ok(names.indexOf("research") < names.indexOf("script") && names.indexOf("script") < names.indexOf("video"));
   const row = (n: string) => r.rows.find((x) => x.name === n)!;

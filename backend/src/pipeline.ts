@@ -52,7 +52,36 @@ export function addTiming(run: Run, step: string, t0: number, end = Date.now()):
   run.timing = timing;
 }
 
-async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
+/**
+ * E41 S41.2 (issue #94): steps that run side by side when they come next to each other and none is done yet.
+ * `keys`: what each step writes (its checkpoint lists only those); `again`: a step run once more, alone, after the
+ * group when `when` says its input changed (safety reads the script, and the fact check may have rewritten lines).
+ */
+export interface Together {
+  steps: readonly string[];
+  keys: Readonly<Record<string, readonly string[]>>;
+  again?: { step: string; when: (run: Run) => boolean };
+}
+export const TOGETHER: readonly Together[] = [
+  {
+    steps: ["factcheck", "safety"],
+    keys: { factcheck: ["factcheck", "script"], safety: ["safety"] },
+    again: { step: "safety", when: (run) => ((run.factcheck as { rewrites?: unknown[] } | undefined)?.rewrites?.length ?? 0) > 0 },
+  },
+];
+
+/** The group that starts at `steps[i]`, when all its steps follow in that order and none is done. */
+export function groupAt(steps: readonly string[], i: number, done: readonly string[]): Together | null {
+  for (const g of TOGETHER) if (g.steps.every((s, k) => steps[i + k] === s && !done.includes(s))) return g;
+  return null;
+}
+
+/** In a group: the step leaves `current` and `done` to the group (so the steps are marked in pipeline order). */
+interface Side {
+  group: true;
+}
+
+async function executeOnce(run: Run, step: string, deps: PipelineDeps, side?: Side): Promise<boolean> {
   if (step === "video") {
     // limits.dailyUsd: the video step is the expensive one, so the daily cap is checked before it.
     const store = deps.store;
@@ -70,7 +99,7 @@ async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<
     }
   }
   console.log(`> ${step}`);
-  run.current = step;
+  if (!side) run.current = step;
   run.failed = null;
   run.save();
   const t0 = Date.now();
@@ -85,14 +114,14 @@ async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<
     } finally {
       pinWriter(undefined);
     }
-    run.current = null;
+    if (!side) run.current = null;
     addTiming(run, step, t0);
-    run.mark(step);
+    if (!side) run.mark(step);
     stageEvent(run, step, "ok", Date.now() - t0, costFrom);
     if (completedEvent(run)) run.save();
     return true;
   } catch (e) {
-    run.current = null;
+    if (!side) run.current = null;
     if (e instanceof Paused) {
       addTiming(run, step, t0); // an edit's re-render is time spent making the video
       run.note(`${step}: waiting: ${e.message}`);
@@ -122,14 +151,15 @@ const videoDirOf = (store: Store) => resolve(ROOT, store.cfg().video.project ?? 
  * wrote and the files it made (with checksums), or the error with its kind. A retryable failure (timeout, rate
  * limit, outage) is tried once more after a pause before the step is marked failed.
  */
-async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonly string[]): Promise<boolean> {
+async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonly string[], own?: readonly string[]): Promise<boolean> {
   const cps = checkpointsOf(run);
   const prev = cps[step];
+  const side: Side | undefined = own ? { group: true } : undefined;
   const before = valueHashes(run);
   const costFrom = run.costs.length;
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
-  let ok = await executeOnce(run, step, deps);
+  let ok = await executeOnce(run, step, deps, side);
   let attempts = (prev && !prev.replacedAt ? prev.attempts : 0) + 1;
   if (!ok && run.failed === step) {
     const why = classify(run.log.findLast((l) => l.includes(`${step} FAILED: `)) ?? "");
@@ -138,7 +168,7 @@ async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonl
       trackEvent("NodeRetried", { runId: run.date, node: step, attempt: attempts + 1, auto: true });
       await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 5000));
       attempts++;
-      ok = await executeOnce(run, step, deps);
+      ok = await executeOnce(run, step, deps, side);
     }
   }
   if (!ok && run.failed !== step) return false; // paused (waiting for approval or review), or not started (cost cap)
@@ -148,11 +178,12 @@ async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonl
     startedAt,
     finishedAt: new Date().toISOString(),
     ms: Date.now() - t0,
-    costUsd: Math.round(((prev && !prev.replacedAt ? prev.costUsd : 0) + run.costs.slice(costFrom).reduce((a, c) => a + c.usd, 0)) * 10000) / 10000,
+    // In a group the other step's cost lines land in between: count only this step's.
+    costUsd: Math.round(((prev && !prev.replacedAt ? prev.costUsd : 0) + run.costs.slice(costFrom).filter((c) => !own || c.step === step).reduce((a, c) => a + c.usd, 0)) * 10000) / 10000,
     fingerprint: fingerprintOf(cps, pipe, step, run.done),
   };
   if (ok) {
-    const keys = changedKeys(before, valueHashes(run));
+    const keys = changedKeys(before, valueHashes(run)).filter((k) => !own || own.includes(k));
     const kept = prev?.keys?.filter((k) => k in run) ?? [];
     cp.keys = [...new Set([...kept, ...keys])].sort();
     cp.digest = digestOf(run, cp.keys);
@@ -166,9 +197,27 @@ async function execute(run: Run, step: string, deps: PipelineDeps, pipe: readonl
     const message = line.replace(/^.*? FAILED: /, "").slice(0, 300);
     cp.error = { message, ...classify(message) };
   }
-  run.checkpoints = { ...cps, [step]: cp };
+  run.checkpoints = { ...checkpointsOf(run), [step]: cp }; // the run's own, so a step beside it keeps its checkpoint
   run.save();
   return ok;
+}
+
+/** E41 S41.2: a group's steps at once; marked done in pipeline order; then `again` alone if its input changed. */
+async function executeGroup(run: Run, g: Together, deps: PipelineDeps, pipe: readonly string[]): Promise<boolean> {
+  console.log(`> ${g.steps.join(" ‖ ")}`);
+  run.current = g.steps[0]!;
+  run.save();
+  const oks = await Promise.all(g.steps.map((s) => execute(run, s, deps, pipe, g.keys[s] ?? [])));
+  run.current = null;
+  g.steps.forEach((s, i) => oks[i] && run.mark(s));
+  run.save();
+  if (!oks.every(Boolean)) return false;
+  if (g.again && g.again.when(run)) {
+    run.note(`${g.again.step}: checking again on the rewritten script`);
+    run.done = run.done.filter((s) => s !== g.again!.step);
+    return execute(run, g.again.step, deps, pipe);
+  }
+  return true;
 }
 
 /** Runs the steps that aren't done yet, in order, and stops at the first failure. */
@@ -177,8 +226,15 @@ export function runPipeline(steps: readonly string[], id: string, deps: Pipeline
     const run = deps.store.runState(id);
     const last = run.done.at(-1);
     console.log(`Run ${id}${last ? ` (resuming after ${last})` : ""}`);
-    for (const step of steps) {
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i]!;
       if (run.done.includes(step)) continue;
+      const g = groupAt(steps, i, run.done);
+      if (g) {
+        if (!(await executeGroup(run, g, deps, deps.pipe ?? steps))) return run;
+        i += g.steps.length - 1;
+        continue;
+      }
       if (!(await execute(run, step, deps, deps.pipe ?? steps))) return run;
     }
     const summary = runSummary(run);
