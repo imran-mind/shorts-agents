@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { checkMeta, run, tidyMeta, type CoverDeps } from "../src/agents/cover.ts";
+import { checkMeta, run, startEarlyMeta, tidyMeta, type CoverDeps } from "../src/agents/cover.ts";
 import type { ask } from "../src/lib/llm.ts";
 import type { Meta } from "../src/lib/schemas.ts";
 import { cfg, createStore } from "../src/lib/store.ts";
@@ -110,4 +110,14 @@ test("S22.8: the cover step of a 16:9 run asks for a regular video and posts wit
   await run(r.state, r.deps);
   assert.match(r.prompts[0] ?? "", /one YouTube Short \(vertical, 9:16\)/);
   assert.match(r.prompts[0] ?? "", /one of them #shorts/);
+});
+
+test("cover (S41.2): the title and caption written beside the video are used, with their retry note and cost", async (t) => {
+  const s = setup(t, [{ ...GOOD, hashtags: ["#jwt"] }, GOOD]);
+  startEarlyMeta(s.state, s.deps);
+  await run(s.state, s.deps);
+  assert.equal(s.prompts.length, 2); // the early try and its retry, nothing more
+  assert.equal((s.state.meta as Meta).title, GOOD.title);
+  assert.deepEqual(s.state.costs.map((c) => c.step), ["cover", "cover"]);
+  assert.match(s.state.log.join("\n"), /cover: try 1 broke 2 rule/);
 });

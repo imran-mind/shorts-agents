@@ -158,3 +158,39 @@ test("video (E33, issue #45): a retry reuses the voice and scene plan made from 
   assert.equal(s.calls[0]?.startsWith("python"), true);
   assert.equal(s.state.costs.length, costs + 1);
 });
+
+test("video (S41.2): the voice and the scene plan are made at the same time", async (t) => {
+  const s = setup(t);
+  const events: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const exec0 = s.deps.exec;
+  s.deps.exec = (async (cmd: string, args: string[], cwd: string) => {
+    if (args[0] === "tts/voice.py") {
+      events.push("voice start");
+      await gate; // the voice waits until the plan has been asked for
+      events.push("voice end");
+    }
+    return exec0(cmd, args, cwd);
+  }) as VideoDeps["exec"];
+  const ask0 = s.deps.ask;
+  s.deps.ask = (async (...a: Parameters<typeof ask>) => {
+    events.push("plan start");
+    release();
+    return ask0(...a);
+  }) as typeof ask;
+  await run(s.state, s.deps);
+  assert.deepEqual(events.slice(0, 2).sort(), ["plan start", "voice start"]);
+  assert.ok(events.indexOf("plan start") < events.indexOf("voice end"));
+  assert.equal(s.calls.at(-1), `node scripts/sheet.mjs ${s.state.episode}`); // the sheet after both
+});
+
+test("video (S41.2): a failed voice fails the step after the plan has finished (no cost lost)", async (t) => {
+  const s = setup(t);
+  s.deps.exec = (async (_c: string, args: string[]) => {
+    if (args[0] === "tts/voice.py") throw new Error("voice.py failed (exit 1)");
+    return "{}";
+  }) as VideoDeps["exec"];
+  await assert.rejects(run(s.state, s.deps), /voice\.py failed/);
+  assert.equal(s.state.costs.length, 1); // the plan's call is still recorded
+});

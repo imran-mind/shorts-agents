@@ -101,6 +101,11 @@ const agents = new Map<string, Agent>([
 const deps: PipelineDeps = {
   store,
   agents,
+  // S41.2: the safety check's AI call runs beside the fact check, the title/caption/tags beside the video.
+  early: (run, step) => {
+    if (step === "factcheck" && !run.done.includes("safety")) safety.startEarlySafety(run);
+    if (step === "video" && !run.done.includes("cover")) cover.startEarlyMeta(run);
+  },
   // Failures go to Telegram when it's set up; otherwise they're only in the run log.
   notify: async (text) => {
     const tg = telegramFromEnv();

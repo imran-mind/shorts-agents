@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { aiUseOf, pastVideos, run as safetyStep, type SafetyDeps } from "../src/agents/safety.ts";
+import { aiUseOf, pastVideos, run as safetyStep, startEarlySafety, type SafetyDeps } from "../src/agents/safety.ts";
 import { reviewOf, run as reviewStep } from "../src/agents/review.ts";
 import type { ask } from "../src/lib/llm.ts";
 import {
@@ -159,4 +159,20 @@ test("the review step (#92): never pauses; a run still waiting goes on", async (
   state.review = { status: "approved", at: "x", editedPct: 30 };
   await reviewStep(state);
   assert.match(state.log.at(-1) ?? "", /approved by you \(30% changed\)/);
+});
+
+test("safety (S41.2): the classification started beside the fact check is used when the words didn't change", async (t) => {
+  const s = setup(t);
+  const state = s.store.runState("2026-12-03");
+  state.script = { slug: "phone3", title: "Why your laptop slows", lines: A, hook: "h", hookType: "Question", words: 30 };
+  startEarlySafety(state, s.deps);
+  await safetyStep(state, s.deps);
+  assert.equal(s.asks.length, 1); // asked once, early
+  assert.deepEqual(state.costs.map((c) => c.step), ["safety"]);
+  // The fact check rewrote a line: classified again.
+  startEarlySafety(state, s.deps);
+  state.script = { ...(state.script as object), lines: [...A.slice(0, 3), "So restart it once a week."] };
+  await safetyStep(state, s.deps);
+  assert.equal(s.asks.length, 3);
+  assert.equal(state.costs.length, 3); // the unused early call is still paid for
 });

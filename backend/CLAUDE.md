@@ -75,6 +75,7 @@ src/
     checkpoint.ts        # E33 (issue #45): per-step checkpoints (files + checksums, error kinds), the resume plan, applyRetry
     downloadpack.ts      # E34 (issue #46): platform limits, upload text from the video's metadata, file names, signed links, metadata.txt, a streaming ZIP
     live.ts              # live(): what a step is doing right now, for Live logs (not saved)
+    early.ts             # S41.2 (issue #94): work started beside a slower step (safety during the fact check, cover text during the video), picked up by key
     store.ts             # JSON read/write, run files, collections (the only data access layer)
     db.ts                # MongoDB (the ONLY module that imports `mongodb`): users, profiles, videos
     persist.ts           # attaches MongoDB to the store at start-up (MONGODB_URI set); db sync / export

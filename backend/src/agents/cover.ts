@@ -9,6 +9,7 @@ import { metaSchema, scriptSchema, savedTopicSchema, type Meta } from "../lib/sc
 import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
+import { earlyKey, startEarly, takeEarly } from "../lib/early.ts";
 
 export const MAX_TITLE = 60;
 /** Acronyms allowed in capitals anywhere; the script's own capitalised words are allowed too. */
@@ -71,15 +72,12 @@ export interface CoverDeps {
   videoDir?: string;
 }
 
-export async function run(state: Run, deps: CoverDeps = { store: defaultStore, ask, exec }): Promise<void> {
+/** What the title/caption prompt is written from (the early call and the step must use the same). */
+function metaInputs(state: Run, deps: Pick<CoverDeps, "store">) {
   const cfg = deps.store.cfg();
-  const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
-  const id = state.episode;
-  if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
   const script = scriptSchema.parse(state.script);
   const topic = savedTopicSchema.safeParse(state.topic);
   const past = deps.store.posted.get().slice(-6).map((p) => `- ${p.title}`);
-
   // S22.8: a 16:9 video is a regular YouTube video, not a Short.
   const short = LAYOUTS[runLayout(state, cfg)].short;
   const vars = {
@@ -92,23 +90,53 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
     script: script.lines.map((l, i) => `${i}: ${shown(l)}`).join("\n"),
     past_titles: past.length ? past.join("\n") : "(none yet)",
   };
+  return { vars, short, lines: script.lines, model: cfg.models.text };
+}
 
+/** The title, caption and tags, checked in code with one retry; throws when they still break the rules. */
+async function writeMeta(
+  m: ReturnType<typeof metaInputs>,
+  ask_: typeof ask,
+  addCost: (usd: number, ms: number, usage: Parameters<Run["addCost"]>[3]) => void,
+  note: (msg: string) => void,
+): Promise<Meta> {
   let retry = "";
   let failures: string[] = [];
-  let meta: Meta | null = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const { data, usage } = await deps.ask(prompt("caption", { ...vars, retry }), metaSchema, { model: cfg.models.text, label: "writing the title, caption and tags" });
-    state.addCost(usage.usd, usage.ms, "cover", usage);
-    const tidy = tidyMeta(data, short);
-    failures = checkMeta(tidy, script.lines, short);
-    if (!failures.length) {
-      meta = tidy;
-      break;
-    }
-    state.note(`cover: try ${attempt} broke ${failures.length} rule(s): ${failures.join("; ")}`);
+    const { data, usage } = await ask_(prompt("caption", { ...m.vars, retry }), metaSchema, { model: m.model, label: "writing the title, caption and tags" });
+    addCost(usage.usd, usage.ms, usage);
+    const tidy = tidyMeta(data, m.short);
+    failures = checkMeta(tidy, m.lines, m.short);
+    if (!failures.length) return tidy;
+    note(`cover: try ${attempt} broke ${failures.length} rule(s): ${failures.join("; ")}`);
     retry = ["", "Your previous answer broke these rules. Fix every one:", ...failures.map((f) => `- ${f}`)].join("\n");
   }
-  if (!meta) throw new Error(`The title and caption still break the rules after a retry: ${failures.join("; ")}`);
+  throw new Error(`The title and caption still break the rules after a retry: ${failures.join("; ")}`);
+}
+
+/**
+ * S41.2: writes the title, caption and tags now, beside the video step (they need only the final script). The cover
+ * step uses them when nothing they were written from changed.
+ */
+export function startEarlyMeta(state: Run, deps: Pick<CoverDeps, "store" | "ask"> = { store: defaultStore, ask }): void {
+  if (!scriptSchema.safeParse(state.script).success) return;
+  const m = metaInputs(state, deps);
+  const notes: string[] = [];
+  startEarly(state.date, "title and caption", "cover", earlyKey(m), async (addCost) => {
+    const meta = await writeMeta(m, deps.ask, addCost, (n) => notes.push(n));
+    return { meta, notes };
+  });
+}
+
+export async function run(state: Run, deps: CoverDeps = { store: defaultStore, ask, exec }): Promise<void> {
+  const cfg = deps.store.cfg();
+  const videoDir = deps.videoDir ?? resolve(ROOT, cfg.video.project);
+  const id = state.episode;
+  if (typeof id !== "string") throw new Error("No episode in this run yet: run `step video` first");
+  const m = metaInputs(state, deps);
+  const early = await takeEarly<{ meta: Meta; notes: string[] }>(state, "title and caption", earlyKey(m), "cover");
+  for (const n of early?.notes ?? []) state.note(n);
+  let meta: Meta = early?.meta ?? (await writeMeta(m, deps.ask, (usd, ms, usage) => state.addCost(usd, ms, "cover", usage), (n) => state.note(n)));
 
   const still = lastJson<{ cover: string; frame: number }>(await deps.exec(process.execPath, ["scripts/cover.mjs", id, String(meta.coverLine)], videoDir));
   // E28: a sensitive topic (health, money, law) carries the disclaimer in its description; AI help is credited.
