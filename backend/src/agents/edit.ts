@@ -126,6 +126,9 @@ export async function editEpisode(state: Run, request: string, deps: EditDeps = 
     throw new Error(`The edit couldn't be applied: ${e instanceof Error ? e.message : e}`);
   }
 
+  // S41.7: the virality score was for the old words; an old score would mislead, so the card shows none.
+  if (scriptSchema.parse(state.script).lines.join("\n") !== before.lines.join("\n")) state.virality = undefined;
+
   // Re-render everything the owner will see.
   const sheet = lastJson<{ sheet: string }>(await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
   const render = lastJson<{ out: string; mb: number }>(await deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir));
