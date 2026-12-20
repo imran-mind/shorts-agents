@@ -148,3 +148,57 @@ export async function source() {
   const dir = await warmBundle();
   return dir ? [dir] : [];
 }
+
+// ---------- S41.5: chunked render ----------
+
+/**
+ * Parts a chunked render makes: RENDER_CHUNKS (a number; 1 or unset = one render as before). Never more parts than
+ * one per 2 seconds of video, so short videos stay one render.
+ */
+export function chunksOf(env = process.env, frames = 0, fps = FPS) {
+  const n = Math.floor(Number(String(env.RENDER_CHUNKS ?? "").trim()) || 1);
+  return Math.max(1, Math.min(n, 8, Math.floor(frames / (2 * fps)) || 1));
+}
+
+/** `n` contiguous frame ranges [first, last] covering 0…frames-1, as even as possible. */
+export function chunkRanges(frames, n) {
+  const parts = Math.max(1, Math.min(n, frames));
+  const out = [];
+  for (let i = 0; i < parts; i++) {
+    const a = Math.floor((i * frames) / parts);
+    const b = Math.floor(((i + 1) * frames) / parts) - 1;
+    out.push([a, b]);
+  }
+  return out;
+}
+
+/**
+ * S41.5: renders a composition in `n` frame ranges at once (video only, each H.264 part starts on its own keyframe),
+ * the whole soundtrack once (AAC in .m4a, so the sound never has a seam), then joins the parts and the sound without
+ * re-encoding (Remotion's ffmpeg: concat demuxer, `-c copy`). Same codec, size and frame rate as one render.
+ */
+export async function renderChunked({ from = [], id, out, frames, n, concurrency, tmpDir }) {
+  const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const dir = tmpDir ?? join(VIDEO, "out", `.chunks-${id}-${process.pid}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  try {
+    const ranges = chunkRanges(frames, n);
+    const per = Math.max(1, Math.round(concurrency / ranges.length));
+    const parts = ranges.map((_, i) => join(dir, `part-${String(i).padStart(2, "0")}.mp4`));
+    const sound = join(dir, "sound.m4a"); // m4a, not raw .aac: keeps the AAC start padding, so the sound stays in sync
+    await Promise.all([
+      ...ranges.map(([a, b], i) =>
+        retryOnTempError(() => remotion(["render", ...from, id, parts[i], "--codec=h264", "--muted", `--frames=${a}-${b}`, `--concurrency=${per}`, "--log=error"], { quiet: true })),
+      ),
+      retryOnTempError(() => remotion(["render", ...from, id, sound, "--codec=aac", "--enforce-audio-track", "--concurrency=1", "--log=error"], { quiet: true })),
+    ]);
+    const list = join(dir, "parts.txt");
+    writeFileSync(list, parts.map((p) => `file '${p.replaceAll("'", "'\\''")}'`).join("\n") + "\n");
+    await remotion(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-i", sound,
+      "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", "-shortest", out], { quiet: true });
+    return { parts: ranges.length, concurrencyPerPart: per };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
