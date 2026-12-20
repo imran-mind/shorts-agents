@@ -2,7 +2,7 @@
 
 [← Backlog](../backlog.md)
 
-Status: **plan, waiting for the owner's approval** (2026-12-19). Branch when built: `feature/fast-video-workflow`.
+Status: **approved** by the owner (2026-12-20), starting S41.1. Branch when built: `feature/fast-video-workflow`.
 
 ## 1. Codebase findings and baseline
 
