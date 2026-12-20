@@ -41,6 +41,8 @@ export const CATALOG = {
   MetadataCopied: ["runId", "field", "platform"],
   DownloadAllZip: ["runId", "layout", "platform"],
   MetadataRegenerated: ["runId", "field", "platform", "costUsd"],
+  // E41 S41.1 (issue #94): where a video's time goes: each step ("total"), its sub-steps and AI calls, and the video's total (step "all")
+  StepTimed: ["runId", "step", "subStep", "durationMs", "provider", "model", "tokensIn", "tokensOut", "cachedTokens", "cacheHit", "ok"],
   // AI calls (metadata only: never prompts or outputs)
   LlmCall: ["provider", "model", "label", "durationMs", "costUsd", "ok", "fallback"],
 } as const satisfies Record<string, readonly string[]>;

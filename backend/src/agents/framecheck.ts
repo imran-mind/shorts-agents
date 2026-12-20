@@ -1,5 +1,6 @@
 // Frame check: work() reviews the contact sheet and fixes the plan (or a scene); code re-validates every fix,
 // reverts a broken one, re-renders the sheet, then renders the final MP4.
+import { timed } from "../lib/timings.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { needKey, work } from "../lib/llm.ts";
@@ -84,7 +85,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
   const sheetFile = join(videoDir, "out", "review", `${id}.jpg`);
   const rounds: { round: number; verdict: string; reverted?: string }[] = [];
 
-  if (!existsSync(sheetFile)) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+  if (!existsSync(sheetFile)) await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
 
   for (let round = 1; round <= cfg.video.maxFixRounds; round++) {
     const snap = snapshot([planFile, scriptPath(videoDir, id), ...sceneFiles]);
@@ -108,7 +109,7 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
     let problems = changed.length ? validateEpisode(videoDir, id, lines) : [];
     if (!problems.length && changed.some((f) => f.endsWith(".tsx"))) {
       try {
-        await deps.exec(process.execPath, [join(videoDir, "node_modules", "typescript", "bin", "tsc"), "--noEmit"], videoDir);
+        await timed("typecheck", () => deps.exec(process.execPath, [join(videoDir, "node_modules", "typescript", "bin", "tsc"), "--noEmit"], videoDir));
       } catch (e) {
         problems = [`the scene code no longer type-checks (${e instanceof Error ? e.message.split("\n").slice(1, 3).join(" ") : e})`];
       }
@@ -124,12 +125,12 @@ export async function run(state: Run, deps: FramecheckDeps = { store: defaultSto
     state.framecheck = { rounds };
     state.save();
 
-    if (changed.length && !problems.length) await deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir);
+    if (changed.length && !problems.length) await timed("sheet", () => deps.exec(process.execPath, ["scripts/sheet.mjs", id], videoDir));
     if (verdict.kind !== "fixed" || problems.length) break;
   }
 
   // Final render.
-  const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir));
+  const render = lastJson<{ out: string; mb: number; renderSeconds: number }>(await timed("render", () => deps.exec(process.execPath, ["scripts/render.mjs", id], videoDir)));
   state.render = { mp4: render.out, mb: render.mb, sheet: sheetFile };
   state.note(`framecheck: rendered ${render.out} (${render.mb} MB in ${render.renderSeconds} s)`);
 }

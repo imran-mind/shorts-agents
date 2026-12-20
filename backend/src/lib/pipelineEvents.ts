@@ -1,5 +1,6 @@
 // #22: what a run tells New Relic: each stage as it ends, and the video's outcome once (pure shaping + trackEvent).
 import { trackEvent } from "./events.ts";
+import type { SubTiming } from "./timings.ts";
 
 interface CostLine {
   step: string;
@@ -49,6 +50,25 @@ export function stageEvent(run: RunLike, step: string, status: "ok" | "failed" |
   if (status === "failed") trackEvent("VideoGenerationFailed", { runId: run.date, stage: step, error: error?.split("\n")[0]?.slice(0, 200) });
 }
 
+/** S41.1: a step's time ("total") and each sub-step and AI call it timed. */
+export function timedEvents(run: RunLike, step: string, ms: number, subs: SubTiming[]): void {
+  trackEvent("StepTimed", { runId: run.date, step, subStep: "total", durationMs: ms });
+  for (const s of subs)
+    trackEvent("StepTimed", {
+      runId: run.date,
+      step,
+      subStep: s.sub,
+      durationMs: s.ms,
+      provider: s.provider,
+      model: s.model,
+      tokensIn: s.tokensIn,
+      tokensOut: s.tokensOut,
+      cachedTokens: s.cachedTokens,
+      cacheHit: s.cachedTokens === undefined ? undefined : s.cachedTokens > 0,
+      ok: s.ok ?? true,
+    });
+}
+
 /** Once per run, when its video is made (the cover step done): the outcome and its cost. */
 export function completedEvent(run: RunLike): boolean {
   const flags = (run.tracked ?? {}) as { completed?: boolean };
@@ -60,6 +80,7 @@ export function completedEvent(run: RunLike): boolean {
   const safety = run.safety as { verdict?: string } | undefined;
   trackEvent("VideoGenerationCompleted", { runId: run.date, durationMs, costUsd: round(run.costUsd), layout: typeof run.layout === "string" ? run.layout : "reel", language: settings?.language, template: tpl?.id, category: tpl?.category ?? undefined, safety: safety?.verdict });
   trackEvent("VideoCostRecorded", costBreakdown(run));
+  trackEvent("StepTimed", { runId: run.date, step: "all", subStep: "total", durationMs }); // S41.1: the video's total
   run.tracked = { ...flags, completed: true };
   return true;
 }

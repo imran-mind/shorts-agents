@@ -26,6 +26,7 @@ import * as style from "./agents/style.ts";
 import * as transcribe from "./agents/transcribe.ts";
 import * as video from "./agents/video.ts";
 import { parseRunArgs } from "./lib/args.ts";
+import { timingsReport, timingsText } from "./lib/timings.ts";
 import { cleanup, cleanupDue, defaultRoots } from "./lib/cleanup.ts";
 import type { Run } from "./lib/store.ts";
 import { currentRunId, newRunId, readJSON, ROOT, store, writeJSON } from "./lib/store.ts";
@@ -72,6 +73,8 @@ const RECORD_PIPE = ["transcribe", "video", "framecheck", "cover", "approval", "
 /** The steps of a run: a recording's, or the full pipeline. */
 /** E38 (issue #89): a 3D Gadget Showcase: the specs are looked up and reviewed by the creator before anything is written. */
 const GADGET_PIPE = ["specs", "specreview", ...PIPE];
+// S41.1: the order steps are shown in by `timings` (every pipeline's steps).
+const TIMING_ORDER = ["transcribe", "specs", "specreview", ...PIPE];
 const pipeOf = (id: string): string[] => {
   const run = store.runState(id);
   return run.recording ? RECORD_PIPE : run.gadget ? GADGET_PIPE : PIPE;
@@ -119,6 +122,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
   tick                       publish approved, analytics (every 30 min)
   record --upload <id> [--lang en|hi|auto] [--name "t"] [--layout reel|desktop] [--style clean]  E32: a Recording Studio upload → a video over your own voice
   relayout <eNN> reel|desktop  switch a waiting video to the other layout (same script and voice; re-rendered, asked again)
+  timings [--last 20] [--run <id>] [--json]  S41.1: time per step and sub-step (median, p90), critical path marked
   approve <eNN>              approve without Telegram
   posted <eNN> <link or id>  record a manual upload
   draft <eNN>                upload an approved episode as a private draft (no publish time)
@@ -665,6 +669,17 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         youtube: { connected: yt.loggedIn(), accessToken: () => yt.accessToken() },
       });
       console.log(keyReport(checks));
+      return;
+    }
+    case "timings": {
+      // S41.1 (E41): where the time goes, per step and sub-step, over the last runs (or one run: --run <id>).
+      const one = args.includes("--run") ? args[args.indexOf("--run") + 1] : undefined;
+      const n = Number(args.includes("--last") ? args[args.indexOf("--last") + 1] : 20);
+      if (args.includes("--run") && !one) throw new Error("Usage: timings [--last 20] [--run <id>] [--json]");
+      if (!Number.isInteger(n) || n < 1) throw new Error("--last needs a whole number, e.g. --last 20");
+      const ids = one ? [one] : store.allRuns().slice(-n).reverse();
+      const rep = timingsReport(ids.map((id) => store.runState(id)), TIMING_ORDER);
+      console.log(args.includes("--json") ? JSON.stringify(rep, null, 2) : timingsText(rep));
       return;
     }
     case "telegram-id": {

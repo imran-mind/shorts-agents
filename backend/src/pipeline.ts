@@ -4,7 +4,8 @@ import { overLimit, runSummary } from "./lib/costs.ts";
 import { ClaudeError, pinWriter } from "./lib/llm.ts";
 import { PROVIDERS, type Provider } from "./lib/schemas.ts";
 import { withLock } from "./lib/lock.ts";
-import { completedEvent, stageEvent } from "./lib/pipelineEvents.ts";
+import { completedEvent, stageEvent, timedEvents } from "./lib/pipelineEvents.ts";
+import { beginSubTimings, endSubTimings, type SubTiming } from "./lib/timings.ts";
 import { ROOT, type Run, type Store } from "./lib/store.ts";
 import { resolve } from "node:path";
 import { changedKeys, checkpointsOf, classify, digestOf, fingerprintOf, measure, stepFiles, valueHashes, type StepCheckpoint } from "./lib/checkpoint.ts";
@@ -52,6 +53,13 @@ export function addTiming(run: Run, step: string, t0: number, end = Date.now()):
   run.timing = timing;
 }
 
+/** S41.1: the sub-steps of a step's latest attempt (`run.subTimings[step]`). */
+function saveSubTimings(run: Run, step: string, subs: SubTiming[]): void {
+  const all = (run.subTimings ?? {}) as Record<string, SubTiming[]>;
+  run.subTimings = { ...all, [step]: subs };
+}
+const subTimingsOf = (run: Run, step: string) => ((run.subTimings ?? {}) as Record<string, SubTiming[]>)[step] ?? [];
+
 async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<boolean> {
   if (step === "video") {
     // limits.dailyUsd: the video step is the expensive one, so the daily cap is checked before it.
@@ -80,15 +88,18 @@ async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<
     if (!agent) throw new Error(`the "${step}" agent isn't built yet (see backlog.md)`);
     // E23: the AI this video was made with (Create → "Write with") writes all of its steps and edits.
     pinWriter(writerOf(run));
+    beginSubTimings(t0); // S41.1: the step's sub-steps and AI calls
     try {
       await agent(run);
     } finally {
       pinWriter(undefined);
+      saveSubTimings(run, step, endSubTimings());
     }
     run.current = null;
     addTiming(run, step, t0);
     run.mark(step);
     stageEvent(run, step, "ok", Date.now() - t0, costFrom);
+    timedEvents(run, step, Date.now() - t0, subTimingsOf(run, step));
     if (completedEvent(run)) run.save();
     return true;
   } catch (e) {
