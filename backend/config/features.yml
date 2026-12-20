@@ -272,6 +272,12 @@ sections:
   cloneVoice:
     # Audio settings → Clone my voice.
     visible: true
+  voicePicker:
+    # Issue #104: Audio settings → the Voice (provider) dropdown, the Fish Audio model, the voice key box and the
+    # provider voices. false = users see only "Your Voice Audio" (record / play / remove their voice) and every video
+    # speaks with the default voice above (Kokoro until they record theirs); admin overrides still apply. Their saved
+    # choice is kept, so true brings the full settings back.
+    visible: false
   voiceSamples:
     # The ▶ sample buttons next to each voice.
     visible: true

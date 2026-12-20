@@ -47,3 +47,23 @@ test("voiceOf: a run keeps the voice model it started with", () => {
   assert.deepEqual(voiceOf({ engine: "fish", fishModel: "s3-pro-free" }, {}), { engine: "fish", fishModel: "s3-pro-free" });
   assert.deepEqual(voiceOf({ engine: "fish", fishModel: "s3-pro-free" }, { voiceModel: { engine: "kokoro" } }), { engine: "kokoro", fishModel: "s3-pro-free" });
 });
+
+test("issue #104: with the voice picker hidden every user speaks with the default voice; the owner's override still wins; the saved choice is kept", async () => {
+  const { settingsSections } = await import("../src/api/server.ts");
+  assert.equal(f.sections.voicePicker.visible, false); // the real file: the simple Audio settings
+  const c = own();
+  c.video = { ...c.video, engine: "kokoro" };
+  const v = withOverrides(c, f);
+  assert.deepEqual([v.video.engine, v.video.fishModel], ["fish", pick("voice", "fish", undefined, f).model]);
+  assert.equal(c.video.engine, "kokoro"); // kept: showing the picker again brings it back
+  assert.equal(resolveUserModels(c, f).audio.provider, "fish");
+  c.adminOverrides = { audio: { provider: "kokoro", model: "kokoro-82m", ...by } };
+  assert.equal(withOverrides(c, f).video.engine, "kokoro");
+  assert.equal(resolveUserModels(c, f).audio.source, "admin");
+  const open = { ...f, sections: { ...f.sections, voicePicker: { visible: true } } };
+  assert.equal(withOverrides({ ...c, adminOverrides: undefined }, open).video.engine, "kokoro");
+  // Saving a voice provider or model needs the picker; the clone screen's settings don't.
+  assert.ok(settingsSections({ engine: "fish" }).includes("voicePicker"));
+  assert.ok(settingsSections({ fishModel: "s3-pro-free" }).includes("voicePicker"));
+  assert.deepEqual(settingsSections({ language: "english" }), ["videoSettings"]);
+});

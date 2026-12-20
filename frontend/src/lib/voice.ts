@@ -104,3 +104,18 @@ export function canClone(seconds: number, consent: boolean, limits: { min: numbe
   if (seconds > limits.max) return `Too long: at most ${limits.max} seconds`;
   return null;
 }
+
+/**
+ * Issue #104: the "Now:" line of the simple Audio settings (no voice picker), in plain words with no provider names.
+ * `engine` is the voice the videos really use (the site's default, or the owner's override).
+ */
+export function simpleVoiceNow(
+  engine: string,
+  c: Connections,
+  clones: Partial<Record<CloneProvider, Partial<Record<CloneLanguageCode, { at: string }>>>>,
+): { on: boolean; text: string } {
+  const e = isEngine(engine) ? ENGINE_NEEDS[engine] : ENGINE_NEEDS.kokoro;
+  if (e.clone && e.key && c[e.key.conn] && hasClone(clones[e.clone])) return { on: true, text: "Your own voice" };
+  if (e.clone) return { on: false, text: "A free standard voice, until you record your voice below" };
+  return { on: !!e.key && !!c[e.key.conn], text: e.key && c[e.key.conn] ? "A voice chosen for your account" : "A free standard voice" };
+}

@@ -14,7 +14,7 @@ import { CLONE_LANGUAGE_CODES, type CloneLanguageCode } from "./clonescripts.ts"
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "videoModel", "telegramBot", "channelProfile", "posting",
   "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
-  "downloadPack", "linkedin",
+  "downloadPack", "linkedin", "voicePicker",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */
@@ -317,6 +317,17 @@ export function savedKeyUsable(name: string, f: Features = features()): boolean 
   if (name.startsWith("TELEGRAM_")) return f.sections.telegramBot.visible;
   if (name.startsWith("YT_")) return f.sections.youtubeConnection.visible;
   return f.keys.mode === "own";
+}
+
+/**
+ * Issue #104: while the voicePicker section is hidden, users don't pick a voice provider or model: every video speaks
+ * with the config's default voice (Fish Audio + its default model; Kokoro until they record their voice). The saved
+ * choice is left as it is, so showing the section again brings it back. Admin overrides apply on top (overrides.ts).
+ */
+export function fixedVoice<V extends { engine: string; fishModel?: string }>(video: V, f: Features = features()): V {
+  if (f.sections.voicePicker.visible) return video;
+  const d = pick("voice", undefined, undefined, f);
+  return { ...video, engine: d.provider, ...(d.provider === "fish" ? { fishModel: d.model } : {}) };
 }
 
 // ---------- saved settings ----------
