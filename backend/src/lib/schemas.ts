@@ -395,6 +395,16 @@ export const scriptSchema = z.object({
 export type ScriptOutput = z.infer<typeof scriptSchema>;
 
 /** E28 (issue #26): the monetization-safety classifier's answer (prompts/safety.md). */
+/** S41.7 (E41, issue #94): what the AI scores (0–20 each) and 1–3 fixes. Pacing and the hook's timing are measured in code. */
+export const viralityAiSchema = z.object({
+  hook: z.number().int().min(0).max(20),
+  clarity: z.number().int().min(0).max(20),
+  emotion: z.number().int().min(0).max(20),
+  shareability: z.number().int().min(0).max(20),
+  fixes: z.array(z.string().min(1).max(200)).max(3),
+});
+export type ViralityAi = z.infer<typeof viralityAiSchema>;
+
 export const classificationSchema = z.object({
   sensitive: z.enum(["none", "medical", "financial", "legal", "other"]),
   givesAdvice: z.boolean(),

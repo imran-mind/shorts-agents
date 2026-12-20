@@ -11,6 +11,7 @@ import { shown } from "../lib/scriptCheck.ts";
 import { ROOT, store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { exec, lastJson } from "./video.ts";
 import { earlyKey, startEarly, takeEarly } from "../lib/early.ts";
+import { scoreVirality } from "./virality.ts";
 
 export const MAX_TITLE = 60;
 /** Acronyms allowed in capitals anywhere; the script's own capitalised words are allowed too. */
@@ -147,4 +148,10 @@ export async function run(state: Run, deps: CoverDeps = { store: defaultStore, a
   if (extra.length) meta = { ...meta, description: [meta.description, ...extra].join("\n") };
   state.meta = { ...meta, cover: still.cover, coverFrame: still.frame };
   state.note(`cover: "${meta.title}", cover from line ${meta.coverLine}, ${meta.tags.length} tags`);
+  // S41.7: the virality score (guidance only): a failure is a note, never a failed video.
+  try {
+    await scoreVirality(state, { store: deps.store, ask: deps.ask, videoDir });
+  } catch (e) {
+    state.note(`virality: not scored (${e instanceof Error ? e.message.slice(0, 120) : String(e)})`);
+  }
 }

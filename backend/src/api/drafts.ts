@@ -5,7 +5,16 @@ import { approvalOf } from "../agents/approval.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 import { snapshotOf } from "../lib/templates.ts";
 import { safetyView, type SafetyView } from "../lib/safety.ts";
+import type { ViralityView } from "./types.ts";
 import { modelLabel } from "../lib/features.ts";
+
+
+/** S41.7: the stored score as the card shows it (its parts and fixes; null before the score). */
+function viralityView(run: object): ViralityView | null {
+  const v = (run as { virality?: unknown }).virality as { total?: number; hook?: number; pacing?: number; clarity?: number; emotion?: number; shareability?: number; fixes?: string[] } | undefined;
+  if (!v || typeof v.total !== "number") return null;
+  return { total: v.total, parts: { hook: v.hook ?? 0, pacing: v.pacing ?? 0, clarity: v.clarity ?? 0, emotion: v.emotion ?? 0, shareability: v.shareability ?? 0 }, fixes: v.fixes ?? [] };
+}
 
 export type DraftStatus = "ready" | "waiting" | "edit-asked" | "editing" | "retrying" | "switching" | "approved" | "rejected" | "private" | "scheduled" | "on-youtube";
 
@@ -41,6 +50,8 @@ export interface DraftItem {
   template: string | null;
   /** E28: the Monetization Safety check; null for videos from before it. */
   safety: SafetyView | null;
+  /** S41.7: the virality score (guidance only); null for videos from before it. */
+  virality: ViralityView | null;
   /** E33: how many times it was retried. */
   retries?: number;
   /** E34: when it was first downloaded; null when never. */
@@ -164,6 +175,7 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       writer: writerName(run.writer),
       template: snapshotOf(run)?.name ?? null,
       safety: safetyView(run),
+      virality: viralityView(run),
       seconds: (run.video as { duration?: number } | undefined)?.duration ?? null,
       costUsd: Math.round(run.costUsd * 100) / 100,
       makeMs: ms,

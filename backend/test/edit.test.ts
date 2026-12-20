@@ -56,7 +56,7 @@ function setup(t: TestContext, change: (videoDir: string) => string) {
     videoDir,
   };
   const state = store.runState("2026-12-05");
-  Object.assign(state, { episode: "e05", script: { slug: "s-s", title: "T", lines: [...LINES], words: 182 }, meta: { coverLine: 2 }, factcheck: { pass: true } });
+  Object.assign(state, { episode: "e05", script: { slug: "s-s", title: "T", lines: [...LINES], words: 182 }, meta: { coverLine: 2 }, factcheck: { pass: true }, virality: { total: 70 } });
   return { state, deps, calls, videoDir, factchecks: () => factchecks, store };
 }
 
@@ -74,6 +74,7 @@ test("a visual edit changes the plan, then sheet, MP4 and cover are re-rendered"
   });
   assert.equal(await editEpisode(s.state, "make line 1 a lock", s.deps), "line 1 now shows a lock");
   assert.deepEqual(s.calls, ["scripts/sheet.mjs e05", "scripts/render.mjs e05", "scripts/cover.mjs e05"]);
+  assert.deepEqual(s.state.virality, { total: 70 }, "same words, same score (S41.7)");
   assert.equal(s.factchecks(), 0);
   assert.deepEqual([(s.state.render as { mp4: string }).mp4, (s.state.meta as { cover: string }).cover], ["C:/v/out/e05-s-s.mp4", "C:/v/out/e05-cover.jpg"]);
 });
@@ -89,6 +90,7 @@ test("changed words: script rules, fact check, voice, then render", async (t) =>
   assert.equal(s.factchecks(), 1);
   assert.deepEqual(s.calls[0], "tts/voice.py e05");
   assert.match((s.state.script as { lines: string[] }).lines[3] ?? "", /staging/);
+  assert.equal(s.state.virality, undefined, "the old words' virality score is dropped (S41.7)");
 });
 
 test("a rule-breaking word change is reverted, files and run alike", async (t) => {

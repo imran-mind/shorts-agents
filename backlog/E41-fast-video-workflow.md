@@ -129,8 +129,14 @@ Status: partly built (2026-12-20), owner check pending · Phase 2 · Depends on:
 - [ ] The owner's check: a real run with the time left and the early upload in its log ("uploaded while the cover was made").
 
 ### S41.7 Built to go viral
-Status: todo · Phase 3 · Depends on: S41.3, E40 S40.2
-- [ ] 3 scored hooks, tighter retention pacing, optional loop ending, title + cover + first frame together, a virality score with 1–3 fixes on the draft card, compared with day-3 views.
+Status: partly built (2026-12-20), owner check pending · Phase 3 · Depends on: S41.3, E40 S40.2
+- [x] Virality score (`lib/virality.ts`, `agents/virality.ts`, `prompts/virality.md`): five parts of 20. Pacing (a visual change every 1.5–4 s, dead air over 0.4 s between lines) and the hook (first line by 1 s) are measured in code from the voice timing; hook, clarity, emotion and shareability come from one cheap AI call inside the `cover` step. Saved as `run.virality` with 1–3 fixes (measured ones first). A failed call is a note: the video goes on.
+- [x] The draft card shows the score, its parts and the fixes (`ui/ViralityCard.tsx`, `virality` on the draft).
+- [ ] Three hooks, scored and the best one used: the hooks step is the brief's angles, with no AI call; generating and scoring three hooks needs a decision on where they come from (story 4 of E41).
+- [ ] Tighter retention pacing, a pattern interrupt at the twist and trimmed silences: the score measures them; the edit changes are not built.
+- [ ] Optional loop ending: changes a domain rule in `backend/CLAUDE.md`; waits for the owner's answer (section 9).
+- [ ] Title, cover and first frame designed together: the cover text is written beside the video (S41.2), not yet with the first frame.
+- [ ] Compared with day-3 views (`ViralityCompared` in the analytics step): needs real results.
 
 ### S41.8 Speed and quality targets
 Status: partly built (2026-12-20) · Phase 3 · Depends on: S41.1

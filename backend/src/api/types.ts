@@ -92,6 +92,13 @@ export interface Approval {
   history: { version: number; status: ApprovalStatus; at: string; note?: string }[];
 }
 
+/** S41.7 (E41, issue #94): the virality score: the total (0–100), the five parts (0–20 each) and 1–3 fixes. Guidance only. */
+export interface ViralityView {
+  total: number;
+  parts: { hook: number; pacing: number; clarity: number; emotion: number; shareability: number };
+  fixes: string[];
+}
+
 /** A run file as the dashboard sees it. Step outputs are optional: a step fills its own. */
 export interface RunView {
   date: string;
@@ -132,6 +139,8 @@ export interface RunView {
   review?: { status: "waiting" | "approved"; at: string; editedPct?: number };
   /** E28: the Monetization Safety check. */
   safety?: SafetyView;
+  /** S41.7: the virality score (guidance only). */
+  virality?: ViralityView;
   /** E38: a 3D Gadget Showcase: the gadget, the specs found (with sources) and the ones the creator featured. */
   gadget?: GadgetView;
   [step: string]: unknown;
@@ -420,6 +429,8 @@ export interface DraftItem {
   template?: string | null;
   /** E28: the Monetization Safety check (null for videos from before it). */
   safety?: SafetyView | null;
+  /** S41.7: the virality score on the draft card (null for videos from before it). */
+  virality?: ViralityView | null;
   /** E23: each step's cost and the model that did it ("Haiku 5.5"; null on older runs); fallback = another AI answered. */
   costs: { step: string; usd: number; model: string | null; fallback: boolean }[];
   /** E23: the AI chosen on Create for this video ("Gemini · Gemini 3.5 Flash-Lite"); null = the user's AI settings. */
