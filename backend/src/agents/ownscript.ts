@@ -19,7 +19,7 @@ export async function run(state: Run, deps: OwnScriptDeps = { store: defaultStor
 
   const { slug, title, lines } = scriptFromText(text, parsed.data.title);
   // The creator's words are never changed here. The settings are pinned so later steps read the same language.
-  state.ownScript = { text, title: parsed.data.title, language, seconds: check.seconds, words: check.words };
+  state.ownScript = { text, title: parsed.data.title, language, seconds: check.seconds, words: check.words, pauseForReview: parsed.data.pauseForReview ?? true };
   state.settings = { language, targetSeconds: Math.min(170, Math.max(10, Math.round(check.seconds))) };
   state.script = { slug, title, lines, words: check.words };
   state.note(`own script: "${title}", ${lines.length} lines, ${check.words} words, about ${check.seconds} s (${language})`);

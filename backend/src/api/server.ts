@@ -1,5 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
-import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema } from "../lib/ownscript.ts";
+import { applyFactDecisions, checkOwnScript, cleanScriptText, detectLanguage, factReviewBodySchema, type FlagLike, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema } from "../lib/ownscript.ts";
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
@@ -1209,6 +1209,33 @@ export function createDashboard(deps: ServerDeps): Server {
           })
           .catch((e: unknown) => json(res, 413, { error: e instanceof Error ? e.message : String(e) }));
       }
+      if (req.method === "POST" && url.pathname === "/api/factcheck/review") {
+        // E42 Phase 2 (S42.3): the creator decides on each flagged claim of their own script (fix, keep or edit); the run goes on.
+        const id = url.searchParams.get("run") ?? "";
+        if (!c.store.allRuns().includes(id)) return json(res, 404, { error: "No such video" });
+        return void readBody(req)
+          .then((body) => {
+            const run = c.store.runState(id);
+            const review = run.factReview as { status?: string } | undefined;
+            if (review?.status !== "waiting" || run.failed) return json(res, 400, { error: "This video isn't waiting for a fact-check review" });
+            const parsed = factReviewBodySchema.safeParse(body);
+            if (!parsed.success) return json(res, 400, { error: "Decide on each flagged claim: accept the fix, keep your version or edit it" });
+            const lines = ((run.script as { lines?: string[] } | undefined)?.lines ?? []) as string[];
+            const flags = ((run.factcheck as { flags?: FlagLike[] } | undefined)?.flags ?? []) as FlagLike[];
+            try {
+              applyFactDecisions(lines, flags, parsed.data.decisions); // checks every decision before it is saved
+            } catch (e) {
+              return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+            }
+            run.factReview = { status: "decided", at: now().toISOString(), decisions: parsed.data.decisions };
+            run.note(`factcheck: you decided on ${parsed.data.decisions.length} flagged claim(s)`);
+            run.save();
+            const r = start(c, "run", ["run", "--run", id]);
+            if (r.ok && r.queued) return json(res, 202, { message: `Saved. Waiting in line (${ordinal(r.queued)}): it goes on by itself`, queued: r.queued });
+            return r.ok ? json(res, 202, { message: "Saved: the video goes on from your decisions" }) : json(res, 409, { error: r.error });
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
       if (req.method === "POST" && url.pathname === "/api/specs/review") {
         // E38: the creator approves the specs to feature (4–8, edited, reordered or typed by them); the video goes on.
         const id = url.searchParams.get("run") ?? "";
@@ -1376,7 +1403,7 @@ export function createDashboard(deps: ServerDeps): Server {
               if (problem) return json(res, 400, { error: problem });
               if ((template ?? c.store.cfg().template.id) === GADGET_TEMPLATE || body.gadget !== undefined) return json(res, 400, { error: "Your own script isn't used with the 3D Gadget Showcase: pick another template" });
               ownTitle = own.data.title?.trim() || undefined;
-              ownScript = JSON.stringify({ text, title: ownTitle, language });
+              ownScript = JSON.stringify({ text, title: ownTitle, language, pauseForReview: own.data.pauseForReview ?? true });
             }
             // E28: the creator's own angle; one argv item (no shell).
             const angle = typeof body.angle === "string" ? body.angle.trim().replace(/\s+/g, " ") : "";

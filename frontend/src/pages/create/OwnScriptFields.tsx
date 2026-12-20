@@ -8,16 +8,18 @@ export interface OwnScriptDraft {
   text: string;
   title: string;
   language: OwnLang;
+  /** E42 Phase 2 (S42.3): the video waits for your decision on each flagged claim (default on). */
+  pauseForReview: boolean;
 }
 
 export const OWN_DRAFT_KEY = "shorts-agent.own-script.v1";
-export const emptyOwnScript = (): OwnScriptDraft => ({ text: "", title: "", language: "auto" });
+export const emptyOwnScript = (): OwnScriptDraft => ({ text: "", title: "", language: "auto", pauseForReview: true });
 
 /** The draft saved in this browser (a refresh keeps it), or an empty one. */
 export function loadOwnScript(): OwnScriptDraft {
   try {
     const v = JSON.parse(localStorage.getItem(OWN_DRAFT_KEY) ?? "null") as Partial<OwnScriptDraft> | null;
-    if (v && typeof v.text === "string") return { text: v.text.slice(0, OWN_MAX_CHARS), title: String(v.title ?? "").slice(0, 120), language: v.language === "english" || v.language === "hinglish" ? v.language : "auto" };
+    if (v && typeof v.text === "string") return { text: v.text.slice(0, OWN_MAX_CHARS), title: String(v.title ?? "").slice(0, 120), language: v.language === "english" || v.language === "hinglish" ? v.language : "auto", pauseForReview: v.pauseForReview !== false };
   } catch {
     /* no storage or a broken value: start empty */
   }
@@ -29,7 +31,7 @@ export function ownScriptBody(d: OwnScriptDraft) {
   const text = cleanText(d.text);
   const language = d.language === "auto" ? detectLanguage(text) : d.language;
   const title = d.title.trim();
-  return { text, language, ...(title ? { title } : {}) };
+  return { text, language, pauseForReview: d.pauseForReview, ...(title ? { title } : {}) };
 }
 
 export function OwnScriptFields({ value, onChange }: { value: OwnScriptDraft; onChange(next: OwnScriptDraft): void }) {
@@ -74,6 +76,10 @@ export function OwnScriptFields({ value, onChange }: { value: OwnScriptDraft; on
           <option value="hinglish">Hinglish (हिन्दी)</option>
         </select>
       </div>
+      <label className="small" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
+        <input id="own-pause" type="checkbox" checked={value.pauseForReview} onChange={(e) => onChange({ ...value, pauseForReview: e.target.checked })} />
+        <span>Pause for review if issues are found: you decide on each flagged claim before the video goes on. Off: the video goes on and the fact-check report is on the draft.</span>
+      </label>
       <p className={cls} id="own-estimate" role="status" style={{ marginTop: 6 }}>
         {estimateLine(seconds, words)}
       </p>

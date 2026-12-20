@@ -115,6 +115,8 @@ export interface RunView {
   hooks?: { hook: string; type: string }[];
   topic?: { topic: string; angle?: string; twist?: string; why?: string; fromMap?: boolean };
   script?: { slug: string; title: string; lines: string[]; hook?: string; hookType?: string; words?: number };
+  /** E42 Phase 2 (S42.3): the creator's review of flagged claims in their own script. */
+  factReview?: { status: "waiting" | "decided" | "applied"; at?: string; changes?: { line: number; before: string; after: string; choice: "fix" | "keep" | "edit" }[] };
   factcheck?: { pass: boolean; rounds?: number; flags?: { line: number; claim: string; problem: string; fix: string; severity: "major" | "minor" }[]; sources?: { url: string; supports?: string }[]; rewrites?: unknown[] };
   style?: string;
   video?: { episode?: string; slug?: string; style?: string; mood?: string; music?: string | null; duration?: number; scenes?: string[]; sheet?: string };
@@ -441,6 +443,11 @@ export interface CommandStarted {
 }
 /** POST /api/queue/cancel → 200 ApiMessage · 400 when nothing is waiting (E17). */
 /** POST /api/generate → 202 ApiMessage (+ queued: the place in the line, E17) · 409 while this user's job runs. */
+/** E42 Phase 2 (S42.3): POST /api/factcheck/review?run= — one decision for each flagged line of the creator's script. */
+export interface FactReviewBody {
+  decisions: { line: number; choice: "fix" | "keep" | "edit"; text?: string }[];
+}
+
 export interface GenerateBody {
   prompt?: string;
   /** E22: this video's layout; omitted = the user's default (Video settings). */
@@ -450,7 +457,7 @@ export interface GenerateBody {
   /** E23: this video's template (Create → Template → Change); omitted = the user's default. */
   template?: string;
   /** E42 (issue #112): the creator's own script (Create → Use my own script): its words are the script. Replaces the prompt. */
-  ownScript?: { text: string; title?: string; language?: "english" | "hinglish" };
+  ownScript?: { text: string; title?: string; language?: "english" | "hinglish"; pauseForReview?: boolean };
   /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
   angle?: string;
   /** E38: the gadget, for the 3D Gadget Showcase template (required with it). */

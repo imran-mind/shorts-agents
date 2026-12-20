@@ -1,5 +1,7 @@
 // Fact-check agent: web-checks every claim; major problems get the flagged lines rewritten (max N times).
 import { briefText } from "../lib/brief.ts";
+import { applyFactDecisions, flaggedLines, type FactDecision, type FlagLike } from "../lib/ownscript.ts";
+import { Paused } from "../pipeline.ts";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import { factcheckSchema, revisionSchema, scriptSchema, type Factcheck } from "../lib/schemas.ts";
@@ -69,6 +71,22 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
   const maxRewrites = cfg.script.maxRewrites;
   const brief = briefBlock(state);
 
+  // E42 Phase 2 (S42.3): the creator's decisions on the flagged claims are in; apply them. No web check again.
+  const review = state.factReview as { status?: string; decisions?: FactDecision[] } | undefined;
+  if (state.ownScript && review?.status === "decided") {
+    const flags = ((state.factcheck as { flags?: FlagLike[] } | undefined)?.flags ?? []) as FlagLike[];
+    const applied = applyFactDecisions(lines, flags, review.decisions ?? []);
+    state.script = { ...(state.script as object), lines: applied.lines, words: totalWords(applied.lines) };
+    state.factcheck = {
+      ...(state.factcheck as object),
+      pass: true,
+      rewrites: applied.changes.map((c) => ({ round: 0, line: c.line, before: c.before, after: c.after, why: `your choice: ${c.choice}` })),
+    };
+    state.factReview = { status: "applied", at: new Date().toISOString(), changes: applied.changes };
+    state.note(`factcheck: your decisions on ${(review.decisions ?? []).length} claim(s): ${applied.changes.length} line(s) changed`);
+    return;
+  }
+
   let sources: Source[] = [];
   const rewrites: Rewrite[] = [];
   for (let round = 0; ; round++) {
@@ -87,8 +105,15 @@ export async function run(state: Run, deps: FactcheckDeps = { store: defaultStor
     state.factcheck = result;
     state.save();
 
-    if (reportOnly && majors.length > 0) {
-      state.note(`factcheck: ${majors.length} claim(s) to check, reported on the draft (your words are not changed): ${majors.map((f) => `line ${f.line}`).join(", ")}`);
+    if (reportOnly) {
+      // Phase 2: with pause on, the run waits for the creator to decide on every flagged claim (POST /api/factcheck/review).
+      const flagged = flaggedLines(check.data.flags, lines.length);
+      if (flagged.length && state.ownScript && (state.ownScript as { pauseForReview?: boolean }).pauseForReview !== false) {
+        state.factReview = { status: "waiting", at: new Date().toISOString() };
+        state.save();
+        throw new Paused(`your fact-check review: ${flagged.length} claim(s) to decide on (Video drafts → Your videos)`);
+      }
+      state.note(flagged.length ? `factcheck: ${flagged.length} line(s) reported on the draft (your words are not changed)` : "factcheck: no issues");
       return;
     }
     if (majors.length === 0) {

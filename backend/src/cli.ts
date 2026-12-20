@@ -226,7 +226,7 @@ function runId(args: string[]): string {
     const text = cleanScriptText(input.text);
     const problem = lengthProblem(checkOwnScript(text, store.cfg().script.wordsPerSecond[input.language ?? "english"]));
     if (problem) throw new Error(problem);
-    run.ownScript = { text, title: input.title, language: input.language };
+    run.ownScript = { text, title: input.title, language: input.language, pauseForReview: input.pauseForReview ?? true };
     run.save();
   }
   if (angle) {
