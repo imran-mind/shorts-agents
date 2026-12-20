@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useReducedMotion } from "motion/react";
 
 const BASE = (import.meta.env.VITE_HERO_MEDIA_BASE as string | undefined) ?? "/hero-media";
-const POSTER = `${BASE}/hero-poster.webp`;
+const PHONE = "(max-width: 767px)"; // the phone video and poster: the full frame across the width, so no text is cut
 const KEY = "hero-video-paused";
 
 type NetInfo = { saveData?: boolean; effectiveType?: string };
@@ -69,7 +69,10 @@ export function HeroVideo({ idle, hero }: { idle: boolean; hero: RefObject<HTMLE
   const mount = idle && !failed && armed;
   return (
     <>
-      <img className="hero-poster" src={POSTER} alt="" width={1920} height={1080} fetchPriority="high" decoding="async" />
+      <picture>
+        <source media={PHONE} srcSet={`${BASE}/hero-poster-mobile.webp`} type="image/webp" width={720} height={1280} />
+        <img className="hero-poster" src={`${BASE}/hero-poster.webp`} alt="" width={1280} height={720} fetchPriority="high" decoding="async" />
+      </picture>
       {mount && (
         <video
           ref={video}
@@ -78,7 +81,6 @@ export function HeroVideo({ idle, hero }: { idle: boolean; hero: RefObject<HTMLE
           loop
           playsInline
           preload="metadata"
-          poster={POSTER}
           aria-hidden="true"
           onCanPlay={() => setLive(true)}
           onPlaying={() => setPlaying(true)}
@@ -86,7 +88,7 @@ export function HeroVideo({ idle, hero }: { idle: boolean; hero: RefObject<HTMLE
           // A <source> that fails (e.g. the one the viewport does not use) is not the video failing: only the video itself counts.
           onError={(e) => { if (e.target === e.currentTarget) setFailed(true); }}
         >
-          <source media="(max-width: 767px)" src={`${BASE}/hero-mobile.mp4`} type="video/mp4" />
+          <source media={PHONE} src={`${BASE}/hero-mobile.mp4`} type="video/mp4" />
           <source src={`${BASE}/hero-desktop.mp4`} type="video/mp4" />
         </video>
       )}
