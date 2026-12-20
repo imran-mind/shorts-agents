@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ask } from "../src/lib/llm.ts";
-import { checkPlan, cueInLine, planScenes } from "../src/lib/scenePlan.ts";
+import { checkPlan, cueInLine, fitPlan, MIN_SHOW, planScenes } from "../src/lib/scenePlan.ts";
+import { cueTime } from "../video/src/timeline.ts";
+import type { Timing } from "../video/src/types.ts";
 import type { ScenePlan } from "../src/lib/scenes.ts";
 import { cfg } from "../src/lib/store.ts";
 
@@ -63,4 +65,33 @@ test("planScenes sends the guide and script, orders the plan, retries once with 
   answers.splice(0, 2, answers[0] as ScenePlan, answers[0] as ScenePlan);
   prompts.length = 0;
   await assert.rejects(planScenes({ title: "T", lines: LINES }, deps), /still breaks the rules after a retry: line 2 has no scene/);
+});
+
+test("fitPlan (S41.4): a cue the voice can't find, or one too late in its line, moves to the line's first word", () => {
+  const w = (text: string, start: number, end: number, line: number, shown = text) => ({ text, shown, start, end, line });
+  const timing: Timing = {
+    duration: 5,
+    lines: [{ s: 0, e: 2 }, { s: 2.3, e: 4.0 }, { s: 4.2, e: 4.6 }],
+    words: [
+      w("Your", 0, 0.3, 0), w("A", 0.3, 0.4, 0, "API"), w("P", 0.4, 0.5, 0, ""), w("I", 0.5, 0.6, 0, ""), w("leaks", 0.6, 1.0, 0),
+      w("It", 2.3, 2.5, 1), w("only", 2.5, 2.9, 1), w("reads", 2.9, 3.5, 1), w("today.", 3.5, 4.0, 1),
+      w("Done.", 4.2, 4.6, 2),
+    ],
+  };
+  const plan: ScenePlan = {
+    mood: "tense",
+    scenes: [
+      { line: 0, scene: "BigText", cueWord: "API", props: { text: "API" } },
+      { line: 1, scene: "BigText", cueWord: "today", props: { text: "x" } }, // 0.5 s before the line ends: too late
+      { line: 2, scene: "Takeaway", cueWord: "Done", props: { text: "y" } }, // a short line: nothing earlier to move to
+    ],
+  } as unknown as ScenePlan;
+  const { plan: fitted, moved } = fitPlan(plan, timing);
+  assert.deepEqual(moved, [{ line: 1, from: "today", to: "It" }]);
+  assert.deepEqual(fitted.scenes.map((s) => s.cueWord), ["API", "It", "Done"]);
+  assert.ok(4.0 - cueTime(timing, 1, "It") >= MIN_SHOW);
+  assert.deepEqual(checkPlan(fitted, ["Your [A P I|API] leaks", "It only reads today.", "Done."]).filter((f) => /cue word/.test(f)), []);
+  // A cue that isn't a timed word moves too (it would otherwise start at the line start + 0.3 s).
+  const lost = fitPlan({ ...plan, scenes: [{ ...plan.scenes[0]!, cueWord: "server" }] } as ScenePlan, timing);
+  assert.deepEqual(lost.moved, [{ line: 0, from: "server", to: "Your" }]);
 });

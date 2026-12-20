@@ -14,6 +14,7 @@ archive/**/*.jpg
 backend/video/out/
 backend/video/.bundle/
 backend/video/tts/.venv
+backend/video/tts/.cache/
 __pycache__/
 # Video engine: generated per episode, or licensed downloads
 backend/video/public/voice/*.wav

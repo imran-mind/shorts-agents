@@ -13,6 +13,8 @@ export interface FileInfo {
 export interface CleanupRoots {
   videoOut: string; // video/out
   voice: string; // video/public/voice
+  /** S41.4: video/tts/.cache, each spoken line's audio kept for reuse */
+  voiceCache?: string;
   research: string; // data/research (browser-mode screenshots)
   tmp: string; // the OS temp folder (Remotion leftovers)
   archive: string; // never touched
@@ -38,9 +40,10 @@ export function protectedPath(file: string, roots: Pick<CleanupRoots, "archive" 
  * - contact sheets (video/out/review/*.jpg) older than 14 days
  * - research screenshots (data/research/**.png|jpg) older than 30 days
  * - voice WAVs of episodes that are archived
+ * - S41.4: cached voice lines not used for 30 days (a use refreshes their time)
  */
 export function plan(
-  files: { out: FileInfo[]; review: FileInfo[]; research: FileInfo[]; tmp: FileInfo[]; voice: FileInfo[] },
+  files: { out: FileInfo[]; review: FileInfo[]; research: FileInfo[]; tmp: FileInfo[]; voice: FileInfo[]; voiceCache?: FileInfo[] },
   archived: Set<string>,
   now: number,
   roots: Pick<CleanupRoots, "archive" | "data">,
@@ -55,6 +58,8 @@ export function plan(
     const ep = /^(e\d{2,})\.wav$/i.exec(basename(f.path))?.[1]?.toLowerCase();
     if (!f.dir && ep && archived.has(ep)) out.push({ path: f.path, why: `voice of ${ep}, which is archived` });
   }
+  for (const f of files.voiceCache ?? [])
+    if (!f.dir && /\.(wav|json)$/i.test(f.path) && old(f, 30)) out.push({ path: f.path, why: "cached voice line unused for 30 days" });
   return out.filter((x) => !protectedPath(x.path, roots));
 }
 
@@ -77,6 +82,7 @@ export function scan(roots: CleanupRoots) {
     research: list(roots.research, true),
     tmp: list(roots.tmp),
     voice: list(roots.voice),
+    voiceCache: roots.voiceCache ? list(roots.voiceCache) : [],
   };
 }
 
@@ -106,6 +112,7 @@ export function defaultRoots(root: string, dataDir: string, videoProject: string
   return {
     videoOut: resolve(root, videoProject, "out"),
     voice: resolve(root, videoProject, "public", "voice"),
+    voiceCache: resolve(root, videoProject, "tts", ".cache"),
     research: join(dataDir, "research"),
     tmp: tmpdir(),
     archive: resolve(root, archiveRoot),

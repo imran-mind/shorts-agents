@@ -82,3 +82,103 @@ class PauseTiming(unittest.TestCase):
         self.assertAlmostEqual(times[0][0], 0.0)
         self.assertLessEqual(times[-1][1], 1.6)
         self.assertTrue(all(a[0] < b[0] for a, b in zip(times, times[1:])))
+
+
+class ParallelAndCache(unittest.TestCase):
+    """S41.4: cloud lines fetched at once give exactly the one-by-one timing; a line said before comes from the cache."""
+
+    def setUp(self):
+        import json
+        import os
+        import tempfile
+
+        import voice
+
+        self.voice = voice
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "src" / "scripts").mkdir(parents=True)
+        lines = ["Your [A P I|API] leaks. Why?", "It only reads, then it writes.", "So check it twice."]
+        (root / "src" / "scripts" / "e01.json").write_text(json.dumps({"lines": lines}), encoding="utf-8")
+        self.saved = (voice.VIDEO, voice.CACHE, voice.google_line)
+        voice.VIDEO, voice.CACHE = root, root / "tts" / ".cache"
+        self.calls = []
+
+        def fake_line(text, _voice, _key, _rate):
+            import time
+
+            import numpy as np
+
+            self.calls.append(text)
+            time.sleep(0.15)
+            t = np.arange(int(0.08 * len(text) * voice.SAMPLE_RATE)) / voice.SAMPLE_RATE
+            tone = (0.3 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+            pad = np.zeros(int(0.1 * voice.SAMPLE_RATE), dtype=np.float32)
+            return np.concatenate([pad, tone, pad])
+
+        voice.google_line = fake_line
+        os.environ["GOOGLE_TTS_API_KEY"] = "test"
+        self.root = root
+
+    def tearDown(self):
+        self.voice.VIDEO, self.voice.CACHE, self.voice.google_line = self.saved
+        self.tmp.cleanup()
+
+    def speak(self, *extra):
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        sys.argv = ["voice.py", "e01", "--engine", "google", "--voice", "en-IN-Chirp3-HD-Fenrir", *extra]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.voice.main(), 0)
+        timing = json.loads((self.root / "src" / "timing" / "e01.json").read_text(encoding="utf-8"))
+        return json.loads(out.getvalue().strip().splitlines()[-1]), timing
+
+    def test_parallel_timing_matches_one_by_one_and_is_faster(self):
+        import time
+
+        t0 = time.time()
+        one, timing_one = self.speak("--parallel", "1", "--no-cache")
+        serial = time.time() - t0
+        t0 = time.time()
+        many, timing_many = self.speak("--parallel", "4", "--no-cache")
+        parallel = time.time() - t0
+        self.assertEqual(timing_one, timing_many)
+        self.assertEqual((one["parallel"], many["parallel"]), (1, 4))
+        self.assertLess(parallel, serial)
+
+    def test_cache_reuses_lines_and_only_new_words_are_made(self):
+        import json
+
+        first, timing = self.speak()
+        self.assertEqual(first["cachedLines"], 0)
+        self.assertEqual(len(self.calls), 3)
+        again, timing_again = self.speak()
+        self.assertEqual((again["cachedLines"], len(self.calls)), (3, 3))  # nothing made again
+        self.assertEqual(timing, timing_again)
+        script = self.root / "src" / "scripts" / "e01.json"
+        script.write_text(json.dumps({"lines": ["Your [A P I|API] leaks. Why?", "It only reads.", "So check it twice."]}), encoding="utf-8")
+        changed, _ = self.speak()
+        self.assertEqual((changed["cachedLines"], self.calls[-1]), (2, "It only reads."))  # only the rewritten line
+        # Another voice is another sound: nothing reused.
+        other, _ = self.speak("--rate", "1.1")
+        self.assertEqual(other["cachedLines"], 0)
+
+    def test_cache_names_hold_no_words_and_change_with_every_setting(self):
+        k = self.voice.cache_key("google", {"voice": "v", "rate": 1.0}, "secret words")
+        self.assertRegex(k, r"^[0-9a-f]{40}$")
+        self.assertNotEqual(k, self.voice.cache_key("google", {"voice": "v", "rate": 1.1}, "secret words"))
+        self.assertNotEqual(k, self.voice.cache_key("fish", {"voice": "v", "rate": 1.0}, "secret words"))
+
+    def test_prune_keeps_the_most_recent(self):
+        import os
+
+        import numpy as np
+
+        for n in range(5):
+            self.voice.cache_put(f"k{n}", np.zeros(10, dtype=np.float32))
+            os.utime(self.voice.CACHE / f"k{n}.wav", (n, n))
+        self.assertEqual(self.voice.cache_prune(2), 3)
+        self.assertEqual(sorted(f.name for f in self.voice.CACHE.glob("*.wav")), ["k3.wav", "k4.wav"])

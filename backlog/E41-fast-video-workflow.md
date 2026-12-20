@@ -107,8 +107,12 @@ Status: built (2026-12-20), owner check pending · Phase 2 · Depends on: S41.2
 - [ ] "About N min left" on Video generation: S41.6.
 
 ### S41.4 Faster voice and scene plan
-Status: todo · Phase 2 · Depends on: S41.2
-- [ ] Parallel voice chunks with exact timestamps; plan fitted to timing; asset caches (voices for repeated lines, music analysis).
+Status: built (2026-12-20), owner check with a real cloud voice pending · Phase 2 · Depends on: S41.2
+- [x] Parallel voice chunks with exact timestamps: `video/tts/voice.py` fetches up to `--parallel` (4) lines at once for Google, Fish Audio and Sarvam (one chunk = one line, timed on its own and placed after the lines before it, so the timing file is identical to one-by-one: tested); Kokoro stays one process (CPU).
+- [x] Plan fitted to timing: `fitPlan()` (`lib/scenePlan.ts`) after voice ‖ plan: a cue the timing can't find, or one less than `MIN_SHOW` (0.8 s) before its line ends, moves to the line's first word; scenes, props and words never change; the run notes what moved.
+- [x] Asset cache, voices: each line's raw audio (and Kokoro's word tokens) in `video/tts/.cache/<hash>` keyed by engine + every setting that changes the sound + the spoken words (no key, no words in the name); an edit, retry or fact-check rewrite makes only the changed lines (no new cost); newest 4,000 lines kept, `cleanup` removes lines unused for 30 days; `--no-cache` turns it off; the run notes "N of M lines from the voice cache".
+- [x] Music analysis: there is none today (the track is picked in code by mood, ~0 s), so nothing to cache.
+- [ ] Before/after voice times from real runs (`timings`), with a Google/Fish/Sarvam key on the VM.
 
 ### S41.5 Faster render (chunked or bigger machine)
 Status: todo · Phase 2 · Depends on: S41.2
