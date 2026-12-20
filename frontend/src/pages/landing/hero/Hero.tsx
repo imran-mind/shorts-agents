@@ -57,7 +57,7 @@ export function Hero(): ReactNode {
   const heroEl = useRef<HTMLElement>(null);
   return (
     <section className="hero" aria-labelledby="hero-h" ref={heroEl}>
-      <div className="hero-media"><HeroVideo idle={idle} hero={heroEl} /></div>
+      <HeroVideo idle={idle} hero={heroEl} />
       <div className="hero-shade" aria-hidden="true" />
       <div className="wrap hero-in">
         <div className="hero-copy">

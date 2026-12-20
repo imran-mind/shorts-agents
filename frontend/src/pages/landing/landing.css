@@ -59,11 +59,11 @@
 
 /* Under 1100px the storyline sits below the text (same scene, square crop), still behind a soft shade. */
 @media (max-width: 1099px) {
-  .site .hero { flex-direction: column; align-items: stretch; padding: 104px 0 40px; min-height: auto; }
+  .site .hero { flex-direction: column; align-items: stretch; padding: 104px 0 84px; min-height: auto; }
   .site .hero-copy { max-width: 720px; }
   .site .storyline { position: relative; inset: auto; z-index: 0; order: 2; width: min(640px, 100%); aspect-ratio: 1; margin: var(--s-5) auto 0; }
   .site .storyline svg { height: auto; }
-  .site .hero-video-btn { top: 88px; bottom: auto; right: var(--gutter); }
+  .site .hero-video-btn { bottom: var(--s-4); }
   .site .hero-shade { background: linear-gradient(180deg, rgb(7 6 13 / 0.7) 0%, rgb(7 6 13 / 0.82) 60%, rgb(7 6 13 / 0.9) 100%); }
   .site .acts { position: static; justify-content: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); padding: 0 var(--gutter); margin-top: var(--s-2); }
   .site .acts li { width: calc(50% - var(--s-3)); max-width: 160px; }

@@ -76,6 +76,17 @@ test("landing with reduced motion: the hero shows its poster, no video until Pla
   await expect(page.locator("video.hero-video")).toHaveCount(1);
 });
 
+test("landing on a phone: the video button is clear of the text and can be pressed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const btn = page.locator(".hero-video-btn");
+  await btn.click(); // Playwright fails this when another element would take the tap
+  await expect(page.locator("video.hero-video")).toHaveCount(1);
+  const note = (await page.locator(".hero-note").boundingBox())!;
+  expect((await btn.boundingBox())!.y).toBeGreaterThanOrEqual(note.y + note.height);
+});
+
 test("routes: signed out, the dashboard sends you to sign in and back to where you were", async ({ page }) => {
   await page.goto("/dashboard/profile");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fprofile$/);

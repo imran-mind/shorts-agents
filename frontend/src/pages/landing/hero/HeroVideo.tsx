@@ -69,29 +69,32 @@ export function HeroVideo({ idle, hero }: { idle: boolean; hero: RefObject<HTMLE
   const mount = idle && !failed && armed;
   return (
     <>
-      <picture>
-        <source media={PHONE} srcSet={`${BASE}/hero-poster-mobile.webp`} type="image/webp" width={720} height={1280} />
-        <img className="hero-poster" src={`${BASE}/hero-poster.webp`} alt="" width={1280} height={720} fetchPriority="high" decoding="async" />
-      </picture>
-      {mount && (
-        <video
-          ref={video}
-          className={live ? "hero-video is-live" : "hero-video"}
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-          onCanPlay={() => setLive(true)}
-          onPlaying={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          // A <source> that fails (e.g. the one the viewport does not use) is not the video failing: only the video itself counts.
-          onError={(e) => { if (e.target === e.currentTarget) setFailed(true); }}
-        >
-          <source media={PHONE} src={`${BASE}/hero-mobile.mp4`} type="video/mp4" />
-          <source src={`${BASE}/hero-desktop.mp4`} type="video/mp4" />
-        </video>
-      )}
+      <div className="hero-media">
+        <picture>
+          <source media={PHONE} srcSet={`${BASE}/hero-poster-mobile.webp`} type="image/webp" width={720} height={1280} />
+          <img className="hero-poster" src={`${BASE}/hero-poster.webp`} alt="" width={1280} height={720} fetchPriority="high" decoding="async" />
+        </picture>
+        {mount && (
+          <video
+            ref={video}
+            className={live ? "hero-video is-live" : "hero-video"}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-hidden="true"
+            onCanPlay={() => setLive(true)}
+            onPlaying={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            // A <source> that fails (e.g. the one the viewport does not use) is not the video failing: only the video itself counts.
+            onError={(e) => { if (e.target === e.currentTarget) setFailed(true); }}
+          >
+            <source media={PHONE} src={`${BASE}/hero-mobile.mp4`} type="video/mp4" />
+            <source src={`${BASE}/hero-desktop.mp4`} type="video/mp4" />
+          </video>
+        )}
+      </div>
+      {/* Outside .hero-media: that layer is under the shade and the text, where a tap would not reach the button. */}
       {idle && !failed && (
         <button type="button" className="hero-video-btn" onClick={toggle}>
           {wanted && playing ? "❚❚ Pause video" : "▶ Play video"}
