@@ -59,6 +59,13 @@ test("deletes what can be made again, keeps the rest", (t) => {
   for (const k of keep) assert.equal(existsSync(k), true, k);
 });
 
+test("S41.4: cached voice lines go after 30 days unused", () => {
+  const f = (path: string, days: number) => ({ path, mtimeMs: NOW - days * 86_400_000, dir: false });
+  const files = { out: [], review: [], research: [], tmp: [], voice: [], voiceCache: [f("/v/tts/.cache/a.wav", 31), f("/v/tts/.cache/a.json", 31), f("/v/tts/.cache/b.wav", 5)] };
+  const planned = plan(files, new Set(), NOW, { archive: "/p/archive", data: "/p/data" });
+  assert.deepEqual(planned.map((x) => x.path), ["/v/tts/.cache/a.wav", "/v/tts/.cache/a.json"]);
+});
+
 test("archive/ and data/*.json are never planned, whatever the input", () => {
   const roots = { archive: "/p/archive", data: "/p/data" };
   assert.equal(protectedPath("/p/archive/2026/e01/e01.wav", roots), true);

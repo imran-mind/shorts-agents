@@ -7,6 +7,7 @@ import { ICONS, MOODS, SCENE_NAMES, scenePlanSchema, type ScenePlan } from "./sc
 import { shown, spoken } from "./scriptCheck.ts";
 import type { Config, CostWho } from "./schemas.ts";
 import type { Language } from "./settings.ts";
+import type { Timing } from "../../video/src/types.ts";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -87,4 +88,36 @@ export async function planScenes(input: PlanInput, deps: PlanDeps): Promise<Scen
     retry = ["Your previous plan broke these rules. Fix every one:", ...failures.map((f) => `- ${f}`)].join("\n");
   }
   throw new Error(`The scene plan still breaks the rules after a retry: ${failures.join("; ")}`);
+}
+
+// ---------- S41.4: the plan fitted to the voice's timing ----------
+
+/** The least time a scene's visual should be on screen after its cue, in seconds. */
+export const MIN_SHOW = 0.8;
+
+/**
+ * S41.4: the plan is written from the words only (beside the voice, S41.2), so once the voice is timed each scene's
+ * cue is checked against it: a cue the timing can't find (it would fall back to the line start), or one so late in
+ * its line that its visual would flash for less than MIN_SHOW, moves to the line's first word. Words, scenes and
+ * props never change; only cue words move. Returns the fitted plan and what moved.
+ */
+export function fitPlan(plan: ScenePlan, timing: Timing): { plan: ScenePlan; moved: { line: number; from: string; to: string }[] } {
+  const moved: { line: number; from: string; to: string }[] = [];
+  const scenes = plan.scenes.map((s) => {
+    const span = timing.lines[s.line];
+    const words = timing.words.filter((w) => w.line === s.line);
+    const first = words.find((w) => (w.shown || w.text).trim());
+    if (!span || !first) return s;
+    const target = norm(s.cueWord);
+    const hit =
+      words.find((w) => norm(w.text) === target || norm(w.shown) === target) ??
+      words.find((w) => target.length >= 3 && (norm(w.shown).includes(target) || norm(w.text).startsWith(target)));
+    const tooLate = hit ? span.e - hit.start < MIN_SHOW && span.e - first.start >= MIN_SHOW : false;
+    if (hit && !tooLate) return s;
+    const to = (first.shown || first.text).replace(/[^\p{L}\p{N}'-]+/gu, "") || first.text;
+    if (norm(to) === target) return s;
+    moved.push({ line: s.line, from: s.cueWord, to });
+    return { ...s, cueWord: to };
+  });
+  return { plan: { ...plan, scenes }, moved };
 }

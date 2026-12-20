@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { ask } from "../lib/llm.ts";
 import { pickTrack, tracksFor } from "../lib/music.ts";
 import { moodOf, snapshotOf } from "../lib/templates.ts";
-import { planScenes } from "../lib/scenePlan.ts";
+import { fitPlan, planScenes } from "../lib/scenePlan.ts";
 import { scriptSchema, savedTopicSchema } from "../lib/schemas.ts";
 import { readJSON, ROOT, store as defaultStore, writeJSON, type Run, type Store } from "../lib/store.ts";
 import { sectionVisible } from "../lib/features.ts";
@@ -152,7 +152,10 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
       state.note(`video: reused the voice from the last attempt (${v.duration.toFixed(1)} s)`);
       trackEvent("NodeReused", { runId: state.date, node: "video.voice" });
     } else {
-      v = lastJson<{ duration: number; words: number; fallbackLines: number[] }>(await timed("voice", () => deps.exec(python, say.args, videoDir)));
+      const said = lastJson<{ duration: number; words: number; fallbackLines: number[]; cachedLines?: number; lines?: number }>(await timed("voice", () => deps.exec(python, say.args, videoDir)));
+      v = { duration: said.duration, words: said.words, fallbackLines: said.fallbackLines };
+      // S41.4: lines said before in this voice come from the voice cache (no new cost, no wait).
+      if (said.cachedLines) state.note(`video: ${said.cachedLines} of ${said.lines ?? "?"} lines from the voice cache`);
       parts.voice = { key, ...v };
       state.videoParts = parts;
       state.save();
@@ -191,7 +194,17 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
   if (voiceDone.status === "rejected") throw voiceDone.reason;
   if (planDone.status === "rejected") throw planDone.reason;
   const voice = voiceDone.value;
-  const plan = planDone.value;
+  // S41.4: the plan was written from the words only; its cues are fitted to the voice's timing now.
+  const timingNow = readJSON(join(videoDir, "src", "timing", `${id}.json`), null) as Timing | null;
+  let plan = planDone.value;
+  if (timingNow?.lines?.length) {
+    const fitted = fitPlan(plan, timingNow);
+    if (fitted.moved.length) {
+      plan = fitted.plan;
+      writeJSON(planFile, plan);
+      state.note(`video: ${fitted.moved.length} scene cue${fitted.moved.length === 1 ? "" : "s"} moved to fit the voice (${fitted.moved.map((m) => `line ${m.line}: ${m.from} → ${m.to}`).join(", ")})`);
+    }
+  }
 
   // 5. Music: a track for the mood, not one of the last 3 used.
   const recent = others.map((r) => (store.runState(r).video as { music?: string | null } | undefined)?.music).filter((m): m is string => !!m);

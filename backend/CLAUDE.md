@@ -43,6 +43,7 @@ tts/.venv/Scripts/python -m pip install "kokoro>=0.9.4" soundfile "misaki[en]"
 tts/.venv/Scripts/python tts/voice.py <eNN>      # voice WAV + word timings (Kokoro)
 # add --engine google --voice en-IN-Chirp3-HD-Fenrir for Google (needs GOOGLE_TTS_API_KEY in the environment)
 # E18: --engine fish --voice <clone id> --model s3-pro-free --lang en-IN (FISH_AUDIO_API_KEY), --engine sarvam --voice <id> --lang hi-IN (SARVAM_API_KEY)
+# S41.4: cloud voices fetch --parallel 4 lines at once; every line's audio is cached in tts/.cache (--no-cache to make all again)
 npx remotion studio                              # preview episodes and the scene galleries
 node scripts/sheet.mjs <eNN>                     # contact sheet to out/review/<eNN>.jpg
 node scripts/render.mjs <eNN>                    # render MP4 to video/out/

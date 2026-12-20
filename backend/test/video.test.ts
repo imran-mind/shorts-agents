@@ -194,3 +194,30 @@ test("video (S41.2): a failed voice fails the step after the plan has finished (
   await assert.rejects(run(s.state, s.deps), /voice\.py failed/);
   assert.equal(s.state.costs.length, 1); // the plan's call is still recorded
 });
+
+test("video (S41.4): cues are fitted to the voice's timing, and cached voice lines are noted", async (t) => {
+  const s = setup(t);
+  const exec0 = s.deps.exec;
+  s.deps.exec = (async (cmd: string, args: string[], cwd: string) => {
+    if (args[0] === "tts/voice.py") {
+      const w = (text: string, start: number, end: number, line: number, shown = text) => ({ text, shown, start, end, line });
+      mkdirSync(join(s.videoDir, "src", "timing"), { recursive: true });
+      writeFileSync(
+        join(s.videoDir, "src", "timing", `${args[1]}.json`),
+        JSON.stringify({
+          duration: 6,
+          lines: [{ s: 0, e: 1.5 }, { s: 1.8, e: 3 }, { s: 3.2, e: 6 }],
+          words: [w("Your", 0, 0.3, 0), w("A", 0.3, 0.4, 0, "API"), w("It", 1.8, 2, 1), w("reads", 2, 2.5, 1), w("and", 3.2, 3.5, 2), w("knew", 5.6, 6, 2)],
+        }),
+      );
+      return '{"duration":6,"words":6,"lines":3,"fallbackLines":[],"cachedLines":2}\n';
+    }
+    return exec0(cmd, args, cwd);
+  }) as VideoDeps["exec"];
+  await run(s.state, s.deps);
+  const plan = JSON.parse(readFileSync(join(s.videoDir, "src", "plans", `${s.state.episode}.json`), "utf8")) as ScenePlan;
+  assert.deepEqual(plan.scenes.map((x) => x.cueWord), ["API", "reads", "and"]);
+  const log = s.state.log.join("\n");
+  assert.match(log, /2 of 3 lines from the voice cache/);
+  assert.match(log, /1 scene cue moved to fit the voice \(line 2: knew → and\)/);
+});

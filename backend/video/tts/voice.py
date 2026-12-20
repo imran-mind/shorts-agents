@@ -1,7 +1,7 @@
 """Voice (Kokoro, or Google Text-to-Speech) with word timings for one episode.
 
 Usage: python tts/voice.py <eNN> [--engine kokoro|google|fish|sarvam] [--voice af_heart] [--model s3-pro-free] [--lang en-IN]
-       [--gap 0.25] [--speed 1.15] [--rate 1.0]
+       [--gap 0.25] [--speed 1.15] [--rate 1.0] [--parallel 4] [--no-cache]
 
 Reads the lines of <eNN> from src/scripts/<eNN>.json, speaks the left side of [spoken|SHOWN] markup,
 and writes public/voice/<eNN>.wav plus src/timing/<eNN>.json:
@@ -12,14 +12,21 @@ Google (needs GOOGLE_TTS_API_KEY) gives no word timestamps for Chirp voices: eac
 matched to its punctuation and words are spread by length between them (see pause_timing).
 Fish Audio and Sarvam (E18) speak with the user's cloned voice (`--voice` is the provider's voice id; keys
 FISH_AUDIO_API_KEY / SARVAM_API_KEY) and are timed the same way as Google.
+S41.4: the cloud voices fetch up to --parallel lines at once (each line is timed on its own, then placed after the
+ones before it, so the timestamps are exactly what one-by-one gives), and every engine keeps each line's raw audio
+in tts/.cache (keyed by the engine, its settings and the spoken words), so a line said before with the same voice
+(an edit, a retry, a fact-check rewrite of other lines) is not made or paid for again. --no-cache turns it off.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SAMPLE_RATE = 24000
@@ -341,6 +348,74 @@ def google_line(text: str, voice: str, key: str, rate: float):
     raise SystemExit("Google Text-to-Speech failed")
 
 
+CACHE = VIDEO / "tts" / ".cache"
+CACHE_MAX_FILES = 4000  # about 2 GB of 10 s lines at most; the oldest go first
+CACHE_VERSION = 1  # bump when the raw audio a line gives changes (a new model, new trimming before the cache)
+
+
+def cache_key(engine: str, settings: dict, text: str) -> str:
+    """The cache name of one line's raw audio: the engine, every setting that changes the sound, and the words."""
+    blob = json.dumps({"v": CACHE_VERSION, "engine": engine, "settings": settings, "text": text}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:40]
+
+
+def cache_get(key: str):
+    """(samples, tokens or None) for a cached line, or None. Kokoro's word tokens are kept beside its audio."""
+    wav = CACHE / f"{key}.wav"
+    if not wav.exists():
+        return None
+    import soundfile as sf
+
+    try:
+        data, sr = sf.read(wav, dtype="float32")
+    except Exception:
+        return None
+    if sr != SAMPLE_RATE:
+        return None
+    meta = CACHE / f"{key}.json"
+    tokens = None
+    if meta.exists():
+        tokens = [tuple(t) for t in json.loads(meta.read_text(encoding="utf-8"))]
+    os.utime(wav)  # recently used: kept longest
+    return data, tokens
+
+
+def cache_put(key: str, clip, tokens=None) -> None:
+    """Saves one line's raw audio (and Kokoro's tokens), written to a temp name first so a reader never sees half."""
+    import soundfile as sf
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = CACHE / f"{key}.{os.getpid()}.tmp.wav"
+    sf.write(tmp, clip, SAMPLE_RATE, format="WAV")
+    if tokens is not None:
+        (CACHE / f"{key}.json").write_text(json.dumps(tokens), encoding="utf-8")
+    os.replace(tmp, CACHE / f"{key}.wav")
+
+
+def cache_prune(max_files: int = CACHE_MAX_FILES) -> int:
+    """Removes the least recently used lines beyond max_files; returns how many went."""
+    if not CACHE.exists():
+        return 0
+    wavs = sorted(CACHE.glob("*.wav"), key=lambda f: f.stat().st_mtime, reverse=True)
+    gone = 0
+    for f in wavs[max_files:]:
+        for x in (f, f.with_suffix(".json")):
+            try:
+                x.unlink()
+            except FileNotFoundError:
+                pass
+        gone += 1
+    return gone
+
+
+def in_order(items: list, work, parallel: int) -> list:
+    """work(i, item) for every item, up to `parallel` at once, results in the items' order (the first error stops it)."""
+    if parallel <= 1 or len(items) <= 1:
+        return [work(i, x) for i, x in enumerate(items)]
+    with ThreadPoolExecutor(max_workers=parallel) as pool:
+        return list(pool.map(lambda ix: work(*ix), enumerate(items)))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("episode")
@@ -352,6 +427,8 @@ def main() -> int:
     ap.add_argument("--gap", type=float, default=0.25, help="seconds of silence between lines")
     ap.add_argument("--speed", type=float, default=1.15, help="Kokoro speaking speed (1 = normal)")
     ap.add_argument("--rate", type=float, default=1.0, help="Google speaking rate (1 = normal)")
+    ap.add_argument("--parallel", type=int, default=4, help="cloud voices: lines fetched at once (S41.4)")
+    ap.add_argument("--no-cache", action="store_true", help="make every line again (S41.4: lines are cached in tts/.cache)")
     args = ap.parse_args()
 
     script_file = VIDEO / "src" / "scripts" / f"{args.episode}.json"
@@ -367,8 +444,6 @@ def main() -> int:
     import soundfile as sf
     cloud_key = ""
     if args.engine in CLOUD_KEYS:
-        import os
-
         cloud_key = os.environ.get(CLOUD_KEYS[args.engine], "")
         if not cloud_key:
             print(f"{CLOUD_KEYS[args.engine]} is not set: add it in Profile → Audio settings, or use --engine kokoro", file=sys.stderr)
@@ -385,15 +460,42 @@ def main() -> int:
     spans: list[dict] = []
     fallbacks: list[int] = []
 
-    for i, line in enumerate(entry["lines"]):
+    # S41.4: what changes a line's sound (never the key itself), for the cache name.
+    settings = {"voice": args.voice, "rate": args.rate}
+    if args.engine == "fish":
+        settings["model"] = args.model
+    elif args.engine == "sarvam":
+        settings.update(lang=args.lang, clone=args.clone)
+    elif args.engine == "kokoro":
+        settings = {"voice": args.voice, "speed": args.speed}
+    use_cache = not args.no_cache
+    hits: list[int] = []  # lines taken from the cache (list.append is safe across the fetch threads)
+
+    def cloud_clip(_i: int, line: str):
+        """One line's raw audio from the cloud voice, or from the cache."""
+        text = spoken(line)
+        key = cache_key(args.engine, settings, text)
+        hit = cache_get(key) if use_cache else None
+        if hit is not None:
+            hits.append(_i)
+            return hit[0]
+        if args.engine == "fish":
+            clip = fish_line(text, args.voice, cloud_key, args.model, args.rate)
+        elif args.engine == "sarvam":
+            clip = sarvam_line(text, args.voice, cloud_key, args.lang, args.clone, args.rate)
+        else:
+            clip = google_line(text, args.voice, cloud_key, args.rate)
+        if use_cache:
+            cache_put(key, clip)
+        return clip
+
+    lines = entry["lines"]
+    clips = in_order(lines, cloud_clip, max(1, args.parallel)) if pipeline is None else []
+
+    for i, line in enumerate(lines):
         words = caption_words(line)
         if pipeline is None:
-            if args.engine == "fish":
-                clip = fish_line(spoken(line), args.voice, cloud_key, args.model, args.rate)
-            elif args.engine == "sarvam":
-                clip = sarvam_line(spoken(line), args.voice, cloud_key, args.lang, args.clone, args.rate)
-            else:
-                clip = google_line(spoken(line), args.voice, cloud_key, args.rate)
+            clip = clips[i]
             voiced = voiced_spans(clip)
             if voiced:
                 head = max(0.0, voiced[0][0] - HEAD_PAD)
@@ -410,18 +512,26 @@ def main() -> int:
                 audio.append(gap)
                 offset += args.gap
             continue
-        tokens: list[tuple[str, float | None, float | None]] = []
-        line_audio: list[np.ndarray] = []
-        chunk_offset = 0.0
-        for result in pipeline(spoken(line), voice=args.voice, speed=args.speed):
-            a = result.audio.numpy() if hasattr(result.audio, "numpy") else np.asarray(result.audio)
-            for t in result.tokens or []:
-                s = None if t.start_ts is None else t.start_ts + chunk_offset
-                e = None if t.end_ts is None else t.end_ts + chunk_offset
-                tokens.append((t.text, s, e))
-            line_audio.append(a.astype(np.float32))
-            chunk_offset += len(a) / SAMPLE_RATE
-        clip = np.concatenate(line_audio) if line_audio else np.zeros(1, dtype=np.float32)
+        key = cache_key(args.engine, settings, spoken(line))
+        hit = cache_get(key) if use_cache else None
+        if hit is not None and hit[1] is not None:
+            hits.append(i)
+            clip, tokens = hit[0], list(hit[1])
+        else:
+            tokens = []
+            line_audio: list[np.ndarray] = []
+            chunk_offset = 0.0
+            for result in pipeline(spoken(line), voice=args.voice, speed=args.speed):
+                a = result.audio.numpy() if hasattr(result.audio, "numpy") else np.asarray(result.audio)
+                for t in result.tokens or []:
+                    s = None if t.start_ts is None else t.start_ts + chunk_offset
+                    e = None if t.end_ts is None else t.end_ts + chunk_offset
+                    tokens.append((t.text, s, e))
+                line_audio.append(a.astype(np.float32))
+                chunk_offset += len(a) / SAMPLE_RATE
+            clip = np.concatenate(line_audio) if line_audio else np.zeros(1, dtype=np.float32)
+            if use_cache:
+                cache_put(key, clip, tokens)
         length = len(clip) / SAMPLE_RATE
 
         times = align(words, tokens)
@@ -454,7 +564,12 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(timing, indent=1), encoding="utf-8")
 
-    summary = {"episode": args.episode, "duration": timing["duration"], "words": len(out_words), "lines": len(spans), "fallbackLines": fallbacks, "engine": args.engine, "voice": args.voice}
+    if use_cache:
+        cache_prune()
+    summary = {
+        "episode": args.episode, "duration": timing["duration"], "words": len(out_words), "lines": len(spans), "fallbackLines": fallbacks,
+        "engine": args.engine, "voice": args.voice, "cachedLines": len(hits), "parallel": 1 if pipeline is not None else max(1, args.parallel),
+    }
     print(json.dumps(summary))
     return 0
 
