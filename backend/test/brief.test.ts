@@ -116,11 +116,12 @@ function setup(t: TestContext) {
   return createStore(root, () => new Date(2026, 11, 20, 9));
 }
 
-test("hooks: this video's hooks are the brief's angles (no AI call, nothing in the bank)", async (t) => {
+test("hooks: when scoring fails, this video's hooks are the brief's angles (nothing in the bank)", async (t) => {
   const store = setup(t);
   const state = store.runState("2026-12-20");
   state.research = cleanBrief(raw(), { mode: "topic", now: NOW, freshDays: 365 });
-  await hooks(state);
+  // S41.7: the hooks step asks the AI for scored hooks; this test covers the fallback when that fails.
+  await hooks(state, { store, ask: async () => { throw new Error("offline in tests"); } } as never);
   assert.deepEqual(state.hooks, [{ hook: "You changed DNS. Why does it still point to the old server?", type: "Why your change didn't show" }]);
   assert.deepEqual([store.hookBank.get(), state.costUsd], [[], 0]);
 });
