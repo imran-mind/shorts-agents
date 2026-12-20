@@ -1,14 +1,11 @@
 // Strategy agent: picks today's topic from the content map (or invents one) and marks it "today".
-import { z } from "zod";
 import { ask } from "../lib/llm.ts";
 import { prompt } from "../lib/prompts.ts";
 import {
-  outlierSchema,
   strategySchema,
   type ChannelStats,
   type ContentMap,
   type Lessons,
-  type Outlier,
   type Strategy,
 } from "../lib/schemas.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
@@ -45,7 +42,7 @@ export function seedMadeTopics(store: Pick<Store, "channelStats" | "contentMap" 
 
 export function performanceSummary(stats: ChannelStats): string {
   if (!stats || stats.median === null || stats.shorts.length === 0)
-    return "No history yet: this is a new channel, so rely on proven topics from other channels.";
+    return "No history yet: this is a new channel, so pick a topic the audience cares about.";
   const ranked = stats.shorts.filter((s) => s.multiple !== null).toSorted((a, b) => (b.multiple ?? 0) - (a.multiple ?? 0));
   const line = (s: (typeof ranked)[number]) => `- ${s.multiple}× (${s.views} views): ${s.title}`;
   return [
@@ -75,9 +72,6 @@ export const madeLines = (map: ContentMap, runId: string) =>
     map.filter((t) => t.status === "made" || (t.status === "today" && t.run !== runId)).map((t) => `- ${t.topic}`),
     "(nothing yet)",
   );
-
-const outlierLines = (outliers: Outlier[]) =>
-  list(outliers.map((o) => `- ${o.multiple}× | ${o.title}`.replace(/[\r\n]+/g, " ")), "(none today)");
 
 /** True when the topic is something I've already made. */
 export const isMade = (map: ContentMap, topic: string) =>
@@ -138,13 +132,11 @@ export async function run(state: Run, deps: StrategyDeps = { store: defaultStore
   if (seeded > 0) state.note(`strategy: added ${seeded} of my Shorts to the content map as made`);
 
   const map = store.contentMap.get();
-  const outliers = z.array(outlierSchema).parse(state.outliers ?? []);
   const vars = {
     performance: performanceSummary(store.channelStats.get()),
     lessons: lessonLines(store.lessons.get()),
     proven: provenLines(map),
     made: madeLines(map, state.date),
-    outliers: outlierLines(outliers),
     request: requestLine(state.requestedTopic),
   };
 

@@ -15,7 +15,7 @@ import { useFeatures } from "../../app/Features.tsx";
 const Env = ({ children }: { children: ReactNode }) => <code>{children}</code>;
 const STEPS: { k: keyof Connections; t: string; why: string; how: ReactNode[]; cmd?: [Command, string] }[] = [
   {
-    k: "youtubeKey", t: "YouTube key", why: "Research: finds Shorts doing far better than usual.",
+    k: "youtubeKey", t: "YouTube key", why: "Reads your own channel: your normal views and your genre.",
     how: [
       <>Google Cloud console → APIs &amp; Services → enable <b>YouTube Data API v3</b>.</>,
       <>Credentials → Create credentials → <b>API key</b>.</>,

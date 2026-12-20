@@ -1059,7 +1059,7 @@ test("your videos (E25): each video with its own state; a card opens that video'
   page.on("dialog", (d) => void (question = d.message())); // beforeEach accepts every dialog
   await failedRow.getByRole("button", { name: "Retry Why DNS breaks" }).click();
   await expect(page.locator("#vlist-msg")).toHaveText("Retrying from strategy");
-  expect(question).toMatch(/Retry "Why DNS breaks" from Topic\?[\s\S]*Reused ✓ \(no new cost\): Research, Hooks/);
+  expect(question).toMatch(/Retry "Why DNS breaks" from Topic\?[\s\S]*Reused ✓ \(no new cost\): Web research, Hooks/);
   expect(asked).toContain("run=2026-12-03");
   // ⋯ → Start over asks first (what runs again, no new video from the limit), then starts over.
   await failedRow.getByLabel("More retry options for Why DNS breaks").click();

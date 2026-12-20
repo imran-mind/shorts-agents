@@ -8,7 +8,7 @@ then `../architecture.md` (how the pieces fit) and `../tech-stack.md` (which too
 
 ```bash
 npx tsx src/cli.ts status            # what's connected, last run log
-npx tsx src/cli.ts plan              # research → hooks → strategy → script → factcheck (no video)
+npx tsx src/cli.ts plan              # research → hooks → strategy → script → factcheck → safety → style (no video)
 npx tsx src/cli.ts run               # full pipeline; resumes from the last finished step
 npx tsx src/cli.ts run --new         # start a fresh run today (--writer gemini:gemini-3.5-flash-lite: E23, the AI for this video)
 npx tsx src/cli.ts step <name>       # re-run one agent on today's run
@@ -153,8 +153,8 @@ Do numeric work in code, not in prompts: medians, multiples (views / median), hi
 
 ## Key domain rules
 
-- **Outlier** = views ≥ `research.outlierMultiple` (default 3) × that channel's median of its last `research.lastN` (default 30) Shorts. Shorts only (≤ 180 s), published in the last `research.recentDays` (180).
-- **Genre guard**: research stays inside the user's genre, worked out from their own channel (`agents/genre.ts`: profile + their own Short titles, cached per user in `data/genre.json`, rebuilt when the profile changes or weekly, not on every new upload). Searches come from the owner's topic, then the genre, then `research.searches`. A discovered channel is scanned only if ≥ 50% of its recent titles fit the genre (one batched Claude call, the share computed in code; a failing one is saved `keep: false`). Outliers are checked against the genre too. Channels in `research.channels` are never gated.
+- **Research (S40.1)** reads only the user's own channel (their normal: the median of their last `research.lastN` Shorts) and their genre; it never searches YouTube, reads other channels or collects outliers. Older runs keep `run.outliers` for display. The web research brief comes in S40.2 (`backlog/E40-web-research-stories.md`).
+- **Genre**: worked out from the user's own channel (`agents/genre.ts`: profile + their own Short titles, or the profile alone, cached per user in `data/genre.json`, rebuilt when the profile changes or weekly, not on every new upload); saved on the run as `run.genre`.
 - **Script**: length from `script.targetSeconds` (10–170 s, picked in the dashboard): `scriptShape()` derives words (± 10% of seconds × `wordsPerSecond[language]`: English 2.6, Hinglish 3.2), lines (seconds/5 to seconds/3.5, at least 3) and the twist line (~60% in); 55 s = 11–16 lines, 129–157 words. Language from `language` (english, or hinglish in Roman script); the script step pins both on the run (`run.settings`) so later steps and edits match. Line 0 is the hook (claim + a question the Short answers). Strategy sets a `takeaway` (one complete idea); the script resolves the opening problem and its last line states that takeaway as a complete sentence ending with a full stop (checked in code; the plan ends on the `Takeaway` scene). No loop ending, cliffhanger or call to action. One line = one scene. Never claim more than the sources support.
 - **Fact check**: web search for every claim. `major` = false, unsupported, misleading, or any wrong number/date. Major → rewrite only the flagged lines, max `script.maxRewrites` (2), then fail the run.
 - **Lessons** are mandatory constraints for strategy and script prompts.

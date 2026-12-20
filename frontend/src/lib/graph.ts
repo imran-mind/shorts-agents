@@ -13,8 +13,8 @@ export interface GraphNode {
 }
 export const NODES: GraphNode[] = [
   { id: "trigger", x: 40, y: 90, t: "Daily start", d: "Starts the run on a scheduled day, or press Run.", io: "Nothing → starts the pipeline" },
-  { id: "research", x: 290, y: 90, t: "Research", ai: true, d: "Finds Shorts with views at least 3× their channel's median.", io: "Channels → outliers" },
-  { id: "hooks", x: 540, y: 90, t: "Hooks", ai: true, d: "Turns how each outlier opens into a reusable hook.", io: "Outliers → hook bank" },
+  { id: "research", x: 290, y: 90, t: "Web research", ai: true, d: "Works out your genre and your channel's normal. Other creators' Shorts are not studied.", io: "Your channel → genre" },
+  { id: "hooks", x: 540, y: 90, t: "Hooks", ai: true, d: "Hooks come from your hook bank: generic patterns and your own hits.", io: "Hook bank → script" },
   { id: "strategy", x: 790, y: 90, t: "Strategy", ai: true, d: "Picks today's topic: proven, not made yet, obeying every lesson.", io: "Content map + lessons → topic" },
   { id: "script", x: 1040, y: 90, t: "Script", ai: true, d: "Writes a loop script around a proven hook.", io: "Topic + hook → script" },
   { id: "factcheck", x: 1290, y: 90, t: "Fact check", ai: true, d: "Web-searches every claim; a major flag sends lines back for a rewrite.", io: "Script → pass or flags" },
@@ -119,7 +119,8 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   sub.map = `${S.stores.contentMap.length} topics`;
   sub.lessons = `${S.stores.lessons.length} lessons`;
   sub.trigger = r.date;
-  if (r.outliers) sub.research = `${r.outliers.length} outliers`;
+  if (r.genre) sub.research = r.genre;
+  if (r.outliers) sub.research = `${r.outliers.length} outliers`; // an older run
   if (r.hooks) sub.hooks = `${Array.isArray(r.hooks) ? r.hooks.length : 0} hooks`;
   if (r.topic) sub.strategy = r.topic.topic;
   if (r.script?.lines) sub.script = `${r.script.lines.length} lines${r.script.words ? `, ${r.script.words} words` : ""}`;

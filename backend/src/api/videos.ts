@@ -10,7 +10,7 @@ import { checkpointsOf, classify, MAX_RETRIES, retriesOf } from "../lib/checkpoi
 
 /** E33 (issue #45): each making step as a short name, for "Retry from Video" and the reuse preview. */
 export const STEP_LABEL: Record<string, string> = {
-  transcribe: "Transcription", research: "Research", hooks: "Hooks", strategy: "Topic", script: "Script", factcheck: "Fact check",
+  transcribe: "Transcription", research: "Web research", hooks: "Hooks", strategy: "Topic", script: "Script", factcheck: "Fact check",
   safety: "Safety check", review: "Script review", style: "Style", video: "Video", framecheck: "Render", cover: "Cover",
 };
 

@@ -32,9 +32,6 @@ Proven topics (topic — proof):
 Already made (never repeat):
 {{made}}
 
-Today's outliers in the niche (multiple of their channel's usual | title):
-{{outliers}}
-
 {{request}}
 
 {{retry}}

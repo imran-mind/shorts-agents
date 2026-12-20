@@ -99,7 +99,7 @@ function setup(t: TestContext, answers: Strategy[]) {
   return { store, deps, prompts };
 }
 
-test("strategy seeds my Shorts, sends every input, saves the topic and marks it today", async (t) => {
+test("strategy seeds my Shorts, sends every input (no outliers), saves the topic and marks it today", async (t) => {
   const s = setup(t, [pick("why code review takes forever")]);
   const state = s.store.runState("2026-11-28");
   state.outliers = [{ id: "x", url: "u", title: "Code review horror", channel: "c", views: 5000, channelNormal: 1000, multiple: 5 }];
@@ -111,7 +111,7 @@ test("strategy seeds my Shorts, sends every input, saves the topic and marks it 
   assert.match(sent, /- Show the code on screen in the first second \(from e03\)/);
   assert.match(sent, /- why code review takes forever — 5× on Some Channel/);
   assert.match(sent, /Already made \(never repeat\):\n- Why Git rebase scares people/);
-  assert.match(sent, /- 5× \| Code review horror/);
+  assert.doesNotMatch(sent, /Code review horror|outlier/i); // S40.1: an older run's outliers never reach the prompt
   assert.doesNotMatch(sent, /\{\{/);
 
   assert.deepEqual(state.topic, pick("why code review takes forever"));

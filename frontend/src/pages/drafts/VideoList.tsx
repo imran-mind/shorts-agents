@@ -122,6 +122,6 @@ function RetryActions({ r, retry }: { r: VideoRow; retry: (r: VideoRow, mode?: R
 
 /** The steps' short names (as the server's preview names them). */
 const STEP_NAME: Record<string, string> = {
-  transcribe: "Transcription", research: "Research", hooks: "Hooks", strategy: "Topic", script: "Script", factcheck: "Fact check",
+  transcribe: "Transcription", research: "Web research", hooks: "Hooks", strategy: "Topic", script: "Script", factcheck: "Fact check",
   safety: "Safety check", review: "Script review", style: "Style", video: "Video", framecheck: "Render", cover: "Cover",
 };
