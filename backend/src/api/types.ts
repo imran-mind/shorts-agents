@@ -445,6 +445,8 @@ export interface GenerateBody {
   writer?: { provider: string; model: string };
   /** E23: this video's template (Create → Template → Change); omitted = the user's default. */
   template?: string;
+  /** E42 (issue #112): the creator's own script (Create → Use my own script): its words are the script. Replaces the prompt. */
+  ownScript?: { text: string; title?: string; language?: "english" | "hinglish" };
   /** E28: the creator's own angle: an opinion, experience or story the script is built around (≤ 600 characters). */
   angle?: string;
   /** E38: the gadget, for the 3D Gadget Showcase template (required with it). */
