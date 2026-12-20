@@ -1,6 +1,6 @@
 // What one step of the shown run produced. Text from data is rendered as text; links only when https.
 import type { ReactNode } from "react";
-import type { AppState, PostedView } from "@contract";
+import type { AppState, PostedView, ResearchBriefView } from "@contract";
 import { media } from "../../api/client.ts";
 import { fmt, safeUrl } from "../../lib/format.ts";
 import { NODES, type NodeState } from "../../lib/graph.ts";
@@ -39,12 +39,38 @@ export function StepPanel({ id, S, st, sub, onApprove }: { id: string; S: AppSta
   );
 }
 
+const TIER = ["", "official", "paper", "news", "blog"];
+const CONF = { high: "High confidence", medium: "Medium confidence", low: "Low confidence: few sourced facts, so the script stays general" };
+
+/** S40.2: the research brief: facts with their source links, angles, myths, sources ranked. */
+function Brief({ b, genre }: { b: ResearchBriefView; genre?: string }) {
+  const src = new Map(b.sources.map((s) => [s.id, s]));
+  return (
+    <div id="brief">
+      <H>{b.mode === "trend" ? "Picked from fresh news" : "Researched topic"}: {b.topic}</H>
+      {b.whyNow && <p className="small">{b.whyNow}</p>}
+      <p>{b.summary}</p>
+      <p className="small" id="brief-confidence">{CONF[b.confidence]}{b.fresh ? "" : " · some facts may be out of date"}{genre ? ` · genre: ${genre}` : ""}</p>
+      <H>Facts</H>
+      <List items={b.facts} empty="No sourced facts.">
+        {(f) => <>{f.text} <span className="small">· {f.kind}{f.dated && " · dated"}{f.sourceIds.map((id) => { const s = src.get(id); return s ? <span key={id}> · <Link url={s.url}>{s.publisher}</Link></span> : null; })}</span></>}
+      </List>
+      <H>Angles</H>
+      <List items={b.angles} empty="No angles.">{(a) => <><b>{a.title}</b> {a.hook}</>}</List>
+      {b.myths.length > 0 && (<><H>Myths</H><List items={b.myths}>{(m) => <>{m.myth} <span className="small">→ {m.truth}</span></>}</List></>)}
+      <H>Sources</H>
+      <List items={b.sources} empty="No sources.">{(s) => <><Link url={s.url}>{s.title || s.publisher}</Link> <span className="small">· {s.publisher}{s.date && ` · ${s.date}`} · {TIER[s.tier] ?? ""}</span></>}</List>
+    </div>
+  );
+}
+
 function Detail({ id, S, onApprove }: { id: string; S: AppState; onApprove(ep: string): Promise<void> }) {
   const r = S.run!;
   const p: PostedView | undefined = S.stores.posted.find((x) => x.episode === r.episode);
   switch (id) {
     case "research":
-      // S40.1: new runs keep only the genre; a run from before it shows its outliers as it did.
+      // S40.2: the web research brief; S40.1 runs keep only the genre; a run from before them shows its outliers.
+      if (r.research) return <Brief b={r.research} genre={r.genre} />;
       if (!r.outliers) return (<><H>Your genre</H><p className="small">{r.genre ?? "Not worked out yet."} Other creators' Shorts are no longer studied.</p></>);
       return (<><H>Outliers</H><List items={r.outliers} empty="No outliers in this run.">{(o) => <><Link url={o.url}>{o.title}</Link> <span className="small">· {o.channel} · {fmt(o.views)} views · {o.multiple}×</span></>}</List></>);
     case "specs":

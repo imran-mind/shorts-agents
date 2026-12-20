@@ -31,7 +31,7 @@ test("hooks adds nothing to the bank and keeps an older run's hooks", async (t) 
   state.outliers = [{ id: "a", url: "u", title: "Old outlier", channel: "c", views: 1, channelNormal: 1, multiple: 4 }];
   await run(state);
   assert.deepEqual([state.hooks, store.hookBank.get(), state.costUsd], [[], [], 0]);
-  assert.match(state.log.at(-1) ?? "", /no other channels studied/);
+  assert.match(state.log.at(-1) ?? "", /no research brief/);
 
   const older = store.runState("2026-12-20");
   older.hooks = [{ hook: "kept", type: "Myth", added: "2026-12-01" }];

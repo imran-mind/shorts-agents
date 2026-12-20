@@ -322,6 +322,54 @@ export const genreFileSchema = z.array(
 );
 export type GenreFile = z.infer<typeof genreFileSchema>;
 
+/**
+ * S40.2 (E40): the web research brief, as the AI returns it (prompts/research.md). `lib/brief.ts` cleans it in code:
+ * sources without https or from social / video sites go, facts and myths without a kept source go, sources are ranked.
+ * Dates are "YYYY", "YYYY-MM" or "YYYY-MM-DD", or "" when unknown.
+ */
+export const researchBriefSchema = z.object({
+  topic: z.string().min(1),
+  /** Trend mode only: why this topic now (one sentence); "" when the topic was given. */
+  whyNow: z.string(),
+  summary: z.string().min(1),
+  facts: z.array(
+    z.object({
+      id: z.string().min(1),
+      text: z.string().min(1),
+      sourceIds: z.array(z.string()),
+      date: z.string(),
+      kind: z.enum(["fact", "number", "news", "expert", "example"]),
+    }),
+  ),
+  sources: z.array(
+    z.object({
+      id: z.string().min(1),
+      url: z.string(),
+      title: z.string(),
+      publisher: z.string(),
+      date: z.string(),
+      tier: z.int().min(1).max(4),
+    }),
+  ),
+  timeline: z.array(z.object({ when: z.string(), what: z.string() })),
+  angles: z.array(z.object({ id: z.string().min(1), title: z.string().min(1), hook: z.string().min(1), why: z.string() })),
+  myths: z.array(z.object({ myth: z.string(), truth: z.string(), sourceIds: z.array(z.string()) })),
+  openQuestions: z.array(z.string()),
+  confidence: z.enum(["high", "medium", "low"]),
+});
+export type ResearchBriefRaw = z.infer<typeof researchBriefSchema>;
+
+/** The brief as saved on the run (`run.research`): cleaned and ranked in code. */
+export const researchBriefSavedSchema = researchBriefSchema.extend({
+  mode: z.enum(["topic", "trend"]),
+  facts: z.array(researchBriefSchema.shape.facts.element.extend({ dated: z.boolean() })),
+  fresh: z.boolean(),
+  /** How many facts / sources the code dropped (no source, not https, social or video site). */
+  dropped: z.object({ facts: z.int(), sources: z.int() }),
+  at: z.string(),
+});
+export type ResearchBrief = z.infer<typeof researchBriefSavedSchema>;
+
 export const strategySchema = z.object({
   topic: z.string().min(1), // copied exactly from the content map, or a new one
   fromMap: z.boolean(),

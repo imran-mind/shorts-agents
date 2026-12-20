@@ -1,9 +1,15 @@
-// Research agent (S40.1): my channel's normal and my genre (from my own channel). It no longer searches YouTube,
-// discovers channels or looks for other creators' outliers; the web research brief replaces that (S40.2).
+// Research agent: my channel's normal and my genre (from my own channel, S40.1), then the web research brief (S40.2):
+// one AI call with the provider's own web search, cleaned and ranked in code (lib/brief.ts). With no topic asked for
+// it runs in trend mode: it finds fresh news in my genre, picks the topic and researches it in the same call.
+// It never searches YouTube, discovers channels or looks for other creators' outliers.
+import { cleanBrief } from "../lib/brief.ts";
+import { researchWeb } from "../lib/features.ts";
 import { live } from "../lib/live.ts";
-import { ask } from "../lib/llm.ts";
-import type { CostWho } from "../lib/schemas.ts";
-import { ensureGenre } from "./genre.ts";
+import { ask, ClaudeError } from "../lib/llm.ts";
+import { prompt } from "../lib/prompts.ts";
+import { researchBriefSchema, type CostWho, type ResearchBrief } from "../lib/schemas.ts";
+import { ensureGenre, type BuiltGenre } from "./genre.ts";
+import { madeLines } from "./strategy.ts";
 import { median, multiple } from "../lib/stats.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 import { youtube, type YouTube } from "../lib/youtube.ts";
@@ -52,8 +58,68 @@ export async function measureMyChannel({ store, yt }: MyChannelDeps) {
 
 // ---------- The research step ----------
 
+// ---------- The web research brief (S40.2) ----------
+
+/** The prompt's task: research the asked topic, or (trend mode) find fresh news in the genre and pick one. */
+export function researchTask(topic: string | undefined, genre: Pick<BuiltGenre, "topics">, made: string, freshDays: number) {
+  if (topic)
+    return {
+      task: `The topic: "${topic}". Research exactly this topic.`,
+      why_now: '"" (the topic was given).',
+    };
+  return {
+    task: [
+      "No topic was given: you pick it (trend mode).",
+      `First make 1 or 2 searches for news or fresh developments of the last ${freshDays} days inside the genre`,
+      `(its subjects: ${genre.topics.join(", ") || "see the genre"}). Pick the one development this channel's audience would`,
+      'care about most, squarely inside the genre and not in "Already made" below, even in other words. Then research it.',
+      "",
+      "Already made (never pick these):",
+      made,
+    ].join("\n"),
+    why_now: "one sentence: why this topic now (the fresh development and its date).",
+  };
+}
+
+export interface BriefDeps {
+  store: Pick<Store, "cfg" | "contentMap">;
+  ask: typeof ask;
+  now: () => Date;
+}
+
+/**
+ * One web research call (at most `research.web.maxSearches` searches, features.yml) on the cheap text model, then the
+ * clean-up in code. Returns null when the call fails: the run goes on as before, on the AI's own knowledge.
+ */
+export async function webBrief(state: Run, genre: BuiltGenre, deps: BriefDeps, cost: (usd: number, ms: number, who?: CostWho) => void): Promise<ResearchBrief | null> {
+  const { maxSearches, freshDays } = researchWeb();
+  const asked = typeof state.requestedTopic === "string" && state.requestedTopic.trim() ? state.requestedTopic.trim() : undefined;
+  const mode = asked ? "topic" : "trend";
+  const now = deps.now();
+  live(asked ? `▸ web research: "${asked}" (up to ${maxSearches} searches)` : `▸ web research: finding fresh news in ${genre.genre}`);
+  try {
+    const { data, usage } = await deps.ask(
+      prompt("research", {
+        genre: genre.genre,
+        ...researchTask(asked, genre, madeLines(deps.store.contentMap.get(), state.date), freshDays),
+        max_searches: maxSearches,
+        today: now.toISOString().slice(0, 10),
+      }),
+      researchBriefSchema,
+      { model: deps.store.cfg().models.text, tools: ["WebSearch", "WebFetch"], label: asked ? "researching the topic on the web" : "finding a fresh topic and researching it" },
+    );
+    cost(usage.usd, usage.ms, usage);
+    // The asked topic stays in the creator's words.
+    return cleanBrief(asked ? { ...data, topic: asked } : data, { mode, now, freshDays });
+  } catch (e) {
+    if (e instanceof ClaudeError) cost(e.usage.usd, e.usage.ms, e.usage);
+    state.note(`research: web research failed (${message(e)}); the script relies on the AI's own knowledge`);
+    return null;
+  }
+}
+
 export interface ResearchDeps {
-  store: Pick<Store, "cfg" | "channelStats" | "today" | "genre" | "storage">;
+  store: Pick<Store, "cfg" | "channelStats" | "today" | "genre" | "storage" | "contentMap">;
   yt: Pick<YouTube, "hasKey" | "channelByHandle" | "lastShorts">;
   ask: typeof ask;
   now?: () => Date;
@@ -89,4 +155,17 @@ export async function run(state: Run, deps: ResearchDeps = { store: defaultStore
   live(`· covers: ${list(genre.topics)}`);
   state.genre = genre.genre;
   state.note(`research: genre ${genre.genre}; my normal ${normal}; no other channels searched`);
+
+  // 3. The web research brief (S40.2).
+  const brief = await webBrief(state, genre, { store, ask: deps.ask, now }, cost);
+  if (!brief) return;
+  state.research = brief;
+  live(`▸ brief: ${brief.facts.length} sourced facts, ${brief.sources.length} sources, confidence ${brief.confidence}`);
+  state.note(
+    `research: ${brief.mode === "trend" ? `picked "${brief.topic}" (${brief.whyNow || "fresh in your genre"})` : `"${brief.topic}"`}: ` +
+      `${brief.facts.length} sourced facts from ${brief.sources.length} sources, confidence ${brief.confidence}` +
+      (brief.confidence === "low" ? " (the script stays general)" : "") +
+      (brief.fresh ? "" : `; ${brief.facts.filter((f) => f.dated).length} dated fact(s)`) +
+      (brief.dropped.facts || brief.dropped.sources ? `; dropped ${brief.dropped.facts} unsourced fact(s), ${brief.dropped.sources} source(s)` : ""),
+  );
 }

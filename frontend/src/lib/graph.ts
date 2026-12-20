@@ -13,7 +13,7 @@ export interface GraphNode {
 }
 export const NODES: GraphNode[] = [
   { id: "trigger", x: 40, y: 90, t: "Daily start", d: "Starts the run on a scheduled day, or press Run.", io: "Nothing → starts the pipeline" },
-  { id: "research", x: 290, y: 90, t: "Web research", ai: true, d: "Works out your genre and your channel's normal. Other creators' Shorts are not studied.", io: "Your channel → genre" },
+  { id: "research", x: 290, y: 90, t: "Web research", ai: true, d: "Researches the topic on the web (or, with no topic, picks fresh news in your genre) into a brief: facts with their sources, angles and myths. Other creators' Shorts are not studied.", io: "Topic or genre → research brief with sources" },
   { id: "hooks", x: 540, y: 90, t: "Hooks", ai: true, d: "Hooks come from your hook bank: generic patterns and your own hits.", io: "Hook bank → script" },
   { id: "strategy", x: 790, y: 90, t: "Strategy", ai: true, d: "Picks today's topic: proven, not made yet, obeying every lesson.", io: "Content map + lessons → topic" },
   { id: "script", x: 1040, y: 90, t: "Script", ai: true, d: "Writes a loop script around a proven hook.", io: "Topic + hook → script" },
@@ -121,6 +121,7 @@ export function statusOf(S: AppState): { st: Record<string, NodeState>; sub: Rec
   sub.trigger = r.date;
   if (r.genre) sub.research = r.genre;
   if (r.outliers) sub.research = `${r.outliers.length} outliers`; // an older run
+  if (r.research) sub.research = `${r.research.facts.length} facts · ${r.research.sources.length} sources`; // S40.2
   if (r.hooks) sub.hooks = `${Array.isArray(r.hooks) ? r.hooks.length : 0} hooks`;
   if (r.topic) sub.strategy = r.topic.topic;
   if (r.script?.lines) sub.script = `${r.script.lines.length} lines${r.script.words ? `, ${r.script.words} words` : ""}`;
