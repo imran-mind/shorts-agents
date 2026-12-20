@@ -18,12 +18,18 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
  * gap = the middle of the style's interrupt range × the next rhythm multiplier, kept between `minGap` and the range's top. No beat in the
  * last 0.6 s of a line, so a zoom never starts just before a cut.
  */
+/** The line the twist lands on: about 60% of the way through (scriptCheck.ts `twistLine`). */
+export const twistLineOf = (lines: number): number => Math.max(1, Math.round((lines - 1) * 0.6));
+/** S41.7 (E41, #94): the pattern interrupt at the twist starts this long after the line's cut. */
+export const TWIST_DELAY = 0.15;
+
 export function editDecisions(timing: Timing, style: EditStyle): EditDecisions {
   if (!style.pro) return { style: style.id, beats: [] };
   const [lo, hi] = style.pacing.interrupt;
   const base = (lo + hi) / 2;
   const rhythm = style.pacing.rhythm.length ? style.pacing.rhythm : [1];
   const beats: Beat[] = [];
+  const twist = twistLineOf(timing.lines.length);
   let r = 0;
   timing.lines.forEach((span, line) => {
     const start = line === 0 ? 0 : span.s;
@@ -31,7 +37,18 @@ export function editDecisions(timing: Timing, style: EditStyle): EditDecisions {
     let last = start;
     let zoomed = false;
     const end = timing.lines[line + 1]?.s ?? timing.duration;
-    for (const w of timing.words.filter((x) => x.line === line && x.shown !== "")) {
+    const words = timing.words.filter((x) => x.line === line && x.shown !== "");
+    if (line === twist) {
+      // The pattern interrupt: a quick punch on the first word after the cut's delay, so the twist lands on a visual change.
+      const w = words.find((x) => x.start >= start + TWIST_DELAY);
+      if (w && end - w.start >= 0.6) {
+        beats.push({ t: round(w.start), scale: style.punch.scale, cut: false });
+        last = w.start;
+        zoomed = true;
+        r++;
+      }
+    }
+    for (const w of words) {
       const gap = Math.min(hi, Math.max(style.pacing.minGap, base * (rhythm[r % rhythm.length] ?? 1)));
       if (w.start - last < gap || end - w.start < 0.6) continue;
       zoomed = !zoomed;
