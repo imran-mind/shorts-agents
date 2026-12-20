@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error: plain .mjs script without types
-import { bundleKey, concurrencyOf, episode, isTempError, retryOnTempError } from "../video/scripts/remotion.mjs";
+import { bundleKey, chunkRanges, chunksOf, concurrencyOf, episode, isTempError, retryOnTempError } from "../video/scripts/remotion.mjs";
 import { grid, sheetFrames, sheetSize } from "../video/src/sheetLayout.ts";
 
 test("contact sheet: n evenly spaced frames, a near-square grid", () => {
@@ -70,4 +70,26 @@ test("S41.2: the warm bundle's key changes with the episode's data and assets, a
   assert.notEqual(b, a);
   writeFileSync(join(video, "public", "voice", "e01.wav"), "RIFF-new-voice");
   assert.notEqual(bundleKey(video), b);
+});
+
+test("S41.5: chunked render is off unless RENDER_CHUNKS asks, and never splits a short video", () => {
+  assert.equal(chunksOf({}, 1800), 1);
+  assert.equal(chunksOf({ RENDER_CHUNKS: "abc" }, 1800), 1);
+  assert.equal(chunksOf({ RENDER_CHUNKS: "2" }, 1800), 2);
+  assert.equal(chunksOf({ RENDER_CHUNKS: "4" }, 1800), 4);
+  assert.equal(chunksOf({ RENDER_CHUNKS: "50" }, 9000), 8, "at most 8 parts");
+  assert.equal(chunksOf({ RENDER_CHUNKS: "4" }, 100), 1, "under 4 s: one render");
+  assert.equal(chunksOf({ RENDER_CHUNKS: "4" }, 150), 2, "one part per 2 s at most");
+});
+
+test("S41.5: chunk ranges cover every frame once, in order, as even as possible", () => {
+  for (const [frames, n] of [[1509, 2], [1509, 4], [1800, 3], [7, 8]] as const) {
+    const r = chunkRanges(frames, n);
+    assert.equal(r[0][0], 0);
+    assert.equal(r.at(-1)![1], frames - 1);
+    for (let i = 1; i < r.length; i++) assert.equal(r[i][0], r[i - 1][1] + 1, "no gap, no overlap");
+    const sizes = r.map(([a, b]: number[]) => b - a + 1);
+    assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
+  }
+  assert.deepEqual(chunkRanges(10, 2), [[0, 4], [5, 9]]);
 });

@@ -115,8 +115,10 @@ Status: built (2026-12-20), owner check with a real cloud voice pending · Phase
 - [ ] Before/after voice times from real runs (`timings`), with a Google/Fish/Sarvam key on the VM.
 
 ### S41.5 Faster render (chunked or bigger machine)
-Status: todo · Phase 2 · Depends on: S41.2
-- [ ] Chunked render tried on 5 videos (no seams) vs. a bigger VM; the owner picks; cover and sheet from the render's frames.
+Status: built 2026-12-20, owner picks · Phase 2 · Depends on: S41.2
+- [x] Chunked render tried on 5 videos (no seams) vs. a bigger VM: `RENDER_CHUNKS` (off by default) is 3–24% slower on 4 vCPU; 8 vCPU estimated 15–25% faster for 2× cost (`docs/perf/s41.5-render.md`)
+- [ ] The owner picks (keep 4 vCPU, or `e2-standard-8`)
+- [x] Cover and sheet from the render's frames: not done (the sheet is needed before the render; stills take ~1 s; an MP4 frame is a worse cover)
 
 ### S41.6 No waiting
 Status: todo · Phase 2 · Depends on: S41.3
