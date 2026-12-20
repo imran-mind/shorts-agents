@@ -10,6 +10,7 @@ import { ROOT, type Run, type Store } from "./lib/store.ts";
 import { resolve } from "node:path";
 import { changedKeys, checkpointsOf, classify, digestOf, fingerprintOf, measure, stepFiles, valueHashes, type StepCheckpoint } from "./lib/checkpoint.ts";
 import { trackEvent } from "./lib/events.ts";
+import { settleEarly } from "./lib/early.ts";
 
 export type Agent = (state: Run) => Promise<void>;
 
@@ -20,6 +21,11 @@ export interface PipelineDeps {
   notify?: (text: string) => Promise<void>;
   /** E33: the order of this run's steps (for input fingerprints); default: the steps runPipeline was given. */
   pipe?: readonly string[];
+  /**
+   * S41.2: starts work a later step needs beside this one (e.g. the safety check during the fact check). Called once
+   * the step's writer is pinned, so the early AI calls use the video's own AI.
+   */
+  early?: (run: Run, step: string) => void;
   /** E33: the wait before a retryable failure (timeout, rate limit, outage) is tried once more; default 5 s. */
   retryDelayMs?: number;
 }
@@ -90,6 +96,11 @@ async function executeOnce(run: Run, step: string, deps: PipelineDeps): Promise<
     pinWriter(writerOf(run));
     beginSubTimings(t0); // S41.1: the step's sub-steps and AI calls
     try {
+      try {
+        deps.early?.(run, step);
+      } catch (e) {
+        run.note(`${step}: early work not started (${message(e)})`);
+      }
       await agent(run);
     } finally {
       pinWriter(undefined);
@@ -188,9 +199,14 @@ export function runPipeline(steps: readonly string[], id: string, deps: Pipeline
     const run = deps.store.runState(id);
     const last = run.done.at(-1);
     console.log(`Run ${id}${last ? ` (resuming after ${last})` : ""}`);
-    for (const step of steps) {
-      if (run.done.includes(step)) continue;
-      if (!(await execute(run, step, deps, deps.pipe ?? steps))) return run;
+    try {
+      for (const step of steps) {
+        if (run.done.includes(step)) continue;
+        if (!(await execute(run, step, deps, deps.pipe ?? steps))) return run;
+      }
+    } finally {
+      await settleEarly(run); // S41.2: early work no step used still has its cost recorded
+      run.save();
     }
     const summary = runSummary(run);
     if (run.log.at(-1)?.endsWith(summary) !== true) {
@@ -207,7 +223,7 @@ export function runStep(step: string, id: string, deps: PipelineDeps): Promise<R
   return withLock(lockPath(deps.store), async () => {
     const run = deps.store.runState(id);
     run.done = run.done.filter((s) => s !== step);
-    await execute(run, step, deps, deps.pipe ?? [step]);
+    await execute(run, step, { ...deps, early: undefined }, deps.pipe ?? [step]); // S41.2: one step starts nothing early
     return run;
   });
 }

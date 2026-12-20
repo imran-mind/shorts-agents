@@ -1,6 +1,7 @@
 // E16: the text steps on OpenAI, for a user who picks it. One Responses API call with plain fetch (no SDK): the reply
 // must match the step's JSON schema (re-checked with Zod, one retry), web search when the step asks for it, and the
 // cost worked out from the token counts. The OPENAI_API_KEY comes from the user's own keys (Set up).
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { live } from "./live.ts";
 import { features, tokenPrice, webSearchUsd, type Features } from "./features.ts";
@@ -41,6 +42,12 @@ const responseSchema = z.looseObject({
   usage: z.looseObject({ input_tokens: z.number().optional(), output_tokens: z.number().optional(), input_tokens_details: z.looseObject({ cached_tokens: z.number().optional() }).optional() }).optional(),
 });
 
+/**
+ * S41.2: OpenAI caches a prompt's repeated start (1,024 tokens or more) by itself; this key sends the calls of one
+ * kind (same model and instructions) to the same cache, so more of them hit it. Holds no user data: a hash only.
+ */
+export const promptCacheKey = (model: string, system: string): string => `shorts-${createHash("sha256").update(`${model}\n${system}`).digest("hex").slice(0, 16)}`;
+
 /** The request body: instructions, the prompt, JSON output with the step's schema, web search if asked. */
 export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): Record<string, unknown> {
   return {
@@ -49,6 +56,7 @@ export function openaiBody(call: Omit<OpenAICall, "key" | "label" | "fetch">): R
     input: call.prompt,
     text: { format: { type: "json_schema", name: "answer", schema: call.jsonSchema, strict: false } },
     ...(call.web ? { tools: [{ type: "web_search" }] } : {}),
+    prompt_cache_key: promptCacheKey(call.model, call.system),
     store: false,
   };
 }
@@ -76,7 +84,8 @@ export async function callOpenAI(call: OpenAICall): Promise<{ value: unknown; te
   }
   for (let i = 0; i < searches; i++) live("🔎 web search");
   const text = body.output.flatMap((o) => (o.type === "message" ? (o.content ?? []) : [])).filter((c) => c.type === "output_text").map((c) => c.text ?? "").join("");
-  live(`✓ OpenAI done in ${(ms / 1000).toFixed(1)} s · $${usd.toFixed(2)}${searches ? ` · ${searches} web search${searches === 1 ? "" : "es"}` : ""}`);
+  const cached = body.usage?.input_tokens_details?.cached_tokens ?? 0;
+  live(`✓ OpenAI done in ${(ms / 1000).toFixed(1)} s · $${usd.toFixed(2)}${searches ? ` · ${searches} web search${searches === 1 ? "" : "es"}` : ""}${cached ? ` · ${cached} tokens from cache` : ""}`);
   let value: unknown;
   try {
     value = JSON.parse(text);

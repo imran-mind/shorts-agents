@@ -89,9 +89,13 @@ Status: done (2026-12-20) · Phase 1
 - Also: every AI call now records its tokens in/out and cached tokens (Claude, OpenAI, Gemini).
 
 ### S41.2 Quick wins: render and parallel calls
-Status: todo · Phase 1 · Depends on: S41.1
-- [ ] Warm bundle + `--concurrency`; voice ‖ plan ‖ music ‖ cover text; factcheck ‖ safety; prompt caching where the provider allows it.
-- [ ] Same resolution, codec and fps; before/after times recorded.
+Status: built (2026-12-20), owner check and real-run times pending (from S41.1's `timings` report on the VM) · Phase 1 · Depends on: S41.1
+- [x] Warm bundle + `--concurrency`: `video/scripts/remotion.mjs` `warmBundle()` bundles once into `video/.bundle/<key>` (key: engine code + episode data by content, assets by size/time, the backend `src/lib` the engine imports; newest 3 kept, falls back to the entry point if bundling fails) and the sheet, render and cover (also edits and relayout) reuse it; `--concurrency` = every CPU (`RENDER_CONCURRENCY`: a number or %).
+- [x] Voice ‖ scene plan in the video step (`Promise.allSettled`; the plan's reuse key no longer includes the voice length, which it never read); music stays after the plan (it needs the plan's mood; code, ~0 s). Cover text (title/caption/tags) is written beside the video step (`cover.startEarlyMeta`) and used by `cover` when its inputs didn't change.
+- [x] factcheck ‖ safety: safety's AI call starts with the fact check (`safety.startEarlySafety`) and is used when the fact check left the words as they were; a rewrite is classified again. Mechanism: `lib/early.ts` (`startEarly`/`takeEarly`/`settleEarly`), started by `PipelineDeps.early` (cli.ts) while the video's writer is pinned; a single `step` starts nothing early; early work no step used still has its cost recorded on its step. (The full graph with parallel nodes is S41.3.)
+- [x] Prompt caching: OpenAI calls send `prompt_cache_key` (a hash of model + instructions) and Live logs show cached tokens; Claude Code caches by itself on the CLI path; Gemini caches implicitly.
+- [x] Same resolution, codec and fps (checked with ffprobe: H.264 1080×1920 30 fps, same frame count; stills byte-identical); before/after engine times in `docs/perf/s41.2-quick-wins.md` (render −21%, stills 3 s → 1 s).
+- [ ] Before/after times of real runs (10 videos): `timings --last 20` on the VM before and after the deploy.
 
 ### S41.3 The pipeline as a graph
 Status: todo · Phase 2 · Depends on: S41.2

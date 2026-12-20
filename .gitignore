@@ -12,6 +12,7 @@ archive/**/*.jpg
 
 # Video engine output and Python venv
 backend/video/out/
+backend/video/.bundle/
 backend/video/tts/.venv
 __pycache__/
 # Video engine: generated per episode, or licensed downloads
