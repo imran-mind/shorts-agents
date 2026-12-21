@@ -1,7 +1,7 @@
 // E42 (issue #112): the first step of a video made from the creator's own script. No AI writes the script: the
-// creator's words are it. This step cleans the text, checks it fits a 120-second Short, pins the language and
+// creator's words are it. This step cleans the text, checks it fits a 2:58 Short, pins the language and
 // splits it into the script's lines. The fact check (report only), safety, style and the video step follow.
-import { cleanScriptText, checkOwnScript, detectLanguage, lengthProblem, ownScriptInputSchema, scriptFromText } from "../lib/ownscript.ts";
+import { cleanScriptText, checkOwnScript, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_SECONDS, ownScriptInputSchema, scriptFromText } from "../lib/ownscript.ts";
 import { store as defaultStore, type Run, type Store } from "../lib/store.ts";
 
 export interface OwnScriptDeps {
@@ -20,7 +20,7 @@ export async function run(state: Run, deps: OwnScriptDeps = { store: defaultStor
   const { slug, title, lines } = scriptFromText(text, parsed.data.title);
   // The creator's words are never changed here. The settings are pinned so later steps read the same language.
   state.ownScript = { text, title: parsed.data.title, language, seconds: check.seconds, words: check.words };
-  state.settings = { language, targetSeconds: Math.min(170, Math.max(10, Math.round(check.seconds))) };
+  state.settings = { language, targetSeconds: Math.min(OWN_SCRIPT_MAX_SECONDS, Math.max(10, Math.round(check.seconds))) };
   state.script = { slug, title, lines, words: check.words };
   state.note(`own script: "${title}", ${lines.length} lines, ${check.words} words, about ${check.seconds} s (${language})`);
 }

@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { stable } from "../lib/checkpoint.ts";
 import { hasEarly, startEarly, takeEarly } from "../lib/early.ts";
 import { trackEvent } from "../lib/events.ts";
+import { voiceProblem } from "../lib/ownscript.ts";
 
 /** E33 (issue #45): what the voice and the scene plan were made from, so a retry reuses them when nothing changed. */
 export interface VideoParts {
@@ -198,6 +199,11 @@ export async function run(state: Run, deps: VideoDeps = { store: defaultStore, a
     state.note(
       `video: ${id} voice ${v.duration.toFixed(1)} s, ${v.words} words` + (v.fallbackLines.length ? ` (estimated timing on lines ${v.fallbackLines.join(", ")})` : ""),
     );
+    // E42 (issue #112 follow-up): a creator's own script never renders past 2:58; the run stops, words are never cut.
+    if (state.ownScript) {
+      const problem = voiceProblem(v.duration);
+      if (problem) throw new Error(problem);
+    }
     return v;
   };
 

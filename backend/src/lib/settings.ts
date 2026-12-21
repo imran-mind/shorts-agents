@@ -2,6 +2,7 @@
 import { isCategory, snapshotOf, styleOf, templateProblem } from "./templates.ts";
 import { FACELESS, MAX_IMAGES, VISUAL_STYLE_IDS, type VisualStyle } from "./looks.ts";
 import { z } from "zod";
+import { OWN_SCRIPT_MAX_SECONDS } from "./ownscript.ts";
 import { DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, PROVIDERS, type Config } from "./schemas.ts";
 import { allowed, blockOf, features, type Features } from "./features.ts";
 import { FISH_MODEL_IDS, isSarvamVoice, VOICE_ENGINE_IDS, type VoiceEngineId } from "./voices.ts";
@@ -98,7 +99,7 @@ export const settingsInputSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "nothing to change" });
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
 
-const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(170), wordsPerSecond: z.number().positive().optional() });
+const pinnedSchema = z.object({ language: z.enum(LANGUAGES), targetSeconds: z.int().min(10).max(OWN_SCRIPT_MAX_SECONDS), wordsPerSecond: z.number().positive().optional() });
 export type RunSettings = z.infer<typeof pinnedSchema>;
 
 /** Scripts written before these settings existed: English, 12–16 lines, 170–210 words. */

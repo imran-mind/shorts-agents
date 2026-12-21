@@ -6,12 +6,12 @@ import { slugOf } from "./recording.ts";
 export const OWN_SCRIPT_LANGUAGES = ["english", "hinglish"] as const;
 export type OwnScriptLanguage = (typeof OWN_SCRIPT_LANGUAGES)[number];
 
-/** The longest pasted script (characters) and the Short's limits (seconds), from the issue. */
-export const OWN_SCRIPT_MAX_CHARS = 4000;
-export const OWN_SCRIPT_MAX_SECONDS = 120;
+/** The longest pasted script (characters) and the Short's limits (seconds). Issue #112 follow-up: up to 2:58. */
+export const OWN_SCRIPT_MAX_CHARS = 5000;
+export const OWN_SCRIPT_MAX_SECONDS = 178;
 export const OWN_SCRIPT_MIN_SECONDS = 10;
 /** Up to this many seconds the estimate is green; above it, amber until the maximum. */
-export const OWN_SCRIPT_GREEN_SECONDS = 100;
+export const OWN_SCRIPT_GREEN_SECONDS = 150;
 
 /** What the API and the run accept. Text is cleaned with cleanScriptText before any use. */
 export const ownScriptInputSchema = z.object({
@@ -76,8 +76,17 @@ export function checkOwnScript(text: string, wordsPerSecond: number): OwnScriptC
 export function lengthProblem(check: OwnScriptCheck): string | null {
   if (check.status === "empty") return "Paste your script first";
   if (check.status === "short") return `Your script is about ${Math.round(check.seconds)} seconds. Add a little more: a Short needs at least ${OWN_SCRIPT_MIN_SECONDS} seconds.`;
-  if (check.status === "long") return `Your script is about ${Math.round(check.seconds)} seconds. Shorten it to fit a ${OWN_SCRIPT_MAX_SECONDS}-second Short.`;
+  if (check.status === "long") return `Your script is about ${Math.round(check.seconds)} seconds. Shorten it to fit a 2:58 Short.`;
   return null;
+}
+
+/**
+ * After the voice-over is made: the final video is never longer than the maximum, and words are never cut.
+ * Null when the voice fits; else the message the run stops with.
+ */
+export function voiceProblem(voiceSeconds: number): string | null {
+  if (voiceSeconds <= OWN_SCRIPT_MAX_SECONDS) return null;
+  return `Your recorded voice-over runs ${Math.round(voiceSeconds)} seconds, past the 2:58 limit. Nothing was cut: shorten the script and make the video again.`;
 }
 
 /** The script the video is made from: the creator's title (or the start of the first line), and their lines. */

@@ -1,5 +1,5 @@
 // E42 (issue #112): "Use my own script" on Create: the creator's own words are the video's script. A live length
-// estimate keeps it within a 120-second Short; the draft is kept in this browser until the video is made.
+// estimate keeps it within a 2:58 Short; the draft is kept in this browser until the video is made.
 import { useEffect, useState } from "react";
 import { cleanText, detectLanguage, estimateLine, estimateSeconds, lengthStatus, OWN_MAX_CHARS, problemOf, wordCount, type OwnLanguage } from "../../lib/ownScript.ts";
 
