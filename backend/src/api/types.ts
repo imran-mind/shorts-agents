@@ -448,6 +448,16 @@ export interface DraftItem {
   retries?: number;
   /** E34 (issue #46): when it was first downloaded (the "Downloaded" badge); null when never. */
   downloaded?: string | null;
+  /** #129: the Instagram publish of this video; null when it was never sent there. */
+  instagram?: InstagramPublishView | null;
+}
+
+/** #129: one platform's publish on a draft card. A failed one says why and whether Retry can help. */
+export interface InstagramPublishView {
+  status: "queued" | "publishing" | "published" | "failed";
+  permalink: string | null;
+  error: string | null;
+  retryable: boolean;
 }
 
 export interface DraftsMonth {
