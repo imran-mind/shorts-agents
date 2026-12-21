@@ -1,9 +1,10 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and audio settings. S19.9: the Connections panel is gone (YouTube is the card at the top; keys and Telegram are on Set up).
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, InstagramStatusView, Profile, ProfileBody, SettingsBody, Weekday, YouTubeStatus } from "@contract";
+import type { ApiMessage, InstagramStatusView, Profile, ProfileBody, SettingsBody, TemplatesList, Weekday, YouTubeStatus } from "@contract";
 import { AudioSettings } from "./AudioSettings.tsx";
-import { VideoTemplates } from "./VideoTemplates.tsx";
+import { VideoTemplates, useTemplates } from "./VideoTemplates.tsx";
+import { templateName } from "../../lib/templates.ts";
 import { LayoutCards } from "../../ui/LayoutPick.tsx";
 import { useAppState } from "../../api/AppState.tsx";
 import { post } from "../../api/client.ts";
@@ -15,8 +16,23 @@ import { Section, useFeatures } from "../../app/Features.tsx";
 import { navigate } from "../../app/router.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { sectionTarget } from "../../lib/features.ts";
+import { AccordionProvider, AccordionTools, CollapsibleSection, useAccordion } from "../../ui/Accordion.tsx";
 
-/** E21: /dashboard/profile?sec=<id> scrolls to that section; a hidden (or unknown) one goes to the plain Profile. */
+/** E21: /dashboard/profile?sec=<id> (or #<id>) opens and scrolls to that section; a hidden (or unknown) one goes to the plain Profile. */
+const DEEP_LINK_OPENS: Record<string, string> = {
+  youtube: "acc-yt",
+  instagram: "acc-ig",
+  channel: "acc-channel",
+  video: "acc-video",
+  audio: "acc-audio",
+  clone: "acc-audio",
+  templates: "acc-templates",
+};
+
+function requestedSection(params: URLSearchParams): string | null {
+  return params.get("sec") ?? (location.hash ? decodeURIComponent(location.hash.slice(1)) : null);
+}
+
 function useSectionLink(sec: string | null, ready: boolean) {
   const { f } = useFeatures();
   useEffect(() => {
@@ -31,7 +47,9 @@ export function ProfilePage({ params }: PageProps) {
   const { state } = useAppState();
   const { visible } = useFeatures();
   const own = keysInDb(useAuth().me);
-  useSectionLink(params.get("sec"), !!state);
+  const sec = requestedSection(params);
+  const tpl = useTemplates();
+  useSectionLink(sec, !!state);
   const status: YouTubeStatus = state?.youtube?.status ?? (state?.connections.youtubeLogin ? "connected" : "none");
   return (
     <section className="page band" data-page="profile">
@@ -42,31 +60,56 @@ export function ProfilePage({ params }: PageProps) {
         </div>
       </div>
       {state && (
-        <>
+        <AccordionProvider initialOpen={sec ? (DEEP_LINK_OPENS[sec] ?? null) : null}>
+          <AccordionTools />
           <Section id="youtubeStatusBadge">
-            <YouTubeCard status={status} p={state.profile} note={youtubeNote(params.get("youtube"))} />
+            <CollapsibleSection id="acc-yt" title="YouTube" icon="▶️" summary={youtubeSummary(status, state.profile.name)} status={youtubeBadge(status)}>
+              <YouTubeCard status={status} p={state.profile} note={youtubeNote(params.get("youtube"))} />
+            </CollapsibleSection>
           </Section>
           <Section id="instagramConnection">
-            <InstagramCard ig={state.instagram} note={params.get("instagram")} />
+            <CollapsibleSection id="acc-ig" title="Instagram" icon="📸" summary={instagramSummary(state.instagram)} status={instagramBadge(state.instagram?.status)}>
+              <InstagramCard ig={state.instagram} note={params.get("instagram")} />
+            </CollapsibleSection>
           </Section>
           <ChannelCard p={state.profile} />
-          <div className="cards">
-            <div className="stack">
-              {visible("videoSettings") && <VideoSettings p={state.profile} />}
-              <Section id="audioSettings">
-                <AudioSettings p={state.profile} state={state} own={own} />
-              </Section>
-            </div>
-          </div>
-          {visible("videoSettings") && <VideoTemplates p={state.profile} />}
+          {visible("videoSettings") && (
+            <CollapsibleSection id="acc-video" title="Video settings" icon="🎬" summary={videoSummary(state.profile)}>
+              <VideoSettings p={state.profile} />
+            </CollapsibleSection>
+          )}
+          <Section id="audioSettings">
+            <CollapsibleSection id="acc-audio" title="Audio settings" icon="🎙️" summary={audioSummary(state.profile)}>
+              <AudioSettings p={state.profile} state={state} own={own} />
+            </CollapsibleSection>
+          </Section>
+          {visible("videoSettings") && (
+            <CollapsibleSection id="acc-templates" title="Video templates" icon="🧩" summary={templatesSummary(tpl)}>
+              <VideoTemplates p={state.profile} />
+            </CollapsibleSection>
+          )}
           {(visible("apiKeys") || visible("telegramBot") || visible("youtubeConnection")) && visible("setupPage") && (
             <p className="small" id="p-setup">Your keys, your own Google app and Telegram: <a href="/dashboard/setup">Set up</a>.</p>
           )}
-        </>
+        </AccordionProvider>
       )}
     </section>
   );
 }
+
+// ---------- Header summaries (what a user sees when a section is closed) ----------
+
+const badge = (text: string, cls: "ok" | "warn") => <span className={`acc-badge ${cls}`}>{text}</span>;
+const youtubeSummary = (s: YouTubeStatus, name: string) =>
+  s === "connected" ? `✅ Connected${isBlank(name) ? "" : ` · ${name}`}` : s === "reconnect" ? "Reconnect needed" : "Not connected";
+const youtubeBadge = (s: YouTubeStatus) => (s === "reconnect" ? badge("⚠️ Action needed", "warn") : null);
+const instagramSummary = (ig: InstagramStatusView | null) =>
+  ig?.status === "connected" ? `✅ Connected${ig.username ? ` · @${ig.username}` : ""}` : ig?.status === "none" || !ig ? "Not connected" : "Reconnect needed";
+const instagramBadge = (s: InstagramStatusView["status"] | undefined) => (s === "reconnect" || s === "unreachable" ? badge("⚠️ Action needed", "warn") : null);
+const videoSummary = (p: Profile) =>
+  `${p.language === "hinglish" ? "Hinglish" : "English"} · ${p.targetSeconds} seconds · ${p.layouts.find((l) => l.id === p.layout)?.label ?? p.layout}`;
+const audioSummary = (p: Profile) => `Voice: ${p.engines.find((e) => e.id === p.engine)?.label ?? p.engine}`;
+const templatesSummary = (list: TemplatesList | null) => (list ? `Template: ${templateName(list, list.selected.template)}` : "Loading…");
 
 // ---------- Connect YouTube (E14) ----------
 
@@ -180,47 +223,53 @@ const toSlots = (slots: string[]): Slot[] =>
 function ChannelCard({ p }: { p: Profile }) {
   const [editing, setEditing] = useState<Section | "">("");
   const [flash, setFlash] = useState<{ sec: Section; text: string } | null>(null);
+  const a = useAccordion();
   const name = isBlank(p.name) ? "" : p.name;
   const handle = isBlank(p.handle) ? "" : p.handle;
+  const niche = isBlank(p.niche) ? "" : p.niche;
   const initials = (name || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const { visible } = useFeatures();
   const sections = SECTIONS.filter(([, , flag]) => visible(flag)); // E21
+  // Unsaved = a form is open for editing (Save / Cancel not pressed yet).
+  useEffect(() => {
+    a.setDirty("acc-channel", editing === "channel");
+    a.setDirty("acc-posting", editing === "posting");
+  }, [editing, a.setDirty]);
   if (!sections.length) return null;
+  const accId = (sec: Section) => (sec === "channel" ? "acc-channel" : "acc-posting");
   return (
-    <details className="panel profcard" id="pv" open>
-      <summary>
-        {p.avatar ? <img className="av" src={p.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="av" aria-hidden="true">{initials}</span>}
-        <span className="pmain">
-          <b className="pname"><Val v={name} ph="Channel name" /></b>
-          <span className="handle">{handle ? (handle.startsWith("@") ? handle : `@${handle}`) : "@handle"}</span>
-          <span className="genre"><Val v={p.niche} ph="Your niche" /></span>
-        </span>
-        <span className="chev" aria-hidden="true" />
-      </summary>
+    <div className="profcard" id="pv">
       {sections.map(([sec, title]) => (
-        <section key={sec} className={`psec${editing === sec ? " editing" : ""}`} data-sec={sec} aria-labelledby={`ps-${sec}`}>
-          <header>
-            <h3 id={`ps-${sec}`}>{title}</h3>
-            {editing !== sec && (
-              <button type="button" className="edit" aria-label={`Edit ${title.toLowerCase()}`} onClick={() => (setFlash(null), setEditing(sec))}>
-                Edit
-              </button>
+        <CollapsibleSection
+          key={sec}
+          id={accId(sec)}
+          title={title}
+          icon={sec === "channel" ? (p.avatar ? <img className="av" src={p.avatar} alt="" referrerPolicy="no-referrer" /> : initials) : "🗓️"}
+          summary={sec === "channel" ? `${name || "No name yet"} · ${handle ? (handle.startsWith("@") ? handle : `@${handle}`) : "no handle"} · ${niche || "No niche yet"}` : `${p.slots.join(", ") || "No slots"} · ${p.timezone}`}
+        >
+          <div className={`psec${editing === sec ? " editing" : ""}`} data-sec={sec}>
+            <header>
+              {editing !== sec && (
+                <button type="button" className="edit" aria-label={`Edit ${title.toLowerCase()}`} onClick={() => (setFlash(null), setEditing(sec))}>
+                  Edit
+                </button>
+              )}
+            </header>
+            {editing === sec ? (
+              <SectionForm sec={sec} p={p} onDone={(text) => (setEditing(""), text && setFlash({ sec, text }))} />
+            ) : (
+              <SectionView sec={sec} p={p} />
             )}
-          </header>
-          {editing === sec ? (
-            <SectionForm sec={sec} p={p} onDone={(text) => (setEditing(""), text && setFlash({ sec, text }))} />
-          ) : (
-            <SectionView sec={sec} p={p} />
-          )}
-          {editing !== sec && flash?.sec === sec && (
-            <p className="small ok" role="status">
-              {flash.text}
-            </p>
-          )}
-        </section>
+            {editing !== sec && flash?.sec === sec && (
+              <p className="small ok" role="status">
+                {flash.text}
+              </p>
+            )}
+          </div>
+        </CollapsibleSection>
       ))}
       <p className="small">Every writing prompt uses these, so changes apply to the next script.</p>
-    </details>
+    </div>
   );
 }
 
@@ -346,6 +395,8 @@ function VideoSettings({ p }: { p: Profile }) {
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const dirty = changed(cur, saved);
+  const a = useAccordion();
+  useEffect(() => a.setDirty("acc-video", dirty.length > 0), [dirty.length, a.setDirty]);
   // New values from the server replace the form only while the owner has no unsaved choices.
   const serverKey = JSON.stringify(fromServer);
   useEffect(() => {
@@ -370,6 +421,7 @@ function VideoSettings({ p }: { p: Profile }) {
       setMsg({ text: `${r.message}.`, cls: "ok" });
     } catch (x) {
       setMsg({ text: `Not saved: ${(x as Error).message}`, cls: "bad" });
+      a.open("acc-video"); // a section with an error opens so the owner sees it
     } finally {
       setSaving(false);
     }

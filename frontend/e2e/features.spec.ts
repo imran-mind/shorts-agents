@@ -26,6 +26,7 @@ test.afterAll(async ({ request }) => {
 
 async function profile(page: Page) {
   await page.goto("/dashboard/profile");
+  await page.locator("#acc-expand").click();
   await expect(page.locator("#aset")).toBeVisible();
 }
 
@@ -80,6 +81,7 @@ test("a hidden page or section link goes to the plain Profile", async ({ page, r
   await features(request, "real", ["setupPage"]);
   await page.goto("/dashboard/setup");
   await expect(page).toHaveURL(/\/dashboard\/profile$/);
+  await page.locator("#acc-expand").click();
   await expect(page.locator("#yt")).toBeVisible();
 });
 
@@ -94,10 +96,12 @@ test("YouTube badge: connected, reconnect and none come from the backend's real 
   await expect(page.locator('#yt[data-status="connected"]')).toContainText("YouTube connected");
   status = "reconnect";
   await page.reload();
+  await page.locator("#acc-expand").click();
   await expect(page.locator('#yt[data-status="reconnect"] h2')).toHaveText("Reconnect YouTube");
   await expect(page.locator("#b-yt-connect")).toHaveText("Reconnect YouTube");
   status = "none";
   await page.reload();
+  await page.locator("#acc-expand").click();
   await expect(page.locator('#yt[data-status="none"] #b-yt-connect')).toHaveText("Connect YouTube");
 });
 

@@ -824,3 +824,27 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .pics{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}
 .pics li{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:start}
 .pics img{width:72px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;border:1.5px solid var(--line)}
+
+/* Profile accordion (Accordion.tsx): every section collapsed by default; headers show a summary. */
+.acc-tools{display:flex;gap:8px;justify-content:flex-end;margin:0 0 4px}
+.acc-tools button{min-height:44px;padding:0 14px}
+.acc{border:1.5px solid var(--ink);border-radius:14px;background:var(--card);margin-top:14px;overflow:hidden}
+.acc.open{box-shadow:0 2px 0 var(--ink)}
+.acc-h{margin:0;font-size:inherit;font-weight:inherit}
+.acc-btn{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;padding:12px 16px;background:none;border:0;border-radius:0;text-align:left;cursor:pointer;color:var(--ink);font:inherit}
+.acc-btn:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
+.acc-ico{font-size:20px;line-height:1;width:24px;text-align:center;flex:none}
+.acc-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.acc-title{font-weight:700;font-size:17px}
+.acc-sum{font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.acc-badge{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--warn-bg,#fff3c4);border:1px solid var(--ink)}
+.acc-chev{flex:none;width:10px;height:10px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg);transition:transform .2s;margin-right:4px}
+.acc.open .acc-chev{transform:rotate(-135deg)}
+.acc-body{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .2s ease,visibility 0s linear .2s}
+.acc.open .acc-body{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .2s ease,visibility 0s}
+.acc-inner{overflow:hidden;min-height:0;padding:0 16px}
+.acc.open .acc-inner{padding:4px 16px 16px}
+.acc-inner>.panel,.acc-inner>.ytcard,.acc-inner>section.panel{border:0;padding:0;background:none;margin:0}
+.acc-inner>.panel>h3{display:none}
+.acc-inner .profcard{margin:0;border:0;padding:0}
+@media (prefers-reduced-motion:reduce){.acc-body,.acc-chev{transition:none}}
