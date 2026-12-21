@@ -76,6 +76,7 @@ import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts
 import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
 import { InstagramError } from "../lib/instagram.ts";
 import { publishReel, withPublishLock, type IgPublishState } from "../lib/instagramPublish.ts";
+import { reelProblem } from "../lib/instagramFormat.ts";
 import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
 import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
@@ -1126,6 +1127,14 @@ export function createDashboard(deps: ServerDeps): Server {
     const { meta: upload } = await packMeta(c, run);
     const caption = instagramCaption(upload.instagram) || upload.youtube.title || ep;
     const prior = (run.platforms as { instagram?: IgPublishState } | undefined)?.instagram;
+    // #130: a 16:9 or out-of-range video is refused for Instagram only, with what to do; nothing is sent.
+    const problem = reelProblem({ layout: packLayout(run), seconds: typeof (run.video as { duration?: unknown } | undefined)?.duration === "number" ? (run.video as { duration: number }).duration : null });
+    if (problem) {
+      const state: IgPublishState = { status: "failed", attempts: (prior?.attempts ?? 0) + 1, at: now().toISOString(), error: problem, retryable: false };
+      run.platforms = { ...((run.platforms as object | undefined) ?? {}), instagram: state };
+      run.save();
+      return { ok: true, state };
+    }
     const out = await withPublishLock(`${c.userId}:${ep}:instagram`, async () => {
       const state = await publishReel({ connection, videoUrl, caption, isAiGenerated: disclosureOfRun(run).required, prior });
       run.platforms = { ...((run.platforms as object | undefined) ?? {}), instagram: state };
