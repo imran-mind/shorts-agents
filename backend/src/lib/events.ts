@@ -21,6 +21,13 @@ export const CATALOG = {
   VideoCostRecorded: ["runId", "totalUsd", "researchUsd", "scriptUsd", "factcheckUsd", "safetyUsd", "videoUsd", "otherUsd", "calls"],
   VideoApproved: ["runId", "episode", "channel"],
   VideoPublished: ["episode", "mode", "layout"],
+  // Instagram (epic #123, issue #131): the platform is "instagram"; error types are coded (never the message text).
+  InstagramConnected: ["platform", "accountType"],
+  InstagramDisconnected: ["platform"],
+  InstagramTokenRefreshFailed: ["platform", "reason"],
+  PublishStarted: ["platform", "episode"],
+  PublishSucceeded: ["platform", "episode", "durationMs"],
+  PublishFailed: ["platform", "episode", "errorType", "retryable", "durationMs"],
   ScriptReviewed: ["runId", "editedPct"],
   VoiceCloneCreated: ["provider", "language"],
   DailyQuotaExceeded: ["used", "limit", "source"],

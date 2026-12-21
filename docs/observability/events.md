@@ -14,6 +14,12 @@ All events come from the **backend** (the source of truth) through `trackEvent()
 | `ScriptReviewed` | `/api/review` (E28) | `runId`, `editedPct` |
 | `VideoApproved` | `/api/approve` | `runId`, `episode`, `channel` |
 | `VideoPublished` | `agents/publish.ts` | `episode`, `mode` (`upload` / `pack`), `layout` |
+| `InstagramConnected` | `api/server.ts`: Instagram Login finished | `platform`, `accountType` |
+| `InstagramDisconnected` | `api/server.ts`: Disconnect | `platform` |
+| `InstagramTokenRefreshFailed` | `lib/igconnect.ts`: a refresh or status check was refused or unreachable | `platform`, `reason` (`refused` / `unreachable`) |
+| `PublishStarted` | `api/server.ts`: an Instagram publish starts | `platform`, `episode` |
+| `PublishSucceeded` | `api/server.ts`: published to Instagram | `platform`, `episode`, `durationMs` |
+| `PublishFailed` | `api/server.ts`: an Instagram publish failed | `platform`, `episode`, `errorType`, `retryable`, `durationMs` |
 | `VoiceCloneCreated` | `/api/voice/clone` | `provider`, `language` |
 | `DailyQuotaExceeded` | `/api/generate` refused by the daily quota, or a scheduled idea skipped (E24) | `used`, `limit`, `source` (`on_demand` / `scheduled`) |
 | `QuotaLimitChanged` | Admin → Users (E24) | `field`, `from`, `to` (`targetUserId` when it is an id, never an email) |
