@@ -2,7 +2,7 @@
 // play them, approve or reject.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiMessage, DraftItem, DraftsMonth, RejectBody, RelayoutBody, VideoLayoutId } from "@contract";
-import { usePolled } from "../../api/AppState.tsx";
+import { usePolled, useAppState } from "../../api/AppState.tsx";
 import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
 import { monthTitle, moveDay, weekDays, weekStart } from "../../lib/calendar.ts";
@@ -104,6 +104,13 @@ export function DraftsPage({ params }: PageProps) {
       setNote({ text: (x as Error).message, cls: "err" });
     }
   };
+  // #128: Approve publishes to every connected platform. With Instagram connected, a confirm asks whether to include it.
+  const { state: app } = useAppState();
+  const ig = app?.instagram?.status === "connected" ? app.instagram : null;
+  const approve = (ep: string) => {
+    const instagram = ig ? confirm(`Approve ${ep}. Also publish it to Instagram (${ig.username ? `@${ig.username}` : "your account"})?\n\nOK: yes, publish to Instagram too · Cancel: approve for YouTube only`) : false;
+    return decide(() => post<ApiMessage>(`/api/approve${q({ ep, ...(ig && !instagram ? { instagram: "off" } : {}) })}`));
+  };
   const dayItems = items.filter((d) => d.date === sel);
   const focusDay = shown.includes(focus) ? focus : shown.includes(sel) ? sel : week;
   // The picked day's month; when the keyboard has moved the strip away from it, the month most of the week is in.
@@ -144,7 +151,7 @@ export function DraftsPage({ params }: PageProps) {
               {dayItems.map((d) => (
                 <Card
                   key={d.episode} d={d}
-                  onApprove={() => decide(() => post<ApiMessage>(`/api/approve${q({ ep: d.episode })}`))}
+                  onApprove={() => approve(d.episode)}
                   onReject={(reason) => decide(() => post<ApiMessage>(`/api/reject${q({ ep: d.episode })}`, { reason } satisfies RejectBody))}
                   onRelayout={(layout) => decide(() => post<ApiMessage>(`/api/relayout${q({ ep: d.episode })}`, { layout } satisfies RelayoutBody))}
                 />

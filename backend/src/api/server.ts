@@ -1137,6 +1137,15 @@ export function createDashboard(deps: ServerDeps): Server {
     return { ok: true, state: out };
   }
 
+  /** #128: after Approve, starts the Instagram publish when it's connected and wanted. Returns the note for the answer. */
+  async function instagramOnApprove(c: Ctx, ep: string, wanted: boolean): Promise<string> {
+    if (!sectionVisible("instagramConnection") || !wanted) return "";
+    const connected = await (users?.instagram(c.userId)?.load() ?? Promise.resolve(null));
+    if (!connected) return " Connect Instagram (Profile) to publish there too.";
+    void publishInstagramFor(c, ep).catch(() => undefined);
+    return " Publishing to Instagram now: its status shows on the draft.";
+  }
+
   async function instagramCallback(res: ServerResponse, url: URL): Promise<void> {
     const back = (q: string) => {
       res.writeHead(302, { location: `/dashboard/profile?instagram=${encodeURIComponent(q)}`, "cache-control": "no-store" });
@@ -1699,7 +1708,10 @@ export function createDashboard(deps: ServerDeps): Server {
         trackEvent("VideoApproved", { userId: c.userId, episode: ep, channel: "dashboard" });
         // Approving continues the run: the tick publishes it.
         const t = start(c, "tick");
-        return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+        // #128: Instagram too, when connected and not unticked (?instagram=off); it runs in the background.
+        return void instagramOnApprove(c, ep, url.searchParams.get("instagram") !== "off")
+          .then((igNote) => json(res, 200, { message: message + igNote, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` }))
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/relayout") {
         // S22.7: a waiting video in the other layout. Checked here so the answer is quick; the job re-renders it.
