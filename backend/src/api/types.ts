@@ -354,6 +354,15 @@ export interface AppState {
   dailyVideos: DailyQuota;
   /** E21: the real YouTube connection (a token refresh, checked at most every 15 minutes) for the Profile badge. */
   youtube: { status: YouTubeStatus };
+  /** #125: the Instagram connection (null when the section is off). Never the token. */
+  instagram: InstagramStatusView | null;
+}
+
+/** #125: connected = a profile call worked; reconnect = Instagram refused the token; unreachable = couldn't check just now. */
+export interface InstagramStatusView {
+  status: "connected" | "reconnect" | "none" | "unreachable";
+  username: string | null;
+  avatar: string | null;
 }
 
 /** E21: connected = a refresh just worked with every permission; reconnect = Google refused it; none = not connected. */

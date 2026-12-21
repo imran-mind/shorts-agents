@@ -72,7 +72,7 @@ import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oa
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
-import { createInstagramConnect, type InstagramConnect } from "../lib/igconnect.ts";
+import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
 import { InstagramError } from "../lib/instagram.ts";
 import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
 import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
@@ -193,6 +193,8 @@ export interface ServerDeps {
   users?: Users;
   /** Connect YouTube from the browser (replaced in tests). */
   connect?: Connect;
+  /** Set false in tests to skip the 6-hour Instagram token refresh. */
+  instagramRefresh?: boolean;
   /** Connect Instagram (#124), replaced in tests. */
   igConnect?: InstagramConnect;
   /** E15: fetch for Cloud Storage (tests pass a fake); default the global fetch. */
@@ -551,6 +553,28 @@ export function createDashboard(deps: ServerDeps): Server {
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
   function aiMissing(c: Ctx): string | null {
     return needKey(c.env, resolveChoices(c.store.cfg()).writer.provider); // E21: the writer that will actually run
+  }
+
+  /** #125: the Instagram badge, a real profile call at most every 15 minutes per user (cleared on connect and disconnect). */
+  const igCache = new Map<string, { status: IgStatusView; until: number }>();
+  async function instagramStatus(c: Ctx): Promise<IgStatusView> {
+    const hit = igCache.get(c.userId);
+    if (hit && hit.until > now().getTime()) return hit.status;
+    const status = await igStatus(users?.instagram(c.userId) ?? null, { now: now().getTime(), fetch: deps.fetch });
+    igCache.set(c.userId, { status, until: now().getTime() + 15 * 60_000 });
+    return status;
+  }
+  /** #125: refreshes every user's Instagram token that is due, every 6 hours (the server's background job). */
+  async function refreshInstagram(): Promise<void> {
+    if (!users) return;
+    for (const userId of await users.userIds()) {
+      const r = await refreshIfDue(users.instagram(userId), { now: now().getTime(), fetch: deps.fetch }).catch(() => "unreachable" as const);
+      if (r === "refreshed" || r === "needs-reconnect") igCache.delete(userId);
+    }
+  }
+  if (users && deps.instagramRefresh !== false) {
+    const timer = setInterval(() => void refreshInstagram().catch(() => undefined), 6 * 60 * 60_000);
+    timer.unref();
   }
 
   /** Disconnect YouTube: revoke and delete the token, then rebuild the user's env (it carried the token, S19.5). */
@@ -1130,9 +1154,10 @@ export function createDashboard(deps: ServerDeps): Server {
         const w = line[place];
         const waiting = w ? { cmd: w.cmd, place: place + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
         const rest = { ...state, secrets, google, ai, job, last, waiting, dailyVideos: quotaOf(c) };
-        return void youtubeStatus(c)
-          .catch((): YouTubeStatus => "reconnect")
-          .then((status) => json(res, 200, { ...rest, youtube: { status } }));
+        return void Promise.all([
+          youtubeStatus(c).catch((): YouTubeStatus => "reconnect"),
+          sectionVisible("instagramConnection") ? instagramStatus(c) : Promise.resolve(null),
+        ]).then(([status, instagram]) => json(res, 200, { ...rest, youtube: { status }, instagram }));
       }
       if (req.method === "POST" && url.pathname === "/api/queue/cancel") {
         // E17: take this user's waiting video out of the line (a video already being made isn't stopped here).
@@ -1334,6 +1359,15 @@ export function createDashboard(deps: ServerDeps): Server {
         }
         res.writeHead(302, { location: to, "cache-control": "no-store" });
         return void res.end();
+      }
+      if (req.method === "POST" && url.pathname === "/api/instagram/disconnect") {
+        // #125: forgets the token: no Instagram publish runs for this user afterwards.
+        return void disconnectInstagram(users?.instagram(c.userId) ?? null)
+          .then(() => {
+            igCache.delete(c.userId);
+            return json(res, 200, { message: "Instagram disconnected: your account stays on Instagram, but videos stop going there" });
+          })
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
         return void dropYouTube(c)

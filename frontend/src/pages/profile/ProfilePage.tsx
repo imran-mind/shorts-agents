@@ -1,7 +1,7 @@
 // Profile & settings: the channel card (collapsible; each section Edit → Save / Cancel), video settings (one Save)
 // and audio settings. S19.9: the Connections panel is gone (YouTube is the card at the top; keys and Telegram are on Set up).
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ApiMessage, Profile, ProfileBody, SettingsBody, Weekday, YouTubeStatus } from "@contract";
+import type { ApiMessage, InstagramStatusView, Profile, ProfileBody, SettingsBody, Weekday, YouTubeStatus } from "@contract";
 import { AudioSettings } from "./AudioSettings.tsx";
 import { VideoTemplates } from "./VideoTemplates.tsx";
 import { LayoutCards } from "../../ui/LayoutPick.tsx";
@@ -47,7 +47,7 @@ export function ProfilePage({ params }: PageProps) {
             <YouTubeCard status={status} p={state.profile} note={youtubeNote(params.get("youtube"))} />
           </Section>
           <Section id="instagramConnection">
-            <InstagramCard note={params.get("instagram")} />
+            <InstagramCard ig={state.instagram} note={params.get("instagram")} />
           </Section>
           <ChannelCard p={state.profile} />
           <div className="cards">
@@ -113,17 +113,47 @@ function YouTubeCard({ status, p, note }: { status: YouTubeStatus; p: Profile; n
   );
 }
 
-// ---------- Connect Instagram (#124) ----------
+// ---------- Connect Instagram (#124, #125) ----------
 
-/** Connect Instagram from Profile (Instagram Login). The status and Disconnect come with #125. */
-function InstagramCard({ note }: { note: string | null }) {
-  const text = note === null ? null : note === "connected" ? "Instagram connected." : note;
+/** Connect, reconnect or disconnect Instagram. The badge is the real state: green only when a profile call worked. */
+function InstagramCard({ ig, note }: { ig: InstagramStatusView | null; note: string | null }) {
+  const { refresh } = useAppState();
+  const [msg, setMsg] = useState<{ text: string; cls: "ok" | "err" } | null>(note === null ? null : note === "connected" ? { text: "Instagram connected.", cls: "ok" } : { text: note, cls: "err" });
+  const handle = ig?.username ? `@${ig.username}` : "";
+  if (ig?.status === "connected")
+    return (
+      <section className="panel ytcard on" id="ig" aria-label="Instagram" data-status="connected">
+        <p><b>Instagram connected</b> {handle && <>· {handle}</>}</p>
+        <Button id="b-ig-disconnect" onClick={(e) => !confirm("Disconnect Instagram? Approved videos stop going to it until you connect again.") && e.preventDefault()} action={async () => {
+          try {
+            setMsg({ text: (await post<ApiMessage>("/api/instagram/disconnect")).message, cls: "ok" });
+            await refresh();
+          } catch (x) {
+            setMsg({ text: (x as Error).message, cls: "err" });
+          }
+        }}>Disconnect</Button>
+        {msg && <p className={`small ${msg.cls}`} id="ig-msg" role="status">{msg.text}</p>}
+      </section>
+    );
+  if (ig?.status === "reconnect" || ig?.status === "unreachable")
+    return (
+      <section className="panel ytcard off" id="ig" aria-label="Instagram" data-status={ig.status}>
+        <h2>{ig.status === "reconnect" ? "Reconnect Instagram" : "Instagram couldn't be checked"}</h2>
+        <p className="small">
+          {ig.status === "reconnect"
+            ? `Instagram no longer accepts ${handle || "this account"}'s connection (it expired or the permission was removed). Videos don't go there until you reconnect.`
+            : `Instagram didn't answer just now${handle ? ` for ${handle}` : ""}. It will be checked again shortly.`}
+        </p>
+        {ig.status === "reconnect" && <a className="btn main" id="b-ig-connect" href="/api/instagram/connect">Reconnect Instagram</a>}
+        {msg && <p className={`small ${msg.cls}`} id="ig-msg" role="status">{msg.text}</p>}
+      </section>
+    );
   return (
-    <section className="panel ytcard off" id="ig" aria-labelledby="ig-h">
+    <section className="panel ytcard off" id="ig" aria-labelledby="ig-h" data-status="none">
       <h2 id="ig-h">Connect your Instagram</h2>
       <p className="small">Sign in with an Instagram professional account (Business or Creator). Approved videos are then posted to it as Reels too.</p>
       <a className="btn main" id="b-ig-connect" href="/api/instagram/connect">Connect Instagram</a>
-      {text && <p className={`small ${note === "connected" ? "ok" : "err"}`} id="ig-msg" role="status">{text}</p>}
+      {msg && <p className={`small ${msg.cls}`} id="ig-msg" role="status">{msg.text}</p>}
     </section>
   );
 }
