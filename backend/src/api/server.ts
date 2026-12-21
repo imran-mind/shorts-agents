@@ -1136,7 +1136,12 @@ export function createDashboard(deps: ServerDeps): Server {
       return { ok: true, state };
     }
     const out = await withPublishLock(`${c.userId}:${ep}:instagram`, async () => {
+      const started = now().getTime();
+      trackEvent("PublishStarted", { userId: c.userId, platform: "instagram", episode: ep });
       const state = await publishReel({ connection, videoUrl, caption, isAiGenerated: disclosureOfRun(run).required, prior });
+      const durationMs = now().getTime() - started;
+      if (state.status === "published") trackEvent("PublishSucceeded", { userId: c.userId, platform: "instagram", episode: ep, durationMs });
+      else trackEvent("PublishFailed", { userId: c.userId, platform: "instagram", episode: ep, errorType: state.retryable ? "retryable" : "permanent", retryable: state.retryable ?? false, durationMs });
       run.platforms = { ...((run.platforms as object | undefined) ?? {}), instagram: state };
       run.note(state.status === "published" ? `instagram: published ${state.permalink ?? ""}`.trim() : `instagram: ${state.error ?? "failed"}`);
       run.save();
@@ -1162,7 +1167,8 @@ export function createDashboard(deps: ServerDeps): Server {
     };
     if (!sectionVisible("instagramConnection")) return back("Instagram isn't available right now");
     try {
-      await igConnect.finish(url.searchParams, (userId) => users?.instagram(userId) ?? null);
+      const done = await igConnect.finish(url.searchParams, (userId) => users?.instagram(userId) ?? null);
+      trackEvent("InstagramConnected", { userId: done.userId, platform: "instagram", accountType: done.connection.accountType });
       return back("connected");
     } catch (e) {
       if (!(e instanceof InstagramError)) secLog("instagram.connect-failed", { reason: "unexpected" });
@@ -1440,6 +1446,7 @@ export function createDashboard(deps: ServerDeps): Server {
         return void disconnectInstagram(users?.instagram(c.userId) ?? null)
           .then(() => {
             igCache.delete(c.userId);
+            trackEvent("InstagramDisconnected", { userId: c.userId, platform: "instagram" });
             return json(res, 200, { message: "Instagram disconnected: your account stays on Instagram, but videos stop going there" });
           })
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
