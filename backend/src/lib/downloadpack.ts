@@ -115,6 +115,17 @@ export function fitMeta(m: PlatformMeta): PlatformMeta {
   };
 }
 
+/**
+ * The Instagram caption as posted (#127): the caption, then the hashtags, within Instagram's 2,200 characters (the
+ * hashtags are kept whole; the caption gives way). One place, so the download pack and the publish send the same text.
+ */
+export function instagramCaption(ig: PlatformMeta["instagram"]): string {
+  const tags = ig.hashtags.join(" ");
+  const room = LIMITS.instagram.caption - (tags ? tags.length + 2 : 0);
+  const body = ig.caption.trim().slice(0, Math.max(0, room)).trim();
+  return [body, tags].filter(Boolean).join("\n\n");
+}
+
 /** One field taken from `from` into `into`. */
 export function withField(into: PlatformMeta, from: PlatformMeta, field: MetaField): PlatformMeta {
   const out: PlatformMeta = { youtube: { ...into.youtube }, instagram: { ...into.instagram } };

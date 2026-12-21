@@ -9,6 +9,7 @@ import { platformMetaSchema, type RunData } from "../lib/schemas.ts";
 import {
   attachment, fileNameFor, fitMeta, FIELDS, fromDraft, LIMITS as PACK_LIMITS, LINK_TTL_MS, metaLanguage, metadataJson, metadataText, parseEdit, readLink, signLink,
   withField, writeZip, type DownloadKind, type MetaField, type PlatformMeta, type ZipEntry,
+  instagramCaption,
 } from "../lib/downloadpack.ts";
 import { createPrompts } from "../lib/prompts.ts";
 import { disclosureOfRun } from "../lib/safety.ts";
@@ -1121,8 +1122,9 @@ export function createDashboard(deps: ServerDeps): Server {
     if (!connection) return { ok: false, error: "Connect Instagram first (Profile → Connect Instagram)" };
     const videoUrl = instagramMediaUrl(c, String(run.date));
     if (!videoUrl) return { ok: false, error: "Set PUBLIC_BASE_URL so Instagram can fetch the video" };
-    const meta = (run.meta ?? {}) as { title?: string; description?: string; hashtags?: string[] };
-    const caption = [meta.description?.trim(), (meta.hashtags ?? []).join(" ")].filter(Boolean).join("\n\n") || meta.title || ep;
+    // #127: the same upload text the download pack shows (edited or made from the video's own metadata, once).
+    const { meta: upload } = await packMeta(c, run);
+    const caption = instagramCaption(upload.instagram) || upload.youtube.title || ep;
     const prior = (run.platforms as { instagram?: IgPublishState } | undefined)?.instagram;
     const out = await withPublishLock(`${c.userId}:${ep}:instagram`, async () => {
       const state = await publishReel({ connection, videoUrl, caption, isAiGenerated: disclosureOfRun(run).required, prior });
