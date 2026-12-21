@@ -14,7 +14,7 @@ import { CLONE_LANGUAGE_CODES, type CloneLanguageCode } from "./clonescripts.ts"
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "telegramBot", "channelProfile", "posting",
   "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
-  "downloadPack", "linkedin", "voicePicker",
+  "downloadPack", "linkedin", "voicePicker", "instagramConnection",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */
