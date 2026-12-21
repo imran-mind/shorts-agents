@@ -46,6 +46,9 @@ export function ProfilePage({ params }: PageProps) {
           <Section id="youtubeStatusBadge">
             <YouTubeCard status={status} p={state.profile} note={youtubeNote(params.get("youtube"))} />
           </Section>
+          <Section id="instagramConnection">
+            <InstagramCard note={params.get("instagram")} />
+          </Section>
           <ChannelCard p={state.profile} />
           <div className="cards">
             <div className="stack">
@@ -106,6 +109,21 @@ function YouTubeCard({ status, p, note }: { status: YouTubeStatus; p: Profile; n
       <p className="small">Sign in with the Google account that owns your channel. Your channel's name, picture and Shorts fill in here, and videos are made, uploaded and measured for it.</p>
       <a className="btn main" id="b-yt-connect" href="/api/youtube/connect">Connect YouTube</a>
       {msg && <p className={`small ${msg.cls}`} id="yt-msg" role="status">{msg.text}</p>}
+    </section>
+  );
+}
+
+// ---------- Connect Instagram (#124) ----------
+
+/** Connect Instagram from Profile (Instagram Login). The status and Disconnect come with #125. */
+function InstagramCard({ note }: { note: string | null }) {
+  const text = note === null ? null : note === "connected" ? "Instagram connected." : note;
+  return (
+    <section className="panel ytcard off" id="ig" aria-labelledby="ig-h">
+      <h2 id="ig-h">Connect your Instagram</h2>
+      <p className="small">Sign in with an Instagram professional account (Business or Creator). Approved videos are then posted to it as Reels too.</p>
+      <a className="btn main" id="b-ig-connect" href="/api/instagram/connect">Connect Instagram</a>
+      {text && <p className={`small ${note === "connected" ? "ok" : "err"}`} id="ig-msg" role="status">{text}</p>}
     </section>
   );
 }

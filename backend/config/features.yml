@@ -248,6 +248,10 @@ sections:
   youtubeStatusBadge:
     # Profile: the YouTube card with the real connection state (connected / reconnect / connect).
     visible: true
+  instagramConnection:
+    # Issue #124 (epic #123): Profile → Instagram (Connect / status / Disconnect) and its /api/instagram routes. Off until
+    # the site's Instagram app (IG_APP_ID, IG_APP_SECRET) is set and Meta has approved the app.
+    visible: false
   youtubeConnection:
     # Set up → YouTube: the form for a user's own Google app (client ID, secret, API key).
     visible: false

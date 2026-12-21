@@ -18,6 +18,7 @@ import { fileToken, TOKEN_ENV, TOKEN_SECRET, tokenPath, type SavedToken, type To
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
 import { syncVideo } from "./videofiles.ts";
+import { IG_SECRET, type IgConnection, type IgVault } from "./igconnect.ts";
 
 export const USER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
@@ -259,6 +260,23 @@ export function createUsers(deps: UsersDeps) {
         async remove() {
           await deps.dir.setSecret(userId, TOKEN_SECRET, null);
           rmSync(tokenPath(dataDir), { force: true });
+        },
+      };
+    },
+    /** Instagram (#124): the user's connection (token + account), sealed in their MongoDB document; null without SECRETS_KEY. */
+    instagram(userId: string): IgVault | null {
+      const b = sealer();
+      if (!b) return null;
+      return {
+        async load() {
+          const sealed = (await deps.dir.secrets(userId))[IG_SECRET];
+          return sealed ? (JSON.parse(b.open(sealed)) as IgConnection) : null;
+        },
+        async save(c: IgConnection) {
+          await deps.dir.setSecret(userId, IG_SECRET, b.seal(JSON.stringify(c)));
+        },
+        async remove() {
+          await deps.dir.setSecret(userId, IG_SECRET, null);
         },
       };
     },

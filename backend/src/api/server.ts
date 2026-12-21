@@ -72,6 +72,8 @@ import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oa
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
+import { createInstagramConnect, type InstagramConnect } from "../lib/igconnect.ts";
+import { InstagramError } from "../lib/instagram.ts";
 import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
 import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
@@ -191,6 +193,8 @@ export interface ServerDeps {
   users?: Users;
   /** Connect YouTube from the browser (replaced in tests). */
   connect?: Connect;
+  /** Connect Instagram (#124), replaced in tests. */
+  igConnect?: InstagramConnect;
   /** E15: fetch for Cloud Storage (tests pass a fake); default the global fetch. */
   fetch?: typeof fetch;
   /** E36: each user's LinkedIn profile and posts (MongoDB). Unset = the LinkedIn workspace is off. */
@@ -424,6 +428,7 @@ export function routeSection(method: string | undefined, pathname: string, param
   if (pathname.startsWith("/api/recording/")) return "recordingStudio"; // E32
   if (pathname.startsWith("/api/download/")) return "downloadPack"; // E34
   if (pathname.startsWith("/api/linkedin/")) return "linkedin"; // E36
+  if (pathname.startsWith("/api/instagram/")) return "instagramConnection"; // #124
   if (pathname === "/api/ideas" && method === "POST") return "ideas";
   return null;
 }
@@ -455,6 +460,7 @@ export function createDashboard(deps: ServerDeps): Server {
   const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
   const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
   const connect = deps.connect ?? createConnect({ env: deps.env });
+  const igConnect = deps.igConnect ?? createInstagramConnect({ env: deps.env });
   // S19.5: with users, YouTube tokens are kept sealed in MongoDB (the data folder's file without them).
   const users = deps.users;
   const vaults = users ? (id: string, dir: string) => users.tokens(id, dir) : undefined;
@@ -991,6 +997,8 @@ export function createDashboard(deps: ServerDeps): Server {
       if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch(fail);
       // Google's redirect after Connect YouTube: a cross-site navigation, so no session cookie; `state` says who.
       if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(res, url).catch(fail);
+      // Instagram's redirect (#124): the same cross-site case; `state` says who.
+      if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(res, url).catch(fail);
       // Login on (E13): every other route needs a signed-in session, and runs as that user (E14).
       if (!deps.auth) return routes(req, res, url, port, ownerCtx);
       return void deps.auth
@@ -1056,6 +1064,21 @@ export function createDashboard(deps: ServerDeps): Server {
   }
 
   /** Back from Google: save the token in the user's folder, fill their profile from their channel, measure it. */
+  async function instagramCallback(res: ServerResponse, url: URL): Promise<void> {
+    const back = (q: string) => {
+      res.writeHead(302, { location: `/dashboard/profile?instagram=${encodeURIComponent(q)}`, "cache-control": "no-store" });
+      res.end();
+    };
+    if (!sectionVisible("instagramConnection")) return back("Instagram isn't available right now");
+    try {
+      await igConnect.finish(url.searchParams, (userId) => users?.instagram(userId) ?? null);
+      return back("connected");
+    } catch (e) {
+      if (!(e instanceof InstagramError)) secLog("instagram.connect-failed", { reason: "unexpected" });
+      return back(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function youtubeCallback(res: ServerResponse, url: URL): Promise<void> {
     const back = (q: string) => {
       res.writeHead(302, { location: `/dashboard/profile?youtube=${encodeURIComponent(q)}`, "cache-control": "no-store" });
@@ -1290,6 +1313,17 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { ...r, reset: r.reset || asked !== source, live: src.live, source, title: src.title, started: src.started });
       }
       if (get && url.pathname === "/media") return media(c, req, res, url.searchParams.get("p") ?? "");
+      if (get && url.pathname === "/api/instagram/connect") {
+        // Connect Instagram (#124): off to Instagram; it comes back to /api/instagram/callback.
+        let to: string;
+        try {
+          to = igConnect.start(c.userId);
+        } catch (e) {
+          to = `/dashboard/profile?instagram=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
+        }
+        res.writeHead(302, { location: to, "cache-control": "no-store" });
+        return void res.end();
+      }
       if (get && url.pathname === "/api/youtube/connect") {
         // Connect YouTube (E14): off to Google; it comes back to /api/youtube/callback.
         let to: string;
