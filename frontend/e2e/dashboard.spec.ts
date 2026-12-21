@@ -1,8 +1,13 @@
 // End to end: the built React dashboard in Chrome, against the fixture API (backend/test/fixture-server.ts).
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // The fixture API runs with login on (E2E_AUTH=1): this session is already signed in as owner@example.com.
 const SESSION = "e2e-fixture-session-token-0123456789abcdef";
+
+/** Profile sections start collapsed (issue: accordion); the tests that use them open them all first. */
+async function openAll(page: Page) {
+  await page.locator("#acc-expand").click();
+}
 
 test.beforeEach(async ({ page, baseURL }) => {
   page.on("pageerror", (e) => {
@@ -19,7 +24,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 test("profile and KPIs come from local data; the sidebar has no connection pills", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await expect(page.locator("#pv")).toContainText("@imranshaikh0404");
   await page.goto("/dashboard/analytics");
   await expect(page.locator("#kpis")).toContainText("Your normal");
@@ -93,7 +98,7 @@ test("narrow phone width: no horizontal page scroll", async ({ page }) => {
 });
 
 test("video settings (E31): the editing style cards and the caption style save", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await expect(page.locator("#set-edit-clean")).toHaveClass(/\bon\b/);
   await expect(page.locator("#set-edit .choice-card")).toHaveCount(5);
   await expect(page.locator("#set-captions")).toHaveValue("");
@@ -110,6 +115,7 @@ test("video settings (E31): the editing style cards and the caption style save",
   await expect(page.locator("#set-captions")).toHaveCount(0);
   await page.locator("#set-undo").click();
   await page.reload();
+  await openAll(page);
   await expect(page.locator("#set-edit-energetic")).toHaveClass(/\bon\b/);
   await expect(page.locator("#set-captions")).toHaveValue("karaoke");
   // Put it back for the other tests (the fixture API keeps its state).
@@ -120,7 +126,7 @@ test("video settings (E31): the editing style cards and the caption style save",
 });
 
 test("video settings: changes wait for Save, then survive a reload", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const lang = page.locator("#set-lang");
   const len = page.locator("#set-len");
   const save = page.getByRole("button", { name: "Save", exact: true });
@@ -145,6 +151,7 @@ test("video settings: changes wait for Save, then survive a reload", async ({ pa
   await expect(save).toBeDisabled();
 
   await page.reload();
+  await openAll(page);
   await expect(page.locator("#set-lang")).toHaveValue("hinglish");
   await expect(page.locator("#set-len")).toHaveValue("30");
 
@@ -196,7 +203,7 @@ test("the page runs no inline script (CSP script-src 'self')", async ({ page }) 
 });
 
 test("profile: voices and engines save; connections say what's missing and how to fix it", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   // E18: the voice lives in Audio settings, under Video settings.
   await expect(page.locator("#vset #set-voice")).toHaveCount(0);
   const engine = page.locator("#a-engine");
@@ -217,6 +224,7 @@ test("profile: voices and engines save; connections say what's missing and how t
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText(/Saved: Kokoro/);
   await page.reload();
+  await openAll(page);
   await expect(page.locator("#a-engine")).toHaveValue("kokoro");
   await expect(page.locator("#a-now")).toHaveText("Free Kokoro voice");
   // Put them back.
@@ -420,11 +428,11 @@ test("video generation: Restart asks, then starts a new run from the first step 
 
 test("profile: collapsible card; edit a section, save, cancel", async ({ page }) => {
   await page.goto("/dashboard/profile");
-  const card = page.locator("details#pv");
-  await expect(card).toHaveAttribute("open", "");
-  await page.locator("#pv > summary").click();
+  // Every section starts collapsed; its header opens and closes it.
+  await expect(page.locator("#acc-channel-head")).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Edit channel" })).toBeHidden();
-  await page.locator("#pv > summary").click();
+  await page.locator("#acc-channel-head").click();
+  await expect(page.locator("#acc-channel-head")).toHaveAttribute("aria-expanded", "true");
 
   // Edit → change the niche → Save → survives a reload.
   await page.getByRole("button", { name: "Edit channel" }).click();
@@ -436,6 +444,7 @@ test("profile: collapsible card; edit a section, save, cancel", async ({ page })
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Saved: every new script uses it.");
   await page.reload();
+  await openAll(page);
   await expect(page.locator('.psec[data-sec="channel"]')).toContainText("Backend and system design");
 
   // Cancel discards.
@@ -507,7 +516,7 @@ test("first visit with missing connections opens setup; Skip stays skipped", asy
 });
 
 test("loaders: a save shows a spinner on its button and a progress bar, then both go away", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await page.route("**/api/settings", async (route) => {
     await new Promise((r) => setTimeout(r, 900));
     await route.continue();
@@ -539,7 +548,7 @@ test("loaders: a save shows a spinner on its button and a progress bar, then bot
 });
 
 test("video layout (E22): default in Video settings, per video on Create, a badge and the right frame on drafts", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const cards = page.getByRole("radiogroup", { name: "Video layout" });
   await expect(cards.getByRole("radio")).toHaveCount(2);
   const reel = cards.locator('[data-layout="reel"]');
@@ -626,7 +635,7 @@ test("video layout (E22): default in Video settings, per video on Create, a badg
 });
 
 test("sidebar: hide to an icon rail, show again, remembered after a reload; no toggle at phone width", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const toggle = page.getByRole("button", { name: "Hide menu" });
   const label = page.locator('.nav a[data-page="create"] span');
   await expect(label).toBeVisible();
@@ -782,7 +791,7 @@ test("a second user: their own empty profile with Connect YouTube and their own 
   await page.locator("#b-verify").click();
   await expect(page.locator("#who")).toContainText("second@example.com");
 
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await expect(page.locator("#b-yt-connect")).toHaveAttribute("href", "/api/youtube/connect");
   await expect(page.locator("#pv")).not.toContainText("imranshaikh0404");
   await expect(page.locator("#pv")).toContainText("Channel name");
@@ -893,7 +902,7 @@ test("a user's own keys in Set up: YouTube app, AI choice and key, removed again
   await expect(page.locator("#google-state")).toHaveText("Add your YouTube app keys, then press Connect YouTube");
 
   // Voice (E18: in Audio settings): the free Kokoro voice until the user adds their own Google key; Remove goes back to Kokoro.
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const voice = page.locator("#a-now");
   await expect(voice).toContainText("Free Kokoro voice");
   // E21: a new user starts on the feature config's default voice (Fish); pick Google to add its key.
@@ -1108,7 +1117,7 @@ test("privacy and terms (E17): public pages, linked from the login page, readabl
 
 test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, clone, then remove it", async ({ page }) => {
   test.setTimeout(90_000); // the recording must be at least 20 s long
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const engine = page.locator("#a-engine");
   await engine.selectOption("fish");
   // Only Fish's part shows: its model and key; the recorder waits for the choice to be saved.
@@ -1194,7 +1203,7 @@ test("your own voice (E18): pick Fish Audio, save its key, read the paragraph, c
 });
 
 test("Sarvam's own voices (S18.6): pick one by language, play a sample, save; the cloned voice waits until it's recorded", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await page.locator("#a-engine").selectOption("sarvam");
   const en = page.locator("#a-sarvam-voice");
   const hi = page.locator("#a-sarvam-hvoice");
@@ -1219,6 +1228,7 @@ test("Sarvam's own voices (S18.6): pick one by language, play a sample, save; th
   await page.locator("#a-save").click();
   await expect(page.locator("#a-msg")).toHaveText(/^Saved/);
   await page.reload();
+  await openAll(page);
   await expect(page.locator("#a-sarvam-voice")).toHaveValue("ritu_en_reels");
   await expect(page.locator("#a-now")).toHaveText("Sarvam voice Ritu · reels");
 
@@ -1266,7 +1276,7 @@ test("just connect YouTube (E19): with the site's app, Connect YouTube alone; yo
 });
 
 test("video templates (E23): category, gallery, detail, default saved; Create uses the default (#91); draft label", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const box = page.locator("#vtpl");
   await expect(box.locator("#tpl-note")).toHaveText("Applies to new videos. Existing videos won't change.");
   await expect(box.locator("#tpl-current")).toContainText("Classic Explainer (the default)");
@@ -1329,7 +1339,7 @@ test("monetization safety (E28): angle on Create, review the script, safety badg
   await page.unroute("**/api/generate");
 
   // #92: Video settings has no script review toggle.
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await expect(page.locator("#vset")).toBeVisible();
   await expect(page.locator("#set-review")).toHaveCount(0);
 
@@ -1379,7 +1389,7 @@ test("monetization safety (E28): angle on Create, review the script, safety badg
   await expect(page.locator('#guide-links a[href*="answer/14328491"]')).toBeVisible();
 
   // Template gallery: the extra-care tip on a sensitive category (Profile → Video templates, #91).
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   await page.locator("#vtpl #tpl-cat").selectOption("finance");
   await expect(page.locator("#vtpl #tpl-care")).toContainText("needs extra care");
 });
@@ -1843,17 +1853,19 @@ test("3D Gadget Showcase (E38): the gadget on Create with an image, and the spec
 });
 
 test("AI Faceless Story (E43): picked in Video templates, its look is saved at once and survives a reload", async ({ page }) => {
-  await page.goto("/dashboard/profile");
+  await page.goto("/dashboard/profile"); await openAll(page);
   const box = page.locator("#vtpl");
   await expect(box.locator("#tpl-looks")).toHaveCount(0);
   const save = (body: object) => page.evaluate((b) => fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json", "x-shorts-dashboard": "1" }, body: JSON.stringify(b) }).then((r) => r.status), body);
   expect(await save({ template: "ai-faceless-story" })).toBe(200);
   await page.reload();
+  await openAll(page);
   const looks = box.getByRole("group", { name: "The look of the AI pictures" });
   await expect(looks.getByRole("button")).toHaveText(["Dark Tech", "3D Pixar", "Anime", "Comic Book"]);
   await looks.getByRole("button", { name: "Anime" }).click();
   await expect(box.locator("#tpl-msg")).toHaveText("Saved.");
   await page.reload();
+  await openAll(page);
   await expect(looks.getByRole("button", { name: "Anime" })).toHaveAttribute("aria-pressed", "true");
   expect(await save({ template: null, visualStyle: "dark_tech" })).toBe(200); // back for the other tests
 });
@@ -1866,4 +1878,21 @@ test("video generation (E43): the Video build step shows each picture, its promp
   await expect(info).toContainText("A silver robot in a vast blue archive");
   const pic = info.getByAltText("Picture 1");
   await expect.poll(() => pic.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+});
+
+test("profile accordion: every section starts collapsed with a summary; Expand/Collapse all; a deep link opens one", async ({ page }) => {
+  await page.goto("/dashboard/profile");
+  for (const id of ["acc-yt", "acc-channel", "acc-video", "acc-audio", "acc-templates"]) {
+    await expect(page.locator(`#${id}-head`)).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(`#${id}-body`)).toBeHidden();
+  }
+  await expect(page.locator("#acc-video-head .acc-sum")).toContainText("seconds");
+  await page.locator("#acc-expand").click();
+  await expect(page.locator("#acc-video-head")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#acc-audio-head")).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#acc-collapse").click();
+  await expect(page.locator("#acc-video-head")).toHaveAttribute("aria-expanded", "false");
+  await page.goto("/dashboard/profile?sec=audio");
+  await expect(page.locator("#acc-audio-head")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#acc-video-head")).toHaveAttribute("aria-expanded", "false");
 });
