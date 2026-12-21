@@ -2,7 +2,9 @@
 // (IG_APP_ID / IG_APP_SECRET from Secret Manager) serves every user; `state` is random, kept 10 minutes, and checked on
 // the way back. The connection (long-lived token + account) is sealed with SECRETS_KEY in the user's MongoDB document.
 import { randomBytes } from "node:crypto";
-import { authUrl, fetchProfile, isProfessional, exchangeCode, InstagramError, longLivedToken, SWITCH_STEPS, type IgAccountType } from "./instagram.ts";
+import { authUrl, fetchProfile, isProfessional, exchangeCode, InstagramError, longLivedToken, refreshToken, SWITCH_STEPS, type IgAccountType } from "./instagram.ts";
+import { secLog } from "./seclog.ts";
+import { trackEvent } from "./events.ts";
 
 export const IG_SECRET = "IG_CONNECTION";
 export const IG_REDIRECT = "http://127.0.0.1:4789/api/instagram/callback";
@@ -19,6 +21,8 @@ export interface IgConnection {
   connectedAt: string;
   /** ISO time of the last refresh (the background job, story #125). */
   refreshedAt?: string;
+  /** Set when Instagram refused the token: the Profile card asks to reconnect, and publishing stops. */
+  needsReconnect?: boolean;
 }
 
 /** Where a user's Instagram connection is kept: sealed in MongoDB (null when there is no SECRETS_KEY). */
@@ -91,3 +95,76 @@ export function createInstagramConnect(deps: IgConnectDeps) {
   };
 }
 export type InstagramConnect = ReturnType<typeof createInstagramConnect>;
+
+// ---------- Status, refresh and disconnect (#125) ----------
+
+/** connected: a test call worked · reconnect: Instagram refused the token · unreachable: couldn't reach Instagram just now · none. */
+export type IgStatus = "connected" | "reconnect" | "none" | "unreachable";
+export interface IgStatusView {
+  status: IgStatus;
+  username: string | null;
+  avatar: string | null;
+}
+
+const DAY = 24 * 60 * 60_000;
+/** Refresh once the token is at least a day old and expires within 15 days (Meta allows a refresh only after a day). */
+export const IG_REFRESH_AFTER_MS = DAY;
+export const IG_REFRESH_WINDOW_MS = 15 * DAY;
+
+/**
+ * The badge's state. Green only when a real profile call works (never from the stored data alone). An expired or
+ * refused token → reconnect, and the saved connection is flagged so the banner and publishing know.
+ */
+export async function igStatus(vault: IgVault | null, o: { now: number; fetch?: typeof fetch }): Promise<IgStatusView> {
+  const none: IgStatusView = { status: "none", username: null, avatar: null };
+  if (!vault) return none;
+  const c = await vault.load();
+  if (!c) return none;
+  const reconnect: IgStatusView = { status: "reconnect", username: c.username, avatar: c.avatar };
+  if (c.needsReconnect || Date.parse(c.expiresAt) <= o.now) return reconnect;
+  try {
+    const p = await fetchProfile(c.token, o.fetch ?? fetch);
+    return { status: "connected", username: p.username, avatar: p.avatar };
+  } catch (e) {
+    if (e instanceof InstagramError && e.code === "AUTH") {
+      await vault.save({ ...c, needsReconnect: true });
+      secLog("instagram.token-refresh-failed", { reason: "refused" });
+      trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "refused" });
+      return reconnect;
+    }
+    return { status: "unreachable", username: c.username, avatar: c.avatar };
+  }
+}
+
+export type RefreshResult = "none" | "skipped" | "refreshed" | "needs-reconnect" | "unreachable";
+
+/** Refreshes the long-lived token when it is due (a day old, within 15 days of expiry). Never throws; never logs the token. */
+export async function refreshIfDue(vault: IgVault | null, o: { now: number; fetch?: typeof fetch }): Promise<RefreshResult> {
+  if (!vault) return "none";
+  const c = await vault.load();
+  if (!c) return "none";
+  if (c.needsReconnect) return "needs-reconnect";
+  const last = Date.parse(c.refreshedAt ?? c.connectedAt);
+  const expires = Date.parse(c.expiresAt);
+  if (o.now - last < IG_REFRESH_AFTER_MS || expires - o.now > IG_REFRESH_WINDOW_MS) return "skipped";
+  try {
+    const r = await refreshToken({ accessToken: c.token, fetch: o.fetch ?? fetch });
+    await vault.save({ ...c, token: r.accessToken, expiresAt: new Date(o.now + r.expiresIn * 1000).toISOString(), refreshedAt: new Date(o.now).toISOString(), needsReconnect: false });
+    return "refreshed";
+  } catch (e) {
+    if (e instanceof InstagramError && e.code === "AUTH") {
+      await vault.save({ ...c, needsReconnect: true });
+      secLog("instagram.token-refresh-failed", { reason: "refused" });
+      trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "refused" });
+      return "needs-reconnect";
+    }
+    secLog("instagram.token-refresh-failed", { reason: "unreachable" });
+    trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "unreachable" });
+    return "unreachable";
+  }
+}
+
+/** Disconnect: forgets the token here (stops every Instagram publish for this user). Meta keeps its own grant until the user removes the app. */
+export async function disconnectInstagram(vault: IgVault | null): Promise<void> {
+  await vault?.remove();
+}

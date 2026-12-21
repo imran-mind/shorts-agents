@@ -354,6 +354,15 @@ export interface AppState {
   dailyVideos: DailyQuota;
   /** E21: the real YouTube connection (a token refresh, checked at most every 15 minutes) for the Profile badge. */
   youtube: { status: YouTubeStatus };
+  /** #125: the Instagram connection (null when the section is off). Never the token. */
+  instagram: InstagramStatusView | null;
+}
+
+/** #125: connected = a profile call worked; reconnect = Instagram refused the token; unreachable = couldn't check just now. */
+export interface InstagramStatusView {
+  status: "connected" | "reconnect" | "none" | "unreachable";
+  username: string | null;
+  avatar: string | null;
 }
 
 /** E21: connected = a refresh just worked with every permission; reconnect = Google refused it; none = not connected. */
@@ -439,6 +448,16 @@ export interface DraftItem {
   retries?: number;
   /** E34 (issue #46): when it was first downloaded (the "Downloaded" badge); null when never. */
   downloaded?: string | null;
+  /** #129: the Instagram publish of this video; null when it was never sent there. */
+  instagram?: InstagramPublishView | null;
+}
+
+/** #129: one platform's publish on a draft card. A failed one says why and whether Retry can help. */
+export interface InstagramPublishView {
+  status: "queued" | "publishing" | "published" | "failed";
+  permalink: string | null;
+  error: string | null;
+  retryable: boolean;
 }
 
 export interface DraftsMonth {

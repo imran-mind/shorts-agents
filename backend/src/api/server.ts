@@ -9,6 +9,7 @@ import { platformMetaSchema, type RunData } from "../lib/schemas.ts";
 import {
   attachment, fileNameFor, fitMeta, FIELDS, fromDraft, LIMITS as PACK_LIMITS, LINK_TTL_MS, metaLanguage, metadataJson, metadataText, parseEdit, readLink, signLink,
   withField, writeZip, type DownloadKind, type MetaField, type PlatformMeta, type ZipEntry,
+  instagramCaption,
 } from "../lib/downloadpack.ts";
 import { createPrompts } from "../lib/prompts.ts";
 import { disclosureOfRun } from "../lib/safety.ts";
@@ -72,8 +73,10 @@ import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oa
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
 import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
-import { createInstagramConnect, type InstagramConnect } from "../lib/igconnect.ts";
+import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
 import { InstagramError } from "../lib/instagram.ts";
+import { publishReel, withPublishLock, type IgPublishState } from "../lib/instagramPublish.ts";
+import { reelProblem } from "../lib/instagramFormat.ts";
 import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
 import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECONDS, isCloneProvider, isSarvamVoice, SARVAM_DEFAULT } from "../lib/voices.ts";
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
@@ -193,6 +196,8 @@ export interface ServerDeps {
   users?: Users;
   /** Connect YouTube from the browser (replaced in tests). */
   connect?: Connect;
+  /** Set false in tests to skip the 6-hour Instagram token refresh. */
+  instagramRefresh?: boolean;
   /** Connect Instagram (#124), replaced in tests. */
   igConnect?: InstagramConnect;
   /** E15: fetch for Cloud Storage (tests pass a fake); default the global fetch. */
@@ -551,6 +556,28 @@ export function createDashboard(deps: ServerDeps): Server {
   /** E16: the key a user still needs for their AI (the owner's Claude may be the machine's login), or null. */
   function aiMissing(c: Ctx): string | null {
     return needKey(c.env, resolveChoices(c.store.cfg()).writer.provider); // E21: the writer that will actually run
+  }
+
+  /** #125: the Instagram badge, a real profile call at most every 15 minutes per user (cleared on connect and disconnect). */
+  const igCache = new Map<string, { status: IgStatusView; until: number }>();
+  async function instagramStatus(c: Ctx): Promise<IgStatusView> {
+    const hit = igCache.get(c.userId);
+    if (hit && hit.until > now().getTime()) return hit.status;
+    const status = await igStatus(users?.instagram(c.userId) ?? null, { now: now().getTime(), fetch: deps.fetch });
+    igCache.set(c.userId, { status, until: now().getTime() + 15 * 60_000 });
+    return status;
+  }
+  /** #125: refreshes every user's Instagram token that is due, every 6 hours (the server's background job). */
+  async function refreshInstagram(): Promise<void> {
+    if (!users) return;
+    for (const userId of await users.userIds()) {
+      const r = await refreshIfDue(users.instagram(userId), { now: now().getTime(), fetch: deps.fetch }).catch(() => "unreachable" as const);
+      if (r === "refreshed" || r === "needs-reconnect") igCache.delete(userId);
+    }
+  }
+  if (users && deps.instagramRefresh !== false) {
+    const timer = setInterval(() => void refreshInstagram().catch(() => undefined), 6 * 60 * 60_000);
+    timer.unref();
   }
 
   /** Disconnect YouTube: revoke and delete the token, then rebuild the user's env (it carried the token, S19.5). */
@@ -999,6 +1026,8 @@ export function createDashboard(deps: ServerDeps): Server {
       if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(res, url).catch(fail);
       // Instagram's redirect (#124): the same cross-site case; `state` says who.
       if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(res, url).catch(fail);
+      // #126: Instagram fetches a Reel's video from here: public, but only with a link this server signed for that video.
+      if (req.method === "GET" && url.pathname === "/api/instagram/media") return void instagramMedia(res, url).catch(fail);
       // Login on (E13): every other route needs a signed-in session, and runs as that user (E14).
       if (!deps.auth) return routes(req, res, url, port, ownerCtx);
       return void deps.auth
@@ -1064,6 +1093,73 @@ export function createDashboard(deps: ServerDeps): Server {
   }
 
   /** Back from Google: save the token in the user's folder, fill their profile from their channel, measure it. */
+  /** #126: a link Instagram can open for one video (30 minutes), bound to its user and purpose. Needs PUBLIC_BASE_URL. */
+  function instagramMediaUrl(c: Ctx, runId: string): string | null {
+    const base = deps.env.PUBLIC_BASE_URL?.trim().replace(/\/$/, "");
+    if (!base) return null;
+    const t = signLink({ u: c.userId, r: runId, k: "video", p: "instagram", e: now().getTime() + 30 * 60_000 }, linkKey);
+    return `${base}/api/instagram/media?t=${encodeURIComponent(t)}`;
+  }
+  async function instagramMedia(res: ServerResponse, url: URL): Promise<void> {
+    const claims = readLink(url.searchParams.get("t") ?? "", linkKey, now().getTime());
+    if (!claims || claims.p !== "instagram" || claims.k !== "video" || !sectionVisible("instagramConnection")) return void json(res, 404, { error: "Not found" });
+    const c = await ctxFor(null, claims.u);
+    const got = packRun(c, claims.r);
+    if ("error" in got) return void json(res, got.status, { error: got.error });
+    const video = await packStream(c, packFiles(got.run).mp4);
+    if (!video) return void json(res, 404, { error: "The video file is gone" });
+    res.writeHead(200, { "content-type": "video/mp4", "cache-control": "private, no-store", ...video.headers });
+    for await (const chunk of video.body) res.write(chunk);
+    res.end();
+  }
+  /**
+   * #126: publishes a video to the user's Instagram (Approve, the retry, the manual call). One at a time per video; a
+   * published one is never posted again. Saves the result on the run as `platforms.instagram`.
+   */
+  async function publishInstagramFor(c: Ctx, ep: string): Promise<{ ok: true; state: IgPublishState } | { ok: false; error: string }> {
+    const run = runForEpisode(c.store, ep);
+    if (!run) return { ok: false, error: `No run made ${ep}` };
+    const connection = await (users?.instagram(c.userId) ?? null)?.load();
+    if (!connection) return { ok: false, error: "Connect Instagram first (Profile → Connect Instagram)" };
+    const videoUrl = instagramMediaUrl(c, String(run.date));
+    if (!videoUrl) return { ok: false, error: "Set PUBLIC_BASE_URL so Instagram can fetch the video" };
+    // #127: the same upload text the download pack shows (edited or made from the video's own metadata, once).
+    const { meta: upload } = await packMeta(c, run);
+    const caption = instagramCaption(upload.instagram) || upload.youtube.title || ep;
+    const prior = (run.platforms as { instagram?: IgPublishState } | undefined)?.instagram;
+    // #130: a 16:9 or out-of-range video is refused for Instagram only, with what to do; nothing is sent.
+    const problem = reelProblem({ layout: packLayout(run), seconds: typeof (run.video as { duration?: unknown } | undefined)?.duration === "number" ? (run.video as { duration: number }).duration : null });
+    if (problem) {
+      const state: IgPublishState = { status: "failed", attempts: (prior?.attempts ?? 0) + 1, at: now().toISOString(), error: problem, retryable: false };
+      run.platforms = { ...((run.platforms as object | undefined) ?? {}), instagram: state };
+      run.save();
+      return { ok: true, state };
+    }
+    const out = await withPublishLock(`${c.userId}:${ep}:instagram`, async () => {
+      const started = now().getTime();
+      trackEvent("PublishStarted", { userId: c.userId, platform: "instagram", episode: ep });
+      const state = await publishReel({ connection, videoUrl, caption, isAiGenerated: disclosureOfRun(run).required, prior });
+      const durationMs = now().getTime() - started;
+      if (state.status === "published") trackEvent("PublishSucceeded", { userId: c.userId, platform: "instagram", episode: ep, durationMs });
+      else trackEvent("PublishFailed", { userId: c.userId, platform: "instagram", episode: ep, errorType: state.retryable ? "retryable" : "permanent", retryable: state.retryable ?? false, durationMs });
+      run.platforms = { ...((run.platforms as object | undefined) ?? {}), instagram: state };
+      run.note(state.status === "published" ? `instagram: published ${state.permalink ?? ""}`.trim() : `instagram: ${state.error ?? "failed"}`);
+      run.save();
+      return state;
+    });
+    if (!out) return { ok: false, error: "Instagram is already publishing this video" };
+    return { ok: true, state: out };
+  }
+
+  /** #128: after Approve, starts the Instagram publish when it's connected and wanted. Returns the note for the answer. */
+  async function instagramOnApprove(c: Ctx, ep: string, wanted: boolean): Promise<string> {
+    if (!sectionVisible("instagramConnection") || !wanted) return "";
+    const connected = await (users?.instagram(c.userId)?.load() ?? Promise.resolve(null));
+    if (!connected) return " Connect Instagram (Profile) to publish there too.";
+    void publishInstagramFor(c, ep).catch(() => undefined);
+    return " Publishing to Instagram now: its status shows on the draft.";
+  }
+
   async function instagramCallback(res: ServerResponse, url: URL): Promise<void> {
     const back = (q: string) => {
       res.writeHead(302, { location: `/dashboard/profile?instagram=${encodeURIComponent(q)}`, "cache-control": "no-store" });
@@ -1071,7 +1167,8 @@ export function createDashboard(deps: ServerDeps): Server {
     };
     if (!sectionVisible("instagramConnection")) return back("Instagram isn't available right now");
     try {
-      await igConnect.finish(url.searchParams, (userId) => users?.instagram(userId) ?? null);
+      const done = await igConnect.finish(url.searchParams, (userId) => users?.instagram(userId) ?? null);
+      trackEvent("InstagramConnected", { userId: done.userId, platform: "instagram", accountType: done.connection.accountType });
       return back("connected");
     } catch (e) {
       if (!(e instanceof InstagramError)) secLog("instagram.connect-failed", { reason: "unexpected" });
@@ -1130,9 +1227,10 @@ export function createDashboard(deps: ServerDeps): Server {
         const w = line[place];
         const waiting = w ? { cmd: w.cmd, place: place + 1, since: w.since, ...(w.topic ? { topic: w.topic } : {}) } : null;
         const rest = { ...state, secrets, google, ai, job, last, waiting, dailyVideos: quotaOf(c) };
-        return void youtubeStatus(c)
-          .catch((): YouTubeStatus => "reconnect")
-          .then((status) => json(res, 200, { ...rest, youtube: { status } }));
+        return void Promise.all([
+          youtubeStatus(c).catch((): YouTubeStatus => "reconnect"),
+          sectionVisible("instagramConnection") ? instagramStatus(c) : Promise.resolve(null),
+        ]).then(([status, instagram]) => json(res, 200, { ...rest, youtube: { status }, instagram }));
       }
       if (req.method === "POST" && url.pathname === "/api/queue/cancel") {
         // E17: take this user's waiting video out of the line (a video already being made isn't stopped here).
@@ -1334,6 +1432,24 @@ export function createDashboard(deps: ServerDeps): Server {
         }
         res.writeHead(302, { location: to, "cache-control": "no-store" });
         return void res.end();
+      }
+      if (req.method === "POST" && url.pathname === "/api/instagram/publish") {
+        // #126: publish (or retry) one video to Instagram now. Approve (#128) starts the same thing.
+        const ep = url.searchParams.get("ep") ?? "";
+        if (!/^e\d{2,}$/.test(ep)) return json(res, 400, { error: "ep must look like e01" });
+        return void publishInstagramFor(c, ep)
+          .then((r) => (r.ok ? json(res, 200, { message: r.state.status === "published" ? `Published to Instagram${r.state.permalink ? `: ${r.state.permalink}` : ""}` : r.state.error ?? "Instagram didn't publish it" }) : json(res, 409, { error: r.error })))
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/instagram/disconnect") {
+        // #125: forgets the token: no Instagram publish runs for this user afterwards.
+        return void disconnectInstagram(users?.instagram(c.userId) ?? null)
+          .then(() => {
+            igCache.delete(c.userId);
+            trackEvent("InstagramDisconnected", { userId: c.userId, platform: "instagram" });
+            return json(res, 200, { message: "Instagram disconnected: your account stays on Instagram, but videos stop going there" });
+          })
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
         return void dropYouTube(c)
@@ -1608,7 +1724,10 @@ export function createDashboard(deps: ServerDeps): Server {
         trackEvent("VideoApproved", { userId: c.userId, episode: ep, channel: "dashboard" });
         // Approving continues the run: the tick publishes it.
         const t = start(c, "tick");
-        return json(res, 200, { message, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` });
+        // #128: Instagram too, when connected and not unticked (?instagram=off); it runs in the background.
+        return void instagramOnApprove(c, ep, url.searchParams.get("instagram") !== "off")
+          .then((igNote) => json(res, 200, { message: message + igNote, tick: t.ok ? "started" : `not started: "${t.running}" is running; it will publish on the next tick` }))
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/relayout") {
         // S22.7: a waiting video in the other layout. Checked here so the answer is quick; the job re-renders it.
