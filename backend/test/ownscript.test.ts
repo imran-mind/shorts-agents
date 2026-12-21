@@ -1,7 +1,7 @@
 // E42 (issue #112): "Use my own script": cleaning, length check, lines, and the report-only fact check.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, scriptFromText, splitLines, wordCount } from "../src/lib/ownscript.ts";
+import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, scriptFromText, splitLines, voiceProblem, wordCount } from "../src/lib/ownscript.ts";
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
 
@@ -21,20 +21,21 @@ test("splitLines: paragraphs, then sentence ends (Latin and danda)", () => {
   assert.deepEqual(splitLines("   \n  "), []);
 });
 
-test("checkOwnScript: the Short's limits at 2.6 words a second", () => {
-  // 2.6 w/s: 260 words = 100 s (green), 262 = 100.8 s (amber), 312 = 120 s (amber, the limit), 320 = 123 s (red).
+test("checkOwnScript: the Short's limits at 2.6 words a second (2:58 max)", () => {
+  // 2.6 w/s: 390 words = 150 s (green), 391 = 150.4 s (amber), 462 = 177.7 s (amber, the limit), 463 = 178.1 s (red).
   assert.equal(checkOwnScript("", 2.6).status, "empty");
   assert.equal(checkOwnScript(words(10), 2.6).status, "short"); // ~3.8 s
-  assert.equal(checkOwnScript(words(260), 2.6).status, "fits");
-  assert.equal(checkOwnScript(words(262), 2.6).status, "tight");
-  assert.equal(checkOwnScript(words(312), 2.6).status, "tight");
-  assert.equal(checkOwnScript(words(320), 2.6).status, "long");
+  assert.equal(checkOwnScript(words(390), 2.6).status, "fits");
+  assert.equal(checkOwnScript(words(391), 2.6).status, "tight");
+  assert.equal(checkOwnScript(words(462), 2.6).status, "tight");
+  assert.equal(checkOwnScript(words(463), 2.6).status, "long");
+  assert.equal(OWN_SCRIPT_MAX_CHARS, 5000);
   assert.equal(wordCount(" a  b\nc "), 3);
 });
 
 test("lengthProblem: a message for the creator, null when it fits", () => {
   assert.equal(lengthProblem(checkOwnScript(words(260), 2.6)), null);
-  assert.match(lengthProblem(checkOwnScript(words(377), 2.6))!, /Shorten it to fit a 120-second Short/);
+  assert.match(lengthProblem(checkOwnScript(words(470), 2.6))!, /Shorten it to fit a 2:58 Short/);
   assert.match(lengthProblem(checkOwnScript(words(10), 2.6))!, /at least 10 seconds/);
 });
 
@@ -44,4 +45,10 @@ test("scriptFromText: the title from the creator, else the start of the first li
   assert.deepEqual(s.lines, ["Blue whales are the largest animals.", "They eat krill."]);
   assert.equal(scriptFromText("x", "My Title").title, "My Title");
   assert.ok(scriptFromText("!!!", undefined).slug.length > 0);
+});
+
+test("voiceProblem: the final video is never past 2:58; the voice fits up to 178 s", () => {
+  assert.equal(voiceProblem(178), null);
+  assert.equal(voiceProblem(177.9), null);
+  assert.match(voiceProblem(178.5) ?? "", /past the 2:58 limit\. Nothing was cut/);
 });

@@ -4,7 +4,7 @@
 
 Status: **in progress** (Phase 1 built 2026-12-20 on `feature/paste-own-script`; owner review pending). Epic issue: imran-mind/shorts-agents#112.
 
-Goal: in Create, the creator can paste their own script (up to 120 seconds). The AI doesn't write it: a fact check reports on
+Goal: in Create, the creator can paste their own script (up to 2:58, 178 seconds). The AI doesn't write it: a fact check reports on
 it (never rewrites it), then the video is made from their exact words. Phase 1 = Stories 1, 2, 4, 5 (fact check report-only).
 
 ## Stories
@@ -18,11 +18,11 @@ Status: in progress (2026-12-20: toggle "Write with AI" / "Use my own script", t
 - [ ] Per-video layout / template pickers (Create uses the saved settings, as E39 decided)
 - [ ] Mobile check of the text area (E27)
 
-### S42.2 · 120-second limit with live estimate
-Status: in progress (2026-12-20: live estimate with colors and the Create block; the server checks too. Shorten with AI and the after-audio speed-up / pause are later)
-- [x] Live "≈ N sec / 120 sec max · words" with green ≤ 100 s, amber to 120 s, red over (`frontend/src/lib/ownScript.ts`)
-- [x] Over 120 s: Create disabled with the message; under 10 s rejected kindly
-- [x] Server-side check on the API and in the run (`ownscript` step)
+### S42.2 · 2:58 limit with live estimate
+Status: in progress (2026-12-20: live estimate with colors and the Create block; the server checks too. 2026-12-21 (issue #140): the limit is 2:58 (178 s): green ≤ 150 s, amber to 178 s, red over; 5,000 characters; `targetSeconds` up to 178; a voice-over over 178 s stops the run (`voiceProblem`, words never cut). Shorten with AI and the after-audio speed-up / pause are later)
+- [x] Live "≈ N sec / 178 sec max · words" with green ≤ 150 s, amber to 178 s, red over (`frontend/src/lib/ownScript.ts`)
+- [x] Over 178 s: Create disabled with the message; under 10 s rejected kindly
+- [x] Server-side check on the API and in the run (`ownscript` step); the final video is never longer than 2:58 (`agents/video.ts`)
 - [ ] "Shorten with AI" with side-by-side changes (the user must accept)
 - [ ] After audio: speed up to 1.1×, else pause and ask (never cut words silently)
 - [ ] Calibrate words-per-minute from real TTS output (E42 Phase 3)

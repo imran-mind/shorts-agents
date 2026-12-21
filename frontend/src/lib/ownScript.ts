@@ -1,9 +1,9 @@
 // E42 (issue #112): the pasted script's words, language and length, as the Create page shows them. Mirrors
 // backend/src/lib/ownscript.ts (the frontend never imports the backend); the server checks again with its own config.
-export const OWN_MAX_CHARS = 4000;
-export const OWN_MAX_SECONDS = 120;
+export const OWN_MAX_CHARS = 5000;
+export const OWN_MAX_SECONDS = 178;
 export const OWN_MIN_SECONDS = 10;
-export const OWN_GREEN_SECONDS = 100;
+export const OWN_GREEN_SECONDS = 150;
 /** Words a second, the defaults in backend/config.json (english 2.6, hinglish 3.2). */
 export const WORDS_PER_SECOND = { english: 2.6, hinglish: 3.2 } as const;
 
@@ -38,7 +38,7 @@ export function lengthStatus(seconds: number, words: number): LengthStatus {
   return "long";
 }
 
-/** The live line under the text area: "≈ 85 sec / 120 sec max · 220 words". */
+/** The live line under the text area: "≈ 85 sec / 178 sec max · 220 words". */
 export function estimateLine(seconds: number, words: number): string {
   return words === 0 ? "" : `≈ ${Math.round(seconds)} sec / ${OWN_MAX_SECONDS} sec max · ${words} words`;
 }
@@ -47,6 +47,6 @@ export function estimateLine(seconds: number, words: number): string {
 export function problemOf(status: LengthStatus, seconds: number): string | null {
   if (status === "empty") return null;
   if (status === "short") return `Your script is about ${Math.round(seconds)} seconds. Add a little more: a Short needs at least ${OWN_MIN_SECONDS} seconds.`;
-  if (status === "long") return `Your script is about ${Math.round(seconds)} seconds. Shorten it to fit a ${OWN_MAX_SECONDS}-second Short.`;
+  if (status === "long") return `Your script is about ${Math.round(seconds)} seconds. Shorten it to fit a 2:58 Short.`;
   return null;
 }
