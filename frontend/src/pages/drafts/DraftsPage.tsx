@@ -1,7 +1,7 @@
 // Video drafts: a week strip (Mon–Sun, ‹ › a week at a time) of finished videos; pick a day to see its videos,
 // play them, approve or reject.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { ApiMessage, DraftItem, DraftsMonth, RejectBody, RelayoutBody, VideoLayoutId } from "@contract";
+import type { ApiMessage, DraftItem, DraftsMonth, InstagramPublishView, RejectBody, RelayoutBody, VideoLayoutId } from "@contract";
 import { usePolled, useAppState } from "../../api/AppState.tsx";
 import { media, post, q } from "../../api/client.ts";
 import { useCrumb } from "../../app/Shell.tsx";
@@ -183,6 +183,29 @@ function Shell({ children, top }: { children: React.ReactNode; top?: React.React
 }
 
 /** One video. Playing is local to the card, so the 5-second refresh never cuts a video off. */
+/** #129: Instagram's state on the card: ⏳ publishing, ✅ published (opens the post), ❌ failed (why, and Retry when it can help). */
+function InstagramBadge({ ig, episode }: { ig: InstagramPublishView; episode: string }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const link = ig.status === "published" && ig.permalink ? safeUrl(ig.permalink) : null;
+  const label = ig.status === "published" ? "✅ Instagram" : ig.status === "failed" ? "❌ Instagram" : "⏳ Instagram";
+  return (
+    <div className="igbadge" data-status={ig.status}>
+      {link ? <a href={link} target="_blank" rel="noopener noreferrer" id={`ig-${episode}`}>{label} · open post</a> : <span id={`ig-${episode}`} title={ig.error ?? undefined}>{label} · {ig.status === "failed" ? "not published" : "publishing…"}</span>}
+      {ig.status === "failed" && ig.error && <p className="small err" role="status">{ig.error}</p>}
+      {ig.status === "failed" && ig.retryable && (
+        <Button id={`ig-retry-${episode}`} action={async () => {
+          try {
+            setMsg((await post<ApiMessage>(`/api/instagram/publish${q({ ep: episode })}`)).message);
+          } catch (x) {
+            setMsg((x as Error).message);
+          }
+        }}>Retry Instagram</Button>
+      )}
+      {msg && <p className="small" role="status">{msg}</p>}
+    </div>
+  );
+}
+
 function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(): Promise<void>; onReject(reason: string): Promise<void>; onRelayout(layout: VideoLayoutId): Promise<void> }) {
   const { visible } = useFeatures();
   const other = otherLayout(d.layout);
@@ -260,6 +283,7 @@ function Card({ d, onApprove, onReject, onRelayout }: { d: DraftItem; onApprove(
           )}
           {visible("downloadPack") && !d.deleted && <DownloadButton runId={d.runId} title={d.title} downloaded={!!d.downloaded} />}
           {studio && <a href={studio} target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a>}
+          {d.instagram && <InstagramBadge ig={d.instagram} episode={d.episode} />}
         </div>
       </div>
     </article>
