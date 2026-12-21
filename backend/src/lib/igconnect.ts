@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { authUrl, fetchProfile, isProfessional, exchangeCode, InstagramError, longLivedToken, refreshToken, SWITCH_STEPS, type IgAccountType } from "./instagram.ts";
 import { secLog } from "./seclog.ts";
+import { trackEvent } from "./events.ts";
 
 export const IG_SECRET = "IG_CONNECTION";
 export const IG_REDIRECT = "http://127.0.0.1:4789/api/instagram/callback";
@@ -128,6 +129,7 @@ export async function igStatus(vault: IgVault | null, o: { now: number; fetch?: 
     if (e instanceof InstagramError && e.code === "AUTH") {
       await vault.save({ ...c, needsReconnect: true });
       secLog("instagram.token-refresh-failed", { reason: "refused" });
+      trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "refused" });
       return reconnect;
     }
     return { status: "unreachable", username: c.username, avatar: c.avatar };
@@ -153,9 +155,11 @@ export async function refreshIfDue(vault: IgVault | null, o: { now: number; fetc
     if (e instanceof InstagramError && e.code === "AUTH") {
       await vault.save({ ...c, needsReconnect: true });
       secLog("instagram.token-refresh-failed", { reason: "refused" });
+      trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "refused" });
       return "needs-reconnect";
     }
     secLog("instagram.token-refresh-failed", { reason: "unreachable" });
+    trackEvent("InstagramTokenRefreshFailed", { platform: "instagram", reason: "unreachable" });
     return "unreachable";
   }
 }
