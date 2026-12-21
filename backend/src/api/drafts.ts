@@ -5,7 +5,7 @@ import { approvalOf } from "../agents/approval.ts";
 import { isLayoutId, type LayoutId } from "../lib/layouts.ts";
 import { snapshotOf } from "../lib/templates.ts";
 import { safetyView, type SafetyView } from "../lib/safety.ts";
-import type { ViralityView } from "./types.ts";
+import type { InstagramPublishView, ViralityView } from "./types.ts";
 import { modelLabel } from "../lib/features.ts";
 
 
@@ -56,6 +56,8 @@ export interface DraftItem {
   retries?: number;
   /** E34: when it was first downloaded; null when never. */
   downloaded: string | null;
+  /** #129: the Instagram publish of this video. */
+  instagram?: InstagramPublishView | null;
 }
 
 export interface StepCost {
@@ -148,6 +150,18 @@ export function statusOf(run: RunData): DraftStatus {
 }
 
 /** One item per run that has an episode and a rendered MP4, oldest first. */
+/** #129: the saved Instagram publish as the card shows it (no media ids, no containers). */
+interface IgSaved {
+  status: InstagramPublishView["status"];
+  permalink?: string;
+  error?: string;
+  retryable?: boolean;
+}
+export function instagramView(ig: IgSaved | undefined): InstagramPublishView | null {
+  if (!ig?.status) return null;
+  return { status: ig.status, permalink: ig.permalink || null, error: ig.error ?? null, retryable: ig.retryable ?? false };
+}
+
 export function draftsOf(runs: RunData[]): DraftItem[] {
   const out: DraftItem[] = [];
   for (const run of [...runs].sort((a, b) => byRun(a.date, b.date))) {
@@ -186,6 +200,7 @@ export function draftsOf(runs: RunData[]): DraftItem[] {
       postAt: status === "scheduled" ? (publish?.postAt ?? null) : null,
       ...(typeof run.retries === "number" && run.retries > 0 ? { retries: run.retries } : {}),
       downloaded: (run.downloads as { first?: string } | undefined)?.first ?? null,
+      instagram: instagramView((run.platforms as { instagram?: IgSaved } | undefined)?.instagram),
     });
   }
   return out;
