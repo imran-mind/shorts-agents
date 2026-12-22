@@ -424,3 +424,29 @@ test("linkedin API: without an image key, Make a new image says so and the draft
   assert.deepEqual([d.status, d.versions[0].image], ["review", undefined]);
   assert.equal((await s.post("/api/linkedin/posts/image", { id: idea.id }, s.amy)).status, 503);
 });
+
+test("linkedin API: Image only and Image + text posts need a picture before approval (issue #143)", async (t) => {
+  const ONLY = { ...DRAFT, type: "image-only", text: "One VM, one picture of the rack that runs it all.", imageBrief: "A single server rack" };
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const run = async (draw: Draw | null) => {
+    const s = await twoUsers(t, (p) => (p.includes("You write one LinkedIn post") ? (ONLY as never) : CAPTURE), draw);
+    await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+    const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+    await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+    await s.post("/api/linkedin/settings", { postTypes: ["image-only"], rhythm: p.rhythm }, s.amy);
+    const idea = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "image-only", about: "One VM" }, s.amy)).json();
+    await s.post("/api/linkedin/posts/draft", { id: idea.id }, s.amy);
+    return { s, id: idea.id };
+  };
+  // No picture (no image key): the draft is kept, but approval is refused.
+  const none = await run(null);
+  const blocked = await none.s.post("/api/linkedin/posts/approve", { id: none.id }, none.s.amy);
+  assert.equal(blocked.status, 409);
+  assert.match((await blocked.json()).error ?? "", /picture/);
+  // With a picture drawn for the brief: approval goes through.
+  const withPic = await run(async () => ({ data: PNG, mime: "image/png", usd: 0.04 }));
+  const d = await (await withPic.s.get(`/api/linkedin/posts?from=2026-12-14&to=2026-12-14`, withPic.s.amy)).json();
+  assert.equal(d.posts[0].type, "image-only");
+  const ok = await withPic.s.post("/api/linkedin/posts/approve", { id: withPic.id }, withPic.s.amy);
+  assert.equal(ok.status, 200);
+});

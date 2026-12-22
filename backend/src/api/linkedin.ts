@@ -359,6 +359,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     const body = await c.readBody(req);
     const p = typeof body.id === "string" ? await drafted(body.id) : (fail(404, "That post is gone"), null);
     if (!p) return true;
+    // Issue #143: a post whose type needs a picture is never approved without one.
+    if (wantsImage(p.type) && !p.versions[p.current]?.image) fail(409, "Add a picture before you approve this post: draw one, or use your own photo");
     const at = c.now().toISOString();
     const next = p.status === "approved" ? p : { ...p, status: "approved" as const, approvedAt: at, updatedAt: at };
     await c.store.savePost(c.userId, next);

@@ -23,7 +23,8 @@ export type Draft = z.infer<typeof draftSchema>;
 const LANG = { en: "English", hi: "Hindi (Devanagari script; tech terms and names stay in English)", hinglish: "Hinglish (Hindi in Roman script, mixed with English)" } as const;
 const TYPE_RULE: Record<LiPostType, string> = {
   text: "Text only",
-  image: "Image + text (one picture)",
+  image: "Image + text (one picture, with the post text)",
+  "image-only": "Image only (one picture; the text is only a short caption of under 150 characters)",
   carousel: "PDF carousel (a swipeable document)",
   "multi-image": "Multi-image (2 to 4 pictures)",
   poll: "Poll (a question with 2 to 4 options, plus a short text)",
@@ -142,7 +143,7 @@ export function editDraft(post: LinkedInPost, edit: { text: string; imageBrief?:
 
 /** Only the extras the type uses. */
 export function extras(d: Pick<Draft, "type" | "imageBrief" | "slides" | "poll">): Pick<LinkedInPost["versions"][number], "imageBrief" | "slides" | "poll"> {
-  if (d.type === "image" || d.type === "multi-image") return d.imageBrief.trim() ? { imageBrief: d.imageBrief.trim() } : {};
+  if (d.type === "image" || d.type === "image-only" || d.type === "multi-image") return d.imageBrief.trim() ? { imageBrief: d.imageBrief.trim() } : {};
   if (d.type === "carousel") return { slides: d.slides.filter((s) => s.trim()) };
   if (d.type === "poll" && d.poll) return { poll: d.poll };
   return {};

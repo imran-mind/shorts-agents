@@ -1585,6 +1585,7 @@ test("LinkedIn post types and rhythm (S36.4): types, days, times and how to be t
   await expect(page.locator("#li-steps [aria-current=step]")).toContainText("Post types");
   await page.locator('[data-type="poll"] input').check();
   await page.locator('[data-type="image"] input').uncheck();
+  await page.locator('[data-type="image-only"] input').uncheck();
   await page.locator("#li-days").getByLabel("Tue").check();
   await expect(page.locator("#li-daycount")).toHaveText("4 posts a week. 3 to 5 is a good start.");
   await page.locator("#li-draftby").fill("21:00");

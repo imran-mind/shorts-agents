@@ -27,6 +27,6 @@ Write:
 - `type`: {{types}}.
 - `about`: the topic in under 12 words.
 - `text`: the new post.
-- `imageBrief`: for an image or multi-image post, what the picture(s) should show; "" otherwise.
+- `imageBrief`: for an image, image-only or multi-image post, what the picture(s) should show; "" otherwise. For image-only, keep `text` a short caption (under 150 characters).
 - `slides`: for a PDF carousel, 5 to 8 slides, one line each; [] otherwise.
 - `poll`: for a poll, the question and 2 to 4 options; null otherwise.

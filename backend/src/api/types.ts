@@ -1002,7 +1002,7 @@ export interface DownloadLink {
 // ---------- E36 · LinkedIn posts (issues #50, #53–#64) ----------
 
 /** The post types a LinkedIn post can be. Keep in step with LI_POST_TYPES in lib/linkedin.ts. */
-export type LiPostType = "text" | "image" | "carousel" | "multi-image" | "poll";
+export type LiPostType = "text" | "image" | "image-only" | "carousel" | "multi-image" | "poll";
 export type LiLanguage = "en" | "hi" | "hinglish";
 /** What the AI read from the profile PDF (or the user typed); every field editable on the review page. */
 export interface LiCaptured {

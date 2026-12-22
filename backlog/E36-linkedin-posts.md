@@ -80,6 +80,13 @@ Status: done (2026-12-11) · Depends on: S36.8
 - [x] The next phase's "Post it for me" is shown as coming, disabled.
 - Notes: the composer is `https://www.linkedin.com/feed/?shareActive=true` (LinkedIn has no documented way to prefill the text, so it is copied and pasted). "Download image / the PDF" showed as coming until S36.11 made the image (the PDF is S36.13).
 
+### S36.14 Every image post has its picture (issue #143)
+Status: done (2026-12-22) · Depends on: S36.11
+- [x] Post types include **Image only** (`image-only`: one picture with a short caption under 150 characters) beside **Image + text**; new profiles offer both.
+- [x] Image + text drafts come with a picture (drawn from the brief when drafted); Image only the same, with no body text beyond the caption.
+- [x] Make a new image and Use my own photo stay on both types; existing posts without a picture still open and edit.
+- [x] Approve is refused (409) and its button is off while an image post has no picture.
+
 ### S36.11 AI images (#63)
 Status: done (2026-12-12) · Depends on: S36.8
 - [x] An Image + text post gets an AI picture from its picture idea (the brief) when it is drafted (Draft it now or the tick); a refine that keeps the brief keeps the picture, a new brief draws a new one, and the user's own photo is never replaced.

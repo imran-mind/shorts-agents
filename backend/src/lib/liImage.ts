@@ -96,7 +96,7 @@ const withoutError = <T extends { imageError?: string }>(v: T): T => {
 };
 
 /** Does this post type carry a picture? */
-export const wantsImage = (type: LinkedInPost["type"]) => type === "image" || type === "multi-image";
+export const wantsImage = (type: LinkedInPost["type"]) => type === "image" || type === "image-only" || type === "multi-image";
 
 /**
  * S36.11: draws the current version's picture when the post wants one and has a brief, and keeps it on the version.
