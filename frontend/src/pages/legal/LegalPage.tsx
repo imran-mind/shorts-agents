@@ -40,7 +40,7 @@ function Privacy(): ReactNode {
       </p>
       <ul>
         <li>
-          <b>What we read:</b> your channel's name, handle, picture and subscriber count; your Shorts' titles and view counts (to learn what works on your
+          <b>What we read:</b> your channel's name, handle, picture, description and subscriber count; your Shorts' titles and view counts (to learn what works on your
           channel); and your videos' results, such as views, likes, shares and how much of a video people watch (YouTube Analytics).
         </li>
         <li>

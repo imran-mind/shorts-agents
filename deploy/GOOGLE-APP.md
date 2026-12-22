@@ -41,8 +41,8 @@ The YouTube scopes are *sensitive* (upload and manage), so Google reviews the ap
    - authorised domain `lets-gosocial.com`.
 3. **Data access**: the three scopes, with a reason for each. They must match `SCOPES` in `backend/src/lib/oauth.ts` exactly (Google rejected a submission with only `youtube.upload` listed, 22 December 2026):
    - `youtube.upload`: uploads the Shorts the user approved to their own channel.
-   - `youtube.readonly`: shows which channel is connected (name, picture); the YouTube Analytics API needs it too.
-   - `yt-analytics.readonly`: reads each video's day-3 results, so the next script learns from them.
+   - `youtube.readonly`: one call right after Connect YouTube (`channels.list`, `mine=true`): the channel's name, handle, picture, description and subscriber count, shown on Profile. Nothing else uses it (the Shorts' titles and view counts are public data read with the site's API key).
+   - `yt-analytics.readonly`: reads each uploaded video's results 1, 3, 7 and 30 days after upload (views, likes, shares, comment count, new subscribers, average view percentage), for the Analytics page and the next script. The Analytics API needs only this one.
 4. **A demo video** (unlisted on YouTube) showing:
    - signing in;
    - Connect YouTube with the consent screen, with the URL bar showing the client id;
