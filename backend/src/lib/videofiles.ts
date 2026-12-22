@@ -123,6 +123,13 @@ export function expiryDue(run: RunData, now: Date): boolean {
  * Deletes a done video one day later: the bucket objects, the local files, then marks the run expired and saves it
  * (the save deletes its MongoDB entry: see syncVideo). Safe to run twice.
  */
+/** S19.11 Delete Profile: a run's video, cover and contact sheet, in Cloud Storage and on disk, now. Never throws. */
+export async function removeRunFiles(run: RunData, blob: BlobStore | null): Promise<void> {
+  const b = run.blob as RunBlob | undefined;
+  if (b && blob) await removeBlobs(b, blob).catch(() => {});
+  for (const f of [render(run)?.mp4, meta(run)?.cover, sheetOf(run)]) if (f && !isGs(f)) rmSync(f, { force: true });
+}
+
 export async function expireRun(run: RunData & { save(): void; note(msg: string): void }, blob: BlobStore | null, tmpDir: string, now: Date): Promise<boolean> {
   if (!expiryDue(run, now)) return false;
   const reason = doneAt(run)!.reason;

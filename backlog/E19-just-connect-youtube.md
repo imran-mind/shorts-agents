@@ -71,3 +71,17 @@ Owner (2026-12-19): remove the Connections section from Profile & settings; the 
 - [x] Shared parts stay: `/api/connections/keys`, `/api/secret`, the OAuth callback and every saved key and setting (Audio settings and Set up use them); nothing in MongoDB changes.
 - [x] Own keys, the own Google app and Telegram live on Set up (`/dashboard/setup`); Profile links there (`#p-setup`) only when one of those sections is visible (never with the site's keys). Old `?sec=ai|keys|telegram` links open the plain Profile.
 - [x] Every "Profile → Connections" message now says "Set up"; the Connections styles are gone; the e2e tests check the new places.
+
+### S19.10 What Google's review asked for
+Status: done (2026-12-22) · Depends on: S19.6
+Google's OAuth review (22 December 2026): YouTube data must be deleted within 7 days of a disconnect, a deletion request or an account deletion, and the privacy policy must say how sensitive data is protected.
+- [x] Disconnect deletes at once everything YouTube told us about the user: the channel on the profile, its Shorts and stats, the genre from its titles, the day's YouTube answers and each video's results. Their scripts and settings stay.
+- [x] A connection removed in the user's Google account is noticed by the tick (every 30 minutes) and deleted the same way; other errors never delete anything.
+- [x] The privacy page says so (7 days at the latest, account deletion by email within 7 days) and adds "How we protect your data".
+
+### S19.11 Delete profile
+Status: done (2026-12-22) · Depends on: S19.10
+Owner decision: a user deletes their own account from Profile, without emailing us.
+- [x] The last thing on Profile is a red "Delete profile" panel with a warning; the button works only after typing DELETE, then asks once more. The owner (the site itself) doesn't get it.
+- [x] `POST /api/account/delete` (`AccountDeleteBody`): revokes YouTube at Google, deletes cloned voices at the provider and the stored videos, then every MongoDB record (account, profile, videos, keys, LinkedIn, login and sessions) and the user's data and archive folders; signs them out. 403 for the owner, 409 while one of their videos is being made or waits.
+- [x] Privacy and terms describe it.

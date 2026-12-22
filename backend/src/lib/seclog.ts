@@ -1,7 +1,7 @@
 // #24 (security): one JSON line per security event on stderr (the VM's Docker log; New Relic later, #22).
 // Never a code, token, key, cookie or password: emails are masked, IPs kept (for abuse), paths and reasons short.
 
-export type SecEvent = "login.code-requested" | "login.failed" | "login.ok" | "forbidden" | "rate-limited" | "admin" | "error" | "instagram.connect-failed" | "instagram.token-refresh-failed" | "instagram.publish-forbidden";
+export type SecEvent = "login.code-requested" | "login.failed" | "login.ok" | "forbidden" | "rate-limited" | "admin" | "error" | "instagram.connect-failed" | "instagram.token-refresh-failed" | "instagram.publish-forbidden" | "account.deleted";
 
 /** "amy@example.com" → "a***@example.com". */
 export function maskEmail(email: unknown): string | undefined {

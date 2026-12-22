@@ -342,6 +342,18 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
         },
         upsertVideo: (doc) => self.upsertVideo(doc),
         deleteVideo: (userId, episode) => self.deleteVideo(userId, episode),
+        async deleteUser(userId, email) {
+          if (userId === ownerId) throw new Error("The owner's account can't be deleted");
+          await Promise.all([
+            users.deleteOne({ _id: userId }),
+            profiles.deleteMany({ userId }),
+            videos.deleteMany({ userId }),
+            userSecrets.deleteMany({ userId }),
+            liProfiles.deleteMany({ userId }),
+            liPosts.deleteMany({ userId }),
+            ...(email ? [authUsers.deleteMany({ email }), codes.deleteMany({ email }), sessions.deleteMany({ email })] : []),
+          ]);
+        },
       };
     },
     linkedin,

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { LegalPageId } from "../../lib/legal.ts";
 
-const UPDATED = "19 December 2026";
+const UPDATED = "22 December 2026";
 
 // Google's required links for an app that uses YouTube API Services (verification and the YouTube API audit).
 const YOUTUBE_TERMS = "https://www.youtube.com/t/terms";
@@ -57,8 +57,9 @@ function Privacy(): ReactNode {
         </li>
         <li>
           <b>Stop it any time:</b> press Disconnect on your Profile, or remove Let's Go Social's access in your <Out href={GOOGLE_PERMISSIONS}>Google account
-          permissions</Out>. Either one ends our access; the token is deleted, and the rest of your YouTube data is deleted with your account or on request
-          within 30 days.
+          permissions</Out>. Either one ends our access. Disconnect deletes the YouTube login token and all the YouTube data we keep for you (your channel's
+          details, your Shorts' titles and counts, and your videos' results) at once. If you remove our access in your Google account instead, we notice the
+          next time we check your connection (every 30 minutes) and delete the same data then. Either way it is deleted within 7 days at the latest. Delete profile deletes everything at once.
         </li>
       </ul>
       <p>
@@ -78,12 +79,30 @@ function Privacy(): ReactNode {
         voice (Profile → Audio settings) deletes the cloned voice at the provider. The provider handles the recording under its own
         privacy policy.
       </p>
+      <h2>How we protect your data</h2>
+      <ul>
+        <li><b>Encrypted in transit:</b> the site is served only over HTTPS, and every call we make to Google, YouTube and the AI and voice services uses HTTPS.</li>
+        <li>
+          <b>Encrypted at rest:</b> your YouTube login token and the keys you add are encrypted with AES-256-GCM before they are stored, with a key kept only on
+          our server and never in our code. Our server and file storage run on Google Cloud, which also encrypts stored data.
+        </li>
+        <li><b>Nothing readable to reuse:</b> login codes and sessions are stored only as one-way hashes, codes expire within minutes, and sign-in attempts are rate-limited.</li>
+        <li>
+          <b>Kept apart:</b> each account's videos, settings and YouTube connection are separate, and a video is made only with its own account's keys and
+          connection. The service's server listens only to our own web front, not directly to the internet.
+        </li>
+        <li><b>Limited access:</b> only the operator of this service can reach the server and database. Our logs never contain your keys, tokens or login codes, and show email addresses only masked.</li>
+        <li><b>Kept short:</b> video files are deleted a day after they're done, and YouTube data is deleted as described above.</li>
+      </ul>
       <h2>What we don't do</h2>
       <p>We don't sell your data, show ads, or share your email. We don't post to your channel without your approval, and we don't read or post comments.</p>
       <h2>Deleting your account</h2>
       <p>
-        Remove your keys any time in Set up, and disconnect YouTube in your Google account settings. To delete your account and everything
-        kept for it, email the owner of this service (the address your login codes come from).
+        You can delete your account yourself: <b>Profile → Delete profile</b> (at the bottom of the page). It deletes, at once and for good, your account,
+        profile and settings, your videos and their records, your keys, your YouTube connection (our access is also removed at Google), your cloned voices
+        (deleted at the provider) and your LinkedIn posts. Videos already published on your YouTube channel stay there; delete them in YouTube Studio if you
+        want. You can also email the owner of this service (the address your login codes
+        come from) to ask for any of this; we do it within 7 days and reply when it's done.
       </p>
     </>
   );
@@ -107,6 +126,11 @@ function Terms(): ReactNode {
       <p>
         You decide what is published, and you are responsible for it. Check every video before you approve it: AI can make mistakes even after the fact
         check. Don't use the service to copy other creators' work or to make misleading, hateful or illegal content.
+      </p>
+      <h2>Ending your account</h2>
+      <p>
+        You can stop using the service and delete your account at any time with Profile → Delete profile. Everything kept for your account is deleted at once,
+        as the <a href="/privacy">privacy policy</a> describes, and can't be brought back. What you published on YouTube or elsewhere stays there.
       </p>
       <h2>No guarantee</h2>
       <p>

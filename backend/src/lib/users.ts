@@ -3,7 +3,7 @@
 // `SHORTS_USER_ID` (default "owner") with backend/data/ as before; everyone else gets data/users/<userId>/.
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { liveLock } from "../autorun.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import { checkSecret, hasSharedYouTube, OWN_ONLY_NAMES, secretBox, SHARED_YT_NAMES, USER_SECRET_NAMES, type SecretBox } from "./secrets.ts";
@@ -87,6 +87,8 @@ export interface UserDirectory {
   setEnvImported(userId: string, at: Date, names: string[]): Promise<void>;
   upsertVideo?(doc: VideoDoc): Promise<void>;
   deleteVideo?(userId: string, episode: string): Promise<void>;
+  /** S19.11: every record of this user: account, profile, videos, keys, LinkedIn, and their login (codes, sessions). */
+  deleteUser(userId: string, email: string | null): Promise<void>;
 }
 
 /** A UserDirectory in memory (tests, e2e fixture). */
@@ -116,6 +118,12 @@ export function memoryDirectory(ownerId: string, ownerEmail: string, configs: Re
       if (sealed === null) delete s[name];
       else s[name] = sealed;
       secrets.set(id, s);
+    },
+    async deleteUser(id) {
+      cfgs.delete(id);
+      secrets.delete(id);
+      imported.delete(id);
+      for (const [e, u] of emails) if (u === id) emails.delete(e);
     },
   };
 }
@@ -279,6 +287,21 @@ export function createUsers(deps: UsersDeps) {
           await deps.dir.setSecret(userId, IG_SECRET, null);
         },
       };
+    },
+    /**
+     * S19.11 Delete Profile: removes every record of a user (never the owner) and their folders: data (runs, collections,
+     * recordings, logs) and archive. Calls at providers (YouTube, cloned voices, stored videos) come first, in the API.
+     */
+    async deleteAccount(userId: string): Promise<void> {
+      if (userId === deps.ownerId) throw new Error("The owner's account can't be deleted");
+      const email = (await deps.dir.accounts()).find((a) => a.userId === userId)?.email ?? null;
+      const store = await storeOf(userId);
+      const archive = resolve(deps.root, store.cfg().archive.root);
+      await deps.dir.deleteUser(userId, email);
+      stores.delete(userId);
+      for (const [e, id] of byEmail) if (id === userId) byEmail.delete(e);
+      rmSync(store.dataDir, { recursive: true, force: true });
+      if (archive.includes(`users`) && archive.endsWith(userId)) rmSync(archive, { recursive: true, force: true });
     },
     /** The key names this user saved themselves (not the shared ones). */
     async ownKeys(userId: string): Promise<string[]> {

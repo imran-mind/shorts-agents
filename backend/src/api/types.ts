@@ -656,6 +656,14 @@ export interface VoiceCloned {
 // GET /api/youtube/connect → 302 to Google; Google → GET /api/youtube/callback → 302 to /dashboard/profile?youtube=connected|<error>.
 // POST /api/youtube/disconnect → ApiMessage.
 /**
+ * POST /api/account/delete → ApiMessage (S19.11 Delete Profile). Deletes the signed-in user's account and everything kept
+ * for it, signs them out (the cookie is cleared). 403 for the owner; 409 while one of their videos is being made or waits.
+ */
+export interface AccountDeleteBody {
+  /** Must be exactly "DELETE", typed by the user. */
+  confirm: string;
+}
+/**
  * POST /api/connections/keys → ApiMessage (E16). A user's own keys, saved encrypted; null removes one. The client ID
  * and secret go together; a new or removed OAuth client disconnects YouTube. Not for the owner (their keys are .env).
  */

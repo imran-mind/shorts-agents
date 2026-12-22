@@ -848,3 +848,12 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 .acc-inner>.panel>h3{display:none}
 .acc-inner .profcard{margin:0;border:0;padding:0}
 @media (prefers-reduced-motion:reduce){.acc-body,.acc-chev{transition:none}}
+/* S19.11 Delete Profile: the red zone at the end of Profile */
+.danger-zone{margin-top:28px;border:1.5px solid #f04438;background:#fff5f4}
+.danger-zone h2{color:#b42318;margin-top:0}
+.danger-zone .warn-text{color:#7a271a}
+.danger-zone label{display:block;font-weight:600;margin:12px 0 6px}
+.danger-zone input{max-width:240px;margin-bottom:12px}
+button.btn-danger{background:#d92d20;border-color:#d92d20;color:#fff;font-weight:600}
+button.btn-danger:hover:not(:disabled){background:#b42318}
+button.btn-danger:disabled{opacity:.5;cursor:not-allowed}
