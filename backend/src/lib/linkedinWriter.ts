@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { LinkedInPost, LinkedInProfile, LiPostType, LiVersion } from "../api/types.ts";
 import type { ask as realAsk } from "./llm.ts";
-import { LI_POST_TYPES } from "./linkedin.ts";
+import { LI_POST_TYPES, withCost } from "./linkedin.ts";
 import { createPrompts } from "./prompts.ts";
 import type { Config } from "./schemas.ts";
 import { zonedTime } from "./schedule.ts";
@@ -59,7 +59,6 @@ function personVars(profile: LinkedInProfile): Record<string, string> {
 }
 
 const SYSTEM = "You ghost-write LinkedIn posts that sound like the person, never like an AI.";
-const round = (usd: number) => Math.round(usd * 1e4) / 1e4;
 
 /** S36.6: writes the post as a new AI version; the post goes to "Needs your review". */
 export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: LinkedInPost, recent: LinkedInPost[], pillar?: string): Promise<LinkedInPost> {
@@ -76,16 +75,15 @@ export async function writeDraft(d: WriterDeps, profile: LinkedInProfile, post: 
   const { data, usage } = await d.ask(text, draftSchema, { label: "drafting your LinkedIn post", system: SYSTEM });
   const at = d.now().toISOString();
   const type = types.includes(data.type) ? data.type : types[0]!;
-  return {
+  return withCost({
     ...post,
     type,
     about: post.about || data.about,
     status: "review",
     versions: [...post.versions, { n: post.versions.length + 1, by: "ai", text: data.text.trim(), note: "", at, ...extras({ ...data, type }) }],
     current: post.versions.length,
-    costUsd: round(post.costUsd + usage.usd),
     updatedAt: at,
-  };
+  }, { step: "text", what: "Draft", usd: usage.usd, at, ...(usage.model ? { model: usage.model } : {}) });
 }
 
 /** What a version carries besides its text, as lines for a prompt. */
@@ -113,16 +111,15 @@ export async function refineDraft(d: WriterDeps, profile: LinkedInProfile, post:
   const { data, usage } = await d.ask(text, draftSchema, { label: "refining your LinkedIn post", system: SYSTEM });
   const at = d.now().toISOString();
   const type = types.includes(data.type) ? data.type : types[0]!;
-  return {
+  return withCost({
     ...post,
     type,
     status: "review",
     approvedAt: null,
     versions: [...post.versions, { n: post.versions.length + 1, by: "thoughts", text: data.text.trim(), note: thoughts, at, ...extras({ ...data, type }) }],
     current: post.versions.length,
-    costUsd: round(post.costUsd + usage.usd),
     updatedAt: at,
-  };
+  }, { step: "text", what: "Rewrite with your thoughts", usd: usage.usd, at, ...(usage.model ? { model: usage.model } : {}) });
 }
 
 /** S36.8: the user's own edit of the text (and the extras) as a new version; an approved post goes back to review. */
@@ -156,7 +153,7 @@ const localDay = (tz: string, at: Date) => new Intl.DateTimeFormat("en-CA", { ti
 /**
  * S36.6: the days whose post should be drafted now: a posting day (or a day with an idea) today, tomorrow or the day
  * after, once its "draft ready by" time the day before has passed, and before the day ends. A day that already has a
- * draft (any post past "idea") is never drafted again. The idea for that day, if any, is the one to draft.
+ * draft (any post past "idea", other than a failed one) is never drafted again. The idea for that day, if any, is the one to draft.
  */
 export function dueDrafts(p: LinkedInProfile, posts: LinkedInPost[], now: Date, tz: string): { day: string; idea: LinkedInPost | null }[] {
   if (p.step !== "done") return [];
@@ -166,9 +163,11 @@ export function dueDrafts(p: LinkedInProfile, posts: LinkedInPost[], now: Date, 
   for (let i = 0; i <= 2; i++) {
     const day = addDay(today, i);
     const onDay = posts.filter((x) => x.day === day);
-    const idea = onDay.find((x) => x.status === "idea") ?? null;
+    // E44: a failed draft is tried again on the next tick, like an idea; one being drafted now is left alone.
+    const open = (x: LinkedInPost) => x.status === "idea" || x.status === "failed";
+    const idea = onDay.find(open) ?? null;
     if (!p.rhythm.days.includes(weekday(day)) && !idea) continue;
-    if (onDay.some((x) => x.status !== "idea")) continue;
+    if (onDay.some((x) => !open(x))) continue;
     const [y, m, d] = addDay(day, -1).split("-").map(Number) as [number, number, number];
     if (now < zonedTime(tz, y, m - 1, d, hh, mm)) continue;
     out.push({ day, idea });

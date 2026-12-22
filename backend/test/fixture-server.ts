@@ -270,10 +270,12 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   };
   // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls).
   const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT, "refining your LinkedIn post": { ...LI_DRAFT, text: "Shorter: one VM runs our whole video pipeline. Costs fell by half. Would you do it?" } };
-  const ask = (async (_p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => ({
-    data: schema.parse(answers[o?.label ?? ""] ),
-    usage: { usd: 0, ms: 1 },
-  })) as never;
+  // E44: a post about "the AI is down" fails to draft (Failed + Retry); LinkedIn writing costs a little, with its model.
+  const ask = (async (p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => {
+    const li = /LinkedIn post/.test(o?.label ?? "");
+    if (li && /the AI is down/i.test(p)) throw new Error("The AI is overloaded right now");
+    return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
+  }) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
   const users = process.env.E2E_AUTH === "1" ? createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) : undefined;
   // E18: Fish Audio and Sarvam, faked: cloning returns a new id, deleting succeeds; nothing leaves this machine.
@@ -291,7 +293,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     return new Response(JSON.stringify(String(url).includes("fish") ? { _id: `fish-voice-${voices}` } : { data: { voice_id: `svc-${voices}` } }), { status: 201 });
   }) as unknown as typeof fetch;
   setFeatures(fixtureFeatures("open", []));
-  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0 }), ...(users ? { auth: fixtureAuth(), users } : {}) });
+  const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers, now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
   server.removeAllListeners("request");
   server.on("request", (req, res) => {

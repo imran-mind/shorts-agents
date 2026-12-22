@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LinkedInPost, LinkedInProfile } from "../api/types.ts";
 import { GEMINI_URL } from "./gemini.ts";
+import { withCost } from "./linkedin.ts";
 
 export const IMAGE_MODEL_DEFAULT = "gemini-3.1-flash-image";
 /** Listed price of one picture from the default model (about $0.039); added to the post's cost. */
@@ -16,6 +17,8 @@ export interface Drawn {
   data: Buffer;
   mime: string;
   usd: number;
+  /** E44: the image model, for the post's cost lines. */
+  model?: string;
 }
 /** Draws one picture for a prompt; null when no image key is set. Replaced by a fake in tests. */
 export type Draw = (prompt: string) => Promise<Drawn>;
@@ -51,7 +54,7 @@ export function geminiDraw(key: string, model = IMAGE_MODEL_DEFAULT, f: typeof f
     if (!r.ok) throw new Error(`The image AI said ${r.status}: ${body.error?.message?.split("\n")[0] ?? "no answer"}`);
     const part = body.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
     if (!part?.inlineData?.data) throw new Error(`The image AI drew nothing (${body.candidates?.[0]?.finishReason ?? "no reason given"}): try changing the picture idea`);
-    return { data: Buffer.from(part.inlineData.data, "base64"), mime: part.inlineData.mimeType ?? "image/png", usd: IMAGE_USD };
+    return { data: Buffer.from(part.inlineData.data, "base64"), mime: part.inlineData.mimeType ?? "image/png", usd: IMAGE_USD, model };
   };
 }
 
@@ -110,7 +113,7 @@ export async function withImage(post: LinkedInPost, draw: Draw | null, dataDir: 
     const d = await draw(imagePrompt(v.imageBrief, post, profile));
     const image = saveImage(dataDir, post.id, v.n, d.data, d.mime);
     const versions = post.versions.map((x, k) => (k === i ? { ...withoutError(x), image, imageBy: "ai" as const } : x));
-    return { ...post, versions, costUsd: Math.round((post.costUsd + d.usd) * 1e4) / 1e4 };
+    return withCost({ ...post, versions }, { step: "image", what: "Picture", usd: d.usd, at: new Date().toISOString(), ...(d.model ? { model: d.model } : {}) });
   } catch (e) {
     const versions = post.versions.map((x, k) => (k === i ? { ...x, imageError: e instanceof Error ? e.message.split("\n")[0]!.slice(0, 200) : String(e) } : x));
     return { ...post, versions };

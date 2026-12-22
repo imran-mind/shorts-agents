@@ -60,7 +60,7 @@ export function DraftsPage({ params }: PageProps) {
                   Review
                 </a>
               )}
-              <a className="btnlink" href={`/dashboard/li-calendar?post=${p.id}&day=${p.day}`} aria-label={`Edit the post for ${dayLabel(p.day)}`}>
+              <a className="btnlink" href={`/dashboard/li-post?id=${p.id}&edit=1`} aria-label={`Edit the post for ${dayLabel(p.day)}`}>
                 Edit
               </a>
               <Button

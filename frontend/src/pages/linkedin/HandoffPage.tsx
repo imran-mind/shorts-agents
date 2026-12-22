@@ -65,8 +65,8 @@ export function HandoffPage({ params }: PageProps) {
               </a>
             )}
           </p>
-          <a className="btnlink" href="/dashboard/li-calendar">
-            Back to the calendar
+          <a className="btnlink" href={`/dashboard/li-post?id=${p.id}`}>
+            See the post's details
           </a>
         </>
       ) : (

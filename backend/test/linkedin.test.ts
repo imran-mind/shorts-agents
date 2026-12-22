@@ -450,3 +450,99 @@ test("linkedin API: Image only and Image + text posts need a picture before appr
   const ok = await withPic.s.post("/api/linkedin/posts/approve", { id: withPic.id }, withPic.s.amy);
   assert.equal(ok.status, 200);
 });
+
+// ---- E44 (issue #150): posts as cards ----
+
+test("linkedin: pages of posts newest day first, the status filter and its counts, the page clamped (issues #146, #147, #149)", async () => {
+  const { pageOf } = await import("../src/lib/linkedin.ts");
+  const posts = Array.from({ length: 27 }, (_, i) => ({ ...newIdea({ day: `2026-12-${String(i + 1).padStart(2, "0")}`, type: "text", about: `Post ${i + 1}`, thoughts: "" }, NOW), status: i % 3 === 0 ? ("posted" as const) : ("idea" as const) }));
+  const one = pageOf(posts, { page: 1, status: "all" });
+  assert.deepEqual([one.page, one.pages, one.size, one.total, one.posts.length], [1, 3, 12, 27, 12]);
+  assert.deepEqual(one.posts.slice(0, 2).map((p) => p.day), ["2026-12-27", "2026-12-26"]);
+  assert.deepEqual([one.counts.all, one.counts.posted, one.counts.idea, one.counts.failed], [27, 9, 18, 0]);
+  assert.equal(pageOf(posts, { page: 3, status: "all" }).posts.length, 3);
+  assert.equal(pageOf(posts, { page: 9, status: "all" }).page, 3); // past the end: the last page
+  assert.equal(pageOf(posts, { page: 0, status: "all" }).page, 1);
+  const posted = pageOf(posts, { page: 1, status: "posted" });
+  assert.deepEqual([posted.total, posted.pages, posted.posts.every((p) => p.status === "posted")], [9, 1, true]);
+  assert.deepEqual([pageOf([], { page: 1, status: "all" }).pages, pageOf([], { page: 1, status: "all" }).total], [1, 0]);
+});
+
+test("linkedin: history records each status change; a post stuck drafting reads as failed (issues #147, #148)", async () => {
+  const { trackedLinkedIn, settle, DRAFTING_STALE_MS } = await import("../src/lib/linkedin.ts");
+  let now = NOW;
+  const store = trackedLinkedIn(memoryLinkedIn(), () => now);
+  const idea = newIdea({ day: "2026-12-14", type: "text", about: "One VM", thoughts: "" }, NOW);
+  await store.savePost("amy", idea);
+  await store.savePost("amy", { ...idea, about: "One VM, every job" }); // same status: no new entry
+  now = new Date(NOW.getTime() + 1000);
+  await store.savePost("amy", { ...idea, status: "drafting", updatedAt: NOW.toISOString() });
+  const got = await store.post("amy", idea.id);
+  assert.deepEqual(got!.history!.map((h) => h.status), ["idea", "drafting"]);
+  now = new Date(NOW.getTime() + DRAFTING_STALE_MS + 1);
+  const stale = await store.post("amy", idea.id);
+  assert.deepEqual([stale!.status, stale!.error], ["failed", "Drafting stopped before it finished"]);
+  assert.equal(settle({ ...idea, status: "review" }, now).status, "review");
+  await store.savePost("amy", { ...stale!, status: "review" });
+  assert.deepEqual((await store.post("amy", idea.id))!.history!.map((h) => h.status), ["idea", "drafting", "review"]);
+  assert.equal((await store.post("amy", idea.id))!.error, null);
+});
+
+test("linkedin API: the cards list and one post's details: costs per step, history, failure and Retry (issue #150)", async (t) => {
+  let broken = false;
+  const s = await twoUsers(t, (p) => {
+    if (p.includes("You write one LinkedIn post")) {
+      if (broken) throw new Error("The AI is overloaded\nstack line");
+      return { ...DRAFT, type: "image", imageBrief: "A server rack" } as never;
+    }
+    return CAPTURE;
+  }, async () => ({ data: PNG, mime: "image/png", usd: 0.039, model: "gemini-3.1-flash-image" }));
+  await s.send("/api/linkedin/profile/pdf", "%PDF-1.7 x", "application/pdf", s.amy);
+  const p = await (await s.get("/api/linkedin/profile", s.amy)).json();
+  await s.post("/api/linkedin/profile", { captured: p.captured, expertise: p.expertise, pillars: p.pillars, voice: p.voice }, s.amy);
+  await s.post("/api/linkedin/settings", { postTypes: ["text", "image"], rhythm: p.rhythm }, s.amy);
+  const a = await (await s.post("/api/linkedin/posts", { day: "2026-12-14", type: "image", about: "One VM" }, s.amy)).json();
+  const b = await (await s.post("/api/linkedin/posts", { day: "2026-12-16", type: "text", about: "Monolith or not" }, s.amy)).json();
+  const list = await (await s.get("/api/linkedin/posts/list", s.amy)).json();
+  assert.deepEqual([list.total, list.page, list.pages, list.posts.map((x: { id: string }) => x.id)], [2, 1, 1, [b.id, a.id]]);
+  assert.equal((await (await s.get("/api/linkedin/posts/list", s.boss)).json()).total, 0); // only their own
+  assert.equal((await s.get("/api/linkedin/posts/list?status=nope", s.amy)).status, 400);
+  assert.equal((await s.get(`/api/linkedin/posts/one?id=${a.id}`, s.boss)).status, 404);
+
+  const d = await (await s.post("/api/linkedin/posts/draft", { id: a.id }, s.amy)).json();
+  assert.deepEqual(d.costs.map((c: { step: string; usd: number }) => [c.step, c.usd]), [["text", 0.01], ["image", 0.039]]);
+  assert.equal(d.costs[1].model, "gemini-3.1-flash-image");
+  assert.equal(d.costUsd, 0.049);
+  const one = await (await s.get(`/api/linkedin/posts/one?id=${a.id}`, s.amy)).json();
+  assert.deepEqual(one.history.map((h: { status: string }) => h.status), ["idea", "drafting", "review"]);
+
+  broken = true;
+  const f = await s.post("/api/linkedin/posts/draft", { id: b.id }, s.amy);
+  assert.equal(f.status, 502);
+  const failed = await (await s.get(`/api/linkedin/posts/one?id=${b.id}`, s.amy)).json();
+  assert.deepEqual([failed.status, failed.error], ["failed", "The AI couldn't write it this time: The AI is overloaded"]);
+  assert.equal((await (await s.get("/api/linkedin/posts/list?status=failed", s.amy)).json()).total, 1);
+  assert.equal((await s.post("/api/linkedin/posts/approve", { id: b.id }, s.amy)).status, 409); // not drafted
+  broken = false;
+  const retried = await (await s.post("/api/linkedin/posts/draft", { id: b.id }, s.amy)).json(); // Retry
+  assert.deepEqual([retried.status, retried.error], ["review", null]);
+  assert.deepEqual(retried.history.map((h: { status: string }) => h.status), ["idea", "drafting", "failed", "drafting", "review"]);
+});
+
+test("linkedin tick: a failed draft is saved as Failed with its reason, and the next tick tries it again (issue #147)", async () => {
+  const { linkedinTick } = await import("../src/lib/linkedinTick.ts");
+  const store = memoryLinkedIn();
+  const prof = { ...applyCapture(emptyProfile(NOW), CAPTURE, "pdf", NOW), step: "done" as const };
+  prof.rhythm = { ...prof.rhythm, days: [0], draftBy: "20:00" };
+  await store.saveProfile("amy", prof);
+  let broken = true;
+  const writer = { root: ROOT, cfg: () => createStore(ROOT).cfg(), now: () => NOW, ask: (async (_p: string, s: { parse(v: unknown): unknown }) => { if (broken) throw new Error("429 too many"); return { data: s.parse(DRAFT), usage: { usd: 0.002, ms: 1 } }; }) as never };
+  const at = new Date("2026-12-13T15:00:00Z");
+  assert.deepEqual(await linkedinTick(store, [{ id: "amy", tz: "Asia/Kolkata", writer }], at), ["linkedin amy: drafting 2026-12-14 failed: 429 too many"]);
+  const [failed] = await store.posts("amy");
+  assert.deepEqual([failed!.status, failed!.error], ["failed", "The AI couldn't write it this time: 429 too many"]);
+  broken = false;
+  assert.equal((await linkedinTick(store, [{ id: "amy", tz: "Asia/Kolkata", writer }], at)).length, 1);
+  const posts = await store.posts("amy");
+  assert.deepEqual([posts.length, posts[0]!.status, posts[0]!.id], [1, "review", failed!.id]);
+});

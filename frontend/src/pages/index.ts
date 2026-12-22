@@ -12,7 +12,8 @@ import { RhythmPage } from "./linkedin/RhythmPage.tsx";
 import { DraftsPage as LiDraftsPage } from "./linkedin/DraftsPage.tsx";
 import { ReviewPage } from "./linkedin/ReviewPage.tsx";
 import { HandoffPage } from "./linkedin/HandoffPage.tsx";
-import { CalendarPage } from "./linkedin/CalendarPage.tsx";
+import { PostsPage } from "./linkedin/PostsPage.tsx";
+import { PostPage } from "./linkedin/PostPage.tsx";
 import { GuidePage } from "./guide/GuidePage.tsx";
 import { StudioPage } from "./studio/StudioPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
@@ -36,7 +37,8 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   admin: AdminPage,
   // E36: the LinkedIn workspace
   "li-setup": LinkedInSetupPage,
-  "li-calendar": CalendarPage,
+  "li-calendar": PostsPage,
+  "li-post": PostPage,
   "li-drafts": LiDraftsPage,
   "li-profile": LinkedInProfilePage,
   "li-rhythm": RhythmPage,
