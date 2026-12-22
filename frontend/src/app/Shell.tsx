@@ -31,7 +31,7 @@ const SWITCH_ICON = <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />;
 const WS_NAME: Record<Workspace, string> = { shorts: "Shorts & Reels", linkedin: "LinkedIn" };
 /** E35: the LinkedIn workspace's menu (its phone tab bar shows the same four, then Switch). */
 const NAV_LI = ["li-calendar", "li-drafts", "li-profile", "li-rhythm"] as const;
-const SHORT_LI: Partial<Record<PageId, string>> = { "li-calendar": "Calendar", "li-drafts": "Drafts", "li-profile": "Profile", "li-rhythm": "Rhythm" };
+const SHORT_LI: Partial<Record<PageId, string>> = { "li-calendar": "Posts", "li-drafts": "Drafts", "li-profile": "Profile", "li-rhythm": "Rhythm" };
 const NAV = ["profile", "create", "studio", "runs", "drafts", "analytics", "guide"] as const;
 /** #17: the phone's bottom tab bar: the four most-used sections; the rest are under More. */
 const TABS = ["create", "runs", "drafts", "profile"] as const;

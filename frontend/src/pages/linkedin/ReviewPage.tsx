@@ -133,7 +133,7 @@ export function ReviewPage({ params }: PageProps) {
       )}
       {!v ? (
         <p className="dempty">
-          This is still an idea. <a href={`/dashboard/li-calendar?post=${p.id}&day=${p.day}`}>Draft it from the calendar</a>
+          This is still an idea. <a href={`/dashboard/li-post?id=${p.id}&edit=1`}>Draft it from its details</a>
         </p>
       ) : (
         <div className="lireview">

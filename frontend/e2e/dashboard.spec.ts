@@ -1521,9 +1521,9 @@ test("LinkedIn workspace (E35): its own menu and name, the switch goes to the pi
   await expect(page).toHaveURL(/\/dashboard\/li-setup$/);
   await page.goto("/dashboard/li-calendar");
   await expect(page.locator("#ws-name")).toHaveText("LinkedIn");
-  await expect(page.locator("#sidenav a")).toHaveText(["Content calendar", "Drafts", "Profile & voice", "Post types & rhythm"]);
+  await expect(page.locator("#sidenav a")).toHaveText(["Posts", "Drafts", "Profile & voice", "Post types & rhythm"]);
   await expect(page.locator("#crumbs")).toContainText("LinkedIn");
-  await expect(page).toHaveTitle(/Content calendar · LinkedIn/);
+  await expect(page).toHaveTitle(/Posts · LinkedIn/);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard\/li-calendar$/); // the last workspace
   await page.locator("#ws-switch").click();
@@ -1538,7 +1538,7 @@ test("LinkedIn workspace (E35): its own menu and name, the switch goes to the pi
 test("LinkedIn workspace on a phone (E35): four tabs and Switch", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 760 });
   await page.goto("/dashboard/li-drafts");
-  await expect(page.locator("#tabbar a[data-tab]")).toHaveText(["Calendar", "Drafts", "Profile", "Rhythm"]);
+  await expect(page.locator("#tabbar a[data-tab]")).toHaveText(["Posts", "Drafts", "Profile", "Rhythm"]);
   await expect(page.locator('#tabbar [data-tab="li-drafts"]')).toHaveAttribute("aria-current", "page");
   await page.locator("#tab-switch").click();
   await expect(page.locator("#picker")).toBeVisible();
@@ -1600,55 +1600,158 @@ test("LinkedIn post types and rhythm (S36.4): types, days, times and how to be t
   expect([p.step, p.postTypes, p.rhythm.days, p.rhythm.draftBy, p.rhythm.askAt, p.rhythm.remind, p.rhythm.notify.email]).toEqual(["done", ["text", "poll"], [0, 1, 2, 4], "21:00", "09:00", "morning", true]);
 });
 
-test("LinkedIn calendar (S36.5): add an idea on a day, see it in month and week view, edit, move and delete it", async ({ page }) => {
+/** E44: a new idea from Posts → New post; returns its card. */
+async function liIdea(page: Page, day: string, type: string, about: string, thoughts = "") {
   await page.goto("/dashboard/li-calendar");
-  await expect(page.locator("#li-month")).toHaveText("December 2026");
-  await page.locator('td[data-day="2026-12-14"] .liday').click();
+  await page.locator("#li-add").click();
+  await page.locator("#li-idea-day").fill(day);
+  await page.locator("#li-idea-type").selectOption(type);
+  await page.locator("#li-idea-about").fill(about);
+  if (thoughts) await page.locator("#li-idea-thoughts").fill(thoughts);
+  await page.locator("#li-idea-save").click();
+  const card = page.locator("#li-posts > li").filter({ hasText: about });
+  await expect(card).toHaveCount(1);
+  return card;
+}
+/** E44: an idea drafted by the AI (Draft it now on its details); returns the post id. */
+async function liDrafted(page: Page, day: string, type: string, about: string): Promise<string> {
+  const card = await liIdea(page, day, type, about);
+  const id = (await card.getAttribute("data-post"))!;
+  await card.locator(".licardlink").click();
+  await page.locator("#li-post-edit").click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator("#li-post-status")).toContainText("Pending approval");
+  return id;
+}
+/** Deletes every LinkedIn post (the fixture keeps them between tests). */
+async function liClear(page: Page) {
+  await page.evaluate(async () => {
+    const h = { "content-type": "application/json", "x-shorts-dashboard": "1" };
+    const { posts } = await (await fetch("/api/linkedin/posts")).json();
+    for (const p of posts) await fetch("/api/linkedin/posts/delete", { method: "POST", headers: h, body: JSON.stringify({ id: p.id }) });
+  });
+}
+
+test("LinkedIn posts (E44, #146–#148): cards newest first with status and picture, filters, the details with cost and history, edit and delete", async ({ page }) => {
+  await page.goto("/dashboard/li-calendar");
+  await page.evaluate(async () => {
+    const p = await (await fetch("/api/linkedin/profile")).json();
+    const types = [...new Set([...p.postTypes, "image"])];
+    await fetch("/api/linkedin/settings", { method: "POST", headers: { "content-type": "application/json", "x-shorts-dashboard": "1" }, body: JSON.stringify({ postTypes: types, rhythm: p.rhythm }) });
+  });
+  await page.reload();
+  await expect(page.locator('[data-page="li-calendar"] h1')).toHaveText("Posts");
+  await page.locator("#li-add").click();
+  await page.locator("#li-idea-day").fill("2026-12-14");
   await expect(page.locator("#li-idea h2")).toHaveText("Add a post for Mon 14 Dec");
-  await page.locator("#li-idea-type").selectOption("text");
-  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
-  await page.locator("#li-idea-thoughts").fill("Rendering memory was the hard part");
+  await page.locator("#li-idea-cancel").click();
+  const first = await liIdea(page, "2026-12-14", "text", "Why we moved our video pipeline to one VM", "Rendering memory was the hard part #DevOps");
+  await expect(first.locator(".listatus")).toHaveText("○ Idea");
+  await expect(first.locator(".linoimg")).toHaveAccessibleName("Text only: no picture"); // a placeholder, not a broken image
+  await liIdea(page, "2026-12-16", "image", "One VM, every job");
+  await expect(page.locator("#li-posts > li .licardtitle")).toHaveText(["One VM, every job", "Why we moved our video pipeline to one VM"]); // newest first
+  await expect(page.locator("#li-filter-all")).toContainText("All 2");
+  await expect(page.locator("#li-filter-idea")).toContainText("Idea 2");
+  await page.locator("#li-filter-review").click();
+  await expect(page).toHaveURL(/li-calendar\?status=review$/);
+  await expect(page.locator("#li-empty")).toHaveText("No posts are pending approval right now.");
+  await page.locator("#li-filter-all").click();
+  // The details: an idea, then Draft it now → Pending approval, with the picture, cost per step and history.
+  await page.locator("#li-posts > li").filter({ hasText: "One VM, every job" }).locator(".licardlink").click();
+  await expect(page).toHaveURL(/li-post\?id=[0-9a-f]{16}$/);
+  await expect(page.locator("#li-post-title")).toHaveText("One VM, every job");
+  await expect(page.locator("#li-post-type")).toHaveText("Image + text");
+  await expect(page.locator("#li-post-total")).toHaveText("$0.00");
+  await expect(page.locator("#li-meta-approved")).toHaveText("Not yet");
+  await page.locator("#li-post-edit").click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator("#li-post-status")).toHaveText("● Pending approval");
+  await expect(page.locator("#li-post-text")).toContainText("We moved our whole video pipeline to one VM");
+  await expect(page.locator("#li-post-image")).toHaveJSProperty("tagName", "IMG");
+  await expect(page.locator("#li-post-cost tbody tr")).toHaveText([/Text · Draft \(fixture-writer\)\s*\$0\.0123/, /Image · Picture \(fixture-image\)\s*\$0\.0390/]);
+  await expect(page.locator("#li-post-total")).toHaveText("$0.0513");
+  await expect(page.locator("#li-post-history li b")).toHaveText(["Idea", "In progress", "Pending approval"]);
+  await expect(page.locator("#li-meta-model")).toHaveText("fixture-writer, fixture-image");
+  await expect(page.locator("#li-post-meta")).not.toContainText(/[0-9a-f]{16}/); // no internal ids
+  await expect(page.locator("#li-post-review")).toHaveAttribute("href", /li-review\?post=/);
+  await page.locator("#li-back").click();
+  await expect(page).toHaveURL(/\/dashboard\/li-calendar$/);
+  await expect(page.locator("#li-posts > li").first().locator(".listatus")).toHaveText("● Pending approval");
+  await expect(page.locator("#li-posts > li").first().locator("img.lithumb")).toBeVisible();
+  // Edit the idea's day and notes from its details; delete from there.
+  await first.locator(".licardlink").click();
+  await expect(page.locator("#li-meta-notes")).toHaveText("Rendering memory was the hard part #DevOps");
+  await page.locator("#li-post-edit").click();
+  await page.locator("#li-idea-day").fill("2026-12-18");
   await page.locator("#li-idea-save").click();
-  const chip = page.locator('td[data-day="2026-12-14"] .lipost');
-  await expect(chip).toHaveText("Idea: Why we moved our video pipeline to one VM");
-  await expect(chip).toHaveClass(/st-idea/);
-  await page.locator("#li-view-week").click();
-  await expect(page.locator("#li-cal tbody tr")).toHaveCount(1);
-  await page.locator("#li-view-month").click();
-  await page.locator("#li-next").click();
-  await expect(page.locator("#li-month")).toHaveText("January 2027");
-  await page.locator("#li-prev").click();
-  await chip.click();
-  await page.locator("#li-idea-about").fill("One VM, every job");
-  await page.locator("#li-idea-day").fill("2026-12-16");
-  await page.locator("#li-idea-save").click();
-  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toContainText("One VM, every job");
-  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveCount(0);
-  await page.locator('td[data-day="2026-12-16"] .lipost').click();
-  await page.locator("#li-idea-draft").click(); // S36.6: the AI drafts the idea now
-  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveClass(/st-review/);
-  await page.locator('td[data-day="2026-12-16"] .lipost').click();
-  await expect(page.locator("#li-idea-draft")).toHaveCount(0);
+  await expect(page.locator(".lisub")).toContainText("Fri 18 Dec");
+  await page.locator("#li-post-edit").click();
   await page.locator("#li-idea-delete").click();
-  await expect(page.locator('td[data-day="2026-12-16"] .lipost')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard\/li-calendar$/);
+  await expect(page.locator("#li-posts > li")).toHaveCount(1);
+  await liClear(page);
+});
+
+test("LinkedIn posts (E44, #147): a draft that fails shows Failed with the reason and Retry", async ({ page }) => {
+  const card = await liIdea(page, "2026-12-15", "text", "When the AI is down");
+  await card.locator(".licardlink").click();
+  await page.locator("#li-post-edit").click();
+  await page.locator("#li-idea-draft").click();
+  await expect(page.locator("#li-idea-msg")).toContainText("The AI is overloaded right now");
+  await page.locator("#li-back").click();
+  await expect(card.locator(".listatus")).toHaveText("! Failed");
+  await expect(card.locator(".lifail")).toContainText("The AI couldn't write it this time: The AI is overloaded right now");
+  await expect(page.locator("#li-filter-failed")).toContainText("Failed 1");
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(card.locator("[role=alert]")).toContainText("The AI is overloaded right now"); // still down: says so
+  await card.locator(".licardlink").click();
+  await expect(page.locator("#li-post-reason")).toContainText("The AI is overloaded right now");
+  await expect(page.locator("#li-post-history li b")).toHaveText(["Idea", "In progress", "Failed", "In progress", "Failed"]);
+  await liClear(page);
+});
+
+test("LinkedIn posts (E44, #149): a page of 12, Next and Previous, the page in the address and kept from the details; a filter goes to page 1", async ({ page }) => {
+  await page.goto("/dashboard/li-calendar");
+  await page.evaluate(async () => {
+    const h = { "content-type": "application/json", "x-shorts-dashboard": "1" };
+    for (let i = 1; i <= 13; i++) await fetch("/api/linkedin/posts", { method: "POST", headers: h, body: JSON.stringify({ day: `2027-01-${String(i).padStart(2, "0")}`, type: "text", about: `Planned post ${i}` }) });
+  });
+  await page.goto("/dashboard/li-calendar");
+  await expect(page.locator("#li-posts > li")).toHaveCount(12);
+  await expect(page.locator("#li-page")).toHaveText("Page 1 of 2 · 13 posts");
+  await expect(page.locator("#li-page-prev")).toBeDisabled();
+  await page.locator("#li-page-next").click();
+  await expect(page).toHaveURL(/li-calendar\?page=2$/);
+  await expect(page.locator("#li-posts > li")).toHaveCount(1);
+  await expect(page.locator("#li-posts .licardtitle")).toHaveText("Planned post 1");
+  await page.locator("#li-posts .licardlink").click();
+  await expect(page).toHaveURL(/li-post\?id=[0-9a-f]{16}&page=2$/);
+  await page.locator("#li-back").click();
+  await expect(page).toHaveURL(/li-calendar\?page=2$/);
+  await expect(page.locator("#li-page")).toHaveText("Page 2 of 2 · 13 posts");
+  await page.locator("#li-filter-idea").click();
+  await expect(page).toHaveURL(/li-calendar\?status=idea$/);
+  await expect(page.locator("#li-page")).toHaveText("Page 1 of 2 · 13 posts");
+  // A delete that empties the last page: the count and page follow.
+  await page.goto("/dashboard/li-calendar?page=2");
+  await page.locator("#li-posts .licardlink").click();
+  await page.locator("#li-post-edit").click();
+  await page.locator("#li-idea-delete").click();
+  await expect(page).toHaveURL(/li-calendar$/);
+  await expect(page.locator("#li-page")).toHaveText("Page 1 of 1 · 12 posts");
+  await expect(page.locator("#li-page-next")).toBeDisabled();
+  await liClear(page);
 });
 
 test("LinkedIn drafts (S36.7): tabs with counts, the menu count, edit and new idea open the calendar, delete empties it", async ({ page }) => {
-  await page.goto("/dashboard/li-calendar");
-  await page.locator('td[data-day="2026-12-14"] .liday').click();
-  await page.locator("#li-idea-type").selectOption("text");
-  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
-  await page.locator("#li-idea-save").click();
-  await page.locator('td[data-day="2026-12-14"] .lipost').click();
-  await page.locator("#li-idea-draft").click();
-  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveClass(/st-review/);
+  await liDrafted(page, "2026-12-14", "text", "Why we moved our video pipeline to one VM");
   await expect(page.locator("#li-drafts-count")).toHaveText("1");
   await page.locator('#sidenav a[data-page="li-drafts"]').click();
   await expect(page.locator("#li-tabs [role=tab]")).toHaveText(["Needs review (1)", "Approved (0)", "On LinkedIn (0)", "All (1)"]);
   const card = page.locator("#li-list .licard");
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("Mon 14 Dec");
-  await expect(card).toContainText("Needs your review");
+  await expect(card).toContainText("Pending approval");
   await expect(card).toContainText("Your calendar idea");
   await expect(card.locator(".lidtext")).toContainText("We moved our whole video pipeline to one VM");
   await expect(card.getByRole("link", { name: "Review the post for Mon 14 Dec" })).toHaveAttribute("href", /li-review\?post=/);
@@ -1667,18 +1770,10 @@ test("LinkedIn drafts (S36.7): tabs with counts, the menu count, edit and new id
 });
 
 test("LinkedIn review (S36.8): the preview folds, edit and refine add versions, restore, move, approve, delete", async ({ page }) => {
-  await page.goto("/dashboard/li-calendar");
-  await page.locator('td[data-day="2026-12-14"] .liday').click();
-  await page.locator("#li-idea-type").selectOption("text");
-  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
-  await page.locator("#li-idea-save").click();
-  await page.locator('td[data-day="2026-12-14"] .lipost').click();
-  await page.locator("#li-idea-draft").click();
-  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveClass(/st-review/);
-  await page.locator('td[data-day="2026-12-14"] .lipost').click();
-  await page.getByRole("link", { name: /Review the draft/ }).click();
+  await liDrafted(page, "2026-12-14", "text", "Why we moved our video pipeline to one VM");
+  await page.locator("#li-post-review").click();
   await expect(page.locator("#li-review-h")).toHaveText("Review your post for Mon 14 Dec");
-  await expect(page.locator("#li-status")).toHaveText("Needs your review");
+  await expect(page.locator("#li-status")).toHaveText("Pending approval");
   await expect(page.locator("#li-preview-text")).toContainText("We moved our whole video pipeline to one VM");
   await expect(page.locator("#li-versions li")).toHaveText([/v1 · AI.*Shown now/]);
   // Edit the text: v2.
@@ -1711,15 +1806,7 @@ test("LinkedIn review (S36.8): the preview folds, edit and refine add versions, 
 
 test("LinkedIn hand-off (S36.10): copy & open LinkedIn, then the post's link marks it On LinkedIn", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/dashboard/li-calendar");
-  await page.locator('td[data-day="2026-12-14"] .liday').click();
-  await page.locator("#li-idea-type").selectOption("text");
-  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
-  await page.locator("#li-idea-save").click();
-  await page.locator('td[data-day="2026-12-14"] .lipost').click();
-  await page.locator("#li-idea-draft").click();
-  await expect(page.locator('td[data-day="2026-12-14"] .lipost')).toHaveClass(/st-review/);
-  const id = await page.locator('td[data-day="2026-12-14"] .lipost').getAttribute("data-post");
+  const id = await liDrafted(page, "2026-12-14", "text", "Why we moved our video pipeline to one VM");
   await page.goto(`/dashboard/li-handoff?post=${id}`);
   await expect(page.locator("#li-not-approved")).toContainText("Approve it first");
   await page.goto(`/dashboard/li-review?post=${id}`);
@@ -1753,15 +1840,7 @@ test("LinkedIn images (S36.11): an Image + text draft comes with its picture; ma
     const types = [...new Set([...p.postTypes, "image"])];
     await fetch("/api/linkedin/settings", { method: "POST", headers: { "content-type": "application/json", "x-shorts-dashboard": "1" }, body: JSON.stringify({ postTypes: types, rhythm: p.rhythm }) });
   });
-  await page.goto("/dashboard/li-calendar");
-  await page.locator('td[data-day="2026-12-15"] .liday').click();
-  await page.locator("#li-idea-type").selectOption("image");
-  await page.locator("#li-idea-about").fill("Why we moved our video pipeline to one VM");
-  await page.locator("#li-idea-save").click();
-  await page.locator('td[data-day="2026-12-15"] .lipost').click();
-  await page.locator("#li-idea-draft").click();
-  await expect(page.locator('td[data-day="2026-12-15"] .lipost')).toHaveClass(/st-review/);
-  const id = await page.locator('td[data-day="2026-12-15"] .lipost').getAttribute("data-post");
+  const id = await liDrafted(page, "2026-12-15", "image", "Why we moved our video pipeline to one VM");
   await page.goto(`/dashboard/li-review?post=${id}`);
   const img = page.locator("#li-preview-image");
   await expect(img).toHaveJSProperty("tagName", "IMG");

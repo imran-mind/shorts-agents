@@ -73,3 +73,33 @@ test("linkedin: the post's picture: which types, its address, the photo check, t
   assert.match(photoProblem({ type: "image/png", size: 9 * 1024 * 1024 })!, /8 MB/);
   assert.equal(imageDownloadName("2026-12-14", "ab-v1-x.jpg"), "linkedin-2026-12-14.jpg");
 });
+
+test("E44: the list's page and filter live in the address; defaults are left out (issues #147, #149)", async () => {
+  const { listParams, listQuery } = await import("./linkedin.ts");
+  assert.deepEqual(listParams(new URLSearchParams("page=3&status=failed")), { page: 3, status: "failed" });
+  assert.deepEqual(listParams(new URLSearchParams("page=-2&status=nope")), { page: 1, status: "all" });
+  assert.deepEqual(listParams(new URLSearchParams("page=1.5")), { page: 1, status: "all" });
+  assert.deepEqual(listQuery({ page: 1, status: "all" }), {});
+  assert.deepEqual(listQuery({ page: 2, status: "review" }), { page: "2", status: "review" });
+});
+
+test("E44: a card's title, hashtags, costs, models and history (issues #146, #148)", async () => {
+  const { postTitle, hashtags, costText, costSummary, modelsUsed, historyOf, STATUS, STATUS_SIGN, typeName } = await import("./linkedin.ts");
+  const p = { about: "", versions: [{ text: "\n  First line here\nSecond" }], current: 0, status: "review" };
+  assert.equal(postTitle(p), "First line here");
+  assert.equal(postTitle({ ...p, about: "One VM" }), "One VM");
+  assert.equal(postTitle({ ...p, versions: [], status: "drafting" }), "A new post from your content pillars");
+  assert.equal(postTitle({ ...p, about: "x".repeat(100) }).length, 90);
+  assert.deepEqual(hashtags("We shipped #AI and #Cloud. Again #ai! Not a#tag, not &#39; nor #a"), ["#AI", "#Cloud"]);
+  assert.deepEqual(hashtags("#DevOps\n#हिंदी"), ["#DevOps", "#हिंदी"]);
+  assert.deepEqual([costText(0), costText(0.0123), costText(0.25)], ["$0.00", "$0.0123", "$0.25"]);
+  const costs = [{ step: "text" as const, what: "Draft", usd: 0.01, model: "claude-haiku" }, { step: "image" as const, what: "Picture", usd: 0.039, model: "gemini-img" }, { step: "text" as const, what: "Rewrite", usd: 0.005, model: "claude-haiku" }];
+  assert.deepEqual(costSummary({ costUsd: 0.054, costs }), { text: 0.015, image: 0.039, total: 0.054, known: true });
+  assert.equal(costSummary({ costUsd: 0.02 }).known, false); // before the breakdown
+  assert.deepEqual(modelsUsed({ costUsd: 0, costs }), ["claude-haiku", "gemini-img"]);
+  const at = "2026-12-14T10:00:00Z";
+  assert.deepEqual(historyOf({ status: "posted", createdAt: at, approvedAt: at, postedAt: at }).map((h) => h.status), ["idea", "review", "approved", "posted"]);
+  assert.deepEqual(historyOf({ status: "failed", createdAt: at, approvedAt: null, postedAt: null, history: [{ status: "idea", at }, { status: "failed", at }] }).map((h) => h.status), ["idea", "failed"]);
+  for (const k of Object.keys(STATUS) as (keyof typeof STATUS)[]) assert.ok(STATUS_SIGN[k]); // never colour alone
+  assert.deepEqual([typeName("image"), typeName("image-only"), typeName("auto")], ["Image + text", "Image only", "AI picks"]);
+});

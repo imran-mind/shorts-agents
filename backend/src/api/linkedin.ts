@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ask as realAsk } from "../lib/llm.ts";
 import { createPrompts } from "../lib/prompts.ts";
-import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, refineSchema, restoreSchema, textEditSchema, postedSchema, newIdea, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
+import { applyCapture, applyReview, applySettings, ideaEditSchema, ideaInputSchema, refineSchema, restoreSchema, textEditSchema, postedSchema, newIdea, pageOf, LI_STATUSES, shortError, settingsInputSchema, captureSchema, emptyProfile, isPdf, PDF_MAX_BYTES, profileInputSchema, type LinkedInStore } from "../lib/linkedin.ts";
 import { z } from "zod";
 import { editDraft, refineDraft, writeDraft } from "../lib/linkedinWriter.ts";
 import type { Config } from "../lib/schemas.ts";
@@ -201,15 +201,37 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
     c.json(res, 200, next);
     return true;
   }
+  // ---- E44 (issue #150): the posts as cards, a page at a time, and one post's details ----
+  if (get && url.pathname === "/api/linkedin/posts/list") {
+    const status = url.searchParams.get("status") ?? "all";
+    if (status !== "all" && !(LI_STATUSES as readonly string[]).includes(status)) {
+      fail(400, "status is all or one of " + LI_STATUSES.join(", "));
+      return true;
+    }
+    const page = Number(url.searchParams.get("page") ?? 1);
+    c.json(res, 200, pageOf(await c.store.posts(c.userId), { page: Number.isFinite(page) ? page : 1, status: status as "all" }));
+    return true;
+  }
+  if (get && url.pathname === "/api/linkedin/posts/one") {
+    const p = await c.store.post(c.userId, url.searchParams.get("id") ?? "");
+    if (!p) fail(404, "That post is gone");
+    else c.json(res, 200, p);
+    return true;
+  }
   if (post && url.pathname === "/api/linkedin/posts/draft") {
-    // S36.6: "Draft it now" on an idea: the AI writes it at once instead of the evening before.
+    // S36.6: "Draft it now" on an idea: the AI writes it at once instead of the evening before. E44: also Retry on a
+    // failed post. The post shows "In progress" while the AI writes it and draws its picture.
     const body = await c.readBody(req);
     const p = typeof body.id === "string" ? await c.store.post(c.userId, body.id) : null;
     if (!p) {
       fail(404, "That post is gone");
       return true;
     }
-    if (p.status !== "idea") {
+    if (p.status === "drafting") {
+      fail(409, "It's being drafted now");
+      return true;
+    }
+    if (p.status !== "idea" && p.status !== "failed") {
       fail(409, "It's already drafted: refine it on its review page");
       return true;
     }
@@ -218,15 +240,19 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
       fail(400, "Finish setting up your LinkedIn profile first");
       return true;
     }
-    const recent = (await c.store.posts(c.userId)).filter((x) => x.status !== "idea").slice(-10);
+    const recent = (await c.store.posts(c.userId)).filter((x) => !["idea", "drafting", "failed"].includes(x.status)).slice(-10);
+    const base = { ...p, status: "idea" as const, error: null };
+    await c.store.savePost(c.userId, { ...base, status: "drafting", updatedAt: c.now().toISOString() });
     try {
       // The user is here and sees it now: no "ready for your approval" email for it (S36.9), only the reminder.
-      const drafted = await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, p, recent);
+      const drafted = await writeDraft({ ask: c.ask, root: c.root, cfg: c.cfg, now: c.now }, profile, base, recent);
       const next = { ...(await withImage(drafted, c.draw ?? null, c.dataDir, profile)), emailedAt: c.now().toISOString() };
       await c.store.savePost(c.userId, next);
-      c.json(res, 200, next);
+      c.json(res, 200, (await c.store.post(c.userId, next.id)) ?? next);
     } catch (e) {
-      fail(502, `The AI couldn't write it this time: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+      const error = `The AI couldn't write it this time: ${shortError(e)}`;
+      await c.store.savePost(c.userId, { ...p, status: "failed", error, updatedAt: c.now().toISOString() });
+      fail(502, error);
     }
     return true;
   }
@@ -234,7 +260,8 @@ export async function linkedinRoutes(c: LinkedInCtx, req: IncomingMessage, res: 
   const drafted = async (id: string) => {
     const p = await c.store.post(c.userId, id);
     if (!p) fail(404, "That post is gone");
-    else if (p.status === "idea") fail(409, "It isn't drafted yet: use Draft it now first");
+    else if (p.status === "idea" || p.status === "failed") fail(409, "It isn't drafted yet: use Draft it now first");
+    else if (p.status === "drafting") fail(409, "It's being drafted now");
     else if (p.status === "posted") fail(409, "It's already on LinkedIn");
     else return p;
     return null;

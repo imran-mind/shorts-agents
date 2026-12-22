@@ -83,7 +83,7 @@ import { CLONE, CLONE_KEYS, CLONE_MAX_BYTES, CLONE_MAX_SECONDS, CLONE_MIN_SECOND
 import { cloneVoice, deleteVoice } from "../lib/voiceclone.ts";
 import { previewVoice } from "../lib/voicepreview.ts";
 import { readWav } from "../lib/wav.ts";
-import type { LinkedInStore } from "../lib/linkedin.ts";
+import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
@@ -1293,7 +1293,8 @@ export function createDashboard(deps: ServerDeps): Server {
         if (!li) return void (req.resume(), json(res, 404, TURNED_OFF));
         const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
         const draw = (deps.draw ?? drawFor)(c.env);
-        const lc = { userId: c.userId, dataDir: c.store.dataDir, cfg: () => c.store.cfg(), store: li, ask, root: deps.root, now, json, readBody, draw };
+        // E44: every save records the status change; a draft left "drafting" by a stopped process reads as failed.
+        const lc = { userId: c.userId, dataDir: c.store.dataDir, cfg: () => c.store.cfg(), store: trackedLinkedIn(li, now), ask, root: deps.root, now, json, readBody, draw };
         return void linkedinRoutes(lc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

@@ -16,12 +16,13 @@ export const PAGES = [
   ["admin", "Users"], // E24: the owner only (in the menu only for them; the server checks the role)
   // E35/E36: the LinkedIn workspace (pages starting "li-")
   ["li-setup", "Set up LinkedIn"],
-  ["li-calendar", "Content calendar"],
+  ["li-calendar", "Posts"], // E44 (issue #150): the posts as cards (was the content calendar)
   ["li-drafts", "Drafts"],
   ["li-profile", "Profile & voice"],
   ["li-rhythm", "Post types & rhythm"],
   ["li-review", "Review a draft"],
   ["li-handoff", "Hand off to LinkedIn"],
+  ["li-post", "Post details"], // E44 (issue #148)
 ] as const;
 export type PageId = (typeof PAGES)[number][0];
 export const TITLE: Record<PageId, string> = Object.fromEntries(PAGES) as Record<PageId, string>;

@@ -1067,8 +1067,24 @@ export interface LinkedInProfile {
 export interface LiTypedInput {
   text: string;
 }
-/** E36: where a post is: an idea on the calendar → a draft waiting for review → approved → on LinkedIn. */
-export type LiPostStatus = "idea" | "review" | "approved" | "posted";
+/** E36: where a post is: an idea → (drafting) → a draft waiting for review → approved → on LinkedIn. E44 (issue
+ * #147): "drafting" while the AI writes it or draws its picture, "failed" when that stopped (the reason in `error`). */
+export type LiPostStatus = "idea" | "drafting" | "review" | "approved" | "posted" | "failed";
+/** E44 (issue #148): one change of a post's status. */
+export interface LiStatusChange {
+  status: LiPostStatus;
+  at: string;
+}
+/** E44 (issue #148): one AI step that cost money: the text (a draft or a rewrite) or the picture. */
+export interface LiCost {
+  step: "text" | "image";
+  /** "Draft", "Rewrite with your thoughts", "Picture". */
+  what: string;
+  usd: number;
+  /** The model that did it, when known. */
+  model?: string;
+  at: string;
+}
 /** One version of a post's text (S36.8: v1 by the AI, then the user's thoughts or their own edit). */
 export interface LiVersion {
   n: number;
@@ -1111,12 +1127,30 @@ export interface LinkedInPost {
   emailedAt: string | null;
   remindedAt: string | null;
   costUsd: number;
+  /** E44: each AI step's cost (posts from before E44 have only `costUsd`). */
+  costs?: LiCost[];
+  /** E44: every status the post has had, oldest first (posts from before E44 start when they were first saved after it). */
+  history?: LiStatusChange[];
+  /** E44: why drafting failed (status "failed"), short and safe to show. */
+  error?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 /** GET /api/linkedin/posts?from=&to= */
 export interface LinkedInPosts {
   posts: LinkedInPost[];
+}
+/** E44 (issues #146, #149): GET /api/linkedin/posts/list?page=&status= → one page of the user's posts as cards,
+ * newest day first, LI_PAGE_SIZE a page; `page` is clamped to 1…pages. GET /api/linkedin/posts/one?id= → one post. */
+export interface LiPostPage {
+  posts: LinkedInPost[];
+  page: number;
+  pages: number;
+  size: number;
+  /** Posts matching the filter. */
+  total: number;
+  /** Every post of the user by status, and "all"; for the filter chips. */
+  counts: Record<LiPostStatus | "all", number>;
 }
 /** S36.8, each answers the post: POST /api/linkedin/posts/text (the user's edit, a new version), /posts/refine
  * (the AI rewrites with the user's thoughts), /posts/restore (make version n current), /posts/approve. Any change

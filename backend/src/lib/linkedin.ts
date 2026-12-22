@@ -3,7 +3,7 @@
 // builds the prompts from prompts/linkedin-*.md and calls ask() with the schemas below.
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
-import type { LinkedInPost, LinkedInProfile, LiCaptured, LiPostType } from "../api/types.ts";
+import type { LinkedInPost, LinkedInProfile, LiCaptured, LiCost, LiPostPage, LiPostStatus, LiPostType } from "../api/types.ts";
 
 export const LI_POST_TYPES = ["text", "image", "image-only", "carousel", "multi-image", "poll"] as const satisfies readonly LiPostType[];
 export const LI_LANGUAGES = ["en", "hi", "hinglish"] as const;
@@ -195,4 +195,64 @@ export function memoryLinkedIn(): LinkedInStore {
     },
     deletePost: async (u, id) => posts.get(id)?.userId === u && posts.delete(id),
   };
+}
+
+// ---- E44 (issue #150): posts as cards: status history, failures, cost per step, pages ----
+
+export const LI_STATUSES = ["idea", "drafting", "review", "approved", "posted", "failed"] as const satisfies readonly LiPostStatus[];
+/** Cards a page (issue #149). */
+export const LI_PAGE_SIZE = 12;
+/** A post "drafting" for longer than this stopped (the process ended): it shows as failed and can be retried. */
+export const DRAFTING_STALE_MS = 15 * 60 * 1000;
+const usd4 = (n: number) => Math.round(n * 1e4) / 1e4;
+
+/** A cost line added to the post (and its total). */
+export function withCost(post: LinkedInPost, cost: Omit<LiCost, "usd"> & { usd: number }): LinkedInPost {
+  const line: LiCost = { step: cost.step, what: cost.what, usd: usd4(cost.usd), at: cost.at, ...(cost.model ? { model: cost.model } : {}) };
+  return { ...post, costs: [...(post.costs ?? []), line], costUsd: usd4(post.costUsd + cost.usd) };
+}
+
+/** The reason a step failed, short enough for a card (never a stack). */
+export const shortError = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split("\n")[0]!.trim().slice(0, 200) || "Something went wrong";
+
+/** What the user sees: a post left "drafting" too long is failed (its process ended), so it can be retried. */
+export function settle(post: LinkedInPost, now: Date): LinkedInPost {
+  if (post.status !== "drafting" || now.getTime() - Date.parse(post.updatedAt) < DRAFTING_STALE_MS) return post;
+  return { ...post, status: "failed", error: post.error || "Drafting stopped before it finished" };
+}
+
+/** The history after a save: a new entry when the status changed (or the first save of the post). */
+export function nextHistory(prev: LinkedInPost | null, next: LinkedInPost, at: string): LinkedInPost["history"] {
+  const had = prev?.history ?? next.history ?? [];
+  if (prev && prev.status === next.status && had.length) return had;
+  if (had.at(-1)?.status === next.status) return had;
+  const first = !prev && !had.length && next.status !== "idea" ? [{ status: "idea" as const, at: next.createdAt }] : [];
+  return [...had, ...first, { status: next.status, at }].slice(-50);
+}
+
+/** The store as the API and the tick use it: every save records a status change; reads settle stale drafts. */
+export function trackedLinkedIn(store: LinkedInStore, now: () => Date = () => new Date()): LinkedInStore {
+  return {
+    ...store,
+    posts: async (u, from, to) => (await store.posts(u, from, to)).map((p) => settle(p, now())),
+    post: async (u, id) => {
+      const p = await store.post(u, id);
+      return p && settle(p, now());
+    },
+    savePost: async (u, p) => {
+      const prev = await store.post(u, p.id);
+      const history = nextHistory(prev, p, now().toISOString());
+      await store.savePost(u, { ...p, history, ...(p.status === "failed" ? {} : { error: null }) });
+    },
+  };
+}
+
+/** Issues #146, #147, #149: one page of posts, newest day first, with the counts for the filter chips. */
+export function pageOf(posts: LinkedInPost[], opts: { page: number; status: LiPostStatus | "all"; size?: number }): LiPostPage {
+  const size = opts.size ?? LI_PAGE_SIZE;
+  const counts = Object.fromEntries([["all", posts.length], ...LI_STATUSES.map((s) => [s, posts.filter((p) => p.status === s).length])]) as LiPostPage["counts"];
+  const list = (opts.status === "all" ? posts : posts.filter((p) => p.status === opts.status)).sort((a, b) => b.day.localeCompare(a.day) || b.createdAt.localeCompare(a.createdAt));
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(Math.max(1, Math.floor(opts.page) || 1), pages);
+  return { posts: list.slice((page - 1) * size, page * size), page, pages, size, total: list.length, counts };
 }
