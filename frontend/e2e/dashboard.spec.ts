@@ -1102,11 +1102,14 @@ test("privacy and terms (E17): public pages, linked from the login page, readabl
   await expect(page.locator('[data-page="privacy"] a[href="https://policies.google.com/privacy"]')).toHaveCount(1);
   await expect(page.locator('[data-page="privacy"] a[href="https://myaccount.google.com/permissions"]')).toHaveCount(1);
   await expect(page.locator('[data-page="privacy"]')).toContainText("including the Limited Use requirements");
+  await expect(page.locator('[data-page="privacy"]')).toContainText("within 7 days");
+  await expect(page.locator('[data-page="privacy"]')).toContainText("How we protect your data");
   await expect(page.locator("#legal-draft")).toHaveCount(0); // approved: no draft line
   await page.locator("article").getByRole("link", { name: "Terms", exact: true }).click();
   await expect(page).toHaveURL(/\/terms$/);
   await expect(page.locator('[data-page="terms"] h1')).toHaveText("Terms of use");
   await expect(page.locator('[data-page="terms"]')).toContainText("including the YouTube Terms of Service");
+  await expect(page.locator('[data-page="terms"]')).toContainText("Profile → Delete profile");
   await page.getByRole("link", { name: "Back to Let's Go Social" }).click();
   await expect(page.locator("#hero-h")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
@@ -1895,4 +1898,27 @@ test("profile accordion: every section starts collapsed with a summary; Expand/C
   await page.goto("/dashboard/profile?sec=audio");
   await expect(page.locator("#acc-audio-head")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#acc-video-head")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("S19.11 Delete profile: a user deletes their own account (typed DELETE, red button); the owner has no such button", async ({ page, context }) => {
+  await page.goto("/dashboard/profile");
+  await expect(page.locator("#acc-expand")).toBeVisible();
+  await expect(page.locator("#delete-profile")).toHaveCount(0); // the owner (the site itself)
+
+  await context.clearCookies();
+  await page.goto("/login");
+  await page.locator("#login-email").fill("leaver@example.com");
+  await page.locator("#b-send-code").click();
+  await page.locator("#login-code").fill("123456");
+  await page.locator("#b-verify").click();
+  await page.locator("#pick-shorts").click();
+  await page.goto("/dashboard/profile");
+  const zone = page.locator("#delete-profile");
+  await expect(zone).toContainText("can't be undone");
+  await expect(page.locator("#b-delete-profile")).toBeDisabled();
+  await page.locator("#delete-confirm").fill("DELETE");
+  await page.locator("#b-delete-profile").click(); // the confirm dialog is accepted (beforeEach)
+  await expect(page).toHaveURL(/\/\?deleted=1$/);
+  await page.goto("/dashboard/profile");
+  await expect(page.locator("#login")).toBeVisible(); // signed out: the session went with the account
 });

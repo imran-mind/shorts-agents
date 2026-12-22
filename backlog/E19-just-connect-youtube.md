@@ -78,3 +78,10 @@ Google's OAuth review (22 December 2026): YouTube data must be deleted within 7 
 - [x] Disconnect deletes at once everything YouTube told us about the user: the channel on the profile, its Shorts and stats, the genre from its titles, the day's YouTube answers and each video's results. Their scripts and settings stay.
 - [x] A connection removed in the user's Google account is noticed by the tick (every 30 minutes) and deleted the same way; other errors never delete anything.
 - [x] The privacy page says so (7 days at the latest, account deletion by email within 7 days) and adds "How we protect your data".
+
+### S19.11 Delete profile
+Status: done (2026-12-22) · Depends on: S19.10
+Owner decision: a user deletes their own account from Profile, without emailing us.
+- [x] The last thing on Profile is a red "Delete profile" panel with a warning; the button works only after typing DELETE, then asks once more. The owner (the site itself) doesn't get it.
+- [x] `POST /api/account/delete` (`AccountDeleteBody`): revokes YouTube at Google, deletes cloned voices at the provider and the stored videos, then every MongoDB record (account, profile, videos, keys, LinkedIn, login and sessions) and the user's data and archive folders; signs them out. 403 for the owner, 409 while one of their videos is being made or waits.
+- [x] Privacy and terms describe it.

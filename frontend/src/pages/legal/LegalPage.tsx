@@ -59,7 +59,7 @@ function Privacy(): ReactNode {
           <b>Stop it any time:</b> press Disconnect on your Profile, or remove Let's Go Social's access in your <Out href={GOOGLE_PERMISSIONS}>Google account
           permissions</Out>. Either one ends our access. Disconnect deletes the YouTube login token and all the YouTube data we keep for you (your channel's
           details, your Shorts' titles and counts, and your videos' results) at once. If you remove our access in your Google account instead, we notice the
-          next time we check your connection (every 30 minutes) and delete the same data then. Either way it is deleted within 7 days at the latest.
+          next time we check your connection (every 30 minutes) and delete the same data then. Either way it is deleted within 7 days at the latest. Delete profile deletes everything at once.
         </li>
       </ul>
       <p>
@@ -98,9 +98,11 @@ function Privacy(): ReactNode {
       <p>We don't sell your data, show ads, or share your email. We don't post to your channel without your approval, and we don't read or post comments.</p>
       <h2>Deleting your account</h2>
       <p>
-        Remove your keys any time in Set up, and disconnect YouTube on your Profile. To delete your account and everything kept for it, or to ask us to
-        delete your YouTube data, email the owner of this service (the address your login codes come from). We delete it within 7 days of your request
-        and reply when it's done.
+        You can delete your account yourself: <b>Profile → Delete profile</b> (at the bottom of the page). It deletes, at once and for good, your account,
+        profile and settings, your videos and their records, your keys, your YouTube connection (our access is also removed at Google), your cloned voices
+        (deleted at the provider) and your LinkedIn posts. Videos already published on your YouTube channel stay there; delete them in YouTube Studio if you
+        want. You can also email the owner of this service (the address your login codes
+        come from) to ask for any of this; we do it within 7 days and reply when it's done.
       </p>
     </>
   );
@@ -124,6 +126,11 @@ function Terms(): ReactNode {
       <p>
         You decide what is published, and you are responsible for it. Check every video before you approve it: AI can make mistakes even after the fact
         check. Don't use the service to copy other creators' work or to make misleading, hateful or illegal content.
+      </p>
+      <h2>Ending your account</h2>
+      <p>
+        You can stop using the service and delete your account at any time with Profile → Delete profile. Everything kept for your account is deleted at once,
+        as the <a href="/privacy">privacy policy</a> describes, and can't be brought back. What you published on YouTube or elsewhere stays there.
       </p>
       <h2>No guarantee</h2>
       <p>

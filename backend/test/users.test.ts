@@ -862,3 +862,24 @@ test("S19.10: only Google's 'removed or expired' answer counts as the user endin
   assert.equal(connectionRemoved(new Error("Google token request failed: invalid_client")), false);
   assert.equal(connectionRemoved(new Error("fetch failed")), false);
 });
+
+test("S19.11: Delete profile removes the user's records, folders and session; never the owner; needs DELETE typed", async (t) => {
+  const s = await twoUsers(t);
+  const me = (await (await s.get("/api/auth/me", s.amy)).json()) as { userId: string };
+  assert.equal((await s.post("/api/ideas", { date: "2026-12-04", text: "Amy's idea" }, s.amy)).status, 200);
+  const amyDir = join(s.r, "data", "users", me.userId);
+  assert.ok(existsSync(amyDir));
+  assert.equal((await s.post("/api/connections/keys", { values: { TELEGRAM_BOT_TOKEN: "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345", TELEGRAM_CHAT_ID: "555" } }, s.amy)).status, 200);
+
+  assert.equal((await s.post("/api/account/delete", { confirm: "DELETE" }, s.boss)).status, 403);
+  assert.equal((await s.post("/api/account/delete", { confirm: "yes" }, s.amy)).status, 400);
+  const r = await s.post("/api/account/delete", { confirm: "DELETE" }, s.amy);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("set-cookie") ?? "", /Max-Age=0/i);
+  assert.ok(!existsSync(amyDir), "the data folder is gone");
+  assert.deepEqual(await s.dir.secrets(me.userId), {}, "the keys are gone");
+  assert.equal(await s.dir.loadConfig(me.userId), null, "the profile is gone");
+  assert.ok(!(await s.dir.accounts()).some((a) => a.userId === me.userId));
+  assert.equal((await s.get("/api/state", s.amy)).status, 401, "signed out");
+  assert.equal((await s.get("/api/state", s.boss)).status, 200, "the owner goes on");
+});

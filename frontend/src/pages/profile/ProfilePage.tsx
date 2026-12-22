@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiMessage, InstagramStatusView, Profile, ProfileBody, SettingsBody, TemplatesList, Weekday, YouTubeStatus } from "@contract";
 import { AudioSettings } from "./AudioSettings.tsx";
+import { DeleteProfile } from "./DeleteProfile.tsx";
 import { VideoTemplates, useTemplates } from "./VideoTemplates.tsx";
 import { templateName } from "../../lib/templates.ts";
 import { LayoutCards } from "../../ui/LayoutPick.tsx";
@@ -46,7 +47,8 @@ function useSectionLink(sec: string | null, ready: boolean) {
 export function ProfilePage({ params }: PageProps) {
   const { state } = useAppState();
   const { visible } = useFeatures();
-  const own = keysInDb(useAuth().me);
+  const me = useAuth().me;
+  const own = keysInDb(me);
   const sec = requestedSection(params);
   const tpl = useTemplates();
   useSectionLink(sec, !!state);
@@ -93,6 +95,7 @@ export function ProfilePage({ params }: PageProps) {
           )}
         </AccordionProvider>
       )}
+      {state && me.enabled && me.userId && !me.owner && <DeleteProfile />}
     </section>
   );
 }

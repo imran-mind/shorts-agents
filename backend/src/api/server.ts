@@ -71,6 +71,7 @@ import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.t
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
+import { removeRunFiles } from "../lib/videofiles.ts";
 import { Readable } from "node:stream";
 import { createConnect, forgetYouTube, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
@@ -585,6 +586,26 @@ export function createDashboard(deps: ServerDeps): Server {
     await connect.disconnect({ userId: c.userId, dataDir: c.store.dataDir, env: c.env, vault: vaults?.(c.userId, c.store.dataDir) ?? null });
     await forgetYouTube(c.store); // S19.10: and everything YouTube told us, at once
     envs.delete(c.userId);
+  }
+
+  /**
+   * S19.11 Delete Profile: first what lives elsewhere (YouTube's access revoked, cloned voices deleted at the provider,
+   * stored videos), each best effort, then every record and folder of the user (users.deleteAccount).
+   */
+  async function deleteAccount(c: Ctx): Promise<void> {
+    await dropYouTube(c).catch(() => {});
+    const clones = c.store.cfg().video.clones as Record<string, Record<string, { id: string } | undefined> | undefined>;
+    for (const p of ["fish", "sarvam"] as const) {
+      const key = c.env[CLONE_KEYS[p].key]?.trim();
+      for (const v of Object.values(clones[p] ?? {})) if (key && v?.id) await deleteVoice(p, v.id, { key, fetch: deps.fetch }).catch(() => {});
+    }
+    const blob = blobFromEnv(c.env, deps.fetch ?? fetch);
+    for (const id of c.store.allRuns()) await removeRunFiles(c.store.runState(id), blob);
+    await deps.users!.deleteAccount(c.userId);
+    envs.delete(c.userId);
+    ytCache.delete(c.userId);
+    episodes.delete(c.userId);
+    lasts.delete(c.userId);
   }
 
   /** Saves (or with null removes) a user's own keys after checking each; the user's env is rebuilt on the next request. */
@@ -1449,6 +1470,22 @@ export function createDashboard(deps: ServerDeps): Server {
             igCache.delete(c.userId);
             trackEvent("InstagramDisconnected", { userId: c.userId, platform: "instagram" });
             return json(res, 200, { message: "Instagram disconnected: your account stays on Instagram, but videos stop going there" });
+          })
+          .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
+      }
+      if (req.method === "POST" && url.pathname === "/api/account/delete") {
+        // S19.11: the user deletes their own account and everything kept for it (Google's 7-day rule, without emailing us).
+        if (!deps.users) return json(res, 400, { error: "There are no accounts here: login is off" });
+        if (c.owner) return json(res, 403, { error: "The owner's account can't be deleted here" });
+        if (jobs.has(c.userId) || line.some((w) => w.c.userId === c.userId)) return json(res, 409, { error: "A video of yours is being made or waiting: cancel it or wait for it, then delete your profile" });
+        return void readBody(req)
+          .then(async (body) => {
+            if (body.confirm !== "DELETE") return json(res, 400, { error: 'Type DELETE to confirm' });
+            await deleteAccount(c);
+            await deps.auth?.logout(sessionCookie(req.headers.cookie)).catch(() => {}); // this session too, wherever sessions live
+            secLog("account.deleted", { ip: clientIp(req, trustCf), email: maskEmail(c.email) });
+            res.setHeader("set-cookie", setCookie("", 0, String(req.headers.origin ?? "").startsWith("https://")));
+            return json(res, 200, { message: "Your profile and everything kept for it are deleted" });
           })
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
