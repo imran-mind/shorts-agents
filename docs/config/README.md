@@ -113,8 +113,8 @@ Connect YouTube asks for these three permissions and no others. All three are ne
 | Scope | Why |
 |---|---|
 | `youtube.upload` | Upload each approved video (scheduled, private until its time) and set its thumbnail. |
-| `youtube.readonly` | Show which channel is connected (name, picture); the Analytics API needs it too. |
-| `yt-analytics.readonly` | Read each video's day-3 results, so the next scripts learn from them. |
+| `youtube.readonly` | One call after Connect YouTube (`channels.list`, `mine=true`): the channel's name, handle, picture, description and subscriber count, shown on Profile. |
+| `yt-analytics.readonly` | Read each uploaded video's results 1, 3, 7 and 30 days after upload, for the Analytics page and the next scripts. The Analytics API needs only this one. |
 
 The refresh token Google returns is stored encrypted with `SECRETS_KEY` (AES-256-GCM) in the user's MongoDB
 `user_secrets` document (S19.5; a token file from before moves in by itself). Without MongoDB and `SECRETS_KEY`, it is
