@@ -5,7 +5,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import type { LinkedInPost, LinkedInProfile, LiCaptured, LiPostType } from "../api/types.ts";
 
-export const LI_POST_TYPES = ["text", "image", "carousel", "multi-image", "poll"] as const satisfies readonly LiPostType[];
+export const LI_POST_TYPES = ["text", "image", "image-only", "carousel", "multi-image", "poll"] as const satisfies readonly LiPostType[];
 export const LI_LANGUAGES = ["en", "hi", "hinglish"] as const;
 /** S36.1: the profile PDF LinkedIn exports (Profile → Resources → Save to PDF) is well under this. */
 export const PDF_MAX_BYTES = 5 * 1024 * 1024;
@@ -47,7 +47,7 @@ export function emptyProfile(now: Date): LinkedInProfile {
     expertise: [],
     pillars: [],
     voice: { language: "en", tone: "Friendly expert", audience: "", avoid: "" },
-    postTypes: ["text", "image"],
+    postTypes: ["text", "image", "image-only"],
     rhythm: { days: [0, 2, 4], draftBy: "20:00", askAt: null, remind: "evening", notify: { email: true, telegram: false } },
     updatedAt: now.toISOString(),
   };

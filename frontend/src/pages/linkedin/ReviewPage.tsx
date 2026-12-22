@@ -268,7 +268,7 @@ export function ReviewPage({ params }: PageProps) {
                     </a>
                   </>
                 ) : (
-                  <Button main id="li-approve" action={() => act("/api/linkedin/posts/approve", {})}>
+                  <Button main id="li-approve" disabled={wantsImage(p.type) && !v?.image} action={() => act("/api/linkedin/posts/approve", {})}>
                     Approve post
                   </Button>
                 )}

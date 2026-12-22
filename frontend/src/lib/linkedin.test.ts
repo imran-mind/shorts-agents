@@ -65,7 +65,7 @@ test("S36.8: the preview folds like LinkedIn; versions are named", () => {
 });
 
 test("linkedin: the post's picture: which types, its address, the photo check, the download name (S36.11)", () => {
-  assert.deepEqual(["image", "multi-image", "text", "carousel"].map(wantsImage), [true, true, false, false]);
+  assert.deepEqual(["image", "image-only", "multi-image", "text", "carousel"].map(wantsImage), [true, true, true, false, false]);
   assert.equal(imageUrl("ab12", 3, "ab12-v3-x.png"), "/api/linkedin/posts/image?id=ab12&n=3&f=ab12-v3-x.png");
   assert.equal(photoProblem({ type: "image/jpeg", size: 2e6 }), null);
   assert.match(photoProblem({ type: "image/gif", size: 10 })!, /PNG, JPEG or WebP/);

@@ -14,7 +14,7 @@ export function pdfProblem(file: { name: string; type: string; size: number }): 
 }
 
 /** S36.11: Image + text posts carry a picture. */
-export const wantsImage = (type: string) => type === "image" || type === "multi-image";
+export const wantsImage = (type: string) => type === "image" || type === "image-only" || type === "multi-image";
 /** The picture's address; the file name makes a new picture a new address (no stale cache). */
 export const imageUrl = (id: string, n: number, file: string) => `/api/linkedin/posts/image?id=${encodeURIComponent(id)}&n=${n}&f=${encodeURIComponent(file)}`;
 export const PHOTO_MAX_MB = 8;
@@ -53,7 +53,8 @@ export function addChip(list: string[], raw: string): string[] {
 /** S36.4: the post types, as the cards show them. */
 export const POST_TYPES = [
   ["text", "Text only", "A story or lesson in a few short paragraphs."],
-  ["image", "Image + text", "A post with one picture: a photo, chart or quote card."],
+  ["image", "Image + text", "A post with one picture and the post text: a photo, chart or quote card."],
+  ["image-only", "Image only", "One picture with a short caption under it. Nothing else to read."],
   ["carousel", "PDF carousel", "A swipeable document: 5–8 slides that teach one thing."],
   ["multi-image", "Multi-image", "Two to four pictures that tell one story."],
   ["poll", "Poll", "A question with 2–4 options to start a conversation."],

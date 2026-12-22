@@ -6,7 +6,7 @@ import type { LinkedInStore } from "./linkedin.ts";
 import type { Mail, Mailer } from "./mail.ts";
 import { zonedTime } from "./schedule.ts";
 
-const TYPE_NAME: Record<LinkedInPost["type"], string> = { text: "Text post", image: "Image + text", carousel: "PDF carousel", "multi-image": "Multi-image", poll: "Poll", auto: "Post" };
+const TYPE_NAME: Record<LinkedInPost["type"], string> = { text: "Text post", image: "Image + text", "image-only": "Image only", carousel: "PDF carousel", "multi-image": "Multi-image", poll: "Poll", auto: "Post" };
 /** The time we ask people to approve by on the posting day, so the post is ready for the day (their time zone). */
 export const APPROVE_BY = "09:00";
 
