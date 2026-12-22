@@ -50,6 +50,7 @@ import { allowed, features, sectionVisible, setAdminAllow, syncSaved } from "./l
 import { allowListOf } from "./lib/overrides.ts";
 import { loginFromEnv } from "./lib/auth.ts";
 import { busyJobs, createUsers, type Users } from "./lib/users.ts";
+import { connectionRemoved, forgetYouTube } from "./lib/ytconnect.ts";
 import { OWN_ONLY_NAMES, SHARED_YT_NAMES } from "./lib/secrets.ts";
 
 /** The personal keys (and Claude's login tokens) a job on its user's own keys must never pick up from .env. */
@@ -379,6 +380,23 @@ async function ownerKeys(): Promise<void> {
   Object.assign(process.env, env);
 }
 
+/**
+ * S19.10: a user who removed the app in their Google account (or whose connection Google ended) is disconnected here, and
+ * what YouTube told us about them is deleted, within the tick (every 30 minutes), well inside the policy's 7 days.
+ */
+async function removedYouTube(users: Users, u: Awaited<ReturnType<Users["forId"]>>): Promise<void> {
+  const env = await users.envFor(u);
+  if (!env.SHORTS_YT_TOKEN || !env.YT_CLIENT_ID || !env.YT_CLIENT_SECRET) return;
+  try {
+    await createAuth({ clientId: env.YT_CLIENT_ID, clientSecret: env.YT_CLIENT_SECRET, dataDir: u.store.dataDir, env }).accessToken();
+  } catch (e) {
+    if (!connectionRemoved(e)) return; // a network hiccup or a wrong app: not the user's decision
+    await users.tokens(u.userId, u.store.dataDir)?.remove();
+    await forgetYouTube(u.store);
+    console.log(`— ${u.userId}: YouTube access was removed in Google; the connection and its YouTube data are deleted`);
+  }
+}
+
 /** `tick` with MongoDB: one tick per user, one after another, each with that user's folder and keys. */
 async function tickAll(db: Database): Promise<void> {
   const users = usersOf(db);
@@ -403,6 +421,7 @@ async function tickAll(db: Database): Promise<void> {
   }
   for (const id of await users.userIds()) {
     const u = await users.forId(id);
+    await removedYouTube(users, u);
     if (!u.owner && !u.store.cfg().channel.trim()) {
       console.log(`— ${id}: skipped (YouTube not connected yet)`);
       continue;

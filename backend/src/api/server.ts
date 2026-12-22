@@ -72,7 +72,7 @@ import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName }
 import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
 import { blobAllowed, blobFromEnv, isGs } from "../lib/blob.ts";
 import { Readable } from "node:stream";
-import { createConnect, type Connect, type MyChannel } from "../lib/ytconnect.ts";
+import { createConnect, forgetYouTube, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
 import { InstagramError } from "../lib/instagram.ts";
 import { publishReel, withPublishLock, type IgPublishState } from "../lib/instagramPublish.ts";
@@ -583,6 +583,7 @@ export function createDashboard(deps: ServerDeps): Server {
   /** Disconnect YouTube: revoke and delete the token, then rebuild the user's env (it carried the token, S19.5). */
   async function dropYouTube(c: Ctx): Promise<void> {
     await connect.disconnect({ userId: c.userId, dataDir: c.store.dataDir, env: c.env, vault: vaults?.(c.userId, c.store.dataDir) ?? null });
+    await forgetYouTube(c.store); // S19.10: and everything YouTube told us, at once
     envs.delete(c.userId);
   }
 
@@ -1453,7 +1454,7 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
         return void dropYouTube(c)
-          .then(() => json(res, 200, { message: "YouTube disconnected: your channel info stays until you connect again" }))
+          .then(() => json(res, 200, { message: "YouTube disconnected: your channel details and video results from YouTube are deleted" }))
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
       if (req.method === "POST" && url.pathname === "/api/connections/keys") {

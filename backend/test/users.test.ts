@@ -11,7 +11,7 @@ import { checkSecret, secretBox } from "../src/lib/secrets.ts";
 import { createStore, dataDirFromEnv, ROOT } from "../src/lib/store.ts";
 import { claudeEnv, claudeLoginHere, needKey } from "../src/lib/llm.ts";
 import { allDataDirs, busyJobs, createUsers, hasBorrowedChannel, memoryDirectory, newUserConfig, userDataDir } from "../src/lib/users.ts";
-import { createConnect, myChannel } from "../src/lib/ytconnect.ts";
+import { connectionRemoved, createConnect, myChannel } from "../src/lib/ytconnect.ts";
 
 const KEY = "k".repeat(40);
 
@@ -305,8 +305,22 @@ test("API: Connect YouTube redirects to Google and back; the profile fills in fr
   assert.equal((await (await s.get("/api/state", s.boss)).json()).profile.handle, "@imranshaikh0404");
   const bad = await fetch(`${s.base}/api/youtube/callback?state=nope&code=c1`, { redirect: "manual" });
   assert.match(decodeURIComponent(bad.headers.get("location") ?? ""), /\/dashboard\/profile\?youtube=This YouTube sign-in link has expired/);
-  assert.equal((await s.post("/api/youtube/disconnect", {}, s.amy)).status, 200);
-  assert.equal((await (await s.get("/api/state", s.amy)).json()).connections.youtubeLogin, false);
+  // S19.10: Disconnect deletes what YouTube told us about Amy at once (Google's 7-day rule); her own work stays.
+  const amyStore = (await s.users.forEmail("amy@example.com")).store;
+  const d = amyStore.dataDir;
+  mkdirSync(join(d, "cache"), { recursive: true });
+  for (const f of ["channel-stats.json", "discovered-channels.json", "genre.json", "cache/youtube-2026-12-04.json", "cache/other.json"]) writeFileSync(join(d, f), "{}");
+  amyStore.posted.set([{ episode: "e01", title: "T", postAt: "2026-12-01T13:30:00.000Z", stats: [{ day: 3, at: "2026-12-04T00:00:00.000Z", views: 5, source: "analytics" }] }] as never);
+  const off = await s.post("/api/youtube/disconnect", {}, s.amy);
+  assert.equal(off.status, 200);
+  assert.match((await off.json()).message, /deleted/);
+  const after = await (await s.get("/api/state", s.amy)).json();
+  assert.equal(after.connections.youtubeLogin, false);
+  assert.deepEqual([after.profile.name, after.profile.handle, after.profile.avatar ?? null], ["", "", null]);
+  for (const f of ["channel-stats.json", "discovered-channels.json", "genre.json", "cache/youtube-2026-12-04.json"]) assert.ok(!existsSync(join(d, f)), f);
+  assert.ok(existsSync(join(d, "cache/other.json")));
+  assert.deepEqual(amyStore.posted.get().map((p) => [p.episode, p.stats]), [["e01", undefined]]);
+  assert.equal((await (await s.get("/api/state", s.boss)).json()).profile.handle, "@imranshaikh0404", "the owner's channel is untouched");
 });
 
 // ---------- S14.9: a user's own Google app ----------
@@ -841,4 +855,10 @@ test("API, 3D Gadget Showcase (E38): image upload, the gadget on Create, and the
   assert.deepEqual([(after.gadget as { review: { status: string } }).review.status, (after.gadget as { featured: unknown[] }).featured.length], ["approved", 4]);
   assert.deepEqual(s.spawned.at(-1)!.args.slice(-3), ["run", "--run", run.date]);
   assert.equal((await s.post(`/api/specs/review?run=${run.date}`, { featured: [1, 2, 3, 4].map(spec) }, s.amy)).status, 400); // not waiting any more
+});
+
+test("S19.10: only Google's 'removed or expired' answer counts as the user ending the connection", () => {
+  assert.equal(connectionRemoved(new Error("Your YouTube connection expired or was removed: press Connect YouTube again (Profile)")), true);
+  assert.equal(connectionRemoved(new Error("Google token request failed: invalid_client")), false);
+  assert.equal(connectionRemoved(new Error("fetch failed")), false);
 });

@@ -3,7 +3,8 @@
 // /api/youtube/callback); the refresh token is saved sealed in the user's MongoDB document (S19.5; without it, their data
 // folder), and their channel fills the profile.
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { authUrl, createAuth, exchangeCode, pkce, readToken, tokenPath, type OAuthClient, type TokenVault } from "./oauth.ts";
 
@@ -135,3 +136,28 @@ export function createConnect(deps: ConnectDeps) {
   };
 }
 export type Connect = ReturnType<typeof createConnect>;
+
+/** The parts of a user's store that hold what YouTube told us. */
+export type YouTubeData = { dataDir: string; posted: { get(): { stats?: unknown }[]; set(v: never): void }; updateConfig(change: (raw: Record<string, unknown>) => void): Promise<unknown> };
+
+/**
+ * S19.10 (YouTube API Services policy, III.E.4.g): when a user disconnects YouTube, in the app or in their Google account,
+ * everything we kept from YouTube for them is deleted at once: the channel on the profile, its Shorts and stats, the genre
+ * worked out from its titles, the day's YouTube answers and each video's results. Their own scripts and settings stay.
+ */
+export async function forgetYouTube(store: YouTubeData): Promise<void> {
+  await store.updateConfig((raw) => {
+    raw.channel = "";
+    raw.handle = "";
+    delete raw.channelId;
+    delete raw.avatar;
+  });
+  for (const f of ["channel-stats.json", "discovered-channels.json", "genre.json"]) rmSync(join(store.dataDir, f), { force: true });
+  const cache = join(store.dataDir, "cache");
+  if (existsSync(cache)) for (const f of readdirSync(cache)) if (/^youtube-/.test(f)) rmSync(join(cache, f), { force: true });
+  const posted = store.posted.get();
+  if (posted.some((p) => p.stats)) store.posted.set(posted.map(({ stats: _, ...p }) => p) as never);
+}
+
+/** S19.10: Google refused the saved connection because the user removed the app's access (or it expired). */
+export const connectionRemoved = (e: unknown): boolean => e instanceof Error && /expired or was removed/.test(e.message);
