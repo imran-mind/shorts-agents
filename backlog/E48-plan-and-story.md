@@ -18,4 +18,4 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S48.5 Story screen: read, change, say yes (#179)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; scene pictures and new picture not yet) · Acceptance criteria: the issue

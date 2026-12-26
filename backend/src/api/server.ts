@@ -88,7 +88,9 @@ import { linkedinRoutes } from "./linkedin.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { transcribe } from "../lib/transcribe.ts";
-import { limitsFrom } from "../lib/usage.ts";
+import { claim, limitsFrom, monthOf, release } from "../lib/usage.ts";
+import { newPost, postCreateSchema, PostRefused } from "../lib/posts.ts";
+import type { AppPost, IdeaSet } from "./types.ts";
 import { createJobs } from "../lib/appjobs.ts";
 import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
@@ -1342,6 +1344,52 @@ export function createDashboard(deps: ServerDeps): Server {
             return json(res, 200, settingsView(cfg, lang));
           })
           .catch(fail500(res));
+      }
+      // E48 (#179): the user said yes to the story: one video from exactly those lines, never a second one.
+      if (req.method === "POST" && url.pathname === "/api/app/sets/video") {
+        return void readBody(req)
+          .then(async (body) => {
+            const store = deps.posts ?? filePosts(c.store.dataDir);
+            const set = await store.get<IdeaSet>(c.userId, "sets", String(body.id ?? ""));
+            if (!set || set.deletedAt || !set.story) return json(res, 404, { error: "not found" });
+            const done = () => json(res, 200, { message: "Your video is being made" });
+            if (set.videoAsked) return done();
+            const brand = appSettings(c.store.cfg(), "en");
+            const language = brand.postLanguage === "en" ? "english" : brand.postLanguage === "hinglish" ? "hinglish" : null;
+            if (!language) return json(res, 400, { error: "For now we make videos in English and Hinglish. Leave the video out, or change the language in Settings." });
+            const text = cleanScriptText(set.story.lines.map((l) => l.text).join("\n"));
+            const problem = lengthProblem(checkOwnScript(text, c.store.cfg().script.wordsPerSecond[language]));
+            if (problem) return json(res, 400, { error: problem });
+            if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
+            if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            const over = quotaExceeded(quotaOf(c));
+            if (over) return json(res, 429, over);
+            const noRoom = uploadRoom(c);
+            if (noRoom) return json(res, 429, { error: noRoom });
+            const at = now().toISOString();
+            const month = monthOf(now(), brand.timeZone === "auto" ? "UTC" : brand.timeZone);
+            const mark = { ...set, videoAsked: at, updatedAt: at, version: set.version + 1 };
+            // The version check: of two quick presses, only one gets past here.
+            if (!(await store.put<IdeaSet>(c.userId, "sets", mark, set.version))) return done();
+            const undo = () => store.put<IdeaSet>(c.userId, "sets", { ...set, version: mark.version + 1 }, mark.version);
+            try {
+              await claim(store, c.userId, limitsFrom(c.env), month, now(), { videos: [set.id] });
+            } catch (e) {
+              await undo();
+              throw e;
+            }
+            const title = (set.idea || set.sources[0]?.name || "My video").replace(/\s+/g, " ").slice(0, 80);
+            const r = start(c, "run", ["run", "--new", "--own-script", JSON.stringify({ text, title, language })], title);
+            if (!r.ok) {
+              await release(store, c.userId, month, now(), { videos: [set.id] });
+              await undo();
+              return json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
+            }
+            const post = newPost(postCreateSchema.parse({ kind: "video", setId: set.id, title, platforms: ["youtube", "instagram"] }), now());
+            await store.put<AppPost>(c.userId, "posts", { ...post, status: "draft", detail: "making", version: 1 }, 0);
+            return done();
+          })
+          .catch((e: unknown) => (e instanceof PostRefused ? json(res, e.status, { error: e.message }) : fail500(res)(e)));
       }
       if (url.pathname.startsWith("/api/app/")) {
         const appAsk: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));

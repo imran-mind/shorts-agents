@@ -74,3 +74,6 @@
 .uapp .uplan span{display:flex;flex-direction:column}
 .uapp .ulines li small{text-align:right}
 .uapp #c-points a{overflow-wrap:anywhere;display:inline-block;min-height:44px}
+/* S48.5 (#179). */
+.uapp .uscenes textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px}
+.uapp .uscenes li{margin:8px 0}
