@@ -129,6 +129,18 @@ test("step 7 (S46.1): signed out, the new sign-in screen", async ({ page, contex
   await expect(page.locator("#signin")).toContainText("For coaches and teachers.");
 });
 
+test("step 8 (S46.3, S46.4): two questions, then ideas about the topic for a first set", async ({ page }) => {
+  await page.route("**/api/app/sets", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { items: [] } }) : route.continue()));
+  await page.goto("/dashboard/welcome");
+  await page.locator("#w-topic").fill("home cooking");
+  await page.locator("#w-make").click();
+  await expect(page.locator("#c-starter h2")).toHaveText("Three ideas about home cooking");
+  await page.locator("#c-starter button").first().click();
+  await expect(page.locator("#c-idea")).toHaveValue("3 mistakes beginners make with home cooking");
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard\/create$/);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

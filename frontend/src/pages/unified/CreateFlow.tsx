@@ -1,7 +1,8 @@
 // E45 S45.4 (#158): Create's step bar and saving: every change goes to the idea set, one set per flow. Each step's
 // screen is a stand-in until its own story.
 import { useEffect, useRef, useState } from "react";
-import type { IdeaMode, IdeaSet } from "@contract";
+import type { AppSettingsView, IdeaMode, IdeaSet } from "@contract";
+import { firstIdeas } from "../../lib/firstIdeas.ts";
 import { ApiFailure, get, post } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { canPress, STEPS, stepFrom, stepsFor, type StepId } from "../../lib/steps.ts";
@@ -24,6 +25,17 @@ export function CreateFlow({ params }: PageProps) {
   const [problem, setProblem] = useState<"load" | "missing" | null>(null);
   const [idea, setIdea] = useState("");
   const [mode, setMode] = useState<IdeaMode>("week");
+  // S46.4: ideas only while the user has no set at all.
+  const [starter, setStarter] = useState<ReturnType<typeof firstIdeas> | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (id) return setStarter(null);
+    Promise.all([get<{ items: IdeaSet[] }>("/api/app/sets"), get<AppSettingsView>("/api/app/settings")]).then(
+      ([sets, view]) => live && setStarter(sets.items.length ? null : firstIdeas(view.settings.topics[0] ?? "")),
+      () => undefined, // no ideas is fine
+    );
+    return () => void (live = false);
+  }, [id]);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | "failed" | "stale">("");
   // The newest words and the server's copy, outside render: saves run one at a time.
   const draft = useRef({ idea: "", mode: "week" as IdeaMode });
@@ -122,6 +134,18 @@ export function CreateFlow({ params }: PageProps) {
             <span>Your idea</span>
             <textarea id="c-idea" rows={4} maxLength={4000} value={idea} onChange={(e) => edit({ idea: e.target.value })} onBlur={() => void save()} />
           </label>
+          {starter && (
+            <div id="c-starter">
+              <h2>{starter.title}</h2>
+              <div className="urowset">
+                {starter.ideas.map((text) => (
+                  <button key={text} type="button" className="upill" onClick={() => edit({ idea: text })}>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="urowset">
             {MODES.map((m) => (
               <ChoicePill key={m.value} value={m.value} label={m.label} selected={mode === m.value} onSelect={() => edit({ mode: m.value })} />
