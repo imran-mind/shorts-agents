@@ -296,6 +296,22 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   await page.locator("#choice-video").click();
   await page.locator("#c-next").click();
   await expect(page.locator("#c-story li")).toHaveCount(12);
+  await page.getByLabel("Scene 2").fill("Hold the chord for four beats");
+  await page.getByLabel("Scene 3").click();
+  await page.reload();
+  await expect(page.getByLabel("Scene 2")).toHaveValue("Hold the chord for four beats");
+  await expect(page.getByRole("button", { name: "Leave the video out" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Yes, make the video" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Yes, make the video" }).first().click();
+  await expect(page).toHaveURL(/step=check/);
+  // Saying yes again makes nothing more.
+  const videos = () => page.evaluate(async () => (await (await fetch("/api/app/usage")).json()).videos.used);
+  const used = await videos();
+  await page.evaluate(async () => {
+    const id = new URLSearchParams(location.search).get("set");
+    await fetch("/api/app/sets/video", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  });
+  expect(await videos()).toBe(used);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {

@@ -1213,6 +1213,8 @@ export interface IdeaSet {
   /** E48 (#178): the video's story and the job writing it. */
   story?: Story;
   storyJob?: SetJob;
+  /** E48 (#179): when the user said yes to the video. */
+  videoAsked?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;
