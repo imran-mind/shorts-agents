@@ -9,7 +9,7 @@ export function stepsFor(mode: IdeaMode, kinds: readonly PostKind[]): StepId[] {
   if (mode === "video") return ["share", "story", "check", "time", "done"];
   if (mode === "one") return ["share", "check", "time", "done"];
   if (mode === "write") return ["share", "write", "time", "done"];
-  const video = !kinds.length || kinds.includes("video") || kinds.includes("short");
+  const video = !kinds.length || kinds.includes("video"); // "short" is a short text post
   return ["share", "plan", ...(video ? (["story"] as const) : []), "check", "time", "done"];
 }
 

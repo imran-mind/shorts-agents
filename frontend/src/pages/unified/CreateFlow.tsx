@@ -10,6 +10,7 @@ import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
 import { usesLine } from "../../lib/uses.ts";
+import { Plan } from "./Plan.tsx";
 import { Home } from "./Home.tsx";
 import { Working } from "./Working.tsx";
 import { Speak } from "./Speak.tsx";
@@ -242,6 +243,17 @@ export function CreateFlow({ params }: PageProps) {
         </>
       ) : set && set.mode !== "write" && set.job?.status !== "done" ? (
         <Working set={set} onSet={(s) => ((server.current = s), setSet(s))} />
+      ) : step === "plan" && set ? (
+        <Plan
+          set={set}
+          use={use}
+          onEdit={() => to("share")}
+          onPicked={(s) => {
+            server.current = s;
+            setSet(s);
+            to(s.kinds.includes("video") ? "story" : "check");
+          }}
+        />
       ) : (
         <p id="c-standin">
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}
@@ -262,7 +274,7 @@ export function CreateFlow({ params }: PageProps) {
           )}
         </>
       )}
-      {step !== "done" && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
+      {step !== "done" && !(step === "plan" && set?.job?.status === "done") && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
         <div className="urowset">
           <button type="button" className="main" id="c-next" disabled={!ready} onClick={() => void forward()}>
             Continue
