@@ -1,6 +1,7 @@
 // E42 (issue #112): "Use my own script". The creator's own words are the script: this file cleans the pasted text,
 // estimates how long it takes to say, checks it fits a Short and splits it into the script's lines. No AI writes it.
 import { z } from "zod";
+import { CAPTION_STYLE_IDS } from "./editing.ts";
 import { slugOf } from "./recording.ts";
 
 export const OWN_SCRIPT_LANGUAGES = ["english", "hinglish"] as const;
@@ -24,6 +25,8 @@ export const ownScriptInputSchema = z.object({
   language: z.enum(OWN_SCRIPT_LANGUAGES).optional(),
   /** E50 (#188): the video theme the creator picked. */
   theme: z.enum(VIDEO_THEMES).optional(),
+  /** E50 (#189): the caption style. */
+  captions: z.enum(CAPTION_STYLE_IDS).optional(),
 });
 export type OwnScriptInput = z.infer<typeof ownScriptInputSchema>;
 

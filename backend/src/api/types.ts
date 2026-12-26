@@ -1219,6 +1219,7 @@ export interface IdeaSet {
   videoAsked?: string;
   /** E50 (#188): the theme of that video. */
   videoTheme?: string;
+  videoCaptions?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;
