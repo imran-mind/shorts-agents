@@ -1,7 +1,7 @@
 // E49 S49.3 (#183): one picture for a post: the words on a card (or on the user's photo). Its own entry, apart from the
 // video episodes. Chrome shapes every script and lays Arabic right to left (dir="auto").
 import { useEffect, useRef, useState } from "react";
-import { continueRender, delayRender, registerRoot, Still } from "remotion";
+import { continueRender, delayRender, registerRoot, Still, useVideoConfig } from "remotion";
 
 export type CardProps = {
   title: string;
@@ -12,6 +12,7 @@ export type CardProps = {
   variant?: number;
   /** The user's own photo, as a data: URL. */
   photo?: string;
+  tall?: boolean;
 };
 
 export const CARD = { width: 1080, height: 1350 };
@@ -24,6 +25,7 @@ const FONTS = "'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sa
 
 function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
   const look = photo ? { back: "#000000", ink: "#ffffff" } : LOOKS[variant % LOOKS.length]!;
+  const { height } = useVideoConfig();
   const box = useRef<HTMLDivElement>(null);
   // Shrink the words until they fit, whatever the language (once the box has its size and the fonts are in).
   const [handle] = useState(() => delayRender("fit"));
@@ -39,7 +41,7 @@ function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
     void document.fonts.ready.then(fit);
   }, [title, body, handle]);
   return (
-    <div style={{ width: CARD.width, height: CARD.height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
+    <div style={{ width: CARD.width, height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
       {photo && <img src={photo} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} />}
       {photo && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
       <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", overflowWrap: "break-word" }}>
@@ -60,4 +62,4 @@ function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
   );
 }
 
-registerRoot(() => <Still id="Card" component={Card} width={CARD.width} height={CARD.height} defaultProps={{ title: "Title" } as CardProps} />);
+registerRoot(() => <Still id="Card" component={Card} width={CARD.width} height={CARD.height} defaultProps={{ title: "Title" } as CardProps} calculateMetadata={({ props }) => ({ height: props.tall ? 1920 : CARD.height })} />);

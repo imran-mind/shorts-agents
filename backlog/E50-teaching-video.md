@@ -21,4 +21,4 @@ Status: todo (length, aspect ratio and editing style built; template choice not 
 Status: todo (built; the message has no scene number) · Acceptance criteria: the issue
 
 ### S50.6 YouTube details (#192)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; posting the chosen cover comes with E52) · Acceptance criteria: the issue

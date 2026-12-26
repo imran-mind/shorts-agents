@@ -98,3 +98,7 @@
 /* S50.4 (#190). */
 .uapp .uchoice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px}
 .uapp .uchoice select{font:inherit;font-size:16px;min-height:44px}
+/* S50.6 (#192). */
+.uapp .ucover fieldset{display:flex;gap:10px;border:0;padding:0;flex-wrap:wrap}
+.uapp .ucover fieldset label{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:44px}
+.uapp .ucover img{border-radius:8px;border:1px solid currentColor}

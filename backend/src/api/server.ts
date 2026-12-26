@@ -1451,7 +1451,7 @@ export function createDashboard(deps: ServerDeps): Server {
               await undo();
               return json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
             }
-            const post = newPost(postCreateSchema.parse({ kind: "video", setId: set.id, title, platforms: ["youtube", "instagram"] }), now());
+            const post = newPost(postCreateSchema.parse({ kind: "video", setId: set.id, title, platforms: ["youtube", "instagram"], aiLabel: true }), now());
             await store.put<AppPost>(c.userId, "posts", { ...post, status: "draft", detail: "making", version: 1 }, 0);
             return done();
           })

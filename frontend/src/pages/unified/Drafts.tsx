@@ -181,6 +181,41 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
   );
 }
 
+/** E50 S50.6: the cover that goes with the video, and the AI label (on unless the user turns it off). */
+function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => void }) {
+  const [error, setError] = useState("");
+  const change = async (what: object) => {
+    setError("");
+    try {
+      onSaved(await post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, ...what }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="ucover">
+      <fieldset>
+        <legend>Cover</legend>
+        {[0, 1, 2].map((i) => (
+          <label key={i}>
+            <input type="radio" name={`cover-${p.id}`} checked={(p.look ?? 0) === i} onChange={() => void change({ look: i })} />
+            <img src={`${API}/api/app/card?post=${encodeURIComponent(p.id)}&page=${i}&v=${encodeURIComponent(p.title)}`} alt={`Cover ${i + 1}`} width={81} height={144} loading="lazy" />
+          </label>
+        ))}
+      </fieldset>
+      <label className="uchoice">
+        <input type="checkbox" checked={p.aiLabel} onChange={(e) => void change({ aiLabel: e.target.checked })} />
+        Say that this video was made with AI
+      </label>
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -212,6 +247,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
               {t}
             </label>
           ))}
+          {p.kind === "video" && <Cover post={p} onSaved={saved} />}
           {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}
           {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
