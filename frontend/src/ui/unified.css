@@ -77,3 +77,7 @@
 /* S48.5 (#179). */
 .uapp .uscenes textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px}
 .uapp .uscenes li{margin:8px 0}
+/* E49: the drafts. */
+.uapp .udraft{border:1.5px solid currentColor;border-radius:12px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
+.uapp .udraft p{white-space:pre-wrap}
+.uapp .udraft label{display:flex;gap:10px;align-items:center;min-height:44px}

@@ -1213,6 +1213,8 @@ export interface IdeaSet {
   /** E48 (#178): the video's story and the job writing it. */
   story?: Story;
   storyJob?: SetJob;
+  /** E49: the job writing the drafts. */
+  draftsJob?: SetJob;
   /** E48 (#179): when the user said yes to the video. */
   videoAsked?: string;
   angles?: Partial<Record<PostKind, string>>;
@@ -1261,6 +1263,8 @@ export interface AppPost {
   deliveries: Delivery[];
   history: PostSnapshot[];
   chat: { role: "user" | "ai"; text: string; at: string }[];
+  /** E49: what the AI calls for this draft cost. */
+  costUsd?: number;
   /** The pipeline run that makes this post's video. */
   runId: string | null;
   version: number;
