@@ -15,7 +15,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S48.4 Write the 12 line story (#178)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S48.5 Story screen: read, change, say yes (#179)
 Status: todo · Acceptance criteria: the issue

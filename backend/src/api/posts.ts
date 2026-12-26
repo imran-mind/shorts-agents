@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monthOf, usage, type Limits } from "../lib/usage.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
+import { storyWork } from "../lib/storyjob.ts";
+import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
@@ -66,7 +68,7 @@ const zoneOf = (c: PostsCtx, url: URL): string => {
   }
 };
 
-const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional() });
+const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
@@ -134,8 +136,12 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   if (req.method !== "POST") throw MISSING();
   const body = await c.readBody(req);
   if (action === "/job" && kind === "sets") {
-    const { id, retry } = jobSchema.parse(body);
-    return view(await c.jobs.start(c.store, c.userId, await live<IdeaSet>(c, kind, id), planWork(c.ask, c.brand, c.getPage), !!retry));
+    const { id, retry, job } = jobSchema.parse(body);
+    const set = await live<IdeaSet>(c, kind, id);
+    if (job === "story" && !set.points.length) throw new PostRefused("Plan the idea first", 409);
+    const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
+    const work = job === "story" ? storyWork(c.ask, language) : planWork(c.ask, c.brand, c.getPage);
+    return view(await c.jobs.start(c.store, c.userId, set, work, !!retry, job ?? "plan"));
   }
   if (action === "") {
     if (kind === "sets") {
@@ -156,6 +162,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
       const next = { ...set, ...change, updatedAt: c.now().toISOString() };
       // A changed idea needs its plan again (a running job keeps its own place).
       if (next.job && next.job.status !== "working" && next.job.of !== jobKey(next)) delete next.job;
+      if (next.storyJob && next.storyJob.status !== "working" && next.storyJob.of !== jobKey(next, "story")) delete next.storyJob;
       return view(await save<IdeaSet>(c, kind, next, version));
     }
     const { id, version, ...change } = postUpdateSchema.parse(body);

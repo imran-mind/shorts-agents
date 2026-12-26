@@ -4,11 +4,15 @@ import type { IdeaSet } from "@contract";
 import { get, post } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 
-const LINES = ["Reading your idea", "Finding sources", "Picking the main points", "Planning your posts"];
+const WORK = {
+  plan: { field: "job", heading: "Reading your idea", lines: ["Finding sources", "Picking the main points", "Planning your posts"] },
+  story: { field: "storyJob", heading: "Writing your story", lines: ["Writing 12 scenes", "Checking the facts", "Planning the pictures"] },
+} as const;
 const EVERY = 800;
 
 /** Starts the set's job (once), follows it, and hands the finished set back. */
-export function Working({ set, onSet }: { set: IdeaSet; onSet: (s: IdeaSet) => void }) {
+export function Working({ set, kind, onSet }: { set: IdeaSet; kind: keyof typeof WORK; onSet: (s: IdeaSet) => void }) {
+  const { field, heading, lines } = WORK[kind];
   const [job, setJob] = useState<IdeaSet["job"]>();
   const [failed, setFailed] = useState("");
   const [round, setRound] = useState(0);
@@ -17,24 +21,24 @@ export function Working({ set, onSet }: { set: IdeaSet; onSet: (s: IdeaSet) => v
     let timer: ReturnType<typeof setTimeout>;
     const follow = (s: IdeaSet) => {
       if (!live) return;
-      setJob(s.job);
+      setJob(s[field]);
       onSet(s); // every answer, so a later edit carries the current version
-      if (s.job?.status === "working") timer = setTimeout(() => get<IdeaSet>(`/api/app/sets/one?id=${encodeURIComponent(s.id)}`).then(follow, stop), EVERY);
+      if (s[field]?.status === "working") timer = setTimeout(() => get<IdeaSet>(`/api/app/sets/one?id=${encodeURIComponent(s.id)}`).then(follow, stop), EVERY);
     };
     const stop = (e: unknown) => live && setFailed(e instanceof Error ? e.message : String(e));
     setFailed("");
-    post<IdeaSet>("/api/app/sets/job", { id: set.id, retry: round > 0 }).then(follow, stop);
+    post<IdeaSet>("/api/app/sets/job", { id: set.id, job: kind, retry: round > 0 }).then(follow, stop);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [set.id, round]);
+  }, [set.id, kind, round]);
   const error = failed || (job?.status === "failed" ? job.error : "");
   return (
     <div id="c-working">
-      <h2>Reading your idea</h2>
+      <h2>{heading}</h2>
       <ul className="ulines" role="status">
-        {LINES.slice(1).map((line, i) => (
+        {lines.map((line, i) => (
           <li key={line}>
             <span>{line}</span>
             <b>{error ? "Stopped" : !job || i + 1 > job.step ? "Next" : i + 1 < job.step || job.status === "done" ? "Done" : "Working"}</b>

@@ -1210,6 +1210,9 @@ export interface IdeaSet {
   points: PlanPoint[];
   /** E47 (#172): the job working on this set, and E48: one teaching angle per kind. */
   job?: SetJob;
+  /** E48 (#178): the video's story and the job writing it. */
+  story?: Story;
+  storyJob?: SetJob;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;
@@ -1334,4 +1337,11 @@ export interface PlanPoint {
   text: string;
   links: string[];
   own: boolean;
+}
+
+/** E48 (#178): 12 lines, a picture idea for each, what to read carefully, and the pages the facts were checked on. */
+export interface Story {
+  lines: { text: string; picture: string }[];
+  cautions: string[];
+  sources: string[];
 }
