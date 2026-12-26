@@ -1,0 +1,12 @@
+/* E45 (issue #155): only the new app (.uapp). Colours, borders and fonts come from app.css. */
+.uapp .page h1{font-family:'Space Grotesk',Inter,sans-serif}
+.uapp .nav a .ubadge,.uapp .tabbar .ubadge{font:700 12px Inter,sans-serif;font-style:normal;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;display:grid;place-items:center;border:1.5px solid #0b0b0b}
+.uapp .nav a .ubadge{margin-left:auto}
+.uapp .tabbar .ubadge{position:absolute;top:4px;left:calc(50% + 6px)}
+.uapp .ubadge.waiting{background:#ffd84d;color:#0b0b0b}
+.uapp .ubadge.failed{background:#b3261e;color:#fff}
+.uapp .uphone{display:none}
+@media (max-width:767px){
+  .uapp .uphone{display:flex;flex-direction:column;gap:12px;margin-top:18px}
+  .uapp .urow{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 14px;border:1.5px solid var(--ink);border-radius:12px;text-decoration:none;font-weight:600}
+}

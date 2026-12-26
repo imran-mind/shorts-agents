@@ -23,6 +23,12 @@ export const PAGES = [
   ["li-review", "Review a draft"],
   ["li-handoff", "Hand off to LinkedIn"],
   ["li-post", "Post details"], // E44 (issue #148)
+  // E45 (issue #155): the new app's own pages (only while sections.unifiedApp is on; "create" is shared)
+  ["posts", "Posts"],
+  ["calendar", "Calendar"],
+  ["results", "Results"],
+  ["accounts", "Accounts"],
+  ["settings", "Settings"],
 ] as const;
 export type PageId = (typeof PAGES)[number][0];
 export const TITLE: Record<PageId, string> = Object.fromEntries(PAGES) as Record<PageId, string>;

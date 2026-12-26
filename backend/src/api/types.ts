@@ -698,7 +698,7 @@ export interface AuthSignedIn extends ApiMessage {
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "telegramBot" | "channelProfile" | "posting"
   | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
-  | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker" | "instagramConnection";
+  | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker" | "instagramConnection" | "unifiedApp";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {

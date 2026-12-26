@@ -37,9 +37,10 @@ import { loadFeatures, openFeatures, SECTION_IDS, setFeatures, type Features } f
  * tests (frontend/e2e/features.spec.ts) switch to the site's real features.yml with POST /__e2e/features?mode=real
  * (and &hide=<section>,… to hide more), and back with ?mode=open. Fixture only: never part of the real server.
  */
-export function fixtureFeatures(mode: string | null, hide: string[]): Features {
+export function fixtureFeatures(mode: string | null, hide: string[], show: string[] = []): Features {
   const f = mode === "real" ? structuredClone(loadFeatures({ env: {} })) : openFeatures();
   for (const id of hide) if ((SECTION_IDS as readonly string[]).includes(id)) f.sections[id as (typeof SECTION_IDS)[number]] = { visible: false };
+  for (const id of show) if ((SECTION_IDS as readonly string[]).includes(id)) f.sections[id as (typeof SECTION_IDS)[number]] = { visible: true };
   return f;
 }
 
@@ -299,7 +300,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   server.on("request", (req, res) => {
     const u = new URL(req.url ?? "/", "http://fixture");
     if (req.method !== "POST" || u.pathname !== "/__e2e/features") return handle(req, res);
-    setFeatures(fixtureFeatures(u.searchParams.get("mode"), (u.searchParams.get("hide") ?? "").split(",").filter(Boolean)));
+    setFeatures(fixtureFeatures(u.searchParams.get("mode"), (u.searchParams.get("hide") ?? "").split(",").filter(Boolean), (u.searchParams.get("show") ?? "").split(",").filter(Boolean)));
     res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
   });
   // As the dashboard command does (E16): the owner's .env keys are copied into their saved keys once, before serving.
