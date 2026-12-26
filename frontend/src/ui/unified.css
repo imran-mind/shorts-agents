@@ -73,3 +73,4 @@
 .uapp .uplan input{width:22px;height:22px;flex:none}
 .uapp .uplan span{display:flex;flex-direction:column}
 .uapp .ulines li small{text-align:right}
+.uapp #c-points a{overflow-wrap:anywhere;display:inline-block;min-height:44px}

@@ -275,6 +275,21 @@ test("step 16 (S48.1, S48.2): the plan lists what to make; the button counts the
   await expect(page).toHaveURL(/step=check/);
 });
 
+test("step 17 (S48.3): points can be edited; sources open in a new tab", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("Teach rhythm");
+  await page.locator("#c-next").click();
+  await page.getByRole("button", { name: "Edit points" }).click();
+  await page.getByLabel("Point 1").fill("Clap the beat first");
+  await page.getByRole("button", { name: "Save points" }).click();
+  await page.reload();
+  await expect(page.locator("#c-points li").first()).toHaveText("Clap the beat first");
+  await page.getByRole("button", { name: "See 1 source" }).click();
+  await expect(page.locator("#c-points a")).toHaveAttribute("target", "_blank");
+  await page.getByRole("button", { name: "Hide sources" }).click();
+  await expect(page.locator("#c-points a")).toHaveCount(0);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

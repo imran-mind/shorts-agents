@@ -248,6 +248,7 @@ export function CreateFlow({ params }: PageProps) {
           set={set}
           use={use}
           onEdit={() => to("share")}
+          onSaved={(s) => ((server.current = s), setSet(s))}
           onPicked={(s) => {
             server.current = s;
             setSet(s);
