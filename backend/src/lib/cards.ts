@@ -13,6 +13,8 @@ export interface CardProps {
   page?: string;
   variant?: number;
   photo?: string;
+  /** 9:16 (a video's cover), else 4:5. */
+  tall?: boolean;
 }
 /** Draws `propsFile` (JSON CardProps) to a JPEG at `out`. */
 export type DrawCard = (propsFile: string, out: string) => Promise<void>;
@@ -39,6 +41,8 @@ const firstLine = (s: string) => (s.trim().split("\n")[0] ?? "").slice(0, 200);
 /** The pictures this post needs, in order: one for a photo post, and one for a text post going to Instagram. */
 export function cardsOf(post: AppPost, name: string): CardProps[] {
   const common = { ...(name ? { name } : {}), variant: post.look ?? 0 };
+  // #192: three covers to choose from; post.look says which one.
+  if (post.kind === "video") return [0, 1, 2].map((variant) => ({ title: post.title, ...(name ? { name } : {}), variant, tall: true }));
   if (post.kind === "image") return [{ title: post.title, ...common }];
   if (post.kind === "carousel" || post.kind === "pdf") {
     const all = [{ title: post.title, body: "" }, ...(post.pages ?? [])];

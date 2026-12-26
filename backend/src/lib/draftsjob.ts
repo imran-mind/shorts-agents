@@ -103,6 +103,8 @@ export const draftsWork =
         const left = draftProblem(draft, platforms, c.language.code, earlier);
         if (left) throw new Error(`draft refused: ${left}`);
         const text = Object.fromEntries(platforms.map((p) => [p, draft!.text[p].trim()]));
+        // #192: a tall video is a Short, and its YouTube description says so first.
+        if (kind === "video" && text.youtube && set.videoShape !== "desktop" && !/#shorts\b/i.test(text.youtube)) text.youtube = `#Shorts ${text.youtube}`.slice(0, 5000);
         const words = { title: draft.titles[0]!, titleOptions: draft.titles, text };
         const pages = draft.pages ? { pages: draft.pages } : {};
         if (old) {

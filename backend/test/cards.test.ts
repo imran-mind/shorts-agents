@@ -13,6 +13,7 @@ test("cards: a photo post shows its title; a text post on Instagram its first li
   assert.equal(cardsOf(post({ kind: "image" }), "")[0]!.title, "T");
   assert.equal(cardsOf(post({}), "Amy")[0]!.title, "First line");
   assert.equal(cardsOf(post({ platforms: ["linkedin"] }), "").length, 0);
+  assert.deepEqual(cardsOf(post({ kind: "video" }), "").map((c) => [c.variant, c.tall]), [[0, true], [1, true], [2, true]]);
 });
 
 test("cards: the same content is drawn once, also when asked twice at a time; a new title draws again", async () => {
