@@ -190,6 +190,33 @@ test("step 11 (S47.2): a link alone is a source; a dead link says so; remove wor
   await expect(page.locator("#c-count")).toHaveText("1 of 3 sources added");
 });
 
+test("step 12 (S47.3): spoken words are added to the end; Cancel changes nothing; no microphone says so", async ({ page }) => {
+  // A made-up microphone: a quiet tone.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (sessionStorage.getItem("nomic")) throw new DOMException("x", "NotAllowedError");
+      const ctx = new AudioContext();
+      const tone = ctx.createOscillator();
+      const out = ctx.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      return out.stream;
+    };
+  });
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("My lesson.");
+  await page.getByRole("button", { name: "Speak" }).click();
+  await page.getByRole("button", { name: "Cancel recording" }).click();
+  await expect(page.locator("#c-idea")).toHaveValue("My lesson.");
+  await page.getByRole("button", { name: "Speak" }).click();
+  await expect(page.locator(".uspeak")).toContainText("0:01");
+  await page.getByRole("button", { name: "Done speaking" }).click();
+  await expect(page.locator("#c-idea")).toHaveValue("My lesson. Warm up before you play.");
+  await page.evaluate(() => sessionStorage.setItem("nomic", "1"));
+  await page.getByRole("button", { name: "Speak" }).click();
+  await expect(page.locator("#c-speech [role=alert]")).toContainText("We can't use your microphone");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

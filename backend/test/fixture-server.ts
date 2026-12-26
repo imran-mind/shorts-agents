@@ -277,13 +277,14 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     if (li && /the AI is down/i.test(p)) throw new Error("The AI is overloaded right now");
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;
-  const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
+  const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", OPENAI_API_KEY: "sk-FAKE-fixture-openai-key-0123456789", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };
   const users = process.env.E2E_AUTH === "1" ? createUsers({ root, dir: memoryDirectory("owner", "owner@example.com"), ownerId: "owner", ownerStore: store, env }) : undefined;
   // E18: Fish Audio and Sarvam, faked: cloning returns a new id, deleting succeeds; nothing leaves this machine.
   let voices = 0;
   const sample = Buffer.from(wav(1)).toString("base64"); // S18.6: every voice sample is one second of a quiet tone
   const providers = (async (url: string, init?: { method?: string }) => {
     const u = String(url);
+    if (u === "https://api.openai.com/v1/audio/transcriptions") return Response.json({ text: "Warm up before you play.", duration: 2 });
     if (u.startsWith("https://texttospeech.googleapis.com/")) return Response.json({ audioContent: sample });
     if (!/^https:\/\/api\.(fish\.audio|sarvam\.ai)\//.test(u)) return new Response("{}", { status: 404 });
     if (init?.method === "DELETE") return new Response("{}", { status: 200 });

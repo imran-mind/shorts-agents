@@ -11,6 +11,9 @@ import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateS
 import type { AppPost, IdeaSet, PostSource } from "./types.ts";
 
 export interface PostsCtx {
+  /** E47 (#169): the words in a spoken idea (WAV); null = no transcription key. */
+  speech: ((wav: Uint8Array) => Promise<string>) | null;
+  readAudio: (req: IncomingMessage) => Promise<Uint8Array>;
   /** E47 (#168): reads a PDF or photo with Claude; link pages are fetched by getPage (replaced in tests). */
   ask: typeof ask;
   getPage?: GetPage;
@@ -45,6 +48,24 @@ async function ownSet(c: PostsCtx, setId: string | null | undefined): Promise<vo
 
 const linkSchema = z.strictObject({ kind: z.enum(["youtube", "article"]), url: z.string().min(1).max(2000) });
 const readSchema = z.strictObject({ text: z.string() });
+
+const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
+
+/** POST /api/app/speech (audio/wav): the words in it. The sound is only in a temporary file while it is read. */
+async function speech(c: PostsCtx, req: IncomingMessage): Promise<{ text: string }> {
+  if (!c.speech) {
+    req.resume();
+    throw new PostRefused(NO_SPEECH, 422);
+  }
+  const wav = await c.readAudio(req).catch((e: unknown) => {
+    throw new PostRefused(e instanceof Error ? e.message : String(e));
+  });
+  const text = await c.speech(wav).catch(() => {
+    throw new PostRefused("We could not turn that into words. Try again, or type it.", 502);
+  });
+  if (!text.trim()) throw new PostRefused("We heard no words. Try again closer to the microphone.", 422);
+  return { text: text.trim() };
+}
 
 /** POST /api/app/source (a link) and /api/app/source/file (the raw file as the body): the source, read into text. */
 async function source(c: PostsCtx, req: IncomingMessage, url: URL): Promise<PostSource> {
@@ -121,9 +142,10 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
 export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const isSource = req.method === "POST" && (url.pathname === "/api/app/source" || url.pathname === "/api/app/source/file");
   const m = /^\/api\/app\/(sets|posts)(\/[a-z]+)?$/.exec(url.pathname);
-  if (!m && !isSource) return false;
+  const isSpeech = req.method === "POST" && url.pathname === "/api/app/speech";
+  if (!m && !isSource && !isSpeech) return false;
   try {
-    c.json(res, 200, isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
+    c.json(res, 200, isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
   } catch (e) {
     if (e instanceof PostRefused) c.json(res, e.status, { error: e.message });
     else if (e instanceof SourceError) c.json(res, 422, { error: e.message });
