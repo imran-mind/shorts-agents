@@ -173,6 +173,23 @@ test("step 10 (S47.4): one post picks a type and platforms; none ticked stops Co
   await expect(page.locator("#c-standin")).toContainText("(PDF to LinkedIn, X)");
 });
 
+test("step 11 (S47.2): a link alone is a source; a dead link says so; remove works", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.getByRole("button", { name: "Article link" }).click();
+  await page.locator("#c-link").fill("https://nope.example.org/x");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.locator("#c-sources [role=alert]")).toContainText("We could not open this link");
+  await expect(page.locator("#c-link")).toHaveValue("https://nope.example.org/x");
+  await page.locator("#c-link").fill("https://example.com/tips");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.locator("#c-count")).toHaveText("1 of 3 sources added");
+  await expect(page.locator("#c-next")).toBeEnabled();
+  await page.locator("#c-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Warm up first") });
+  await expect(page.locator("#c-count")).toHaveText("2 of 3 sources added");
+  await page.getByRole("button", { name: "Remove notes.txt" }).click();
+  await expect(page.locator("#c-count")).toHaveText("1 of 3 sources added");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

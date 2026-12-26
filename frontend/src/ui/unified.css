@@ -50,3 +50,7 @@
 .uapp p.upill{margin-top:12px}
 .uapp p.upill button{min-height:44px;border:0;background:transparent;padding:0 4px}
 .uapp button.ulink{border:0;background:transparent;padding:0;text-decoration:underline;font-weight:600}
+/* S47.2 (#168). */
+.uapp #c-sources ul{list-style:none;padding:0}
+.uapp #c-sources li.upill{overflow-wrap:anywhere}
+.uapp #c-sources li button{min-height:44px;min-width:44px;border:0;background:transparent}

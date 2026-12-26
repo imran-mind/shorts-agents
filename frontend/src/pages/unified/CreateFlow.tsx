@@ -1,7 +1,7 @@
 // E45 S45.4 (#158): Create's step bar and saving: every change goes to the idea set, one set per flow. Each step's
 // screen is a stand-in until its own story.
 import { useEffect, useRef, useState } from "react";
-import type { AppSettingsView, IdeaMode, IdeaSet, PostKind, PostPlatform } from "@contract";
+import type { AppSettingsView, IdeaMode, IdeaSet, PostKind, PostPlatform, PostSource } from "@contract";
 import { firstIdeas } from "../../lib/firstIdeas.ts";
 import { ApiFailure, get, post } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
@@ -9,6 +9,7 @@ import { canPress, STEPS, stepFrom, stepsFor, type StepId } from "../../lib/step
 import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
+import { Sources } from "./Sources.tsx";
 import { ChoiceCard, ChoicePill, PlatformTick } from "../../ui/parts.tsx";
 import { dayText, dayTimeText } from "../../lib/when.ts";
 import type { PageProps } from "../index.ts";
@@ -46,7 +47,8 @@ export function CreateFlow({ params }: PageProps) {
   const [when, setWhen] = useState<{ day: string | null; time: string | null }>(() => ({ day: params.get("day"), time: params.get("time") }));
   const [type, setType] = useState<PostKind>("text");
   const [where, setWhere] = useState<PostPlatform[]>(ONE_PLATFORMS);
-  const draft = useRef({ idea: "", mode: "week" as IdeaMode, type: "text" as PostKind, where: ONE_PLATFORMS, ...when });
+  const [sources, setSources] = useState<PostSource[]>([]);
+  const draft = useRef({ idea: "", sources: [] as PostSource[], mode: "week" as IdeaMode, type: "text" as PostKind, where: ONE_PLATFORMS, ...when });
   const server = useRef<IdeaSet | null>(null);
   const queue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -56,7 +58,8 @@ export function CreateFlow({ params }: PageProps) {
     const one = { type: (s.mode === "one" && s.kinds[0]) || "text", where: s.mode === "one" ? (s.platforms ?? []) : ONE_PLATFORMS } as const;
     setType(one.type);
     setWhere(one.where);
-    draft.current = { idea: s.idea, mode: s.mode, ...one, day: s.day ?? null, time: s.time ?? null };
+    setSources(s.sources);
+    draft.current = { idea: s.idea, sources: s.sources, mode: s.mode, ...one, day: s.day ?? null, time: s.time ?? null };
     setWhen({ day: s.day ?? null, time: s.time ?? null });
     setSet(s);
     setIdea(s.idea);
@@ -75,7 +78,8 @@ export function CreateFlow({ params }: PageProps) {
     // Back or Forward to the bare address: a clean screen.
     if (!id && server.current) {
       server.current = null;
-      draft.current = { idea: "", mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
+      setSources([]);
+      draft.current = { idea: "", sources: [], mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
       setType("text");
       setWhere(ONE_PLATFORMS);
       setWhen({ day: null, time: null });
@@ -89,13 +93,13 @@ export function CreateFlow({ params }: PageProps) {
   const save = () => {
     clearTimeout(timer.current);
     queue.current = queue.current.then(async () => {
-      const { idea: words, mode: m, day, time, type: t, where: w } = draft.current;
+      const { idea: words, sources: from, mode: m, day, time, type: t, where: w } = draft.current;
       const one = m === "one" ? { kinds: [t], platforms: w } : {};
       const had = server.current;
-      if ((!words.trim() && !had?.sources.length) || (had && had.idea === words.trim() && had.mode === m && (had.day ?? null) === day && (m !== "one" || (had.kinds[0] === t && String(had.platforms) === String(w))))) return;
+      if ((!words.trim() && !from.length) || (had && had.idea === words.trim() && JSON.stringify(had.sources) === JSON.stringify(from) && had.mode === m && (had.day ?? null) === day && (m !== "one" || (had.kinds[0] === t && String(had.platforms) === String(w))))) return;
       setSaved("saving");
       try {
-        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, mode: m, day, time, ...one }) : await post<IdeaSet>("/api/app/sets", { idea: words, mode: m, day, time, ...one });
+        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, sources: from, mode: m, day, time, ...one }) : await post<IdeaSet>("/api/app/sets", { idea: words, sources: from, mode: m, day, time, ...one });
         server.current = s;
         setSet(s);
         setSaved("saved");
@@ -106,11 +110,12 @@ export function CreateFlow({ params }: PageProps) {
     });
     return queue.current;
   };
-  const edit = (change: { idea?: string; mode?: IdeaMode; type?: PostKind; where?: PostPlatform[] }) => {
+  const edit = (change: { sources?: PostSource[]; idea?: string; mode?: IdeaMode; type?: PostKind; where?: PostPlatform[] }) => {
     // A new type starts again with every platform ticked.
     if (change.type) change = { ...change, where: ONE_PLATFORMS };
     Object.assign(draft.current, change);
     if (change.type) setType(change.type);
+    if (change.sources) setSources(change.sources);
     if (change.where) setWhere(change.where);
     if (change.idea !== undefined) setIdea(change.idea);
     if (change.mode !== undefined) setMode(change.mode);
@@ -139,7 +144,7 @@ export function CreateFlow({ params }: PageProps) {
     void save();
   };
   const nowhere = mode === "one" && !where.length;
-  const ready = (!!idea.trim() || !!set?.sources.length) && !nowhere;
+  const ready = (!!idea.trim() || !!sources.length) && !nowhere;
 
   return (
     <section className="page band" data-page="create" id="u-create">
@@ -172,6 +177,11 @@ export function CreateFlow({ params }: PageProps) {
             <span>Type your idea, or just add a source below</span>
             <textarea id="c-idea" rows={4} maxLength={4000} value={idea} onChange={(e) => edit({ idea: e.target.value })} onBlur={() => void save()} />
           </label>
+          <Sources
+            sources={sources}
+            onAdd={(s) => (edit({ sources: [...draft.current.sources, s].slice(0, 3) }), void save())}
+            onRemove={(at) => (edit({ sources: draft.current.sources.filter((_, i) => i !== at) }), void save())}
+          />
           {starter && (
             <div id="c-starter">
               <h3>{starter.title}</h3>

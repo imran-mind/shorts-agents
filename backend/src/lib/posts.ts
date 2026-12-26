@@ -19,7 +19,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "a time looks like 18
 
 const setFields = {
   idea: z.string().trim().max(4000),
-  sources: z.array(z.string().max(2000)).max(3, "At most 3 sources"),
+  sources: z.array(z.strictObject({ kind: z.enum(["youtube", "article", "file", "photo"]), name: z.string().max(200), url: z.string().max(2000).optional(), text: z.string().max(6000) })).max(3, "At most 3 sources"),
   mode: z.enum(["week", "video", "one", "write"]),
   kinds: z.array(z.enum(KINDS)).max(6),
   points: z.array(z.string().max(500)).max(20),
