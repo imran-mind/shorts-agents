@@ -27,8 +27,9 @@ const setFields = {
   language: z.string().min(2).max(12),
   day: day.nullable(),
   time: time.nullable(),
+  platforms,
 };
-export const setCreateSchema = z.strictObject({ ...setFields, sources: setFields.sources.default([]), kinds: setFields.kinds.default([]), points: setFields.points.default([]), stage: setFields.stage.default("plan"), language: setFields.language.default("en"), idea: setFields.idea.default(""), day: setFields.day.default(null), time: setFields.time.default(null) }).refine((s) => s.idea || s.sources.length, "Type your idea, or add a source");
+export const setCreateSchema = z.strictObject({ ...setFields, sources: setFields.sources.default([]), kinds: setFields.kinds.default([]), points: setFields.points.default([]), stage: setFields.stage.default("plan"), language: setFields.language.default("en"), idea: setFields.idea.default(""), day: setFields.day.default(null), time: setFields.time.default(null), platforms: setFields.platforms.default([]) }).refine((s) => s.idea || s.sources.length, "Type your idea, or add a source");
 export const setUpdateSchema = z.strictObject(setFields).partial().extend({ id: z.string(), version: z.number().int() });
 
 const postFields = {

@@ -1213,6 +1213,8 @@ export interface IdeaSet {
   /** E47: the day (and time) picked in the calendar, kept for the Time step. */
   day: string | null;
   time: string | null;
+  /** E47: where a "one post" set goes. */
+  platforms: PostPlatform[];
   version: number;
   createdAt: string;
   updatedAt: string;
