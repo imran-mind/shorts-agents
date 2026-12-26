@@ -86,6 +86,7 @@ import { readWav } from "../lib/wav.ts";
 import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
 import { postsRoutes } from "./posts.ts";
+import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
@@ -473,6 +474,7 @@ export function createDashboard(deps: ServerDeps): Server {
   const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
   const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
   const connect = deps.connect ?? createConnect({ env: deps.env });
+  const google = createGoogleSignIn({ env: deps.env, ...(deps.fetch ? { fetch: deps.fetch } : {}), now });
   const igConnect = deps.igConnect ?? createInstagramConnect({ env: deps.env });
   // S19.5: with users, YouTube tokens are kept sealed in MongoDB (the data folder's file without them).
   const users = deps.users;
@@ -1080,9 +1082,32 @@ export function createDashboard(deps: ServerDeps): Server {
     const token = sessionCookie(req.headers.cookie);
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/auth/me") {
       const email = auth ? await auth.session(token) : null;
-      if (!email) return json(res, 200, { enabled: !!auth });
+      // E46 (#162): the signed-out screen of the new app. No price set = the price sentence is hidden.
+      if (!email) return json(res, 200, { enabled: !!auth, ...(sectionVisible("unifiedApp") ? { newApp: { price: deps.env.PLAN_PRICE?.trim() || null, google: !!auth && google.on } } : {}) });
       const c = await ctxFor(email);
       return json(res, 200, { enabled: true, email, userId: c.userId, owner: c.owner });
+    }
+    // E46 (#163): Continue with Google, only with the new app and a Google client set.
+    if (req.method === "GET" && url.pathname.startsWith("/api/auth/google")) {
+      if (!auth || !google.on || !sectionVisible("unifiedApp")) return json(res, 404, { error: "not found" });
+      if (url.pathname === "/api/auth/google") {
+        const s = google.start();
+        return void res.writeHead(302, { location: s.url, "set-cookie": s.cookie, "cache-control": "no-store" }).end();
+      }
+      if (url.pathname !== "/api/auth/google/callback") return json(res, 404, { error: "not found" });
+      const clear = `${GOOGLE_COOKIE}=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0`;
+      try {
+        const s = await auth.signInVerified(await google.finish(req.headers.cookie, url.searchParams), String(req.headers["user-agent"] ?? ""));
+        secLog("login.ok", { ip: clientIp(req, trustCf), email: maskEmail(s.email) });
+        trackEvent("LoginSucceeded", { userId: (await ctxFor(s.email)).userId });
+        const secure = (deps.env.GOOGLE_SIGNIN_REDIRECT_URL ?? "").startsWith("https://");
+        // A page that moves on by itself: a redirect would still count as coming from Google, and the Strict session cookie would be left out.
+        const to = "/dashboard/create";
+        return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": [setCookie(s.token, s.maxAgeSeconds, secure), clear] }).end(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title><a href="${to}">Continue</a>`);
+      } catch (e) {
+        secLog("login.failed", { ip: clientIp(req, trustCf), path: url.pathname, reason: e instanceof Error ? e.message : String(e) });
+        return void res.writeHead(302, { location: "/login?google=failed", "set-cookie": clear }).end();
+      }
     }
     if (req.method !== "POST") return json(res, 404, { error: "not found" });
     if (!auth) return json(res, 404, { error: "Login is off: it needs MongoDB and email (SMTP) settings in backend/.env" });

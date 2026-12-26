@@ -123,6 +123,12 @@ test("step 6 (S45.6): the rules are served and a post that breaks one is refused
   expect(status).toBe(400);
 });
 
+test("step 7 (S46.1): signed out, the new sign-in screen", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/login");
+  await expect(page.locator("#signin")).toContainText("For coaches and teachers.");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

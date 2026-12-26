@@ -1,0 +1,11 @@
+/* E46 (#162): only the new sign-in screen. */
+.signin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;padding-top:32px;padding-bottom:48px}
+.signin h1{font-size:clamp(30px,4vw,46px);line-height:1.1}
+.signin .si-who{font-weight:700}
+.signin .btn{min-height:48px;cursor:pointer}
+.signin summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}
+.signin .si-sample{justify-self:center;width:100%;max-width:320px;text-align:center}
+.signin .si-video{aspect-ratio:9/16;max-height:420px;margin:0 auto 12px;display:grid;place-items:center;padding:20px;box-sizing:border-box;border-radius:18px;border:1.5px solid #0b0b0b;background:#b8f5d0;color:#0b0b0b;font-size:22px}
+.signin .si-week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:16px 0 0}
+.signin .si-week li{display:flex;flex-direction:column;border:1.5px solid currentColor;border-radius:8px;padding:6px 2px;font-size:11px;overflow-wrap:anywhere}
+@media (max-width:767px){.signin{grid-template-columns:minmax(0,1fr)}}

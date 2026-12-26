@@ -66,5 +66,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E43 · AI faceless story template](backlog/E43-ai-faceless-story.md) | 31 | A template that tells the script with up to 12 AI pictures, camera moves and crossfades | A Hinglish AI topic renders end to end in mock mode for $0.00, in under 5 minutes | 4/5 |
 | [E44 · LinkedIn posts as cards](backlog/E44-linkedin-post-cards.md) | 32 | The content calendar becomes paginated post cards (status, title, picture) with filters, and a detail view with the cost of each AI step and the metadata | Every LinkedIn post is a card with the right status; a card shows its details and cost; the list loads one page at a time | 4/4 |
 | [E45 · Foundations of the new app](backlog/E45-new-app-foundations.md) | 33 | One app in place of the two workspaces: one menu, one kind of post, one set of rules (behind `sections.unifiedApp`) | The new shell and its data are in place; the old app is unchanged | 0/7 |
+| [E46 · Sign in and first visit](backlog/E46-sign-in-and-first-visit.md) | 34 | A new visitor signs in and makes a first draft (behind `sections.unifiedApp`) | Sign in, two questions and three ideas work | 0/5 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
