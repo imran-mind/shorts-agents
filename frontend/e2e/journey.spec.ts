@@ -103,6 +103,15 @@ test("step 4 (S45.4): steps save one set; refresh keeps the step; back to Share 
   await expect(page.locator("#c-idea")).toHaveValue("");
 });
 
+test("step 5 (S45.5): settings have defaults and keep what is saved", async ({ page }) => {
+  await page.goto("/dashboard");
+  const got = await page.evaluate(async () => {
+    await fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ clock: "24" }) });
+    return (await (await fetch("/api/app/settings")).json()).settings;
+  });
+  expect([got.clock, got.plan.time]).toEqual(["24", "19:00"]);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

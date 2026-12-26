@@ -1,3 +1,4 @@
+import { appSettingsInputSchema } from "./appsettings.ts";
 import { z } from "zod";
 import { CLONE_LANGUAGE_CODES, migrateClones } from "./clonescripts.ts";
 import { CAPTION_STYLE_IDS, DEFAULT_EDIT_STYLE, EDIT_STYLE_IDS } from "./editing.ts";
@@ -151,6 +152,8 @@ export const configSchema = z.strictObject({
       llm: z.strictObject({ provider: z.string().min(1).max(40), model: z.string().min(1).max(60), by: z.string().max(200), at: z.string() }).optional(),
     })
     .optional(),
+  // E45 (#159): the new app's settings the user saved (lib/appsettings.ts fills in the rest).
+  app: z.lazy(() => appSettingsInputSchema).optional(),
   ops: z.strictObject({
     runAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     tickMinutes: z.number().int().min(5).max(720),

@@ -86,6 +86,7 @@ import { readWav } from "../lib/wav.ts";
 import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
 import { postsRoutes } from "./posts.ts";
+import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
@@ -1292,6 +1293,20 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { videos, counts: videoCounts(videos) });
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
+      if (url.pathname === "/api/app/settings") {
+        // E45 (#159): a save keeps only what was sent; the rest stays a default.
+        const lang = url.searchParams.get("lang");
+        if (get) return json(res, 200, settingsView(c.store.cfg(), lang));
+        if (req.method !== "POST") return json(res, 404, { error: "not found" });
+        return void readBody(req)
+          .then(async (body) => {
+            const input = appSettingsInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "bad settings" });
+            const cfg = await c.store.updateConfig((raw) => void (raw.app = { ...(raw.app as object), ...input.data }));
+            return json(res, 200, settingsView(cfg, lang));
+          })
+          .catch(fail500(res));
+      }
       if (url.pathname.startsWith("/api/app/")) {
         const pc = { userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody };
         return void postsRoutes(pc, req, res, url)

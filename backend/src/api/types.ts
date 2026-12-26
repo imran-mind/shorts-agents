@@ -1252,3 +1252,27 @@ export interface AppPost {
   createdAt: string;
   updatedAt: string;
 }
+
+// ---- E45 S45.5 (#159): the new app's user settings ----
+
+export interface AppSettings {
+  topics: string[];
+  audience: string;
+  postLanguage: string;
+  tone: string[];
+  appLanguage: string;
+  name: string;
+  /** "auto" = the device's time zone. */
+  timeZone: string;
+  clock: "12" | "24";
+  usualTimes: string[];
+  plan: { days: ("Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun")[]; time: string };
+  video: { seconds: number; aspect: "9:16" | "16:9"; editStyle: string; captions: string; theme: string; platforms: PostPlatform[] };
+  alerts: { ready: boolean; posted: boolean; reminders: boolean };
+}
+
+export interface AppSettingsView {
+  settings: AppSettings;
+  /** The post languages, A to Z. */
+  languages: { code: string; name: string }[];
+}
