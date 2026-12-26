@@ -320,6 +320,16 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
     await fetch("/api/app/sets/video", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ id }) });
   });
   expect(await videos()).toBe(used);
+
+  // S50.1: the video's card: being made with its progress, then the video.
+  let state: object = { state: "making", progress: 40, stage: "Writing the script…", minutes: 4 };
+  await page.route("**/api/app/video?*", (r) => r.fulfill({ json: state }));
+  await page.goto(`/dashboard/create${new URL(page.url()).search}`);
+  const card = page.locator("#c-drafts .umaking");
+  await expect(card).toContainText("Your video is being made");
+  await expect(card).toContainText("About 4 minutes left.");
+  state = { state: "ready", progress: 100, stage: null, mp4: "video/out/x.mp4" };
+  await expect(page.locator("#c-drafts video")).toHaveAttribute("src", /\/media\?p=/, { timeout: 15_000 });
 });
 
 test("step 19 (S49.3): a photo post has its picture; a new one and the user's own photo both work", async ({ page }) => {

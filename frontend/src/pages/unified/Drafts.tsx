@@ -1,7 +1,7 @@
 // E49 S49.1 + S49.2: the drafts as written, with their three titles. The full Check screen is E50.
 import { useEffect, useState } from "react";
-import type { AppPost, IdeaSet } from "@contract";
-import { API, get, post, postImage } from "../../api/client.ts";
+import type { AppPost, IdeaSet, VideoNow } from "@contract";
+import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { PLATFORMS, POST_TYPES } from "../../lib/status.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
@@ -119,6 +119,49 @@ function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
   );
 }
 
+/** E50 S50.1: the video of the approved story: its place in line, how far it is, then the video itself. */
+function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
+  const [v, setV] = useState<VideoNow | null>(null);
+  const [again, setAgain] = useState(0);
+  const waiting = !v || v.state === "queued" || v.state === "making";
+  useEffect(() => {
+    let off = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = async () => {
+      try {
+        const next = await get<VideoNow>(`/api/app/video?set=${encodeURIComponent(setId)}`);
+        if (off) return;
+        setV(next);
+        if (next.state === "queued" || next.state === "making") timer = setTimeout(ask, 5000);
+        else onChange();
+      } catch {
+        if (!off) timer = setTimeout(ask, 10_000);
+      }
+    };
+    void ask();
+    return () => {
+      off = true;
+      clearTimeout(timer);
+    };
+  }, [setId, again]);
+  if (!v) return null;
+  if (v.state === "ready") return <video className="uvideo" controls preload="metadata" src={media(v.mp4!)} />;
+  if (v.state === "stopped")
+    return (
+      <p className="small err" role="alert">
+        The video stopped. Your story is safe. <Button onClick={() => setAgain(again + 1)}>Check again</Button>
+      </p>
+    );
+  return (
+    <div className="umaking" role="status">
+      <b>Your video is being made</b>
+      {waiting && v.place ? <p>You are number {v.place} in line.</p> : <p>{v.minutes ? `About ${v.minutes} minutes left. ` : ""}Check the other drafts now, or leave. Your video will be here.</p>}
+      <progress aria-label="Video progress" max={100} value={v.progress} />
+      {v.stage && <p className="small">{v.stage}</p>}
+    </div>
+  );
+}
+
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -150,6 +193,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
               {t}
             </label>
           ))}
+          {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}
           {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
           {p.platforms.map(
