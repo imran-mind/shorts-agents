@@ -21,7 +21,7 @@ test("jobs: runs once; done stays done for the same idea; a failure keeps the id
   const work: JobWork = async () => {
     runs++;
     if (fail) throw new Error("boom");
-    return { points: ["a"] };
+    return { points: [{ text: "a", links: [], own: true }] };
   };
   await Promise.all([jobs.start(store, "u", await get(), work, false), jobs.start(store, "u", await get(), work, false)]);
   await settle();
@@ -32,7 +32,7 @@ test("jobs: runs once; done stays done for the same idea; a failure keeps the id
   await jobs.start(store, "u", await get(), work, true);
   await settle();
   await jobs.start(store, "u", await get(), work, false);
-  assert.deepEqual([runs, (await get()).job?.status, (await get()).points], [2, "done", ["a"]]);
+  assert.deepEqual([runs, (await get()).job?.status, (await get()).points.length], [2, "done", 1]);
 });
 
 test("jobs: after a restart a job left working reads as failed", async () => {

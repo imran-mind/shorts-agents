@@ -68,5 +68,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E45 · Foundations of the new app](backlog/E45-new-app-foundations.md) | 33 | One app in place of the two workspaces: one menu, one kind of post, one set of rules (behind `sections.unifiedApp`) | The new shell and its data are in place; the old app is unchanged | 0/7 |
 | [E46 · Sign in and first visit](backlog/E46-sign-in-and-first-visit.md) | 34 | A new visitor signs in and makes a first draft (behind `sections.unifiedApp`) | Sign in, two questions and three ideas work | 0/5 |
 | [E47 · Create: share an idea](backlog/E47-create-share-an-idea.md) | 35 | The user gives an idea or sources and picks what to make (behind `sections.unifiedApp`) | Create works | 0/7 |
+| [E48 · Plan and story](backlog/E48-plan-and-story.md) | 36 | The user sees a plan and a story and says yes (behind `sections.unifiedApp`) | Plan and Story work | 0/5 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

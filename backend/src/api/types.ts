@@ -1207,7 +1207,7 @@ export interface IdeaSet {
   sources: PostSource[];
   mode: IdeaMode;
   kinds: PostKind[];
-  points: string[];
+  points: PlanPoint[];
   /** E47 (#172): the job working on this set, and E48: one teaching angle per kind. */
   job?: SetJob;
   angles?: Partial<Record<PostKind, string>>;
@@ -1327,4 +1327,11 @@ export interface SetJob {
   of: string;
   server: string;
   error?: string;
+}
+
+/** E48 (#175): a main point, the pages behind it, and whether it is the user's own words. */
+export interface PlanPoint {
+  text: string;
+  links: string[];
+  own: boolean;
 }
