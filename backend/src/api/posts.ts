@@ -6,7 +6,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monthOf, usage, type Limits } from "../lib/usage.ts";
-import { card, cardsOf, PHOTO_MAX_BYTES, photoType, savePhoto, type DrawCard } from "../lib/cards.ts";
+import { card, cardsOf, PHOTO_MAX_BYTES, photoType, savePhoto, type CardProps, type DrawCard } from "../lib/cards.ts";
+import { pdfFromJpegs } from "../lib/pdf.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
 import { draftsWork } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
@@ -95,6 +96,12 @@ async function speech(c: PostsCtx, req: IncomingMessage): Promise<{ text: string
   return { text: text.trim() };
 }
 
+const drawn = (c: PostsCtx, post: AppPost, props: CardProps): Promise<Buffer> =>
+  card(c.cardDir, props, post.photo ?? undefined, c.drawCard).catch((e: unknown) => {
+    console.error("card failed:", e instanceof Error ? e.message : e);
+    throw new PostRefused("We could not make the picture. Your words are kept. Try again.", 502);
+  });
+
 /** GET /api/app/card?post=…&page=0 (the JPEG) and POST /api/app/card/photo?post=…&version=… (the user's photo). */
 async function picture(c: PostsCtx, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   if (url.pathname === "/api/app/card/photo") {
@@ -113,12 +120,18 @@ async function picture(c: PostsCtx, req: IncomingMessage, res: ServerResponse, u
     return c.json(res, 200, view(await save<AppPost>(c, "posts", next, Number(url.searchParams.get("version")))));
   }
   const post = await live<AppPost>(c, "posts", url.searchParams.get("post") ?? "");
+  if (url.pathname === "/api/app/card/pdf") {
+    const all = cardsOf(post, c.brandName);
+    if (post.kind !== "pdf" || !all.length) throw MISSING();
+    const jpegs: Buffer[] = [];
+    // One at a time: each drawing is a browser.
+    for (const props of all) jpegs.push(await drawn(c, post, props));
+    res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'inline; filename="guide.pdf"', "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    return void res.end(pdfFromJpegs(jpegs, 1080, 1350));
+  }
   const props = cardsOf(post, c.brandName)[Number(url.searchParams.get("page") ?? 0)];
   if (!props) throw MISSING();
-  const jpeg = await card(c.cardDir, props, post.photo ?? undefined, c.drawCard).catch((e: unknown) => {
-    console.error("card failed:", e instanceof Error ? e.message : e);
-    throw new PostRefused("We could not make the picture. Your words are kept. Try again.", 502);
-  });
+  const jpeg = await drawn(c, post, props);
   res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff" });
   res.end(jpeg);
 }
@@ -228,7 +241,7 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
     c.json(res, 200, await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url))));
     return true;
   }
-  if ((req.method === "GET" && url.pathname === "/api/app/card") || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
+  if ((req.method === "GET" && (url.pathname === "/api/app/card" || url.pathname === "/api/app/card/pdf")) || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
     try {
       await picture(c, req, res, url);
     } catch (e) {
@@ -237,7 +250,7 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
     }
     return true;
   }
-  if ((req.method === "GET" && url.pathname === "/api/app/card") || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
+  if ((req.method === "GET" && (url.pathname === "/api/app/card" || url.pathname === "/api/app/card/pdf")) || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
     try {
       await picture(c, req, res, url);
     } catch (e) {

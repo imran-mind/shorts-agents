@@ -339,6 +339,23 @@ test("step 19 (S49.3): a photo post has its picture; a new one and the user's ow
   await expect(page.locator("#c-drafts [role=alert]")).toHaveCount(0);
 });
 
+test("step 20 (S49.4, S49.5): a PDF guide has 5 pages, a real PDF and the fitting notes; a page can be changed", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("A checklist");
+  await page.locator("#choice-one").click();
+  await page.locator("#choice-pdf").click();
+  await page.locator("#c-next").click();
+  await expect(page.locator(".upages img")).toHaveCount(5);
+  await expect(page.locator(".upages")).toContainText("X takes no PDF and up to 4 pictures");
+  const href = await page.getByRole("link", { name: "Open the PDF" }).getAttribute("href");
+  const pdf = await page.request.get(href!);
+  expect((await pdf.body()).subarray(0, 8).toString()).toBe("%PDF-1.4");
+  await page.getByRole("button", { name: "Edit pages" }).click();
+  await page.getByLabel("Page 2 title").fill("Tune first");
+  await page.getByRole("button", { name: "Save pages" }).click();
+  await expect(page.locator(".upages img").nth(1)).toHaveAttribute("alt", "Page 2: Tune first");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

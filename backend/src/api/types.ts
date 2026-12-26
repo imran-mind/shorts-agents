@@ -1263,6 +1263,8 @@ export interface AppPost {
   deliveries: Delivery[];
   history: PostSnapshot[];
   chat: { role: "user" | "ai"; text: string; at: string }[];
+  /** E49 (#184): a carousel's or PDF's pages after the title page: 3 steps and the last page. */
+  pages?: { title: string; body: string }[];
   /** E49 (#183): which card design, and the user's own photo behind it. */
   look?: number;
   photo?: string | null;

@@ -286,7 +286,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     if (o?.label === "checking the facts") return { data: schema.parse({ flags: [], cautions: [], sources: [] }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "writing your drafts") {
       const n = ++drafts;
-      return { data: schema.parse({ titles: [`Start slow ${n}`, `Count aloud ${n}`, `Why speed waits ${n}`], text: { youtube: `About ${n}`, linkedin: `Slow practice works ${n}`, instagram: `Slow ${n} #music`, x: `Slow ${n}.` } }), usage: { usd: 0, ms: 1 } };
+      const pages = /Also write "pages"/.test(p) ? { pages: [1, 2, 3, 4].map((i) => ({ title: `Step ${i}`, body: "Slowly." })) } : {};
+      return { data: schema.parse({ ...pages, titles: [`Start slow ${n}`, `Count aloud ${n}`, `Why speed waits ${n}`], text: { youtube: `About ${n}`, linkedin: `Slow practice works ${n}`, instagram: `Slow ${n} #music`, x: `Slow ${n}.` } }), usage: { usd: 0, ms: 1 } };
     }
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;

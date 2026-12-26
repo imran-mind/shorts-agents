@@ -15,7 +15,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built; CJK fonts on the server not yet) · Acceptance criteria: the issue
 
 ### S49.4 Carousel pages (#184)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S49.5 PDF guide (#185)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
