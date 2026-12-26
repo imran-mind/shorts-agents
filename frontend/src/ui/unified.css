@@ -81,3 +81,6 @@
 .uapp .udraft{border:1.5px solid currentColor;border-radius:12px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
 .uapp .udraft p{white-space:pre-wrap}
 .uapp .udraft label{display:flex;gap:10px;align-items:center;min-height:44px}
+/* S49.3 (#183). */
+.uapp .upicture img{display:block;max-width:100%;height:auto;border-radius:10px}
+.uapp .ufile{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}

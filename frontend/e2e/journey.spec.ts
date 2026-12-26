@@ -322,6 +322,23 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   expect(await videos()).toBe(used);
 });
 
+test("step 19 (S49.3): a photo post has its picture; a new one and the user's own photo both work", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("One habit");
+  await page.locator("#choice-one").click();
+  await page.locator("#choice-image").click();
+  await page.locator("#c-next").click();
+  const img = page.locator("#c-drafts .upicture img");
+  await expect(img).toHaveJSProperty("naturalWidth", 1);
+  const first = await img.getAttribute("src");
+  await page.getByRole("button", { name: "New picture" }).click();
+  await expect(img).not.toHaveAttribute("src", first!);
+  await page.getByLabel("Use my own photo").setInputFiles({ name: "x.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(page.locator("#c-drafts [role=alert]")).toHaveText("Use a JPEG or PNG photo");
+  await page.getByLabel("Use my own photo").setInputFiles({ name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
+  await expect(page.locator("#c-drafts [role=alert]")).toHaveCount(0);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

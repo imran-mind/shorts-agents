@@ -92,6 +92,7 @@ import { claim, limitsFrom, monthOf, release } from "../lib/usage.ts";
 import { newPost, postCreateSchema, PostRefused } from "../lib/posts.ts";
 import type { AppPost, IdeaSet } from "./types.ts";
 import { createJobs } from "../lib/appjobs.ts";
+import { drawCard, type DrawCard } from "../lib/cards.ts";
 import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
@@ -200,6 +201,8 @@ export interface ServerDeps {
   root: string;
   env: NodeJS.ProcessEnv;
   now?: () => Date;
+  /** E49: draws a draft's picture (replaced in tests). */
+  drawCard?: DrawCard;
   /** E47: fetches a source link's page (replaced in tests). */
   getPage?: GetPage;
   /** Claude, for Rewrite (replaced in tests). */
@@ -1407,7 +1410,7 @@ export function createDashboard(deps: ServerDeps): Server {
               }
             }
           : null;
-        const pc = { brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        const pc = { cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));
