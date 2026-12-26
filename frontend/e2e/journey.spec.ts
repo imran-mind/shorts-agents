@@ -217,6 +217,18 @@ test("step 12 (S47.3): spoken words are added to the end; Cancel changes nothing
   await expect(page.locator("#c-speech [role=alert]")).toContainText("We can't use your microphone");
 });
 
+test("step 13 (S47.5): the line beside Continue says what will be used; no videos left turns the video card off", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await expect(page.locator("#c-uses")).toHaveText("Uses nothing yet.");
+  await page.locator("#c-idea").fill("Scales");
+  await expect(page.locator("#c-uses")).toContainText("Uses 1 video and 4 posts.");
+  await page.route("**/api/app/usage*", (route) => route.fulfill({ json: { videos: { used: 10, limit: 10 }, posts: { used: 0, limit: 30 }, renews: "2027-01-01" } }));
+  await page.reload();
+  await expect(page.locator("#c-novideos")).toContainText("New videos start on 1 January.");
+  await expect(page.locator("#choice-video")).toBeDisabled();
+  await expect(page.locator("#choice-week")).toContainText("4 posts");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

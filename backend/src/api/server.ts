@@ -88,11 +88,12 @@ import { linkedinRoutes } from "./linkedin.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { transcribe } from "../lib/transcribe.ts";
+import { limitsFrom } from "../lib/usage.ts";
 import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
-import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
+import { appSettings, appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
@@ -1356,7 +1357,7 @@ export function createDashboard(deps: ServerDeps): Server {
               }
             }
           : null;
-        const pc = { speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        const pc = { limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

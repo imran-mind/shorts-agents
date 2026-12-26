@@ -11,8 +11,8 @@ interface Choice {
   onSelect: (value: string) => void;
 }
 
-export const ChoiceCard = ({ value, label, selected, onSelect, children }: Choice & { children?: ReactNode }) => (
-  <button type="button" className="ucard" id={`choice-${value}`} aria-pressed={selected} onClick={() => onSelect(value)}>
+export const ChoiceCard = ({ value, label, selected, onSelect, disabled, children }: Choice & { disabled?: boolean; children?: ReactNode }) => (
+  <button type="button" className="ucard" id={`choice-${value}`} aria-pressed={selected} disabled={disabled} onClick={() => onSelect(value)}>
     <b>{label}</b>
     {children && <span>{children}</span>}
   </button>

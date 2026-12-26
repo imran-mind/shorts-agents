@@ -5,12 +5,16 @@ import { z } from "zod";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { monthOf, usage, type Limits } from "../lib/usage.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
 import type { AppPost, IdeaSet, PostSource } from "./types.ts";
 
 export interface PostsCtx {
+  /** E47 (#171): the monthly limits and the user's time zone ("auto": the browser says). */
+  limits: Limits;
+  timeZone: string;
   /** E47 (#169): the words in a spoken idea (WAV); null = no transcription key. */
   speech: ((wav: Uint8Array) => Promise<string>) | null;
   readAudio: (req: IncomingMessage) => Promise<Uint8Array>;
@@ -47,6 +51,16 @@ async function ownSet(c: PostsCtx, setId: string | null | undefined): Promise<vo
 }
 
 const linkSchema = z.strictObject({ kind: z.enum(["youtube", "article"]), url: z.string().min(1).max(2000) });
+const zoneOf = (c: PostsCtx, url: URL): string => {
+  const zone = c.timeZone !== "auto" ? c.timeZone : (url.searchParams.get("tz") ?? "UTC");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return zone;
+  } catch {
+    return "UTC";
+  }
+};
+
 const readSchema = z.strictObject({ text: z.string() });
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
@@ -111,7 +125,12 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   if (req.method !== "POST") throw MISSING();
   const body = await c.readBody(req);
   if (action === "") {
-    if (kind === "sets") return view(await save<IdeaSet>(c, kind, { ...newSet(setCreateSchema.parse(body), c.now()) }, 0));
+    if (kind === "sets") {
+      const set = newSet(setCreateSchema.parse(body), c.now());
+      const u = await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url)));
+      if (set.mode === "video" && u.videos.used >= u.videos.limit) throw new PostRefused(`You have used all ${u.videos.limit} videos this month.`, 409);
+      return view(await save<IdeaSet>(c, kind, { ...set }, 0));
+    }
     const input = postCreateSchema.parse(body);
     await ownSet(c, input.setId);
     return view(await save<AppPost>(c, kind, newPost(input, c.now()), 0));
@@ -143,6 +162,10 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
   const isSource = req.method === "POST" && (url.pathname === "/api/app/source" || url.pathname === "/api/app/source/file");
   const m = /^\/api\/app\/(sets|posts)(\/[a-z]+)?$/.exec(url.pathname);
   const isSpeech = req.method === "POST" && url.pathname === "/api/app/speech";
+  if (url.pathname === "/api/app/usage" && req.method === "GET") {
+    c.json(res, 200, await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url))));
+    return true;
+  }
   if (!m && !isSource && !isSpeech) return false;
   try {
     c.json(res, 200, isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
