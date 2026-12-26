@@ -9,6 +9,7 @@ import { canPress, STEPS, stepFrom, stepsFor, type StepId } from "../../lib/step
 import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
+import { Speak } from "./Speak.tsx";
 import { Sources } from "./Sources.tsx";
 import { ChoiceCard, ChoicePill, PlatformTick } from "../../ui/parts.tsx";
 import { dayText, dayTimeText } from "../../lib/when.ts";
@@ -177,6 +178,7 @@ export function CreateFlow({ params }: PageProps) {
             <span>Type your idea, or just add a source below</span>
             <textarea id="c-idea" rows={4} maxLength={4000} value={idea} onChange={(e) => edit({ idea: e.target.value })} onBlur={() => void save()} />
           </label>
+          <Speak onText={(text) => (edit({ idea: `${draft.current.idea}${draft.current.idea.trim() ? " " : ""}${text}`.slice(0, 4000) }), void save())} />
           <Sources
             sources={sources}
             onAdd={(s) => (edit({ sources: [...draft.current.sources, s].slice(0, 3) }), void save())}

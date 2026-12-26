@@ -54,3 +54,8 @@
 .uapp #c-sources ul{list-style:none;padding:0}
 .uapp #c-sources li.upill{overflow-wrap:anywhere}
 .uapp #c-sources li button{min-height:44px;min-width:44px;border:0;background:transparent}
+/* S47.3 (#169). */
+.uapp .uspeak{align-items:center;flex-wrap:nowrap}
+.uapp .uspeak button{min-height:44px;min-width:44px}
+.uapp .uwave{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:2px;overflow:hidden}
+.uapp .uwave i{width:3px;background:currentColor;border-radius:2px;flex:none}

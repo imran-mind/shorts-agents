@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S47.3 Speak your idea (#169)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S47.4 One post: type and platforms (#170)
 Status: todo (built) · Acceptance criteria: the issue
