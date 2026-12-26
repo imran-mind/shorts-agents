@@ -6,7 +6,7 @@
 Source: GitHub epic imran-mind/shorts-agents#161.
 
 ### S46.1 Sign in screen with a playing sample (#162)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; waits for the real video, price and texts) · Acceptance criteria: the issue
 
 ### S46.2 Continue with Google (#163)
 Status: todo · Acceptance criteria: the issue

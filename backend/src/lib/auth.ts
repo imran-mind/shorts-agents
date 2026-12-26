@@ -99,6 +99,8 @@ export interface Auth {
   request(email: unknown, ip: string): Promise<void>;
   /** Checks the code; on success returns the new session's token (for the cookie) and the email. */
   verify(email: unknown, code: unknown, userAgent: string): Promise<{ token: string; email: string; maxAgeSeconds: number }>;
+  /** E46: a session for an email someone else verified (Google). The same caps and allow list as a code. */
+  signInVerified(email: string, userAgent: string): Promise<{ token: string; email: string; maxAgeSeconds: number; isNew: boolean }>;
   /** The signed-in email for a session token, or null. */
   session(token: string | undefined): Promise<string | null>;
   logout(token: string | undefined): Promise<void>;
@@ -122,7 +124,25 @@ export function createAuth(deps: AuthDeps): Auth {
     if (perIp.size > 10_000) perIp.clear(); // a memory guard; the per-email limits still hold
   }
 
+  async function startSession(email: string, at: Date, userAgent: string) {
+    const isNew = await deps.store.login(email, at);
+    if (isNew) await deps.store.bump(`newUsers:${day(at)}`, Number.MAX_SAFE_INTEGER);
+    const token = randomBytes(32).toString("base64url");
+    const maxAgeSeconds = SESSION_DAYS * 86_400;
+    await deps.store.putSession({ tokenHash: sha256(token), email, createdAt: at, expiresAt: new Date(at.getTime() + maxAgeSeconds * 1000), userAgent: userAgent.slice(0, 200) });
+    return { token, email, maxAgeSeconds, isNew };
+  }
+
   return {
+    async signInVerified(raw, userAgent) {
+      const email = normalEmail(raw);
+      const at = now();
+      if (!isEmail(email) || (allowed.length && !allowed.includes(email))) throw new AuthError(401, "This email can't sign in here");
+      if (!(await deps.store.isUser(email)) && (await deps.store.count(`newUsers:${day(at)}`)) >= newUsersPerDay)
+        throw new AuthError(429, "Sign-ups are full for today: try again tomorrow");
+      return startSession(email, at, userAgent);
+    },
+
     async request(raw, ip) {
       const email = normalEmail(raw);
       if (!isEmail(email)) throw new AuthError(400, "Type a valid email address");
@@ -176,11 +196,8 @@ export function createAuth(deps: AuthDeps): Auth {
         throw burned ? new AuthError(401, "Too many wrong tries: ask for a new code") : new AuthError(401, `That code is wrong: ${MAX_ATTEMPTS - attempts} tries left`);
       }
       await deps.store.putCode({ ...doc, codeHash: "" }); // works once
-      if (await deps.store.login(email, at)) await deps.store.bump(`newUsers:${day(at)}`, Number.MAX_SAFE_INTEGER);
-      const token = randomBytes(32).toString("base64url");
-      const maxAgeSeconds = SESSION_DAYS * 86_400;
-      await deps.store.putSession({ tokenHash: sha256(token), email, createdAt: at, expiresAt: new Date(at.getTime() + maxAgeSeconds * 1000), userAgent: userAgent.slice(0, 200) });
-      return { token, email, maxAgeSeconds };
+      const { isNew: _, ...session } = await startSession(email, at, userAgent);
+      return session;
     },
 
     async session(token) {

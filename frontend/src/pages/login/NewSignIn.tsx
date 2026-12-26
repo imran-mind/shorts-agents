@@ -58,6 +58,11 @@ export function NewSignIn({ price, google, mode, onSignedIn }: { price: string |
               Continue with Google
             </a>
           )}
+          {new URLSearchParams(location.search).get("google") === "failed" && (
+            <p className="small err" id="si-failed" role="alert">
+              Google sign-in did not work. Try again, or use an email code.
+            </p>
+          )}
           <details className="si-email" open={!google}>
             <summary>Use an email code instead</summary>
             <LoginForm heading="h2" mode={mode} onSignedIn={onSignedIn} />
