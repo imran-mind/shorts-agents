@@ -45,3 +45,8 @@
 .uapp .udd textarea{font:inherit;padding:10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);resize:vertical}
 .uapp h2{font-size:18px;margin:18px 0 0}
 .uapp #c-starter .upill{text-align:left;padding:8px 14px}
+/* S47.1 (#167). */
+.uapp h3{font-size:16px;margin:18px 0 0}
+.uapp p.upill{margin-top:12px}
+.uapp p.upill button{min-height:44px;border:0;background:transparent;padding:0 4px}
+.uapp button.ulink{border:0;background:transparent;padding:0;text-decoration:underline;font-weight:600}

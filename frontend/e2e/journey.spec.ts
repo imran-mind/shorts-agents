@@ -134,11 +134,28 @@ test("step 8 (S46.3, S46.4): two questions, then ideas about the topic for a fir
   await page.goto("/dashboard/welcome");
   await page.locator("#w-topic").fill("home cooking");
   await page.locator("#w-make").click();
-  await expect(page.locator("#c-starter h2")).toHaveText("Three ideas about home cooking");
+  await expect(page.locator("#c-starter h3")).toHaveText("Three ideas about home cooking");
   await page.locator("#c-starter button").first().click();
   await expect(page.locator("#c-idea")).toHaveValue("3 mistakes beginners make with home cooking");
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard\/create$/);
+});
+
+test("step 9 (S47.1): three choices; a calendar day shows and can be removed; a double click makes one set", async ({ page }) => {
+  await page.goto("/dashboard/create?day=2026-12-25&time=19:00");
+  await expect(page.locator("#c-day")).toContainText("For Fri 25 Dec, 7:00 PM");
+  await expect(page.locator("#choice-week")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#c-next")).toBeDisabled();
+  const count = () => page.evaluate(async () => (await (await fetch("/api/app/sets")).json()).items.length);
+  const before = await count();
+  await page.locator("#c-idea").fill("Holiday practice plan");
+  await page.locator("#choice-video").click();
+  await page.locator("#c-next").dblclick();
+  await expect(page).toHaveURL(/step=story/);
+  expect(await count()).toBe(before + 1);
+  await page.locator(".usteps li[data-step=share] button").click();
+  await page.getByRole("button", { name: "Do not use this day" }).click();
+  await expect(page.locator("#c-day")).toHaveCount(0);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {

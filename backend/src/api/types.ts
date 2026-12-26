@@ -1210,6 +1210,9 @@ export interface IdeaSet {
   points: string[];
   stage: IdeaStage;
   language: string;
+  /** E47: the day (and time) picked in the calendar, kept for the Time step. */
+  day: string | null;
+  time: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
