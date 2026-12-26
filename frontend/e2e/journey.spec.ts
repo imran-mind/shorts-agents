@@ -170,7 +170,8 @@ test("step 10 (S47.4): one post picks a type and platforms; none ticked stops Co
   await expect(page.locator("#tick-x")).toBeChecked();
   await page.locator("#tick-instagram").uncheck();
   await page.locator("#c-next").click();
-  await expect(page.locator("#c-standin")).toContainText("(PDF to LinkedIn, X)");
+  await expect(page.locator("#c-drafts .udraft[data-kind=pdf]")).toContainText("LinkedIn");
+  await expect(page.locator("#c-drafts .udraft")).not.toContainText("Instagram");
 });
 
 test("step 11 (S47.2): a link alone is a source; a dead link says so; remove works", async ({ page }) => {
@@ -273,6 +274,13 @@ test("step 16 (S48.1, S48.2): the plan lists what to make; the button counts the
   await page.locator("#k-pdf").check();
   await page.locator("#c-make").click();
   await expect(page).toHaveURL(/step=check/);
+  const pdf = page.locator("#c-drafts .udraft[data-kind=pdf]");
+  await expect(pdf.getByRole("radio")).toHaveCount(3);
+  await expect(pdf.getByRole("radio").first()).toBeChecked();
+  await pdf.getByRole("radio").nth(1).click();
+  await expect(pdf.getByRole("radio").nth(1)).toBeChecked();
+  await page.reload();
+  await expect(pdf.getByRole("radio").nth(1)).toBeChecked();
 });
 
 test("step 17 (S48.3): points can be edited; sources open in a new tab", async ({ page }) => {

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monthOf, usage, type Limits } from "../lib/usage.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
+import { draftsWork } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
 import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
@@ -68,7 +69,7 @@ const zoneOf = (c: PostsCtx, url: URL): string => {
   }
 };
 
-const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story"]).optional() });
+const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story", "drafts"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
@@ -138,9 +139,14 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   if (action === "/job" && kind === "sets") {
     const { id, retry, job } = jobSchema.parse(body);
     const set = await live<IdeaSet>(c, kind, id);
-    if (job === "story" && !set.points.length) throw new PostRefused("Plan the idea first", 409);
+    if (job && job !== "plan" && !set.points.length) throw new PostRefused("Plan the idea first", 409);
     const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
-    const work = job === "story" ? storyWork(c.ask, language) : planWork(c.ask, c.brand, c.getPage);
+    const work =
+      job === "story"
+        ? storyWork(c.ask, language)
+        : job === "drafts"
+          ? draftsWork({ ai: c.ask, store: c.store, userId: c.userId, limits: c.limits, month: monthOf(c.now(), zoneOf(c, url)), now: c.now, language: { code: c.brand.postLanguage, name: language }, tone: c.brand.tone })
+          : planWork(c.ask, c.brand, c.getPage);
     return view(await c.jobs.start(c.store, c.userId, set, work, !!retry, job ?? "plan"));
   }
   if (action === "") {

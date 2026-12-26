@@ -272,6 +272,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   // A fake AI: each call's label says which answer it gets (E36's LinkedIn calls).
   const answers: Record<string, unknown> = { "reading your LinkedIn profile": LI_CAPTURE, "drafting your LinkedIn post": LI_DRAFT, "refining your LinkedIn post": { ...LI_DRAFT, text: "Shorter: one VM runs our whole video pipeline. Costs fell by half. Would you do it?" } };
   // E44: a post about "the AI is down" fails to draft (Failed + Retry); LinkedIn writing costs a little, with its model.
+  let drafts = 0;
   const ask = (async (p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => {
     const li = /LinkedIn post/.test(o?.label ?? "");
     if (li && /the AI is down/i.test(p)) throw new Error("The AI is overloaded right now");
@@ -283,6 +284,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     }
     if (o?.label === "writing your story") return { data: schema.parse({ lines: Array.from({ length: 12 }, (_, i) => ({ text: `Story line ${i + 1}`, picture: "a desk" })) }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "checking the facts") return { data: schema.parse({ flags: [], cautions: [], sources: [] }), usage: { usd: 0, ms: 1 } };
+    if (o?.label === "writing your drafts") {
+      const n = ++drafts;
+      return { data: schema.parse({ titles: [`Start slow ${n}`, `Count aloud ${n}`, `Why speed waits ${n}`], text: { youtube: `About ${n}`, linkedin: `Slow practice works ${n}`, instagram: `Slow ${n} #music`, x: `Slow ${n}.` } }), usage: { usd: 0, ms: 1 } };
+    }
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", OPENAI_API_KEY: "sk-FAKE-fixture-openai-key-0123456789", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };

@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button.tsx";
 const WORK = {
   plan: { field: "job", heading: "Reading your idea", lines: ["Finding sources", "Picking the main points", "Planning your posts"] },
   story: { field: "storyJob", heading: "Writing your story", lines: ["Writing 12 scenes", "Checking the facts", "Planning the pictures"] },
+  drafts: { field: "draftsJob", heading: "Writing your drafts", lines: ["Writing your drafts", "Preparing each platform", "Saving them"] },
 } as const;
 const EVERY = 800;
 
