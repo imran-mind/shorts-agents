@@ -671,6 +671,11 @@ export function createDashboard(deps: ServerDeps): Server {
   const line: Waiting[] = [];
   const videosMaking = () => Math.max([...jobs.values()].filter((j) => HEAVY.has(j.cmd)).length, busyJobs(deps.root));
 
+  const appZone = (c: Ctx) => {
+    const zone = appSettings(c.store.cfg(), "en").timeZone;
+    return zone === "auto" ? "UTC" : zone;
+  };
+
   function start(c: Ctx, cmd: string, args: string[] = [cmd], topic?: string): Started {
     const mine = jobs.get(c.userId);
     if (mine) return { ok: false, running: mine.cmd, error: `"${mine.cmd}" is still running` };
@@ -1366,8 +1371,41 @@ export function createDashboard(deps: ServerDeps): Server {
             const media = state.mp4 ? { media: [state.mp4] } : {};
             await store.put<AppPost>(c.userId, "posts", { ...video, ...media, detail, updatedAt: now().toISOString(), version: video.version + 1 }, video.version);
           }
+          // #191: a stopped video gives the month's use back.
+          if (state.state === "stopped") await release(store, c.userId, monthOf(now(), appZone(c)), now(), { videos: [set.id] });
           json(res, 200, { ...state, ...(left ? { minutes: left.minutes } : {}) });
         })().catch(fail500(res));
+      }
+      // E50 S50.5 (#191): a stopped video goes on from the part that failed, or goes back to the story.
+      if (req.method === "POST" && (url.pathname === "/api/app/sets/video/again" || url.pathname === "/api/app/sets/video/change")) {
+        return void readBody(req)
+          .then(async (body) => {
+            const store = deps.posts ?? filePosts(c.store.dataDir);
+            const set = await store.get<IdeaSet>(c.userId, "sets", String(body.id ?? ""));
+            if (!set || set.deletedAt || !set.videoAsked) return json(res, 404, { error: "not found" });
+            const video = (await store.list<AppPost>(c.userId, "posts")).find((p) => p.setId === set.id && p.kind === "video" && !p.deletedAt);
+            if (video?.detail !== "stopped") return json(res, 409, { error: "The video is not stopped" });
+            const at = now().toISOString();
+            const putVideo = (more: object) => store.put<AppPost>(c.userId, "posts", { ...video, ...more, updatedAt: at, version: video.version + 1 }, video.version);
+            if (url.pathname.endsWith("/change")) {
+              const { videoAsked: _gone, ...rest } = set;
+              if (!(await store.put<IdeaSet>(c.userId, "sets", { ...rest, updatedAt: at, version: set.version + 1 }, set.version))) return json(res, 409, { error: "Try again" });
+              await putVideo({ deletedAt: at });
+              return json(res, 200, { message: "Change the story, then say yes again" });
+            }
+            const run = runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
+            if (!run) return json(res, 409, { error: "This video cannot go on. Change the story and say yes again." });
+            const month = monthOf(now(), appZone(c));
+            await claim(store, c.userId, limitsFrom(c.env), month, now(), { videos: [set.id] });
+            const r = start(c, "run", ["run", "--run", run.date], video.title);
+            if (!r.ok) {
+              await release(store, c.userId, month, now(), { videos: [set.id] });
+              return json(res, 409, { error: "Another video is being made: wait for it to finish" });
+            }
+            await putVideo({ detail: "making" });
+            return json(res, 200, { message: "Your video is being made" });
+          })
+          .catch((e: unknown) => (e instanceof PostRefused ? json(res, e.status, { error: e.message }) : fail500(res)(e)));
       }
       // E48 (#179): the user said yes to the story: one video from exactly those lines, never a second one.
       if (req.method === "POST" && url.pathname === "/api/app/sets/video") {

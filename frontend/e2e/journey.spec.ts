@@ -337,6 +337,13 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   const card = page.locator("#c-drafts .umaking");
   await expect(card).toContainText("Your video is being made");
   await expect(card).toContainText("About 4 minutes left.");
+  // S50.5: a stopped video says so, with both ways on.
+  state = { state: "stopped", progress: 0, stage: null };
+  await expect(page.locator("#c-drafts [role=alert]")).toContainText("did not use up a video", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change the story" })).toBeVisible();
+  state = { state: "making", progress: 40, stage: null };
+  await page.goto(`/dashboard/create${new URL(page.url()).search}`);
   state = { state: "ready", progress: 100, stage: null, mp4: "video/out/x.mp4" };
   await expect(page.locator("#c-drafts video")).toHaveAttribute("src", /\/media\?p=/, { timeout: 15_000 });
 });

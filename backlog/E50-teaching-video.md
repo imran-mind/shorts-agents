@@ -18,7 +18,7 @@ Status: todo (four styles can be picked; 19-language fonts and line breaks wait:
 Status: todo (length, aspect ratio and editing style built; template choice not yet) · Acceptance criteria: the issue
 
 ### S50.5 The video stopped: say why and try again (#191)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; the message has no scene number) · Acceptance criteria: the issue
 
 ### S50.6 YouTube details (#192)
 Status: todo · Acceptance criteria: the issue
