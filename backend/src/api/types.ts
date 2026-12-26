@@ -1263,6 +1263,9 @@ export interface AppPost {
   deliveries: Delivery[];
   history: PostSnapshot[];
   chat: { role: "user" | "ai"; text: string; at: string }[];
+  /** E49 (#183): which card design, and the user's own photo behind it. */
+  look?: number;
+  photo?: string | null;
   /** E49: what the AI calls for this draft cost. */
   costUsd?: number;
   /** The pipeline run that makes this post's video. */

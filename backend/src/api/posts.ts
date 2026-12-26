@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monthOf, usage, type Limits } from "../lib/usage.ts";
+import { card, cardsOf, PHOTO_MAX_BYTES, photoType, savePhoto, type DrawCard } from "../lib/cards.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
 import { draftsWork } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
@@ -17,6 +18,10 @@ import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateS
 import type { AppPost, AppSettings, IdeaSet, PostSource } from "./types.ts";
 
 export interface PostsCtx {
+  /** E49 (#183): where this user's pictures are, and what draws them. */
+  cardDir: string;
+  drawCard: DrawCard;
+  brandName: string;
   /** E48: My brand, for the plan. */
   brand: AppSettings;
   jobs: Jobs;
@@ -88,6 +93,34 @@ async function speech(c: PostsCtx, req: IncomingMessage): Promise<{ text: string
   });
   if (!text.trim()) throw new PostRefused("We heard no words. Try again closer to the microphone.", 422);
   return { text: text.trim() };
+}
+
+/** GET /api/app/card?post=…&page=0 (the JPEG) and POST /api/app/card/photo?post=…&version=… (the user's photo). */
+async function picture(c: PostsCtx, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  if (url.pathname === "/api/app/card/photo") {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size <= PHOTO_MAX_BYTES) chunks.push(chunk);
+    }
+    const file = Buffer.concat(chunks);
+    const type = photoType(file);
+    if (size > PHOTO_MAX_BYTES) throw new PostRefused("The photo is too big: the limit is 8 MB");
+    if (!type) throw new PostRefused("Use a JPEG or PNG photo");
+    const post = await live<AppPost>(c, "posts", url.searchParams.get("post") ?? "");
+    const next = { ...post, photo: savePhoto(c.cardDir, file, type), updatedAt: c.now().toISOString() };
+    return c.json(res, 200, view(await save<AppPost>(c, "posts", next, Number(url.searchParams.get("version")))));
+  }
+  const post = await live<AppPost>(c, "posts", url.searchParams.get("post") ?? "");
+  const props = cardsOf(post, c.brandName)[Number(url.searchParams.get("page") ?? 0)];
+  if (!props) throw MISSING();
+  const jpeg = await card(c.cardDir, props, post.photo ?? undefined, c.drawCard).catch((e: unknown) => {
+    console.error("card failed:", e instanceof Error ? e.message : e);
+    throw new PostRefused("We could not make the picture. Your words are kept. Try again.", 502);
+  });
+  res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  res.end(jpeg);
 }
 
 /** POST /api/app/source (a link) and /api/app/source/file (the raw file as the body): the source, read into text. */
@@ -193,6 +226,24 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
   const isSpeech = req.method === "POST" && url.pathname === "/api/app/speech";
   if (url.pathname === "/api/app/usage" && req.method === "GET") {
     c.json(res, 200, await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url))));
+    return true;
+  }
+  if ((req.method === "GET" && url.pathname === "/api/app/card") || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
+    try {
+      await picture(c, req, res, url);
+    } catch (e) {
+      if (!(e instanceof PostRefused)) throw e;
+      c.json(res, e.status, { error: e.message });
+    }
+    return true;
+  }
+  if ((req.method === "GET" && url.pathname === "/api/app/card") || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
+    try {
+      await picture(c, req, res, url);
+    } catch (e) {
+      if (!(e instanceof PostRefused)) throw e;
+      c.json(res, e.status, { error: e.message });
+    }
     return true;
   }
   if (!m && !isSource && !isSpeech) return false;

@@ -309,6 +309,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   }) as unknown as typeof fetch;
   setFeatures(fixtureFeatures("open", []));
   const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers,
+    drawCard: async (_props, out) => writeFileSync(out, Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64")),
     // E47 (#168): source links never leave the machine: one good article, everything else is a dead link.
     getPage: async (url) => (url.hostname === "example.com" ? { status: 200, type: "text/html", body: `<title>Practice tips</title><article><p>${"Practise slowly every day. ".repeat(8)}</p></article>` } : { status: 404, type: "text/html", body: "" }), now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;

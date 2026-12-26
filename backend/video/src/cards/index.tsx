@@ -1,0 +1,63 @@
+// E49 S49.3 (#183): one picture for a post: the words on a card (or on the user's photo). Its own entry, apart from the
+// video episodes. Chrome shapes every script and lays Arabic right to left (dir="auto").
+import { useEffect, useRef, useState } from "react";
+import { continueRender, delayRender, registerRoot, Still } from "remotion";
+
+export type CardProps = {
+  title: string;
+  body?: string;
+  name?: string;
+  /** "2 / 5" on a page of a set. */
+  page?: string;
+  variant?: number;
+  /** The user's own photo, as a data: URL. */
+  photo?: string;
+};
+
+export const CARD = { width: 1080, height: 1350 };
+const LOOKS = [
+  { back: "#b8f5d0", ink: "#0b0b0b" },
+  { back: "#0b0b0b", ink: "#ffffff" },
+  { back: "#fff6d6", ink: "#1a1a1a" },
+];
+const FONTS = "'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif";
+
+function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
+  const look = photo ? { back: "#000000", ink: "#ffffff" } : LOOKS[variant % LOOKS.length]!;
+  const box = useRef<HTMLDivElement>(null);
+  // Shrink the words until they fit, whatever the language (once the box has its size and the fonts are in).
+  const [handle] = useState(() => delayRender("fit"));
+  useEffect(() => {
+    const fit = () => {
+      const el = box.current!;
+      if (!el.clientHeight) return void setTimeout(fit, 20);
+      let size = 96;
+      el.style.fontSize = `${size}px`;
+      while (size > 28 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) el.style.fontSize = `${(size -= 4)}px`;
+      continueRender(handle);
+    };
+    void document.fonts.ready.then(fit);
+  }, [title, body, handle]);
+  return (
+    <div style={{ width: CARD.width, height: CARD.height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
+      {photo && <img src={photo} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} />}
+      {photo && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
+      <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", overflowWrap: "break-word" }}>
+        <div dir="auto" style={{ fontWeight: 800, lineHeight: 1.2 }}>
+          {title}
+        </div>
+        {body && (
+          <div dir="auto" style={{ fontSize: "0.6em", lineHeight: 1.45, marginTop: "0.8em", whiteSpace: "pre-wrap" }}>
+            {body}
+          </div>
+        )}
+      </div>
+      <div style={{ position: "absolute", left: 90, right: 90, bottom: 70, display: "flex", justifyContent: "space-between", fontSize: 34, fontWeight: 600 }}>
+        <span dir="auto">{name}</span>
+        <span>{page}</span>
+      </div>
+    </div>
+  );
+}
+
+registerRoot(() => <Still id="Card" component={Card} width={CARD.width} height={CARD.height} defaultProps={{ title: "Title" } as CardProps} />);
