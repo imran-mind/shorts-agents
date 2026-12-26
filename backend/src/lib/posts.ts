@@ -30,8 +30,8 @@ const setFields = {
   platforms,
 };
 export const setCreateSchema = z.strictObject({ ...setFields, sources: setFields.sources.default([]), kinds: setFields.kinds.default([]), points: setFields.points.default([]), stage: setFields.stage.default("plan"), language: setFields.language.default("en"), idea: setFields.idea.default(""), day: setFields.day.default(null), time: setFields.time.default(null), platforms: setFields.platforms.default([]) }).refine((s) => s.idea || s.sources.length, "Type your idea, or add a source");
-const story = z.strictObject({ lines: z.array(z.strictObject({ text: z.string().trim().min(1).max(220), picture: z.string().max(300) })).min(1).max(20), cautions: z.array(z.string()).max(5), sources: z.array(z.string()).max(20) });
-export const setUpdateSchema = z.strictObject({ ...setFields, story }).partial().extend({ id: z.string(), version: z.number().int() });
+const story = z.strictObject({ lines: z.array(z.strictObject({ text: z.string().trim().min(1).max(220), picture: z.string().max(300) })).min(1).max(24), cautions: z.array(z.string()).max(5), sources: z.array(z.string()).max(20) });
+export const setUpdateSchema = z.strictObject({ ...setFields, story, videoLength: z.union([z.literal(30), z.literal(45), z.literal(60), z.literal(90), z.literal(120)]) }).partial().extend({ id: z.string(), version: z.number().int() });
 
 const postFields = {
   kind: z.enum(KINDS),

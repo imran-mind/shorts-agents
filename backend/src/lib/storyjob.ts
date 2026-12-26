@@ -7,17 +7,20 @@ import type { JobWork } from "./appjobs.ts";
 import { sourcesBlock } from "./sources.ts";
 
 export const SCENES = 12;
+/** E50 (#190): one scene is about 5 seconds; 60 seconds is the default. */
+export const VIDEO_LENGTHS = [30, 45, 60, 90, 120] as const;
+export const scenesFor = (seconds: number = 60) => Math.round(seconds / 5);
 const MAX_REWRITES = 2;
 
-const storySchema = z.strictObject({ lines: z.array(z.strictObject({ text: z.string().min(1).max(220), picture: z.string().min(1).max(300) })).length(SCENES) });
+const storySchema = (scenes: number) => z.strictObject({ lines: z.array(z.strictObject({ text: z.string().min(1).max(220), picture: z.string().min(1).max(300) })).length(scenes) });
 const checkSchema = z.strictObject({
-  flags: z.array(z.strictObject({ line: z.number().int().min(1).max(SCENES), major: z.boolean(), problem: z.string().max(300), fix: z.string().min(1).max(220) })).max(24),
+  flags: z.array(z.strictObject({ line: z.number().int().min(1).max(24), major: z.boolean(), problem: z.string().max(300), fix: z.string().min(1).max(220) })).max(24),
   cautions: z.array(z.string().max(200)).max(5),
   sources: z.array(z.string().max(500)).max(20),
 });
 
 export function storyPrompt(set: IdeaSet, language: string): string {
-  return `Write the story of a short teaching video, about 60 seconds, in ${language}: exactly ${SCENES} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
+  return `Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
 <idea>\n${set.idea}\n</idea>
 <points>\n${set.points.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n</points>
 ${sourcesBlock(set.sources)}`;
@@ -33,8 +36,8 @@ export const storyWork =
   (ai: typeof ask, language: string): JobWork =>
   async (set, step) => {
     await step(1);
-    const { data } = await ai(storyPrompt(set, language), storySchema, { label: "writing your story" });
-    const lines = data.lines;
+    const { data } = await ai(storyPrompt(set, language), storySchema(scenesFor(set.videoLength)), { label: "writing your story" });
+    const lines = data.lines as { text: string; picture: string }[];
     await step(2);
     for (let round = 0; ; round++) {
       const check = (await ai(checkPrompt(set, lines), checkSchema, { label: "checking the facts", tools: ["WebSearch", "WebFetch"] })).data;

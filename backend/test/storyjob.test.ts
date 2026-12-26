@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { IdeaSet } from "../src/api/types.ts";
-import { SCENES, storyWork } from "../src/lib/storyjob.ts";
+import { scenesFor, SCENES, storyWork } from "../src/lib/storyjob.ts";
 
 const set = { idea: "scales", points: [], sources: [] } as unknown as IdeaSet;
 const lines = () => Array.from({ length: SCENES }, (_, i) => ({ text: `line ${i + 1}`, picture: "p" }));
@@ -21,4 +21,8 @@ test("story: a flagged line is replaced, then checked again", async () => {
 
 test("story: still wrong after two rewrites fails", async () => {
   await assert.rejects(storyWork(fake(9), "English")(set, async () => {}));
+});
+
+test("story: the length sets the number of scenes", () => {
+  assert.deepEqual([30, 60, 120].map(scenesFor), [6, 12, 24]);
 });

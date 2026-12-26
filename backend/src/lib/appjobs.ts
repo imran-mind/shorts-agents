@@ -15,7 +15,7 @@ const FIELD = { plan: "job", story: "storyJob", drafts: "draftsJob" } as const;
 /** What the job was made from: a change means it has to run again. */
 export const jobKey = (s: IdeaSet, kind: JobKind = "plan"): string =>
   createHash("sha256")
-    .update(JSON.stringify(kind === "plan" ? [s.idea, s.mode, s.sources] : kind === "story" ? [s.idea, s.sources, s.points, s.language] : [s.idea, s.sources, s.points, s.kinds, s.platforms, s.videoAsked ?? ""]))
+    .update(JSON.stringify(kind === "plan" ? [s.idea, s.mode, s.sources] : kind === "story" ? [s.idea, s.sources, s.points, s.language, ...(s.videoLength ? [s.videoLength] : [])] : [s.idea, s.sources, s.points, s.kinds, s.platforms, s.videoAsked ?? ""]))
     .digest("hex")
     .slice(0, 16);
 

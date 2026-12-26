@@ -95,3 +95,6 @@
 /* S50.2 (#188). */
 .uapp .uthemes{border:0;padding:0;margin:12px 0}
 .uapp .uthemes label{display:flex;gap:8px;align-items:center;min-height:44px}
+/* S50.4 (#190). */
+.uapp .uchoice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px}
+.uapp .uchoice select{font:inherit;font-size:16px;min-height:44px}
