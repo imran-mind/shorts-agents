@@ -1204,7 +1204,7 @@ export type DraftDetail = "check" | "approved" | "story" | "making" | "stopped";
 export interface IdeaSet {
   id: string;
   idea: string;
-  sources: string[];
+  sources: PostSource[];
   mode: IdeaMode;
   kinds: PostKind[];
   points: string[];
@@ -1300,4 +1300,12 @@ export interface PlatformRules {
   checked: string;
   kinds: Record<PostKind, KindRule>;
   xLimit: number;
+}
+
+/** E47 (#168): one thing to make posts from. Only its text and link are kept. */
+export interface PostSource {
+  kind: "youtube" | "article" | "file" | "photo";
+  name: string;
+  url?: string;
+  text: string;
 }

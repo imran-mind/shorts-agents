@@ -86,6 +86,7 @@ import { readWav } from "../lib/wav.ts";
 import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
 import { postsRoutes } from "./posts.ts";
+import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
@@ -192,6 +193,8 @@ export interface ServerDeps {
   root: string;
   env: NodeJS.ProcessEnv;
   now?: () => Date;
+  /** E47: fetches a source link's page (replaced in tests). */
+  getPage?: GetPage;
   /** Claude, for Rewrite (replaced in tests). */
   ask?: typeof realAsk;
   /** Starts `npx tsx src/cli.ts <args>` in the background with this environment (replaced in tests). */
@@ -1335,7 +1338,8 @@ export function createDashboard(deps: ServerDeps): Server {
           .catch(fail500(res));
       }
       if (url.pathname.startsWith("/api/app/")) {
-        const pc = { userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody };
+        const appAsk: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
+        const pc = { userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

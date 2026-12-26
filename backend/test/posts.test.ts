@@ -48,7 +48,7 @@ async function app(t: TestContext) {
 test("API: create, approve, schedule, change, delete and undo; wrong jumps and stale saves refused", async (t) => {
   const a = await app(t);
   const set = (await a.post("/sets", { idea: "Teach loops", mode: "one" })).body;
-  assert.equal((await a.post("/sets", { idea: "x", mode: "one", sources: ["1", "2", "3", "4"] })).status, 400);
+  assert.equal((await a.post("/sets", { idea: "x", mode: "one", sources: Array(4).fill({ kind: "file", name: "n", text: "t" }) })).status, 400);
   const made = (await a.post("/posts", { setId: set.id, kind: "text", platforms: ["linkedin"], text: { linkedin: "Hello" } })).body;
   assert.deepEqual([made.status, made.detail, made.version], ["draft", "check", 1]);
   assert.equal((await a.post("/posts/update", { id: made.id, version: 1, status: "posted" })).status, 400);
