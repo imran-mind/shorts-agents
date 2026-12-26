@@ -15,7 +15,7 @@ Status: todo · Acceptance criteria: the issue
 Status: todo · Acceptance criteria: the issue
 
 ### S47.4 One post: type and platforms (#170)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S47.5 The monthly use line and limits (#171)
 Status: todo · Acceptance criteria: the issue

@@ -158,6 +158,21 @@ test("step 9 (S47.1): three choices; a calendar day shows and can be removed; a 
   await expect(page.locator("#c-day")).toHaveCount(0);
 });
 
+test("step 10 (S47.4): one post picks a type and platforms; none ticked stops Continue", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("One tip");
+  await page.locator("#choice-one").click();
+  for (const p of ["linkedin", "instagram", "x"]) await page.locator(`#tick-${p}`).uncheck();
+  await expect(page.locator("#c-one [role=alert]")).toHaveText("Pick at least one.");
+  await expect(page.locator("#c-next")).toBeDisabled();
+  await expect(page.locator("#tick-youtube")).toHaveCount(0);
+  await page.locator("#choice-pdf").click();
+  await expect(page.locator("#tick-x")).toBeChecked();
+  await page.locator("#tick-instagram").uncheck();
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-standin")).toContainText("(PDF to LinkedIn, X)");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -1,14 +1,15 @@
 // E45 S45.4 (#158): Create's step bar and saving: every change goes to the idea set, one set per flow. Each step's
 // screen is a stand-in until its own story.
 import { useEffect, useRef, useState } from "react";
-import type { AppSettingsView, IdeaMode, IdeaSet } from "@contract";
+import type { AppSettingsView, IdeaMode, IdeaSet, PostKind, PostPlatform } from "@contract";
 import { firstIdeas } from "../../lib/firstIdeas.ts";
 import { ApiFailure, get, post } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { canPress, STEPS, stepFrom, stepsFor, type StepId } from "../../lib/steps.ts";
 import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
-import { ChoiceCard } from "../../ui/parts.tsx";
+import { PLATFORMS } from "../../lib/status.ts";
+import { ChoiceCard, ChoicePill, PlatformTick } from "../../ui/parts.tsx";
 import { dayText, dayTimeText } from "../../lib/when.ts";
 import type { PageProps } from "../index.ts";
 
@@ -18,6 +19,9 @@ const MODES: { value: IdeaMode; label: string; note: string }[] = [
   { value: "one", label: "One post", note: "You pick the type and platform" },
 ];
 const SAVE_AFTER = 600;
+/** S47.4: a single post's types and where they go (only videos go to YouTube). All ticked to start. */
+const TYPES = [["text", "Text"], ["image", "Photo"], ["carousel", "Carousel"], ["pdf", "PDF"]] as const;
+const ONE_PLATFORMS: PostPlatform[] = ["linkedin", "instagram", "x"];
 
 export function CreateFlow({ params }: PageProps) {
   const id = params.get("set");
@@ -40,14 +44,19 @@ export function CreateFlow({ params }: PageProps) {
   // The newest words and the server's copy, outside render: saves run one at a time.
   // The day picked in the calendar (?day=…&time=…), or the set's own.
   const [when, setWhen] = useState<{ day: string | null; time: string | null }>(() => ({ day: params.get("day"), time: params.get("time") }));
-  const draft = useRef({ idea: "", mode: "week" as IdeaMode, ...when });
+  const [type, setType] = useState<PostKind>("text");
+  const [where, setWhere] = useState<PostPlatform[]>(ONE_PLATFORMS);
+  const draft = useRef({ idea: "", mode: "week" as IdeaMode, type: "text" as PostKind, where: ONE_PLATFORMS, ...when });
   const server = useRef<IdeaSet | null>(null);
   const queue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const take = (s: IdeaSet) => {
     server.current = s;
-    draft.current = { idea: s.idea, mode: s.mode, day: s.day ?? null, time: s.time ?? null };
+    const one = { type: (s.mode === "one" && s.kinds[0]) || "text", where: s.mode === "one" ? (s.platforms ?? []) : ONE_PLATFORMS } as const;
+    setType(one.type);
+    setWhere(one.where);
+    draft.current = { idea: s.idea, mode: s.mode, ...one, day: s.day ?? null, time: s.time ?? null };
     setWhen({ day: s.day ?? null, time: s.time ?? null });
     setSet(s);
     setIdea(s.idea);
@@ -66,7 +75,9 @@ export function CreateFlow({ params }: PageProps) {
     // Back or Forward to the bare address: a clean screen.
     if (!id && server.current) {
       server.current = null;
-      draft.current = { idea: "", mode: "week", day: null, time: null };
+      draft.current = { idea: "", mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
+      setType("text");
+      setWhere(ONE_PLATFORMS);
       setWhen({ day: null, time: null });
       setSet(null);
       setIdea("");
@@ -78,12 +89,13 @@ export function CreateFlow({ params }: PageProps) {
   const save = () => {
     clearTimeout(timer.current);
     queue.current = queue.current.then(async () => {
-      const { idea: words, mode: m, day, time } = draft.current;
+      const { idea: words, mode: m, day, time, type: t, where: w } = draft.current;
+      const one = m === "one" ? { kinds: [t], platforms: w } : {};
       const had = server.current;
-      if ((!words.trim() && !had?.sources.length) || (had && had.idea === words.trim() && had.mode === m && (had.day ?? null) === day)) return;
+      if ((!words.trim() && !had?.sources.length) || (had && had.idea === words.trim() && had.mode === m && (had.day ?? null) === day && (m !== "one" || (had.kinds[0] === t && String(had.platforms) === String(w))))) return;
       setSaved("saving");
       try {
-        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, mode: m, day, time }) : await post<IdeaSet>("/api/app/sets", { idea: words, mode: m, day, time });
+        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, mode: m, day, time, ...one }) : await post<IdeaSet>("/api/app/sets", { idea: words, mode: m, day, time, ...one });
         server.current = s;
         setSet(s);
         setSaved("saved");
@@ -94,8 +106,12 @@ export function CreateFlow({ params }: PageProps) {
     });
     return queue.current;
   };
-  const edit = (change: { idea?: string; mode?: IdeaMode }) => {
+  const edit = (change: { idea?: string; mode?: IdeaMode; type?: PostKind; where?: PostPlatform[] }) => {
+    // A new type starts again with every platform ticked.
+    if (change.type) change = { ...change, where: ONE_PLATFORMS };
     Object.assign(draft.current, change);
+    if (change.type) setType(change.type);
+    if (change.where) setWhere(change.where);
     if (change.idea !== undefined) setIdea(change.idea);
     if (change.mode !== undefined) setMode(change.mode);
     clearTimeout(timer.current);
@@ -122,7 +138,8 @@ export function CreateFlow({ params }: PageProps) {
     setWhen({ day: null, time: null });
     void save();
   };
-  const ready = !!idea.trim() || !!set?.sources.length;
+  const nowhere = mode === "one" && !where.length;
+  const ready = (!!idea.trim() || !!set?.sources.length) && !nowhere;
 
   return (
     <section className="page band" data-page="create" id="u-create">
@@ -175,9 +192,33 @@ export function CreateFlow({ params }: PageProps) {
               </ChoiceCard>
             ))}
           </div>
+          {mode === "one" && (
+            <div id="c-one">
+              <h3>What type?</h3>
+              <div className="urowset">
+                {TYPES.map(([value, label]) => (
+                  <ChoicePill key={value} value={value} label={label} selected={type === value} onSelect={() => edit({ type: value })} />
+                ))}
+              </div>
+              <h3>Where will it go?</h3>
+              <div className="urowset">
+                {ONE_PLATFORMS.map((p) => (
+                  <PlatformTick key={p} platform={p} connected checked={where.includes(p)} onChange={(on) => edit({ where: ONE_PLATFORMS.filter((x) => (x === p ? on : where.includes(x))) })} />
+                ))}
+              </div>
+              {nowhere && (
+                <p className="small err" role="alert">
+                  Pick at least one.
+                </p>
+              )}
+            </div>
+          )}
         </>
       ) : (
-        <p id="c-standin">The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}</p>
+        <p id="c-standin">
+          The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}
+          {set?.mode === "one" && ` (${TYPES.find(([v]) => v === set.kinds[0])?.[1]} to ${set.platforms.map((p) => PLATFORMS[p]).join(", ")})`}
+        </p>
       )}
       {step !== "done" && (
         <div className="urowset">
