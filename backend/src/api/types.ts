@@ -1188,3 +1188,67 @@ export interface LiIdeaInput {
   about: string;
   thoughts?: string;
 }
+
+// ---- E45 S45.3 (#157): the new app's idea sets and posts (only while sections.unifiedApp is on) ----
+
+export type IdeaMode = "week" | "video" | "one" | "write";
+export type IdeaStage = "plan" | "story" | "drafts";
+export type PostKind = "video" | "text" | "image" | "carousel" | "pdf" | "short";
+export type PostPlatform = "youtube" | "instagram" | "linkedin" | "x";
+export type PostStatus = "draft" | "scheduled" | "posted" | "failed";
+/** Only a draft has a detail; other statuses have null. */
+export type DraftDetail = "check" | "approved" | "story" | "making" | "stopped";
+
+export interface IdeaSet {
+  id: string;
+  idea: string;
+  sources: string[];
+  mode: IdeaMode;
+  kinds: PostKind[];
+  points: string[];
+  stage: IdeaStage;
+  language: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One record per platform, written only by the server: nothing is posted twice. */
+export interface Delivery {
+  platform: PostPlatform;
+  state: "waiting" | "sending" | "posted" | "failed";
+  url?: string;
+  reason?: string;
+}
+
+/** The words as they were before a change. */
+export interface PostSnapshot {
+  at: string;
+  title: string;
+  text: Partial<Record<PostPlatform, string>>;
+  platforms: PostPlatform[];
+}
+
+export interface AppPost {
+  id: string;
+  setId: string | null;
+  kind: PostKind;
+  platforms: PostPlatform[];
+  title: string;
+  titleOptions: string[];
+  text: Partial<Record<PostPlatform, string>>;
+  media: string[];
+  aiLabel: boolean;
+  day: string | null;
+  times: Partial<Record<PostPlatform, string>>;
+  status: PostStatus;
+  detail: DraftDetail | null;
+  deliveries: Delivery[];
+  history: PostSnapshot[];
+  chat: { role: "user" | "ai"; text: string; at: string }[];
+  /** The pipeline run that makes this post's video. */
+  runId: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}

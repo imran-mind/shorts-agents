@@ -68,6 +68,18 @@ test("step 2 (S45.2): from the menu's app, the shared parts work by keyboard", a
   await expect(page.locator("#p-items li")).toHaveCount(1);
 });
 
+test("step 3 (S45.3): a set and its posts are saved and read back through the API", async ({ page }) => {
+  await page.goto("/dashboard");
+  const made = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const set = await send("/api/app/sets", { idea: "Teach loops", mode: "week" });
+    for (const kind of ["video", "text", "image", "carousel", "pdf"]) await send("/api/app/posts", { setId: set.id, kind, platforms: ["linkedin"] });
+    const { items } = await (await fetch("/api/app/posts")).json();
+    return items.filter((p: { setId: string }) => p.setId === set.id).length;
+  });
+  expect(made).toBe(5);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

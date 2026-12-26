@@ -9,6 +9,7 @@ import { newUserId, type UserDirectory } from "./users.ts";
 import { configSchema, type Config } from "./schemas.ts";
 import type { StorageInfo } from "./store.ts";
 import type { LinkedInStore } from "./linkedin.ts";
+import type { Doc, Kind, PostStore, Stored } from "./posts.ts";
 import type { LinkedInPost, LinkedInProfile } from "../api/types.ts";
 
 export interface DbEnv {
@@ -127,6 +128,8 @@ export interface Database {
   directory(ownerId: string, ownerEmail: string | undefined): UserDirectory;
   /** E36: each user's LinkedIn profile and posts. */
   linkedin: LinkedInStore;
+  /** E45: each user's idea sets and posts. */
+  posts: PostStore;
   /** Drops the whole database (tests only). */
   dropDatabase(): Promise<void>;
   close(): Promise<void>;
@@ -221,6 +224,21 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     // Keyed by userId + id: a post id from another user can never overwrite theirs (the unique index refuses it).
     savePost: async (userId, post) => void (await liPosts.replaceOne({ userId, id: post.id }, { ...post, userId }, { upsert: true })),
     deletePost: async (userId, id) => (await liPosts.deleteOne({ userId, id })).deletedCount === 1,
+  };
+  // E45 (#157): the new app's idea sets and posts; a save names the version it read.
+  type Row = Stored<Doc> & { userId: string };
+  const appCols: Record<Kind, Collection<Row>> = { sets: db.collection<Row>("idea_sets"), posts: db.collection<Row>("app_posts") };
+  await Promise.all(Object.values(appCols).map((col) => col.createIndex({ userId: 1, id: 1 }, { unique: true })));
+  const noIds = { projection: { _id: 0, userId: 0 } };
+  const posts: PostStore = {
+    list: <T extends Doc>(userId: string, kind: Kind) => appCols[kind].find({ userId }, noIds).toArray() as unknown as Promise<Stored<T>[]>,
+    get: <T extends Doc>(userId: string, kind: Kind, id: string) => appCols[kind].findOne({ userId, id }, noIds) as unknown as Promise<Stored<T> | null>,
+    put: async (userId, kind, doc, was) => {
+      const row = { ...doc, userId } as Row;
+      if (was) return (await appCols[kind].replaceOne({ userId, id: doc.id, version: was }, row)).matchedCount === 1;
+      await appCols[kind].insertOne(row);
+      return true;
+    },
   };
   await migrateUserSecrets(db.collection("user_secrets"));
   await Promise.all([
@@ -357,6 +375,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
       };
     },
     linkedin,
+    posts,
     dropDatabase: async () => void (await db.dropDatabase()),
     close: () => client.close(),
   };
