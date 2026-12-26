@@ -277,7 +277,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     if (li && /the AI is down/i.test(p)) throw new Error("The AI is overloaded right now");
     if (o?.label === "planning your posts") {
       if (/please fail/i.test(p)) throw new Error("fixture: the AI is down");
-      return { data: schema.parse({ points: ["Start slow", "Keep time", "Practise daily"] }), usage: { usd: 0, ms: 1 } };
+      const points = ["Start slow", "Keep time", "Practise daily"].map((text) => ({ text, links: ["https://example.com/tips"], own: false }));
+      const angles = { video: "The full answer", carousel: "Five steps", text: "One common mistake", image: "One habit", short: "One surprising line", pdf: "A checklist" };
+      return { data: schema.parse({ points, angles }), usage: { usd: 0, ms: 1 } };
     }
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;

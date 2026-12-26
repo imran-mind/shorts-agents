@@ -11,9 +11,11 @@ import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
-import type { AppPost, IdeaSet, PostSource } from "./types.ts";
+import type { AppPost, AppSettings, IdeaSet, PostSource } from "./types.ts";
 
 export interface PostsCtx {
+  /** E48: My brand, for the plan. */
+  brand: AppSettings;
   jobs: Jobs;
   /** E47 (#171): the monthly limits and the user's time zone ("auto": the browser says). */
   limits: Limits;
@@ -133,7 +135,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   const body = await c.readBody(req);
   if (action === "/job" && kind === "sets") {
     const { id, retry } = jobSchema.parse(body);
-    return view(await c.jobs.start(c.store, c.userId, await live<IdeaSet>(c, kind, id), planWork(c.ask), !!retry));
+    return view(await c.jobs.start(c.store, c.userId, await live<IdeaSet>(c, kind, id), planWork(c.ask, c.brand, c.getPage), !!retry));
   }
   if (action === "") {
     if (kind === "sets") {

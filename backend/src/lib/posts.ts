@@ -22,7 +22,7 @@ const setFields = {
   sources: z.array(z.strictObject({ kind: z.enum(["youtube", "article", "file", "photo"]), name: z.string().max(200), url: z.string().max(2000).optional(), text: z.string().max(6000) })).max(3, "At most 3 sources"),
   mode: z.enum(["week", "video", "one", "write"]),
   kinds: z.array(z.enum(KINDS)).max(6),
-  points: z.array(z.string().max(500)).max(20),
+  points: z.array(z.strictObject({ text: z.string().min(1).max(300), links: z.array(z.string().max(500)).max(4), own: z.boolean() })).max(3),
   stage: z.enum(["plan", "story", "drafts"]),
   language: z.string().min(2).max(12),
   day: day.nullable(),

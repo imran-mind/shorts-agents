@@ -1359,7 +1359,7 @@ export function createDashboard(deps: ServerDeps): Server {
               }
             }
           : null;
-        const pc = { jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        const pc = { brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));
