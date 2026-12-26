@@ -282,7 +282,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
       const angles = { video: "The full answer", carousel: "Five steps", text: "One common mistake", image: "One habit", short: "One surprising line", pdf: "A checklist" };
       return { data: schema.parse({ points, angles }), usage: { usd: 0, ms: 1 } };
     }
-    if (o?.label === "writing your story") return { data: schema.parse({ lines: Array.from({ length: 12 }, (_, i) => ({ text: `Story line ${i + 1}`, picture: "a desk" })) }), usage: { usd: 0, ms: 1 } };
+    if (o?.label === "writing your story") return { data: schema.parse({ lines: Array.from({ length: Number(/exactly (\d+) scenes/.exec(p)?.[1] ?? 12) }, (_, i) => ({ text: `Story line ${i + 1}`, picture: "a desk" })) }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "checking the facts") return { data: schema.parse({ flags: [], cautions: [], sources: [] }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "writing your drafts") {
       const n = ++drafts;

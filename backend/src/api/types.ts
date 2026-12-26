@@ -1220,6 +1220,10 @@ export interface IdeaSet {
   /** E50 (#188): the theme of that video. */
   videoTheme?: string;
   videoCaptions?: string;
+  /** E50 (#190): seconds; 60 when unset. */
+  videoLength?: 30 | 45 | 60 | 90 | 120;
+  videoShape?: string;
+  videoStyle?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;

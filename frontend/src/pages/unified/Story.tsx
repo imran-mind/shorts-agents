@@ -44,10 +44,18 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
   };
   const [theme, setTheme] = useState(set.videoTheme ?? "bright");
   const [captions, setCaptions] = useState(set.videoCaptions ?? "box");
+  const [shape, setShape] = useState(set.videoShape ?? "reel");
+  const [editing, setEditing] = useState(set.videoStyle ?? "clean");
+  // A new length needs a new story: the story job writes it again.
+  const setLength = (seconds: number) =>
+    run(async () => {
+      const saved = await save();
+      onSaved(await post<IdeaSet>("/api/app/sets/update", { id: saved.id, version: saved.version, videoLength: seconds }));
+    });
   const yes = () =>
     run(async () => {
       const saved = await save();
-      await post("/api/app/sets/video", { id: saved.id, theme, captions });
+      await post("/api/app/sets/video", { id: saved.id, theme, captions, shape, editing });
       onNext();
     });
   const leaveOut = () =>
@@ -90,6 +98,33 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
         Voice and look come from your settings. <a href={dashboardPath("settings")}>Change look</a>
       </p>
       <div className="urowset">
+        <label className="uchoice">
+          Length (a new length writes the story again)
+          <select value={set.videoLength ?? 60} disabled={!!set.videoAsked} onChange={(e) => void setLength(Number(e.target.value))}>
+            <option value="30">30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">60 seconds</option>
+            <option value="90">90 seconds</option>
+            <option value="120">2 minutes</option>
+          </select>
+        </label>
+        <label className="uchoice">
+          Aspect ratio
+          <select value={shape} disabled={!!set.videoAsked} onChange={(e) => setShape(e.target.value)}>
+            <option value="reel">9:16 tall</option>
+            <option value="desktop">16:9 wide</option>
+          </select>
+        </label>
+        {shape === "desktop" && <p className="small">A wide video is not a YouTube Short, and Instagram shows it with bars.</p>}
+        <label className="uchoice">
+          Editing style
+          <select value={editing} disabled={!!set.videoAsked} onChange={(e) => setEditing(e.target.value)}>
+            <option value="clean">Clean</option>
+            <option value="energetic">Energetic</option>
+            <option value="cinematic">Cinematic</option>
+            <option value="storytelling">Storytelling</option>
+          </select>
+        </label>
         <fieldset className="uthemes">
           <legend>Look</legend>
           {THEMES.map(([id, name, what]) => (

@@ -231,7 +231,7 @@ function runId(args: string[]): string {
     if (problem) throw new Error(problem);
     run.ownScript = { text, title: input.title, language: input.language };
     run.theme = input.theme; // #188: kept on the run, so this video never changes with the default
-    if (input.captions) run.editing = { editing: "clean", captions: input.captions }; // #189
+    if (input.captions || input.editing) run.editing = { editing: input.editing ?? "clean", captions: input.captions ?? null }; // #189
     run.save();
   }
   if (angle) {
