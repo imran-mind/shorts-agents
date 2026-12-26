@@ -1,5 +1,6 @@
 // E49 S49.1 + S49.2: the drafts as written, with their three titles. The full Check screen is E50.
 import { useEffect, useState } from "react";
+import { dashboardPath } from "../../lib/paths.ts";
 import type { AppPost, IdeaSet, VideoNow } from "@contract";
 import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -123,6 +124,7 @@ function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
 function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
   const [v, setV] = useState<VideoNow | null>(null);
   const [again, setAgain] = useState(0);
+  const [failed, setFailed] = useState("");
   const waiting = !v || v.state === "queued" || v.state === "making";
   useEffect(() => {
     let off = false;
@@ -144,12 +146,29 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
       clearTimeout(timer);
     };
   }, [setId, again]);
+  const act = async (what: "again" | "change") => {
+    setFailed("");
+    try {
+      await post(`/api/app/sets/video/${what}`, { id: setId });
+      return true;
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  };
+  const retry = async () => {
+    if (await act("again")) setAgain(again + 1);
+  };
+  const change = async () => {
+    if (await act("change")) location.assign(`${dashboardPath("create")}?set=${encodeURIComponent(setId)}&step=story`);
+  };
   if (!v) return null;
   if (v.state === "ready") return <video className="uvideo" controls preload="metadata" src={media(v.mp4!)} />;
   if (v.state === "stopped")
     return (
       <p className="small err" role="alert">
-        The video stopped. Your story is safe. <Button onClick={() => setAgain(again + 1)}>Check again</Button>
+        The video stopped. Your story is safe, and this did not use up a video. <Button action={retry}>Try again</Button> <Button action={change}>Change the story</Button>
+        {failed && <span> {failed}</span>}
       </p>
     );
   return (
