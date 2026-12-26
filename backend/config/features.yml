@@ -301,6 +301,10 @@ sections:
     # E31 (issue #15): Video settings → Editing style and Captions, AND the pro editing engine itself (punch-ins on the
     # voice's words, the hook's opening punch, kinetic captions). false = every new video renders the classic way.
     visible: true
+  unifiedApp:
+    # E45 (issue #154): the new one-app shell (Create, Posts, Calendar, Results, Accounts, Settings). Off until E61:
+    # false = the app is exactly as before.
+    visible: false
   recordingStudio:
     # E32 (issue #16): the Recording Studio page (upload your own recording; it is animated over your real voice) and
     # its API routes. Needs ffmpeg (in the image) and an OpenAI key for the transcription.

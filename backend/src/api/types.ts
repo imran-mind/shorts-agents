@@ -698,7 +698,7 @@ export interface AuthSignedIn extends ApiMessage {
 export type SectionId =
   | "youtubeStatusBadge" | "youtubeConnection" | "apiKeys" | "aiWriter" | "telegramBot" | "channelProfile" | "posting"
   | "videoSettings" | "audioSettings" | "cloneVoice" | "voiceSamples" | "runMode" | "ideas" | "setupPage"
-  | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker" | "instagramConnection";
+  | "editingStyle" | "recordingStudio" | "downloadPack" | "linkedin" | "voicePicker" | "instagramConnection" | "unifiedApp";
 /** voice = Audio settings' providers; writer = "Which AI writes your videos"; video = the model that builds the scenes. */
 export type FeatureBlockId = "voice" | "writer" | "video";
 export interface PublicModel {
@@ -1187,4 +1187,108 @@ export interface LiIdeaInput {
   type: LiPostType | "auto";
   about: string;
   thoughts?: string;
+}
+
+// ---- E45 S45.3 (#157): the new app's idea sets and posts (only while sections.unifiedApp is on) ----
+
+export type IdeaMode = "week" | "video" | "one" | "write";
+export type IdeaStage = "plan" | "story" | "drafts";
+export type PostKind = "video" | "text" | "image" | "carousel" | "pdf" | "short";
+export type PostPlatform = "youtube" | "instagram" | "linkedin" | "x";
+export type PostStatus = "draft" | "scheduled" | "posted" | "failed";
+/** Only a draft has a detail; other statuses have null. */
+export type DraftDetail = "check" | "approved" | "story" | "making" | "stopped";
+
+export interface IdeaSet {
+  id: string;
+  idea: string;
+  sources: string[];
+  mode: IdeaMode;
+  kinds: PostKind[];
+  points: string[];
+  stage: IdeaStage;
+  language: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One record per platform, written only by the server: nothing is posted twice. */
+export interface Delivery {
+  platform: PostPlatform;
+  state: "waiting" | "sending" | "posted" | "failed";
+  url?: string;
+  reason?: string;
+}
+
+/** The words as they were before a change. */
+export interface PostSnapshot {
+  at: string;
+  title: string;
+  text: Partial<Record<PostPlatform, string>>;
+  platforms: PostPlatform[];
+}
+
+export interface AppPost {
+  id: string;
+  setId: string | null;
+  kind: PostKind;
+  platforms: PostPlatform[];
+  title: string;
+  titleOptions: string[];
+  text: Partial<Record<PostPlatform, string>>;
+  media: string[];
+  aiLabel: boolean;
+  day: string | null;
+  times: Partial<Record<PostPlatform, string>>;
+  status: PostStatus;
+  detail: DraftDetail | null;
+  deliveries: Delivery[];
+  history: PostSnapshot[];
+  chat: { role: "user" | "ai"; text: string; at: string }[];
+  /** The pipeline run that makes this post's video. */
+  runId: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---- E45 S45.5 (#159): the new app's user settings ----
+
+export interface AppSettings {
+  topics: string[];
+  audience: string;
+  postLanguage: string;
+  tone: string[];
+  appLanguage: string;
+  name: string;
+  /** "auto" = the device's time zone. */
+  timeZone: string;
+  clock: "12" | "24";
+  usualTimes: string[];
+  plan: { days: ("Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun")[]; time: string };
+  video: { seconds: number; aspect: "9:16" | "16:9"; editStyle: string; captions: string; theme: string; platforms: PostPlatform[] };
+  alerts: { ready: boolean; posted: boolean; reminders: boolean };
+}
+
+export interface AppSettingsView {
+  settings: AppSettings;
+  /** The post languages, A to Z. */
+  languages: { code: string; name: string }[];
+}
+
+// ---- E45 S45.6 (#160): what each platform accepts (GET /api/app/rules) ----
+
+export interface KindRule {
+  platforms: PostPlatform[];
+  /** Ticked on a new post. */
+  ticked: PostPlatform[];
+  /** The note shown where a platform gets a converted version. */
+  notes: Partial<Record<PostPlatform, string>>;
+}
+
+export interface PlatformRules {
+  checked: string;
+  kinds: Record<PostKind, KindRule>;
+  xLimit: number;
 }

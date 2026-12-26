@@ -165,3 +165,18 @@ test("database: a user's keys are one document; saves at once keep each other's 
   await again.close();
   assert.equal(await old.countDocuments(), 3);
 });
+
+test("database: the new app's posts are per user and a stale save is refused (#157)", { skip: !TEST_URI && "MONGODB_TEST_URI not set" }, async (t) => {
+  const { newPost, postCreateSchema } = await import("../src/lib/posts.ts");
+  const db = (await connectDb({ MONGODB_URI: TEST_URI, MONGODB_DB: `shorts_test_p_${process.pid}_${Date.now()}` })) as Database;
+  t.after(async () => {
+    await db.dropDatabase();
+    await db.close();
+  });
+  const post = newPost(postCreateSchema.parse({ kind: "text", platforms: ["x"] }), new Date());
+  assert.equal(await db.posts.put("amy", "posts", post, 0), true);
+  assert.equal(await db.posts.get("bob", "posts", post.id), null);
+  assert.equal(await db.posts.put("amy", "posts", { ...post, version: 2 }, 1), true);
+  assert.equal(await db.posts.put("amy", "posts", { ...post, version: 2 }, 1), false);
+  assert.deepEqual((await db.posts.list("amy", "posts")).map((p) => p.version), [2]);
+});

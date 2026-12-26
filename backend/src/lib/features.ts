@@ -14,7 +14,7 @@ import { CLONE_LANGUAGE_CODES, type CloneLanguageCode } from "./clonescripts.ts"
 export const SECTION_IDS = [
   "youtubeStatusBadge", "youtubeConnection", "apiKeys", "aiWriter", "telegramBot", "channelProfile", "posting",
   "videoSettings", "audioSettings", "cloneVoice", "voiceSamples", "runMode", "ideas", "setupPage", "editingStyle", "recordingStudio",
-  "downloadPack", "linkedin", "voicePicker", "instagramConnection",
+  "downloadPack", "linkedin", "voicePicker", "instagramConnection", "unifiedApp",
 ] as const satisfies readonly SectionId[];
 
 /** The Claude CLI's model aliases (each runs the newest model of its tier). */
@@ -225,6 +225,7 @@ export function openFeatures(f: Features = loadFeatures()): Features {
   o.audio.voice.cloneProviders = ["fish", "sarvam"];
   o.audio.voice.cloneLanguages = [...CLONE_LANGUAGE_CODES];
   for (const id of SECTION_IDS) o.sections[id] = { visible: true };
+  o.sections.unifiedApp = { visible: false }; // E45: a different app, not one more section; its own tests turn it on
   o.keys = { mode: "own" };
   o.ai.writer.fallback = []; // E23: one AI per test unless a test sets a chain
   return o;

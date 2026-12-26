@@ -85,6 +85,10 @@ import { previewVoice } from "../lib/voicepreview.ts";
 import { readWav } from "../lib/wav.ts";
 import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
+import { postsRoutes } from "./posts.ts";
+import { rules } from "../lib/platformrules.ts";
+import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
+import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
 export const PORT = 4788;
@@ -205,6 +209,8 @@ export interface ServerDeps {
   fetch?: typeof fetch;
   /** E36: each user's LinkedIn profile and posts (MongoDB). Unset = the LinkedIn workspace is off. */
   linkedin?: LinkedInStore;
+  /** E45: the new app's ideas and posts (MongoDB). Unset = a JSON file in the user's data folder. */
+  posts?: PostStore;
   /** S36.11: the LinkedIn picture drawer (tests pass a fake); default: Gemini with the user's or the site's key. */
   draw?: (env: NodeJS.ProcessEnv) => Draw | null;
 }
@@ -434,6 +440,7 @@ export function routeSection(method: string | undefined, pathname: string, param
   if (pathname.startsWith("/api/recording/")) return "recordingStudio"; // E32
   if (pathname.startsWith("/api/download/")) return "downloadPack"; // E34
   if (pathname.startsWith("/api/linkedin/")) return "linkedin"; // E36
+  if (pathname.startsWith("/api/app/")) return "unifiedApp"; // E45
   if (pathname.startsWith("/api/instagram/")) return "instagramConnection"; // #124
   if (pathname === "/api/ideas" && method === "POST") return "ideas";
   return null;
@@ -1287,6 +1294,27 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { videos, counts: videoCounts(videos) });
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
+      if (get && url.pathname === "/api/app/rules") return json(res, 200, rules()); // E45 (#160)
+      if (url.pathname === "/api/app/settings") {
+        // E45 (#159): a save keeps only what was sent; the rest stays a default.
+        const lang = url.searchParams.get("lang");
+        if (get) return json(res, 200, settingsView(c.store.cfg(), lang));
+        if (req.method !== "POST") return json(res, 404, { error: "not found" });
+        return void readBody(req)
+          .then(async (body) => {
+            const input = appSettingsInputSchema.safeParse(body);
+            if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "bad settings" });
+            const cfg = await c.store.updateConfig((raw) => void (raw.app = { ...(raw.app as object), ...input.data }));
+            return json(res, 200, settingsView(cfg, lang));
+          })
+          .catch(fail500(res));
+      }
+      if (url.pathname.startsWith("/api/app/")) {
+        const pc = { userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody };
+        return void postsRoutes(pc, req, res, url)
+          .then((done) => done || json(res, 404, { error: "not found" }))
+          .catch(fail500(res));
+      }
       if (url.pathname.startsWith("/api/linkedin/")) {
         // E36: the LinkedIn workspace, only with its store (MongoDB).
         const li = deps.linkedin;

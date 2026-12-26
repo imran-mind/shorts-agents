@@ -1,0 +1,134 @@
+// The one linked test of the new app (issue #153): each story adds a step, so the last one walks from sign in to
+// results. The flag is on for this file only.
+import { expect, test } from "@playwright/test";
+
+const SESSION = "e2e-fixture-session-token-0123456789abcdef";
+const API = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4799)}`;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeEach(async ({ page, baseURL, request }) => {
+  await request.post(`${API}/__e2e/features?mode=open&show=unifiedApp`);
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  await page.context().addCookies([{ name: "shorts_session", value: SESSION, url: baseURL!, httpOnly: true, sameSite: "Strict" }]);
+});
+
+test.afterAll(async ({ request }) => {
+  await request.post(`${API}/__e2e/features?mode=open`);
+});
+
+const PAGES = ["create", "posts", "calendar", "results", "accounts", "settings"];
+
+test("step 1 (S45.1): signed in, Create opens; all 6 menu items; Back, Forward and refresh", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard\/create$/);
+  const menu = page.locator("#sidenav a");
+  await expect(menu).toHaveText(["Create", "Posts", "Calendar", "Results", "Accounts", "Settings"]);
+  for (const id of PAGES) {
+    await page.locator(`#sidenav a[data-page=${id}]`).click();
+    await expect(page.locator(`#u-${id}`)).toBeVisible();
+    await expect(page.locator("#sidenav [aria-current=page]")).toHaveAttribute("data-page", id);
+  }
+  await page.goBack();
+  await expect(page.locator("#u-accounts")).toBeVisible();
+  await page.goForward();
+  await expect(page.locator("#u-settings")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#u-settings")).toBeVisible();
+});
+
+test("step 1 on a phone: 5 tabs, Accounts is a row in Settings, no sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/dashboard");
+  await expect(page.locator("#tabbar a")).toHaveText(["Create", "Posts", "Calendar", "Results", "Settings"]);
+  await page.locator("#tabbar a[data-tab=settings]").click();
+  await page.locator("#u-row-accounts").click();
+  await expect(page.locator("#u-accounts")).toBeVisible();
+  await expect(page.locator("#tabbar [aria-current=page]")).toHaveAttribute("data-tab", "settings");
+  for (const width of [360, 768, 1024, 1280])
+    for (const id of PAGES) {
+      await page.setViewportSize({ width, height: 780 });
+      await page.goto(`/dashboard/${id}`);
+      await expect(page.locator(`#u-${id}`)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${id} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+});
+
+test("step 2 (S45.2): from the menu's app, the shared parts work by keyboard", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page.locator("#u-create")).toBeVisible();
+  await page.goto("/dashboard/parts");
+  await page.locator("#p-delete").press("Enter");
+  await page.locator("#confirm-cancel").press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#p-items li")).toHaveCount(0);
+  await page.locator("#undo-btn").press("Enter");
+  await expect(page.locator("#p-items li")).toHaveCount(1);
+});
+
+test("step 3 (S45.3): a set and its posts are saved and read back through the API", async ({ page }) => {
+  await page.goto("/dashboard");
+  const made = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const set = await send("/api/app/sets", { idea: "Teach loops", mode: "week" });
+    for (const kind of ["video", "text", "image", "carousel", "pdf"]) await send("/api/app/posts", { setId: set.id, kind, platforms: ["linkedin"] });
+    const { items } = await (await fetch("/api/app/posts")).json();
+    return items.filter((p: { setId: string }) => p.setId === set.id).length;
+  });
+  expect(made).toBe(5);
+});
+
+test("step 4 (S45.4): steps save one set; refresh keeps the step; back to Share edits the same set", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  const count = () => page.evaluate(async () => (await (await fetch("/api/app/sets")).json()).items.length);
+  const before = await count();
+  await page.locator("#c-idea").fill("Explain fractions");
+  await page.locator("#c-next").click();
+  await expect(page).toHaveURL(/step=plan/);
+  await page.reload();
+  await expect(page.locator("#c-standin")).toContainText("Explain fractions");
+  await page.locator(".usteps li[data-step=share] button").click();
+  await expect(page.locator("#c-idea")).toHaveValue("Explain fractions");
+  await page.locator("#c-idea").fill("Explain decimals");
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-standin")).toContainText("Explain decimals");
+  await page.goBack();
+  await expect(page.locator("#c-idea")).toHaveValue("Explain decimals");
+  await page.goForward();
+  await expect(page).toHaveURL(/step=plan/);
+  expect(await count()).toBe(before + 1);
+  await page.locator("#sidenav a[data-page=create]").click();
+  await expect(page.locator("#c-idea")).toHaveValue("");
+});
+
+test("step 5 (S45.5): settings have defaults and keep what is saved", async ({ page }) => {
+  await page.goto("/dashboard");
+  const got = await page.evaluate(async () => {
+    await fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ clock: "24" }) });
+    return (await (await fetch("/api/app/settings")).json()).settings;
+  });
+  expect([got.clock, got.plan.time]).toEqual(["24", "19:00"]);
+});
+
+test("step 6 (S45.6): the rules are served and a post that breaks one is refused", async ({ page }) => {
+  await page.goto("/dashboard");
+  const [platforms, status] = await page.evaluate(async () => {
+    const rules = await (await fetch("/api/app/rules")).json();
+    const res = await fetch("/api/app/posts", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ kind: "text", platforms: ["youtube"] }) });
+    return [rules.kinds.text.platforms, res.status];
+  });
+  expect(platforms).not.toContain("youtube");
+  expect(status).toBe(400);
+});
+
+test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/features?mode=open`);
+  await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
+  await page.goto("/dashboard/posts");
+  await expect(page).toHaveURL(/\/dashboard\/runs$/);
+  await expect(page.locator("#sidenav a[data-page=drafts]")).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(page.locator("#tab-more")).toBeVisible();
+});

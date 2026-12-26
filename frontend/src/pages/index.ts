@@ -24,6 +24,9 @@ export interface PageProps {
   params: URLSearchParams;
 }
 
+import { PartsPage } from "./unified/PartsPage.tsx";
+import { UNIFIED_COMPONENTS } from "./unified/pages.tsx";
+
 export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   home: HomePage,
   profile: ProfilePage,
@@ -44,4 +47,11 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   "li-rhythm": RhythmPage,
   "li-review": ReviewPage,
   "li-handoff": HandoffPage,
+  // E45: the new app's pages ("create" is swapped in by App while the flag is on)
+  posts: UNIFIED_COMPONENTS.posts,
+  calendar: UNIFIED_COMPONENTS.calendar,
+  results: UNIFIED_COMPONENTS.results,
+  accounts: UNIFIED_COMPONENTS.accounts,
+  settings: UNIFIED_COMPONENTS.settings,
+  parts: PartsPage,
 };
