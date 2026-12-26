@@ -9,7 +9,20 @@ import { SiteFrame } from "../landing/SiteParts.tsx";
 
 type Note = { text: string; cls: "ok" | "err" } | null;
 
-export function LoginPage({ onSignedIn, mode = "login" }: { onSignedIn: (email: string) => void; mode?: "login" | "signup" }) {
+type Props = { onSignedIn: (email: string) => void; mode?: "login" | "signup" };
+
+export function LoginPage(props: Props) {
+  return (
+    <SiteFrame>
+      <div className="wrap auth" data-page="login">
+        <LoginForm {...props} />
+      </div>
+    </SiteFrame>
+  );
+}
+
+/** The email-code form (also the small second choice on the new sign-in screen). */
+export function LoginForm({ onSignedIn, mode = "login", heading: H = "h1" }: Props & { heading?: "h1" | "h2" }) {
   const signup = mode === "signup";
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState(""); // step 2 once a code went out
@@ -66,10 +79,8 @@ export function LoginPage({ onSignedIn, mode = "login" }: { onSignedIn: (email: 
   };
 
   return (
-    <SiteFrame>
-      <div className="wrap auth" data-page="login">
         <form className="card" id="login" onSubmit={submit} noValidate aria-labelledby="login-h">
-          <h1 id="login-h">{signup ? "Create your account" : "Sign in"}</h1>
+          <H id="login-h">{signup ? "Create your account" : "Sign in"}</H>
           {!sentTo ? (
             <>
               <p className="lead">{signup ? "Your AI agents are one email away. We send you a 6-digit code. No password." : "We email you a 6-digit code. No password."}</p>
@@ -119,7 +130,5 @@ export function LoginPage({ onSignedIn, mode = "login" }: { onSignedIn: (email: 
             <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
           </nav>
         </form>
-      </div>
-    </SiteFrame>
   );
 }

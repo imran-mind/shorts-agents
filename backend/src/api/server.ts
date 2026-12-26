@@ -1080,7 +1080,8 @@ export function createDashboard(deps: ServerDeps): Server {
     const token = sessionCookie(req.headers.cookie);
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/auth/me") {
       const email = auth ? await auth.session(token) : null;
-      if (!email) return json(res, 200, { enabled: !!auth });
+      // E46 (#162): the signed-out screen of the new app. No price set = the price sentence is hidden.
+      if (!email) return json(res, 200, { enabled: !!auth, ...(sectionVisible("unifiedApp") ? { newApp: { price: deps.env.PLAN_PRICE?.trim() || null, google: false } } : {}) });
       const c = await ctxFor(email);
       return json(res, 200, { enabled: true, email, userId: c.userId, owner: c.owner });
     }
