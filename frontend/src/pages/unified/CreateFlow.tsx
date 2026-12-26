@@ -242,7 +242,7 @@ export function CreateFlow({ params }: PageProps) {
           )}
         </>
       ) : set && set.mode !== "write" && set.job?.status !== "done" ? (
-        <Working set={set} onSet={(s) => ((server.current = s), setSet(s))} />
+        <Working key="plan" kind="plan" set={set} onSet={(s) => ((server.current = s), setSet(s))} />
       ) : step === "plan" && set ? (
         <Plan
           set={set}
@@ -255,6 +255,22 @@ export function CreateFlow({ params }: PageProps) {
             to(s.kinds.includes("video") ? "story" : "check");
           }}
         />
+      ) : step === "story" && set && set.storyJob?.status !== "done" ? (
+        <Working key="story" kind="story" set={set} onSet={(s) => ((server.current = s), setSet(s))} />
+      ) : step === "story" && set?.story ? (
+        <div id="c-story">
+          <h2>Is this story right?</h2>
+          {set.story.cautions.map((c) => (
+            <p className="small" key={c}>
+              {c}
+            </p>
+          ))}
+          <ol>
+            {set.story.lines.map((l, i) => (
+              <li key={i}>{l.text}</li>
+            ))}
+          </ol>
+        </div>
       ) : (
         <p id="c-standin">
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}

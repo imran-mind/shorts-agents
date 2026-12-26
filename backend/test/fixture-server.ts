@@ -281,6 +281,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
       const angles = { video: "The full answer", carousel: "Five steps", text: "One common mistake", image: "One habit", short: "One surprising line", pdf: "A checklist" };
       return { data: schema.parse({ points, angles }), usage: { usd: 0, ms: 1 } };
     }
+    if (o?.label === "writing your story") return { data: schema.parse({ lines: Array.from({ length: 12 }, (_, i) => ({ text: `Story line ${i + 1}`, picture: "a desk" })) }), usage: { usd: 0, ms: 1 } };
+    if (o?.label === "checking the facts") return { data: schema.parse({ flags: [], cautions: [], sources: [] }), usage: { usd: 0, ms: 1 } };
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", OPENAI_API_KEY: "sk-FAKE-fixture-openai-key-0123456789", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };

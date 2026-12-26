@@ -6,11 +6,15 @@ import type { PostStore, Stored } from "./posts.ts";
 
 export const STOPPED = "It stopped before it finished. Try again.";
 
-export type JobResult = Partial<Pick<IdeaSet, "points" | "angles">>;
+export type JobResult = Partial<Pick<IdeaSet, "points" | "angles" | "story">>;
 export type JobWork = (set: IdeaSet, step: (n: number) => Promise<void>) => Promise<JobResult>;
 
+export type JobKind = "plan" | "story";
+const FIELD = { plan: "job", story: "storyJob" } as const;
+
 /** What the job was made from: a change means it has to run again. */
-export const jobKey = (s: IdeaSet): string => createHash("sha256").update(JSON.stringify([s.idea, s.mode, s.sources])).digest("hex").slice(0, 16);
+export const jobKey = (s: IdeaSet, kind: JobKind = "plan"): string =>
+  createHash("sha256").update(JSON.stringify(kind === "plan" ? [s.idea, s.mode, s.sources] : [s.idea, s.sources, s.points, s.language])).digest("hex").slice(0, 16);
 
 export function createJobs(now: () => Date = () => new Date()) {
   const server = randomUUID();
@@ -27,26 +31,37 @@ export function createJobs(now: () => Date = () => new Date()) {
   }
 
   /** The set as it really is now. */
-  const seen = <S extends IdeaSet>(userId: string, set: S): S =>
-    set.job?.status === "working" && !(set.job.server === server && running.has(`${userId}/${set.id}`)) ? { ...set, job: { ...set.job, status: "failed", error: STOPPED } } : set;
+  const seen = <S extends IdeaSet>(userId: string, set: S): S => {
+    let out = set;
+    for (const [kind, field] of Object.entries(FIELD)) {
+      const job = set[field];
+      if (job?.status === "working" && !(job.server === server && running.has(`${userId}/${set.id}/${kind}`))) out = { ...out, [field]: { ...job, status: "failed", error: STOPPED } };
+    }
+    return out;
+  };
 
   /** Starts the job unless it is running, or already done for the same input. A failed one needs `retry`. */
-  async function start(store: PostStore, userId: string, set: IdeaSet, work: JobWork, retry: boolean): Promise<IdeaSet> {
-    const key = `${userId}/${set.id}`;
-    const of = jobKey(set);
+  async function start(store: PostStore, userId: string, set: IdeaSet, work: JobWork, retry: boolean, kind: JobKind = "plan"): Promise<IdeaSet> {
+    const key = `${userId}/${set.id}/${kind}`;
+    const field = FIELD[kind];
+    const of = jobKey(set, kind);
     const was = seen(userId, set);
-    if (running.has(key) || (was.job?.of === of && (was.job.status === "done" || (was.job.status === "failed" && !retry)))) return was;
+    const before = was[field];
+    if (running.has(key) || (before?.of === of && (before.status === "done" || (before.status === "failed" && !retry)))) return was;
     running.add(key);
     const job: SetJob = { status: "working", step: 0, of, server };
-    const started = await update(store, userId, set.id, () => ({ job }));
+    const started = await update(store, userId, set.id, () => ({ [field]: job }));
     if (!started) {
       running.delete(key);
       return set;
     }
-    const step = async (n: number) => void (await update(store, userId, set.id, () => ({ job: { ...job, step: n } })));
+    const step = async (n: number) => void (await update(store, userId, set.id, () => ({ [field]: { ...job, step: n } })));
     void work(started, step)
-      .then((result) => update(store, userId, set.id, () => ({ ...result, job: { ...job, status: "done" } })))
-      .catch((e: unknown) => update(store, userId, set.id, (s) => ({ job: { ...(s.job ?? job), status: "failed", error: "We could not finish. Your idea is kept. Try again." } })).then(() => console.error("app job failed:", e instanceof Error ? e.message : e)))
+      .then((result) => update(store, userId, set.id, () => ({ ...result, [field]: { ...job, status: "done" } })))
+      .catch(async (e: unknown) => {
+        console.error("app job failed:", e instanceof Error ? e.message : e);
+        await update(store, userId, set.id, (s) => ({ [field]: { ...(s[field] ?? job), status: "failed", error: "We could not finish. Your idea is kept. Try again." } }));
+      })
       .catch(() => undefined)
       .finally(() => running.delete(key));
     return started;

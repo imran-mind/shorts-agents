@@ -290,6 +290,14 @@ test("step 17 (S48.3): points can be edited; sources open in a new tab", async (
   await expect(page.locator("#c-points a")).toHaveCount(0);
 });
 
+test("step 18 (S48.4): the story is written and checked before it is shown", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("Teach chords");
+  await page.locator("#choice-video").click();
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-story li")).toHaveCount(12);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
