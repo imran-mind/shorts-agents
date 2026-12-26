@@ -6,6 +6,13 @@ import { dashboardPath } from "../../lib/paths.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useUndo } from "../../ui/undo.tsx";
 
+const THEMES = [
+  ["bright", "Bright drawings", "warm and friendly"],
+  ["night", "Night", "dark with bright lines"],
+  ["chalkboard", "Chalkboard", "like a classroom"],
+  ["notebook", "Notebook", "black ink on lined paper"],
+] as const;
+
 export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsage | null; onSaved: (s: IdeaSet) => void; onNext: () => void }) {
   const [lines, setLines] = useState(() => set.story!.lines.map((l) => l.text));
   const [failed, setFailed] = useState("");
@@ -28,10 +35,11 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
     onSaved(saved);
     return saved;
   };
+  const [theme, setTheme] = useState(set.videoTheme ?? "bright");
   const yes = () =>
     run(async () => {
       const saved = await save();
-      await post("/api/app/sets/video", { id: saved.id });
+      await post("/api/app/sets/video", { id: saved.id, theme });
       onNext();
     });
   const leaveOut = () =>
@@ -74,6 +82,15 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
         Voice and look come from your settings. <a href={dashboardPath("settings")}>Change look</a>
       </p>
       <div className="urowset">
+        <fieldset className="uthemes">
+          <legend>Look</legend>
+          {THEMES.map(([id, name, what]) => (
+            <label key={id}>
+              <input type="radio" name="theme" checked={theme === id} disabled={!!set.videoAsked} onChange={() => setTheme(id)} />
+              <b>{name}</b> <span className="small">{what}</span>
+            </label>
+          ))}
+        </fieldset>
         {yesButton}
         {set.mode === "week" && <Button action={leaveOut}>Leave the video out</Button>}
       </div>

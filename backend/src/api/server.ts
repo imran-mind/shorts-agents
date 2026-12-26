@@ -1,5 +1,5 @@
 // The JSON API: node:http on 127.0.0.1 only. Local state, media files, writes, and CLI jobs. The UI is ../frontend.
-import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema } from "../lib/ownscript.ts";
+import { checkOwnScript, cleanScriptText, detectLanguage, lengthProblem, OWN_SCRIPT_MAX_CHARS, ownScriptInputSchema, VIDEO_THEMES } from "../lib/ownscript.ts";
 import { trackEvent } from "../lib/events.ts";
 import { parseWriter } from "../lib/args.ts";
 import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
@@ -1391,7 +1391,8 @@ export function createDashboard(deps: ServerDeps): Server {
             if (noRoom) return json(res, 429, { error: noRoom });
             const at = now().toISOString();
             const month = monthOf(now(), brand.timeZone === "auto" ? "UTC" : brand.timeZone);
-            const mark = { ...set, videoAsked: at, updatedAt: at, version: set.version + 1 };
+            const theme = VIDEO_THEMES.find((t) => t === body.theme) ?? VIDEO_THEMES[0];
+            const mark = { ...set, videoAsked: at, videoTheme: theme, updatedAt: at, version: set.version + 1 };
             // The version check: of two quick presses, only one gets past here.
             if (!(await store.put<IdeaSet>(c.userId, "sets", mark, set.version))) return done();
             const undo = () => store.put<IdeaSet>(c.userId, "sets", { ...set, version: mark.version + 1 }, mark.version);
@@ -1402,7 +1403,7 @@ export function createDashboard(deps: ServerDeps): Server {
               throw e;
             }
             const title = (set.idea || set.sources[0]?.name || "My video").replace(/\s+/g, " ").slice(0, 80);
-            const r = start(c, "run", ["run", "--new", "--own-script", JSON.stringify({ text, title, language })], title);
+            const r = start(c, "run", ["run", "--new", "--own-script", JSON.stringify({ text, title, language, theme })], title);
             if (!r.ok) {
               await release(store, c.userId, month, now(), { videos: [set.id] });
               await undo();

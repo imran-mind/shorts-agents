@@ -92,3 +92,6 @@
 /* S50.1 (#187). */
 .uapp .uvideo{display:block;width:100%;max-width:270px;border-radius:10px}
 .uapp .umaking progress{width:100%}
+/* S50.2 (#188). */
+.uapp .uthemes{border:0;padding:0;margin:12px 0}
+.uapp .uthemes label{display:flex;gap:8px;align-items:center;min-height:44px}

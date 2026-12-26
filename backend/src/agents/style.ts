@@ -23,6 +23,12 @@ export interface StyleDeps {
 }
 
 export async function run(state: Run, deps: StyleDeps = { store: defaultStore }): Promise<void> {
+  // E50 (#188): the theme picked for this video wins.
+  if (state.theme) {
+    state.style = state.theme;
+    state.note(`style: ${state.theme} (picked for this video)`);
+    return;
+  }
   // E23: a template that sets a scene style wins over the rotation.
   const snap = snapshotOf(state);
   const fixed = styleOf(snap);

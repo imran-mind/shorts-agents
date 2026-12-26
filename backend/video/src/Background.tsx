@@ -17,7 +17,11 @@ export const Background: React.FC<{ theme: Theme }> = ({ theme }) => {
         ? {
             backgroundImage: `radial-gradient(circle at ${30 + Math.sin(frame / 60) * 10}% 25%, ${theme.accent}33, transparent 45%), radial-gradient(circle at ${70 + Math.cos(frame / 70) * 10}% 70%, ${theme.accent2}2E, transparent 45%)`,
           }
-        : {
+        : theme.pattern === "chalk"
+          ? { backgroundImage: `radial-gradient(ellipse at 20% 30%, ${theme.fg}0D, transparent 40%), radial-gradient(ellipse at 80% 75%, ${theme.fg}0A, transparent 45%)` }
+          : theme.pattern === "ruled"
+            ? { backgroundImage: `linear-gradient(90deg, transparent 90px, ${theme.accent2}55 90px 94px, transparent 94px), repeating-linear-gradient(transparent 0 76px, ${theme.accent}33 76px 79px)` }
+            : {
             backgroundImage: `repeating-linear-gradient(135deg, ${theme.fg}0A 0 40px, transparent 40px 80px)`,
             backgroundPosition: `${shift}px 0`,
           };

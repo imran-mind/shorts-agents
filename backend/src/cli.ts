@@ -230,6 +230,7 @@ function runId(args: string[]): string {
     const problem = lengthProblem(checkOwnScript(text, store.cfg().script.wordsPerSecond[input.language ?? "english"]));
     if (problem) throw new Error(problem);
     run.ownScript = { text, title: input.title, language: input.language };
+    run.theme = input.theme; // #188: kept on the run, so this video never changes with the default
     run.save();
   }
   if (angle) {

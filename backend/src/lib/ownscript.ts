@@ -14,10 +14,16 @@ export const OWN_SCRIPT_MIN_SECONDS = 10;
 export const OWN_SCRIPT_GREEN_SECONDS = 150;
 
 /** What the API and the run accept. Text is cleaned with cleanScriptText before any use. */
+/** E50 S50.2: the new app's four themes; the first is the default. */
+export const VIDEO_THEMES = ["bright", "night", "chalkboard", "notebook"] as const;
+export type VideoTheme = (typeof VIDEO_THEMES)[number];
+
 export const ownScriptInputSchema = z.object({
   text: z.string().max(OWN_SCRIPT_MAX_CHARS),
   title: z.string().max(120).optional(),
   language: z.enum(OWN_SCRIPT_LANGUAGES).optional(),
+  /** E50 (#188): the video theme the creator picked. */
+  theme: z.enum(VIDEO_THEMES).optional(),
 });
 export type OwnScriptInput = z.infer<typeof ownScriptInputSchema>;
 
