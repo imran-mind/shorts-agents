@@ -4,6 +4,7 @@ import type { AppUsage, IdeaSet, PostKind, PostPlatform } from "@contract";
 import { post } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
+import { Points } from "./Points.tsx";
 import { planUse } from "../../lib/uses.ts";
 
 const KINDS: { kind: PostKind; name: string; platforms: PostPlatform[] }[] = [
@@ -16,7 +17,7 @@ const KINDS: { kind: PostKind; name: string; platforms: PostPlatform[] }[] = [
 ];
 const FIRST = KINDS.slice(0, 5).map((k) => k.kind);
 
-export function Plan({ set, use, onEdit, onPicked }: { set: IdeaSet; use: AppUsage | null; onEdit: () => void; onPicked: (s: IdeaSet) => void }) {
+export function Plan({ set, use, onEdit, onSaved, onPicked }: { set: IdeaSet; use: AppUsage | null; onEdit: () => void; onSaved: (s: IdeaSet) => void; onPicked: (s: IdeaSet) => void }) {
   const noVideos = !!use && use.videos.used >= use.videos.limit;
   const [picked, setPicked] = useState<PostKind[]>(set.kinds.length ? set.kinds : FIRST);
   const [failed, setFailed] = useState("");
@@ -42,6 +43,7 @@ export function Plan({ set, use, onEdit, onPicked }: { set: IdeaSet; use: AppUsa
           Edit
         </button>
       </p>
+      {set.points.length > 0 && <Points set={set} onSaved={onSaved} />}
       <h3>We will make</h3>
       <ul className="ulines">
         {KINDS.map((k) => {

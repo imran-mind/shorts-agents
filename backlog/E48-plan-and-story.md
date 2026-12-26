@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S48.3 Main points: edit and see sources (#177)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S48.4 Write the 12 line story (#178)
 Status: todo · Acceptance criteria: the issue
