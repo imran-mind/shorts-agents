@@ -2,7 +2,8 @@
 // something not connected opens Set up connections. E20: its own chunk, with its own stylesheet.
 // E21: the feature config loads before any page (FeaturesProvider): hidden pages redirect, hidden sections never show.
 import { useEffect, useRef, type ReactNode } from "react";
-import type { Connections } from "@contract";
+import type { AppSettingsView, Connections } from "@contract";
+import { get } from "../api/client.ts";
 import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
 import { AuthGate, useAuth } from "./Auth.tsx";
@@ -14,7 +15,7 @@ import { PAGE_COMPONENTS } from "../pages/index.ts";
 import { UNIFIED_COMPONENTS } from "../pages/unified/pages.tsx";
 import { UnifiedShell } from "./UnifiedShell.tsx";
 import { NotFound } from "../ui/states.tsx";
-import { isUnifiedOnly, unifiedPage } from "../lib/unified.ts";
+import { isUnifiedOnly, needsWelcome, unifiedPage } from "../lib/unified.ts";
 import "../ui/app.css";
 
 /** E21: the connections a user can make themselves here: YouTube always; Telegram and keys only when shown. */
@@ -39,14 +40,28 @@ function FirstVisit() {
 }
 
 /** E45: the new app (sections.unifiedApp): "/dashboard" opens Create; old pages still open by their direct link. */
+/** S46.3: "/dashboard" asks a new user the two questions once, then is Create. */
+function UnifiedStart() {
+  useEffect(() => {
+    let live = true;
+    get<AppSettingsView>(`/api/app/settings?lang=${encodeURIComponent(navigator.language)}`).then(
+      (v) => live && navigate(dashboardPath(needsWelcome(v.settings) ? "welcome" : "create"), true),
+      () => live && navigate(dashboardPath("create"), true),
+    );
+    return () => void (live = false);
+  }, []);
+  return null;
+}
+
 function UnifiedPages() {
   const routed = useRoute();
   const page = unifiedPage(routed.page);
   useEffect(() => {
-    if (page !== routed.page) navigate(dashboardPath(page), true);
+    if (page !== routed.page && routed.page !== "home") navigate(dashboardPath(page), true);
   }, [page, routed.page]);
   const Page = page === "create" ? UNIFIED_COMPONENTS.create : PAGE_COMPONENTS[page];
   const id = dashboardPageOf(location.pathname);
+  if (routed.page === "home") return <UnifiedStart />;
   return (
     <UnifiedShell page={page}>
       {id && !(id in TITLE) ? <NotFound /> : <Page params={routed.params} />}

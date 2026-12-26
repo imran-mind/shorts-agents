@@ -1210,6 +1210,9 @@ export interface IdeaSet {
   points: string[];
   stage: IdeaStage;
   language: string;
+  /** E47: the day (and time) picked in the calendar, kept for the Time step. */
+  day: string | null;
+  time: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -1271,6 +1274,8 @@ export interface AppSettings {
   plan: { days: ("Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun")[]; time: string };
   video: { seconds: number; aspect: "9:16" | "16:9"; editStyle: string; captions: string; theme: string; platforms: PostPlatform[] };
   alerts: { ready: boolean; posted: boolean; reminders: boolean };
+  /** E46 (#164): the two questions were answered or skipped. */
+  welcomed: boolean;
 }
 
 export interface AppSettingsView {

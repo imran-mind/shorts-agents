@@ -1102,7 +1102,7 @@ export function createDashboard(deps: ServerDeps): Server {
         trackEvent("LoginSucceeded", { userId: (await ctxFor(s.email)).userId });
         const secure = (deps.env.GOOGLE_SIGNIN_REDIRECT_URL ?? "").startsWith("https://");
         // A page that moves on by itself: a redirect would still count as coming from Google, and the Strict session cookie would be left out.
-        const to = "/dashboard/create";
+        const to = "/dashboard"; // a new user is sent on to the two questions, anyone else to Create
         return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": [setCookie(s.token, s.maxAgeSeconds, secure), clear] }).end(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title><a href="${to}">Continue</a>`);
       } catch (e) {
         secLog("login.failed", { ip: clientIp(req, trustCf), path: url.pathname, reason: e instanceof Error ? e.message : String(e) });

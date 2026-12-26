@@ -37,6 +37,7 @@ export const appSettingsInputSchema = z
     plan: z.strictObject({ days: z.array(z.enum(DAYS)).max(7), time }),
     video: z.strictObject({ seconds: z.int().min(10).max(170), aspect: z.enum(["9:16", "16:9"]), editStyle: z.string().max(20), captions: z.string().max(20), theme: z.string().max(40), platforms: z.array(z.enum(["youtube", "instagram", "linkedin", "x"])).max(4) }),
     alerts: z.strictObject({ ready: z.boolean(), posted: z.boolean(), reminders: z.boolean() }),
+    welcomed: z.boolean(),
   })
   .partial();
 
@@ -69,6 +70,7 @@ export function appSettings(cfg: Config, browser?: string | null): AppSettings {
       platforms: ["youtube", "instagram"],
     },
     alerts: { ready: true, posted: true, reminders: true },
+    welcomed: false,
   };
   return { ...defaults, ...cfg.app };
 }

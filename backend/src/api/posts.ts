@@ -54,6 +54,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     if (kind === "sets") {
       const { id, version, ...change } = setUpdateSchema.parse(body);
       const set = await live<IdeaSet>(c, kind, id);
+      if (!(change.idea ?? set.idea) && !(change.sources ?? set.sources).length) throw new PostRefused("Type your idea, or add a source");
       return view(await save<IdeaSet>(c, kind, { ...set, ...change, updatedAt: c.now().toISOString() }, version));
     }
     const { id, version, ...change } = postUpdateSchema.parse(body);

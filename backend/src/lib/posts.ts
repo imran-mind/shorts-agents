@@ -18,15 +18,17 @@ const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "d
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "a time looks like 18:30");
 
 const setFields = {
-  idea: z.string().trim().min(1, "Write your idea").max(4000),
+  idea: z.string().trim().max(4000),
   sources: z.array(z.string().max(2000)).max(3, "At most 3 sources"),
   mode: z.enum(["week", "video", "one", "write"]),
   kinds: z.array(z.enum(KINDS)).max(6),
   points: z.array(z.string().max(500)).max(20),
   stage: z.enum(["plan", "story", "drafts"]),
   language: z.string().min(2).max(12),
+  day: day.nullable(),
+  time: time.nullable(),
 };
-export const setCreateSchema = z.strictObject({ ...setFields, sources: setFields.sources.default([]), kinds: setFields.kinds.default([]), points: setFields.points.default([]), stage: setFields.stage.default("plan"), language: setFields.language.default("en") });
+export const setCreateSchema = z.strictObject({ ...setFields, sources: setFields.sources.default([]), kinds: setFields.kinds.default([]), points: setFields.points.default([]), stage: setFields.stage.default("plan"), language: setFields.language.default("en"), idea: setFields.idea.default(""), day: setFields.day.default(null), time: setFields.time.default(null) }).refine((s) => s.idea || s.sources.length, "Type your idea, or add a source");
 export const setUpdateSchema = z.strictObject(setFields).partial().extend({ id: z.string(), version: z.number().int() });
 
 const postFields = {

@@ -9,13 +9,13 @@ Source: GitHub epic imran-mind/shorts-agents#161.
 Status: todo (built; waits for the real video, price and texts) · Acceptance criteria: the issue
 
 ### S46.2 Continue with Google (#163)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S46.3 Two quick questions (#164)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S46.4 Create: the first time (#165)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S46.5 Landing page, Terms and Privacy (#268)
 Status: todo · Acceptance criteria: the issue

@@ -16,5 +16,8 @@ export function whenText(at: Date | string, clock: Clock, zone = "auto"): string
   return `${p.weekday} ${p.day} ${p.month}, ${timeText(`${p.hour}:${p.minute}`, clock)}`;
 }
 
+/** "Fri 25 Dec". */
+export const dayText = (day: string): string => whenText(`${day}T12:00:00Z`, "24", "UTC").split(",")[0]!;
+
 /** A post's own day ("2026-12-24") and time ("19:00"), as written: no zone moves it. */
 export const dayTimeText = (day: string, hhmm: string, clock: Clock): string => whenText(`${day}T12:00:00Z`, clock, "UTC").split(",")[0] + `, ${timeText(hhmm, clock)}`;
