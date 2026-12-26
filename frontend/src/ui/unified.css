@@ -89,3 +89,6 @@
 .uapp .upages img{display:block;border-radius:8px;border:1px solid currentColor}
 .uapp .upages fieldset{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .uapp .upages input,.uapp .upages textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box}
+/* S50.1 (#187). */
+.uapp .uvideo{display:block;width:100%;max-width:270px;border-radius:10px}
+.uapp .umaking progress{width:100%}

@@ -1356,3 +1356,17 @@ export interface Story {
   cautions: string[];
   sources: string[];
 }
+
+/** E50 (#187): GET /api/app/video?set= — where the story's video is. */
+export interface VideoNow {
+  state: "queued" | "making" | "ready" | "stopped";
+  /** 0–100. */
+  progress: number;
+  /** "Writing the script…" while making. */
+  stage: string | null;
+  place?: number;
+  /** About how long is left, from past videos; missing when there are none to go by. */
+  minutes?: number;
+  /** Ready: the MP4's path for /media. */
+  mp4?: string;
+}

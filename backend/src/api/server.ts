@@ -58,7 +58,8 @@ import { OVERRIDE_FIELDS, modelLabel, overrideOptions, overrideValid, resolveUse
 import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pick, publicFeatures, resolve as resolveChoices, sectionVisible, syncSaved } from "../lib/features.ts";
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
-import { dashboardState, SECRET_NAMES } from "./state.ts";
+import { dashboardState, SECRET_NAMES, timeLeftOf } from "./state.ts";
+import { runOfStory, videoNow } from "../lib/appvideo.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
@@ -1347,6 +1348,25 @@ export function createDashboard(deps: ServerDeps): Server {
             return json(res, 200, settingsView(cfg, lang));
           })
           .catch(fail500(res));
+      }
+      // E50 (#187): where the story's video is. Once it is made, its draft becomes "Needs your check".
+      if (get && url.pathname === "/api/app/video") {
+        const store = deps.posts ?? filePosts(c.store.dataDir);
+        return void (async () => {
+          const set = await store.get<IdeaSet>(c.userId, "sets", url.searchParams.get("set") ?? "");
+          if (!set || set.deletedAt || !set.videoAsked) return json(res, 404, { error: "not found" });
+          const run = runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
+          const running = jobs.get(c.userId)?.cmd === "run" || !!liveLock(c.store.dataDir);
+          const state = videoNow({ set, run, running, place: line.findIndex((w) => w.c.userId === c.userId) + 1, now: now() });
+          const left = state.state === "making" && run ? timeLeftOf(c.store, run, now()) : null;
+          const video = (await store.list<AppPost>(c.userId, "posts")).find((p) => p.setId === set.id && p.kind === "video" && !p.deletedAt);
+          const detail = state.state === "ready" ? "check" : state.state === "stopped" ? "stopped" : null;
+          if (video && detail && video.detail === "making") {
+            const media = state.mp4 ? { media: [state.mp4] } : {};
+            await store.put<AppPost>(c.userId, "posts", { ...video, ...media, detail, updatedAt: now().toISOString(), version: video.version + 1 }, video.version);
+          }
+          json(res, 200, { ...state, ...(left ? { minutes: left.minutes } : {}) });
+        })().catch(fail500(res));
       }
       // E48 (#179): the user said yes to the story: one video from exactly those lines, never a second one.
       if (req.method === "POST" && url.pathname === "/api/app/sets/video") {
