@@ -1217,6 +1217,8 @@ export interface IdeaSet {
   draftsJob?: SetJob;
   /** E48 (#179): when the user said yes to the video. */
   videoAsked?: string;
+  /** E50 (#188): the theme of that video. */
+  videoTheme?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;

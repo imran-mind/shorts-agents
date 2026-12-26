@@ -9,7 +9,7 @@ Source: GitHub epic imran-mind/shorts-agents#186.
 Status: todo (built; no scene count, no email when ready) · Acceptance criteria: the issue
 
 ### S50.2 Four video themes (#188)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S50.3 Four caption styles in every language (#189)
 Status: todo · Acceptance criteria: the issue
