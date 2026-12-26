@@ -24,6 +24,7 @@ export interface PageProps {
   params: URLSearchParams;
 }
 
+import { PartsPage } from "./unified/PartsPage.tsx";
 import { UNIFIED_COMPONENTS } from "./unified/pages.tsx";
 
 export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
@@ -52,4 +53,5 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   results: UNIFIED_COMPONENTS.results,
   accounts: UNIFIED_COMPONENTS.accounts,
   settings: UNIFIED_COMPONENTS.settings,
+  parts: PartsPage,
 };

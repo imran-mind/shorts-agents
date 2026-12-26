@@ -29,6 +29,7 @@ export const PAGES = [
   ["results", "Results"],
   ["accounts", "Accounts"],
   ["settings", "Settings"],
+  ["parts", "Shared parts"], // S45.2: not in the menu
 ] as const;
 export type PageId = (typeof PAGES)[number][0];
 export const TITLE: Record<PageId, string> = Object.fromEntries(PAGES) as Record<PageId, string>;

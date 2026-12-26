@@ -6,7 +6,7 @@ export type UnifiedId = (typeof UNIFIED_NAV)[number];
 export const UNIFIED_TABS = ["create", "posts", "calendar", "results", "settings"] as const;
 
 /** Pages that only exist in the new app ("create" is in both). */
-export const isUnifiedOnly = (page: string): boolean => page !== "create" && (UNIFIED_NAV as readonly string[]).includes(page);
+export const isUnifiedOnly = (page: string): boolean => page === "parts" || (page !== "create" && (UNIFIED_NAV as readonly string[]).includes(page));
 
 /** Which page the new app shows: "/dashboard" (the old workspace picker) is Create. */
 export const unifiedPage = <P extends string>(page: P): P | "create" => (page === "home" ? "create" : page);

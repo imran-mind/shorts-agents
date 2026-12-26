@@ -2,8 +2,10 @@
 // Used only while sections.unifiedApp is on; the classic Shell.tsx is untouched.
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
-import { writes } from "../api/client.ts";
+import { get, writes } from "../api/client.ts";
 import { Button } from "../ui/Button.tsx";
+import { NoInternet, SignedOut, useOnline } from "../ui/states.tsx";
+import { UndoProvider } from "../ui/undo.tsx";
 import { postsBadge, UNIFIED_NAV, UNIFIED_TABS, type UnifiedId } from "../lib/unified.ts";
 import { useAuth } from "./Auth.tsx";
 import { TITLE, type PageId } from "./router.ts";
@@ -21,7 +23,13 @@ const ICONS: Record<UnifiedId, ReactNode> = {
 
 export function UnifiedShell({ page, children }: { page: PageId; children: ReactNode }) {
   const { offline } = useAppState();
-  const { me, logout } = useAuth();
+  const { me, logout, expired, keepOnExpiry, signedBackIn } = useAuth();
+  const online = useOnline();
+  useEffect(() => keepOnExpiry(), [keepOnExpiry]);
+  // The state poll only says "not answering"; asking again through get() is what notices an ended session (401).
+  useEffect(() => {
+    if (offline) get("/api/state").catch(() => undefined);
+  }, [offline]);
   const saving = useSyncExternalStore(writes.subscribe, writes.count);
   // Pressing Create always starts a clean Create screen, even from Create itself.
   const [fresh, setFresh] = useState(0);
@@ -70,10 +78,14 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
           <i className="appmark" aria-hidden="true">▶</i>
           <b id="appbar-title">{TITLE[page]}</b>
         </header>
-        {offline && (
+        {!online && <NoInternet />}
+        {online && offline && !expired && (
           <p className="band err" role="alert">The app can't reach the server. Check your internet and try again.</p>
         )}
-        <Fragment key={page === "create" ? fresh : page}>{children}</Fragment>
+        <UndoProvider>
+          <Fragment key={page === "create" ? fresh : page}>{children}</Fragment>
+        </UndoProvider>
+        {expired && <SignedOut email={me.email} onBack={signedBackIn} />}
       </main>
       <nav className="tabbar" id="tabbar" aria-label="Sections">
         {UNIFIED_TABS.map((id) => link(id, page === id || (id === "settings" && page === "accounts"), "data-tab"))}

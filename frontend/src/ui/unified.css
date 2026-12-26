@@ -10,3 +10,29 @@
   .uapp .uphone{display:flex;flex-direction:column;gap:12px;margin-top:18px}
   .uapp .urow{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 14px;border:1.5px solid var(--ink);border-radius:12px;text-decoration:none;font-weight:600}
 }
+/* S45.2 (#156): the shared parts. */
+.uapp .urowset{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.uapp .ucard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1 1 200px;min-height:72px;padding:12px 14px;text-align:left;font-weight:400}
+.uapp .upill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--ink)}
+.uapp .ucard[aria-pressed=true],.uapp .upill[aria-pressed=true]{background:var(--mint);color:#0b0b0b;border-color:#0b0b0b}
+.uapp .utick,.uapp .utoggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1.5px solid var(--ink);border-radius:12px;cursor:pointer}
+.uapp .utick.off{color:var(--soft);border:1.5px dashed var(--soft);cursor:default;filter:grayscale(1)}
+.uapp .utick input,.uapp .utoggle input{width:22px;height:22px;accent-color:#0b0b0b}
+.uapp .udd{display:flex;flex-direction:column;gap:4px;margin-top:12px;max-width:320px}
+.uapp .udd select,.uapp .udd input{min-height:44px;font:inherit;padding:0 10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)}
+.uapp .uicon{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.uapp .ustatus{display:inline-flex;gap:6px;padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);font-size:13px;font-weight:600}
+.uapp .ustatus.mint{background:#b8f5d0;color:#0b0b0b}
+.uapp .ustatus.amber{background:#ffd84d;color:#0b0b0b}
+.uapp .ustatus.red{border-color:var(--bad);color:var(--bad)}
+.uapp .ustatus.grey{border-style:dashed;color:var(--soft);border-color:var(--soft)}
+.udialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));padding:20px;border:1.5px solid var(--ink);border-radius:16px;background:var(--card);color:var(--ink)}
+.udialog::backdrop{background:#0008}
+.udialog p{margin:10px 0 0}
+.udialog .uacts{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:18px}
+.udialog button.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+.udialog .ubtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+.uapp .uundo{position:fixed;z-index:35;left:50%;bottom:16px;transform:translateX(-50%);box-sizing:border-box;width:min(420px,calc(100vw - 24px));display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border:1.5px solid var(--ink);border-radius:14px;background:var(--card)}
+.uapp .uundo span:first-child{flex:1}
+.uapp .ustate{margin-top:14px}
+@media (max-width:767px){.uapp .uundo{bottom:calc(76px + env(safe-area-inset-bottom))}}

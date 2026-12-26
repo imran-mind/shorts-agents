@@ -6,7 +6,7 @@
 Source: GitHub epic imran-mind/shorts-agents#154 (build order: #153).
 
 ### S45.1 New app shell with the 6 item menu (#155)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built, waits for the owner: PR #269) · Acceptance criteria: the issue
 
 ### S45.2 Shared screen parts: buttons, choices, dialogs, messages with Undo (#156)
 Status: todo · Acceptance criteria: the issue

@@ -56,6 +56,18 @@ test("step 1 on a phone: 5 tabs, Accounts is a row in Settings, no sideways scro
     }
 });
 
+test("step 2 (S45.2): from the menu's app, the shared parts work by keyboard", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page.locator("#u-create")).toBeVisible();
+  await page.goto("/dashboard/parts");
+  await page.locator("#p-delete").press("Enter");
+  await page.locator("#confirm-cancel").press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#p-items li")).toHaveCount(0);
+  await page.locator("#undo-btn").press("Enter");
+  await expect(page.locator("#p-items li")).toHaveCount(1);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

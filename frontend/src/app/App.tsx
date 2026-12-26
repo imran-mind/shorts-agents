@@ -7,12 +7,13 @@ import { AppStateProvider, useAppState } from "../api/AppState.tsx";
 import { Shell } from "./Shell.tsx";
 import { AuthGate, useAuth } from "./Auth.tsx";
 import { FeaturesProvider, useFeatures } from "./Features.tsx";
-import { DEFAULT_PAGE, go, navigate, useRoute, workspaceOf, WORKSPACE_HOME, type PageId, type Route } from "./router.ts";
+import { DEFAULT_PAGE, TITLE, go, navigate, useRoute, workspaceOf, WORKSPACE_HOME, type PageId, type Route } from "./router.ts";
 import { lastWorkspace } from "../lib/workspaces.ts";
 import { dashboardPageOf, dashboardPath } from "../lib/paths.ts";
 import { PAGE_COMPONENTS } from "../pages/index.ts";
 import { UNIFIED_COMPONENTS } from "../pages/unified/pages.tsx";
 import { UnifiedShell } from "./UnifiedShell.tsx";
+import { NotFound } from "../ui/states.tsx";
 import { isUnifiedOnly, unifiedPage } from "../lib/unified.ts";
 import "../ui/app.css";
 
@@ -45,9 +46,10 @@ function UnifiedPages() {
     if (page !== routed.page) navigate(dashboardPath(page), true);
   }, [page, routed.page]);
   const Page = page === "create" ? UNIFIED_COMPONENTS.create : PAGE_COMPONENTS[page];
+  const id = dashboardPageOf(location.pathname);
   return (
     <UnifiedShell page={page}>
-      <Page params={routed.params} />
+      {id && !(id in TITLE) ? <NotFound /> : <Page params={routed.params} />}
     </UnifiedShell>
   );
 }
