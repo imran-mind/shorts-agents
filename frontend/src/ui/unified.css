@@ -62,3 +62,9 @@
 /* S47.6 (#172). */
 .uapp .ulines{list-style:none;padding:0;max-width:420px}
 .uapp .ulines li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid currentColor}
+/* S47.7 (#173). */
+.uapp .uweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;list-style:none;padding:0}
+.uapp .uweek li{display:flex;flex-direction:column;border:1.5px solid currentColor;border-radius:8px;padding:6px 4px;font-size:12px;overflow-wrap:anywhere}
+.uapp .uweek li[aria-current]{border-width:3px}
+.uapp #c-home a{display:inline-flex;align-items:center;min-height:44px}
+@media (max-width:767px){.uapp .uweek{grid-template-columns:minmax(0,1fr)}}

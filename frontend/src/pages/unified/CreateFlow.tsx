@@ -10,6 +10,7 @@ import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
 import { usesLine } from "../../lib/uses.ts";
+import { Home } from "./Home.tsx";
 import { Working } from "./Working.tsx";
 import { Speak } from "./Speak.tsx";
 import { Sources } from "./Sources.tsx";
@@ -276,6 +277,7 @@ export function CreateFlow({ params }: PageProps) {
           </button>
         </p>
       )}
+      {step === "share" && !id && <Home />}
       <p className="small" id="c-saved" role="status">
         {saved === "saving" && "Saving…"}
         {saved === "saved" && "Saved"}

@@ -244,6 +244,20 @@ test("step 14 (S47.6): working on it; a failure says so, keeps the idea and can 
   await expect(page.locator("#c-standin")).toContainText("Scales, slowly");
 });
 
+test("step 15 (S47.7): Create shows where you stopped, this week and what waits", async ({ page }) => {
+  // The other tests leave their own sets and posts, so this one brings its own.
+  const set = { id: "s1", idea: "Scales, slowly", sources: [], mode: "week", kinds: [], points: [], stage: "plan", createdAt: "2026-12-01", job: { status: "done", step: 3, of: "", server: "" } };
+  await page.route("**/api/app/sets", (route) => route.fulfill({ json: { items: [set] } }));
+  await page.route("**/api/app/posts", (route) => route.fulfill({ json: { items: [] } }));
+  await page.goto("/dashboard/create");
+  await expect(page.locator("#c-continue")).toContainText("Scales, slowly");
+  await expect(page.locator("#c-home .uweek li")).toHaveCount(7);
+  await expect(page.locator("#c-home .uweek li[aria-current=date]")).toHaveCount(1);
+  await expect(page.locator("#c-home")).toContainText("Nothing is waiting. Your drafts will show here.");
+  await page.locator("#c-continue a").click();
+  await expect(page).toHaveURL(/set=/);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

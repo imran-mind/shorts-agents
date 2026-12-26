@@ -24,4 +24,4 @@ Status: todo (limits built; counting starts when the story step exists) · Accep
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S47.7 This week, Waiting for you, All drafts (#173)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
