@@ -6,12 +6,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monthOf, usage, type Limits } from "../lib/usage.ts";
+import { jobKey, type Jobs } from "../lib/appjobs.ts";
+import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
 import type { AppPost, IdeaSet, PostSource } from "./types.ts";
 
 export interface PostsCtx {
+  jobs: Jobs;
   /** E47 (#171): the monthly limits and the user's time zone ("auto": the browser says). */
   limits: Limits;
   timeZone: string;
@@ -61,6 +64,7 @@ const zoneOf = (c: PostsCtx, url: URL): string => {
   }
 };
 
+const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
@@ -119,11 +123,18 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   const get = req.method === "GET" || req.method === "HEAD";
   if (get && action === "") {
     const all = await c.store.list<Doc>(c.userId, kind);
-    return { items: all.filter((d) => !d.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(view) };
+    return { items: all.filter((d) => !d.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => (kind === "sets" ? view(c.jobs.seen(c.userId, d as Stored<IdeaSet>)) : view(d))) };
   }
-  if (get && action === "/one") return view(await live(c, kind, url.searchParams.get("id") ?? ""));
+  if (get && action === "/one") {
+    const doc = await live(c, kind, url.searchParams.get("id") ?? "");
+    return kind === "sets" ? view(c.jobs.seen(c.userId, doc as Stored<IdeaSet>)) : view(doc);
+  }
   if (req.method !== "POST") throw MISSING();
   const body = await c.readBody(req);
+  if (action === "/job" && kind === "sets") {
+    const { id, retry } = jobSchema.parse(body);
+    return view(await c.jobs.start(c.store, c.userId, await live<IdeaSet>(c, kind, id), planWork(c.ask), !!retry));
+  }
   if (action === "") {
     if (kind === "sets") {
       const set = newSet(setCreateSchema.parse(body), c.now());
@@ -140,7 +151,10 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
       const { id, version, ...change } = setUpdateSchema.parse(body);
       const set = await live<IdeaSet>(c, kind, id);
       if (!(change.idea ?? set.idea) && !(change.sources ?? set.sources).length) throw new PostRefused("Type your idea, or add a source");
-      return view(await save<IdeaSet>(c, kind, { ...set, ...change, updatedAt: c.now().toISOString() }, version));
+      const next = { ...set, ...change, updatedAt: c.now().toISOString() };
+      // A changed idea needs its plan again (a running job keeps its own place).
+      if (next.job && next.job.status !== "working" && next.job.of !== jobKey(next)) delete next.job;
+      return view(await save<IdeaSet>(c, kind, next, version));
     }
     const { id, version, ...change } = postUpdateSchema.parse(body);
     const post = await live<AppPost>(c, kind, id);

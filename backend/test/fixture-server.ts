@@ -275,6 +275,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   const ask = (async (p: string, schema: { parse(v: unknown): unknown }, o?: { label?: string }) => {
     const li = /LinkedIn post/.test(o?.label ?? "");
     if (li && /the AI is down/i.test(p)) throw new Error("The AI is overloaded right now");
+    if (o?.label === "planning your posts") {
+      if (/please fail/i.test(p)) throw new Error("fixture: the AI is down");
+      return { data: schema.parse({ points: ["Start slow", "Keep time", "Practise daily"] }), usage: { usd: 0, ms: 1 } };
+    }
     return { data: schema.parse(answers[o?.label ?? ""]), usage: li ? { usd: 0.0123, ms: 1, model: "fixture-writer" } : { usd: 0, ms: 1 } };
   }) as never;
   const env = { API_RATE_SCALE: "100", YT_API_KEY: "AIzaSyFAKE-fixture-key-abcdefghijkl9Zz1", ANTHROPIC_API_KEY: "sk-ant-api03-FAKE-fixture-key-0123456789", SECRETS_KEY: "e2e-fixture-secrets-key-0123456789abcdef", OPENAI_API_KEY: "sk-FAKE-fixture-openai-key-0123456789", ...(process.env.DASHBOARD_ORIGINS ? { DASHBOARD_ORIGINS: process.env.DASHBOARD_ORIGINS } : {}) };

@@ -89,6 +89,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { transcribe } from "../lib/transcribe.ts";
 import { limitsFrom } from "../lib/usage.ts";
+import { createJobs } from "../lib/appjobs.ts";
 import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
@@ -481,6 +482,7 @@ export function createDashboard(deps: ServerDeps): Server {
   const ownerCtx: Ctx = { userId: deps.users?.ownerId ?? deps.store.storage().user, owner: true, email: null, store: deps.store, env: deps.env, own: [] };
   const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
   const connect = deps.connect ?? createConnect({ env: deps.env });
+  const appJobs = createJobs(now);
   const google = createGoogleSignIn({ env: deps.env, ...(deps.fetch ? { fetch: deps.fetch } : {}), now });
   const igConnect = deps.igConnect ?? createInstagramConnect({ env: deps.env });
   // S19.5: with users, YouTube tokens are kept sealed in MongoDB (the data folder's file without them).
@@ -1357,7 +1359,7 @@ export function createDashboard(deps: ServerDeps): Server {
               }
             }
           : null;
-        const pc = { limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        const pc = { jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));
