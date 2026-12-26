@@ -80,6 +80,29 @@ test("step 3 (S45.3): a set and its posts are saved and read back through the AP
   expect(made).toBe(5);
 });
 
+test("step 4 (S45.4): steps save one set; refresh keeps the step; back to Share edits the same set", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  const count = () => page.evaluate(async () => (await (await fetch("/api/app/sets")).json()).items.length);
+  const before = await count();
+  await page.locator("#c-idea").fill("Explain fractions");
+  await page.locator("#c-next").click();
+  await expect(page).toHaveURL(/step=plan/);
+  await page.reload();
+  await expect(page.locator("#c-standin")).toContainText("Explain fractions");
+  await page.locator(".usteps li[data-step=share] button").click();
+  await expect(page.locator("#c-idea")).toHaveValue("Explain fractions");
+  await page.locator("#c-idea").fill("Explain decimals");
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-standin")).toContainText("Explain decimals");
+  await page.goBack();
+  await expect(page.locator("#c-idea")).toHaveValue("Explain decimals");
+  await page.goForward();
+  await expect(page).toHaveURL(/step=plan/);
+  expect(await count()).toBe(before + 1);
+  await page.locator("#sidenav a[data-page=create]").click();
+  await expect(page.locator("#c-idea")).toHaveValue("");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

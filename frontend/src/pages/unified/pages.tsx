@@ -3,6 +3,8 @@ import type { FC, ReactNode } from "react";
 import { useAuth } from "../../app/Auth.tsx";
 import { Button } from "../../ui/Button.tsx";
 import type { UnifiedId } from "../../lib/unified.ts";
+import type { PageProps } from "../index.ts";
+import { CreateFlow } from "./CreateFlow.tsx";
 
 function Empty({ id, title, children }: { id: UnifiedId; title: string; children?: ReactNode }) {
   return (
@@ -28,8 +30,8 @@ function Settings() {
   );
 }
 
-export const UNIFIED_COMPONENTS: Record<UnifiedId, FC> = {
-  create: () => <Empty id="create" title="Create" />,
+export const UNIFIED_COMPONENTS: Record<UnifiedId, FC<PageProps>> = {
+  create: CreateFlow,
   posts: () => <Empty id="posts" title="Posts" />,
   calendar: () => <Empty id="calendar" title="Calendar" />,
   results: () => <Empty id="results" title="Results" />,

@@ -1,6 +1,6 @@
 // E45 (issue #155): the new app's shell: one menu for everything. Sidebar (icon rail on tablets), 5 tabs on phones.
 // Used only while sections.unifiedApp is on; the classic Shell.tsx is untouched.
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
 import { get, writes } from "../api/client.ts";
 import { Button } from "../ui/Button.tsx";
@@ -8,7 +8,7 @@ import { NoInternet, SignedOut, useOnline } from "../ui/states.tsx";
 import { UndoProvider } from "../ui/undo.tsx";
 import { postsBadge, UNIFIED_NAV, UNIFIED_TABS, type UnifiedId } from "../lib/unified.ts";
 import { useAuth } from "./Auth.tsx";
-import { TITLE, type PageId } from "./router.ts";
+import { navigate, TITLE, type PageId } from "./router.ts";
 import "../ui/unified.css";
 
 const LABEL: Record<UnifiedId, string> = { create: "Create", posts: "Posts", calendar: "Calendar", results: "Results", accounts: "Accounts", settings: "Settings" };
@@ -41,8 +41,16 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
     scrollTo(0, 0);
   }, [page]);
 
+  // Navigate first, then remount, so the clean screen never sees the old address.
+  const startClean = (e: MouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate("/dashboard/create");
+    setFresh((n) => n + 1);
+  };
+
   const link = (id: UnifiedId, current: boolean, attr: "data-page" | "data-tab") => (
-    <a key={id} href={`/dashboard/${id}`} {...{ [attr]: id }} aria-current={current ? "page" : undefined} onClick={id === "create" ? () => setFresh((n) => n + 1) : undefined}>
+    <a key={id} href={`/dashboard/${id}`} {...{ [attr]: id }} aria-current={current ? "page" : undefined} onClick={id === "create" ? startClean : undefined}>
       <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
       <span>{LABEL[id]}</span>
       {id === "posts" && badge && (

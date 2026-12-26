@@ -36,3 +36,10 @@
 .uapp .uundo span:first-child{flex:1}
 .uapp .ustate{margin-top:14px}
 @media (max-width:767px){.uapp .uundo{bottom:calc(76px + env(safe-area-inset-bottom))}}
+/* S45.4 (#158): the step bar. */
+.uapp .usteps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:14px 0 0}
+.uapp .usteps li>*{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-size:14px;font-weight:600;color:var(--soft)}
+.uapp .usteps li>button{border-color:var(--ink);color:var(--ink)}
+.uapp .usteps li[aria-current=step]>*{background:var(--mint);border-color:#0b0b0b;color:#0b0b0b}
+.uapp .udd.uidea{max-width:640px}
+.uapp .udd textarea{font:inherit;padding:10px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);resize:vertical}
