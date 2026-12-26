@@ -84,3 +84,8 @@
 /* S49.3 (#183). */
 .uapp .upicture img{display:block;max-width:100%;height:auto;border-radius:10px}
 .uapp .ufile{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* S49.4 (#184). */
+.uapp .upages ol{display:flex;gap:8px;overflow-x:auto;list-style:none;padding:0}
+.uapp .upages img{display:block;border-radius:8px;border:1px solid currentColor}
+.uapp .upages fieldset{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.uapp .upages input,.uapp .upages textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box}

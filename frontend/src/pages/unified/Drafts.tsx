@@ -57,6 +57,68 @@ function Picture({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
   );
 }
 
+/** S49.4 + S49.5: the pages exactly as they go out; a changed page is the only one drawn again. */
+function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => void }) {
+  const [edit, setEdit] = useState<{ title: string; body: string }[] | null>(null);
+  const [error, setError] = useState("");
+  const count = 1 + (p.pages?.length ?? 0);
+  const save = async () => {
+    setError("");
+    try {
+      onSaved(await post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, pages: edit }));
+      setEdit(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="upages">
+      <ol>
+        {Array.from({ length: count }, (_, i) => (
+          <li key={i}>
+            <img src={`${API}/api/app/card?post=${encodeURIComponent(p.id)}&page=${i}&v=${p.version}`} alt={`Page ${i + 1}: ${i ? p.pages![i - 1]!.title : p.title}`} width={162} height={203} loading="lazy" />
+          </li>
+        ))}
+      </ol>
+      {p.kind === "pdf" ? (
+        <>
+          <p className="small">
+            LinkedIn gets the real PDF.{" "}
+            <a href={`${API}/api/app/card/pdf?post=${encodeURIComponent(p.id)}&v=${p.version}`} target="_blank" rel="noopener noreferrer">
+              Open the PDF
+            </a>
+          </p>
+          {p.platforms.includes("instagram") && <p className="small">Instagram takes no PDF, so the pages go out as a carousel.</p>}
+          {p.platforms.includes("x") && <p className="small">X takes no PDF and up to 4 pictures, so we send 4 pages as pictures.</p>}
+        </>
+      ) : (
+        p.platforms.includes("x") && <p className="small">X allows 4 pictures in one post, so we make it fit in 4.</p>
+      )}
+      {edit ? (
+        <>
+          {edit.map((page, i) => (
+            <fieldset key={i}>
+              <legend>Page {i + 2}</legend>
+              <input aria-label={`Page ${i + 2} title`} maxLength={100} value={page.title} onChange={(e) => setEdit(edit.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+              <textarea aria-label={`Page ${i + 2} words`} rows={2} maxLength={300} value={page.body} onChange={(e) => setEdit(edit.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
+            </fieldset>
+          ))}
+          <Button main action={save}>
+            Save pages
+          </Button>
+        </>
+      ) : (
+        p.pages && <Button onClick={() => setEdit(p.pages!)}>Edit pages</Button>
+      )}
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -88,6 +150,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
               {t}
             </label>
           ))}
+          {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
           {p.platforms.map(
             (x) =>

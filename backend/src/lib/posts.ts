@@ -46,7 +46,7 @@ const postFields = {
 };
 export const postCreateSchema = z.strictObject({ ...postFields, platforms: platforms.optional(), setId: z.string().nullable().default(null), title: postFields.title.default(""), titleOptions: postFields.titleOptions.default([]), text: postFields.text.default({}), media: postFields.media.default([]), aiLabel: postFields.aiLabel.default(false), day: postFields.day.default(null), times: postFields.times.default({}) });
 export const postUpdateSchema = z
-  .strictObject({ ...postFields, status: z.enum(["draft", "scheduled"]), approved: z.boolean(), look: z.number().int().min(0).max(99), photo: z.null() })
+  .strictObject({ ...postFields, status: z.enum(["draft", "scheduled"]), approved: z.boolean(), pages: z.array(z.strictObject({ title: z.string().max(100), body: z.string().max(300) })).length(4), look: z.number().int().min(0).max(99), photo: z.null() })
   .partial()
   .extend({ id: z.string(), version: z.number().int() });
 export type PostCreate = z.infer<typeof postCreateSchema>;

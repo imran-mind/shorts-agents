@@ -22,7 +22,10 @@ const draftSchema = z.strictObject({
   titles: z.array(z.string().min(1).max(TITLE_MAX)).length(3),
   text: z.strictObject({ youtube: z.string().max(3000), linkedin: z.string().max(3000), instagram: z.string().max(2200), x: z.string().max(600) }),
 });
-export type Draft = z.infer<typeof draftSchema>;
+export type Draft = z.infer<typeof draftSchema> & { pages?: { title: string; body: string }[] };
+/** A carousel and a PDF also get the pages after the title page. */
+const pagedSchema = draftSchema.extend({ pages: z.array(z.strictObject({ title: z.string().min(1).max(100), body: z.string().max(300) })).length(4) });
+export const paged = (kind: PostKind) => kind === "carousel" || kind === "pdf";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const SCRIPT: Partial<Record<string, RegExp>> = { ar: /\p{Script=Arabic}/u, hi: /\p{Script=Devanagari}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}]/u, ko: /\p{Script=Hangul}/u, zh: /\p{Script=Han}/u };
@@ -54,7 +57,7 @@ export function draftPrompt(set: IdeaSet, kind: PostKind, platforms: PostPlatfor
   return `Write ${WHAT[kind]} for a teacher, in ${language}. Tone: ${tone.join(", ") || "friendly, simple"}. Its angle: "${set.angles?.[kind] ?? ""}".
 Give 3 clearly different titles (at most ${TITLE_MAX} characters each; the first is the best) and a different text for each platform. Leave the other platforms' text empty.
 ${platforms.map((p) => HOW[p]).join("\n")}
-Claim nothing the points and sources do not support.${again ? `\nYour last try was refused: ${again}.` : ""}
+${paged(kind) ? `Also write "pages": the 4 pages after the title page: 3 steps and a last page with the thing to remember. Each has a short title and at most two short sentences.${kind === "pdf" ? " Make it a checklist worth saving." : ""}\n` : ""}Claim nothing the points and sources do not support.${again ? `\nYour last try was refused: ${again}.` : ""}
 <idea>\n${set.idea}\n</idea>
 <points>\n${set.points.map((p) => p.text).join("\n")}\n</points>
 ${sourcesBlock(set.sources)}`;
@@ -91,7 +94,7 @@ export const draftsWork =
         let again: string | null = null;
         let usd = 0;
         for (let tries = 0; tries < 2 && (!draft || again); tries++) {
-          const r = await c.ai(draftPrompt(set, kind, platforms, c.language.name, c.tone, again), draftSchema, { label: "writing your drafts" });
+          const r: { data: Draft; usage: { usd: number } } = await c.ai(draftPrompt(set, kind, platforms, c.language.name, c.tone, again), paged(kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
           draft = r.data;
           usd += r.usage.usd;
           again = draftProblem(draft, platforms, c.language.code, earlier);
@@ -101,11 +104,12 @@ export const draftsWork =
         if (left) throw new Error(`draft refused: ${left}`);
         const text = Object.fromEntries(platforms.map((p) => [p, draft!.text[p].trim()]));
         const words = { title: draft.titles[0]!, titleOptions: draft.titles, text };
+        const pages = draft.pages ? { pages: draft.pages } : {};
         if (old) {
           await c.store.put<AppPost>(c.userId, "posts", { ...old, ...words, costUsd: (old.costUsd ?? 0) + usd, version: old.version + 1, updatedAt: c.now().toISOString() }, old.version);
         } else {
           const post = newPost(postCreateSchema.parse({ kind, setId: set.id, platforms, ...words, day: set.day }), c.now());
-          await c.store.put<AppPost>(c.userId, "posts", { ...post, costUsd: usd, version: 1 }, 0);
+          await c.store.put<AppPost>(c.userId, "posts", { ...post, ...pages, costUsd: usd, version: 1 }, 0);
         }
       } catch (e) {
         if (!old) await release(c.store, c.userId, c.month, c.now(), { posts: [key] });

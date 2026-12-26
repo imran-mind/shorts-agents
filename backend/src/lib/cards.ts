@@ -40,6 +40,10 @@ const firstLine = (s: string) => (s.trim().split("\n")[0] ?? "").slice(0, 200);
 export function cardsOf(post: AppPost, name: string): CardProps[] {
   const common = { ...(name ? { name } : {}), variant: post.look ?? 0 };
   if (post.kind === "image") return [{ title: post.title, ...common }];
+  if (post.kind === "carousel" || post.kind === "pdf") {
+    const all = [{ title: post.title, body: "" }, ...(post.pages ?? [])];
+    return all.map((p, i) => ({ title: p.title, ...(p.body ? { body: p.body } : {}), page: `${i + 1} / ${all.length}`, ...common }));
+  }
   if ((post.kind === "text" || post.kind === "short") && post.platforms.includes("instagram")) return [{ title: firstLine(post.text.instagram ?? post.title), ...common }];
   return [];
 }
