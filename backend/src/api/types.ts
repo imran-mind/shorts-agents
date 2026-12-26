@@ -1208,6 +1208,9 @@ export interface IdeaSet {
   mode: IdeaMode;
   kinds: PostKind[];
   points: string[];
+  /** E47 (#172): the job working on this set, and E48: one teaching angle per kind. */
+  job?: SetJob;
+  angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;
   language: string;
   /** E47: the day (and time) picked in the calendar, kept for the Time step. */
@@ -1315,4 +1318,13 @@ export interface AppUsage {
   videos: { used: number; limit: number };
   posts: { used: number; limit: number };
   renews: string;
+}
+
+/** E47 (#172): `step` is the line being worked on; `of` what it was made from; `server` who runs it. */
+export interface SetJob {
+  status: "working" | "done" | "failed";
+  step: number;
+  of: string;
+  server: string;
+  error?: string;
 }

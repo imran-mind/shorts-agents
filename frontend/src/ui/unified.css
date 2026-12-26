@@ -59,3 +59,6 @@
 .uapp .uspeak button{min-height:44px;min-width:44px}
 .uapp .uwave{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:2px;overflow:hidden}
 .uapp .uwave i{width:3px;background:currentColor;border-radius:2px;flex:none}
+/* S47.6 (#172). */
+.uapp .ulines{list-style:none;padding:0;max-width:420px}
+.uapp .ulines li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid currentColor}

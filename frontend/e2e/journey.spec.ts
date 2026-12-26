@@ -229,6 +229,21 @@ test("step 13 (S47.5): the line beside Continue says what will be used; no video
   await expect(page.locator("#choice-week")).toContainText("4 posts");
 });
 
+test("step 14 (S47.6): working on it; a failure says so, keeps the idea and can be tried again", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("please fail");
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-working [role=alert]")).toContainText("Your idea is kept");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#c-working [role=alert]")).toContainText("Your idea is kept");
+  await page.reload();
+  await expect(page.locator("#c-working")).toContainText("Try again");
+  await page.locator(".usteps li[data-step=share] button").click();
+  await page.locator("#c-idea").fill("Scales, slowly");
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-standin")).toContainText("Scales, slowly");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

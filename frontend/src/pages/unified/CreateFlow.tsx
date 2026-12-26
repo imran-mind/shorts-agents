@@ -10,6 +10,7 @@ import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
 import { usesLine } from "../../lib/uses.ts";
+import { Working } from "./Working.tsx";
 import { Speak } from "./Speak.tsx";
 import { Sources } from "./Sources.tsx";
 import { ChoiceCard, ChoicePill, PlatformTick } from "../../ui/parts.tsx";
@@ -238,6 +239,8 @@ export function CreateFlow({ params }: PageProps) {
             </div>
           )}
         </>
+      ) : set && set.mode !== "write" && set.job?.status !== "done" ? (
+        <Working set={set} onSet={(s) => ((server.current = s), setSet(s))} />
       ) : (
         <p id="c-standin">
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}
@@ -258,7 +261,7 @@ export function CreateFlow({ params }: PageProps) {
           )}
         </>
       )}
-      {step !== "done" && (
+      {step !== "done" && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
         <div className="urowset">
           <button type="button" className="main" id="c-next" disabled={!ready} onClick={() => void forward()}>
             Continue
