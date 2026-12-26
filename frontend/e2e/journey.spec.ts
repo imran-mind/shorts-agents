@@ -88,12 +88,12 @@ test("step 4 (S45.4): steps save one set; refresh keeps the step; back to Share 
   await page.locator("#c-next").click();
   await expect(page).toHaveURL(/step=plan/);
   await page.reload();
-  await expect(page.locator("#c-standin")).toContainText("Explain fractions");
+  await expect(page.locator("#c-plan")).toContainText("Explain fractions");
   await page.locator(".usteps li[data-step=share] button").click();
   await expect(page.locator("#c-idea")).toHaveValue("Explain fractions");
   await page.locator("#c-idea").fill("Explain decimals");
   await page.locator("#c-next").click();
-  await expect(page.locator("#c-standin")).toContainText("Explain decimals");
+  await expect(page.locator("#c-plan")).toContainText("Explain decimals");
   await page.goBack();
   await expect(page.locator("#c-idea")).toHaveValue("Explain decimals");
   await page.goForward();
@@ -241,7 +241,7 @@ test("step 14 (S47.6): working on it; a failure says so, keeps the idea and can 
   await page.locator(".usteps li[data-step=share] button").click();
   await page.locator("#c-idea").fill("Scales, slowly");
   await page.locator("#c-next").click();
-  await expect(page.locator("#c-standin")).toContainText("Scales, slowly");
+  await expect(page.locator("#c-plan")).toContainText("Scales, slowly");
 });
 
 test("step 15 (S47.7): Create shows where you stopped, this week and what waits", async ({ page }) => {
@@ -256,6 +256,23 @@ test("step 15 (S47.7): Create shows where you stopped, this week and what waits"
   await expect(page.locator("#c-home")).toContainText("Nothing is waiting. Your drafts will show here.");
   await page.locator("#c-continue a").click();
   await expect(page).toHaveURL(/set=/);
+});
+
+test("step 16 (S48.1, S48.2): the plan lists what to make; the button counts the ticks", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("Teach scales");
+  await page.locator("#c-next").click();
+  await expect(page.locator("#c-plan h2")).toHaveText("Here is your week. Change anything.");
+  await expect(page.locator("#c-make")).toHaveText("Make 5 drafts");
+  await page.locator("#k-video").uncheck();
+  await expect(page.locator("#c-make")).toHaveText("Make 4 drafts");
+  await expect(page.locator("#c-uses")).toContainText("Uses 4 posts.");
+  for (const k of ["carousel", "text", "image", "short"]) await page.locator(`#k-${k}`).uncheck();
+  await expect(page.locator("#c-make")).toHaveText("Pick at least one");
+  await expect(page.locator("#c-make")).toBeDisabled();
+  await page.locator("#k-pdf").check();
+  await page.locator("#c-make").click();
+  await expect(page).toHaveURL(/step=check/);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
