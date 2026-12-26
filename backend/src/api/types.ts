@@ -1276,3 +1276,19 @@ export interface AppSettingsView {
   /** The post languages, A to Z. */
   languages: { code: string; name: string }[];
 }
+
+// ---- E45 S45.6 (#160): what each platform accepts (GET /api/app/rules) ----
+
+export interface KindRule {
+  platforms: PostPlatform[];
+  /** Ticked on a new post. */
+  ticked: PostPlatform[];
+  /** The note shown where a platform gets a converted version. */
+  notes: Partial<Record<PostPlatform, string>>;
+}
+
+export interface PlatformRules {
+  checked: string;
+  kinds: Record<PostKind, KindRule>;
+  xLimit: number;
+}

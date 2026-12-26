@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { KIND_RULES, ruleProblem, wrongPlatform } from "./platformrules.ts";
 import type { AppPost, Delivery, DraftDetail, IdeaSet, PostPlatform, PostStatus } from "../api/types.ts";
 
 const PLATFORMS = ["youtube", "instagram", "linkedin", "x"] as const;
@@ -39,7 +40,7 @@ const postFields = {
   day: day.nullable(),
   times: perPlatform(time),
 };
-export const postCreateSchema = z.strictObject({ ...postFields, setId: z.string().nullable().default(null), title: postFields.title.default(""), titleOptions: postFields.titleOptions.default([]), text: postFields.text.default({}), media: postFields.media.default([]), aiLabel: postFields.aiLabel.default(false), day: postFields.day.default(null), times: postFields.times.default({}) });
+export const postCreateSchema = z.strictObject({ ...postFields, platforms: platforms.optional(), setId: z.string().nullable().default(null), title: postFields.title.default(""), titleOptions: postFields.titleOptions.default([]), text: postFields.text.default({}), media: postFields.media.default([]), aiLabel: postFields.aiLabel.default(false), day: postFields.day.default(null), times: postFields.times.default({}) });
 export const postUpdateSchema = z
   .strictObject({ ...postFields, status: z.enum(["draft", "scheduled"]), approved: z.boolean() })
   .partial()
@@ -71,7 +72,10 @@ export function newSet(input: z.infer<typeof setCreateSchema>, now: Date): IdeaS
 /** A new post is always a draft that needs a check. */
 export function newPost(input: PostCreate, now: Date): AppPost {
   const at = now.toISOString();
-  return { ...input, id: newId(), status: "draft", detail: "check", deliveries: [], history: [], chat: [], runId: null, version: 1, createdAt: at, updatedAt: at };
+  const post = { ...input, platforms: input.platforms ?? KIND_RULES[input.kind].ticked };
+  const wrong = wrongPlatform(post);
+  if (wrong) throw new PostRefused(wrong);
+  return { ...post, id: newId(), status: "draft", detail: "check", deliveries: [], history: [], chat: [], runId: null, version: 1, createdAt: at, updatedAt: at };
 }
 
 const waiting = (p: PostPlatform[], old: Delivery[]): Delivery[] => p.map((platform) => old.find((d) => d.platform === platform && d.state === "posted") ?? { platform, state: "waiting" });
@@ -100,6 +104,11 @@ export function changePost(post: AppPost, change: Omit<PostUpdate, "id" | "versi
     next.status = status;
     next.detail = status === "draft" ? "check" : null;
   }
+  const wrong = wrongPlatform(next);
+  if (wrong) throw new PostRefused(wrong);
+  // A draft may be half done; approving or scheduling it (or changing a scheduled one) needs every rule met.
+  const broken = next.status === "scheduled" || next.detail === "approved" ? ruleProblem(next) : null;
+  if (broken) throw new PostRefused(broken);
   if (next.status === "scheduled") {
     if (!next.platforms.length || !next.day || next.platforms.some((p) => !next.times[p])) throw new PostRefused("A scheduled post needs platforms, a day and a time for each", 409);
     next.deliveries = waiting(next.platforms, post.deliveries);

@@ -112,6 +112,17 @@ test("step 5 (S45.5): settings have defaults and keep what is saved", async ({ p
   expect([got.clock, got.plan.time]).toEqual(["24", "19:00"]);
 });
 
+test("step 6 (S45.6): the rules are served and a post that breaks one is refused", async ({ page }) => {
+  await page.goto("/dashboard");
+  const [platforms, status] = await page.evaluate(async () => {
+    const rules = await (await fetch("/api/app/rules")).json();
+    const res = await fetch("/api/app/posts", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ kind: "text", platforms: ["youtube"] }) });
+    return [rules.kinds.text.platforms, res.status];
+  });
+  expect(platforms).not.toContain("youtube");
+  expect(status).toBe(400);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -86,6 +86,7 @@ import { readWav } from "../lib/wav.ts";
 import { trackedLinkedIn, type LinkedInStore } from "../lib/linkedin.ts";
 import { linkedinRoutes } from "./linkedin.ts";
 import { postsRoutes } from "./posts.ts";
+import { rules } from "../lib/platformrules.ts";
 import { appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
@@ -1293,6 +1294,7 @@ export function createDashboard(deps: ServerDeps): Server {
         return json(res, 200, { videos, counts: videoCounts(videos) });
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
+      if (get && url.pathname === "/api/app/rules") return json(res, 200, rules()); // E45 (#160)
       if (url.pathname === "/api/app/settings") {
         // E45 (#159): a save keeps only what was sent; the rest stays a default.
         const lang = url.searchParams.get("lang");
