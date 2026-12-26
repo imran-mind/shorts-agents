@@ -12,7 +12,7 @@ Status: todo (built; no scene count, no email when ready) · Acceptance criteria
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S50.3 Four caption styles in every language (#189)
-Status: todo · Acceptance criteria: the issue
+Status: todo (four styles can be picked; 19-language fonts and line breaks wait: videos are English and Hinglish only) · Acceptance criteria: the issue
 
 ### S50.4 Length, aspect ratio, editing style and template (#190)
 Status: todo · Acceptance criteria: the issue

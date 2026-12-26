@@ -13,6 +13,13 @@ const THEMES = [
   ["notebook", "Notebook", "black ink on lined paper"],
 ] as const;
 
+const CAPTIONS = [
+  ["box", "Box", "white on black"],
+  ["pop", "Pop", "the key word stands out"],
+  ["karaoke", "Karaoke", "words light up in time"],
+  ["outline", "Bold outline", "big, no box"],
+] as const;
+
 export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsage | null; onSaved: (s: IdeaSet) => void; onNext: () => void }) {
   const [lines, setLines] = useState(() => set.story!.lines.map((l) => l.text));
   const [failed, setFailed] = useState("");
@@ -36,10 +43,11 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
     return saved;
   };
   const [theme, setTheme] = useState(set.videoTheme ?? "bright");
+  const [captions, setCaptions] = useState(set.videoCaptions ?? "box");
   const yes = () =>
     run(async () => {
       const saved = await save();
-      await post("/api/app/sets/video", { id: saved.id, theme });
+      await post("/api/app/sets/video", { id: saved.id, theme, captions });
       onNext();
     });
   const leaveOut = () =>
@@ -87,6 +95,15 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
           {THEMES.map(([id, name, what]) => (
             <label key={id}>
               <input type="radio" name="theme" checked={theme === id} disabled={!!set.videoAsked} onChange={() => setTheme(id)} />
+              <b>{name}</b> <span className="small">{what}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="uthemes">
+          <legend>Captions</legend>
+          {CAPTIONS.map(([id, name, what]) => (
+            <label key={id}>
+              <input type="radio" name="captions" checked={captions === id} disabled={!!set.videoAsked} onChange={() => setCaptions(id)} />
               <b>{name}</b> <span className="small">{what}</span>
             </label>
           ))}

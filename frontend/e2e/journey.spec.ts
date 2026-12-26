@@ -310,6 +310,10 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   await expect(page.getByLabel("Scene 2")).toHaveValue("Hold the chord for four beats");
   await expect(page.getByRole("button", { name: "Leave the video out" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Yes, make the video" })).toHaveCount(2);
+  await expect(page.getByRole("radio", { name: /^Bright drawings/ })).toBeChecked();
+  await page.getByRole("radio", { name: /^Night/ }).check();
+  await expect(page.getByRole("radio", { name: /^Box/ })).toBeChecked();
+  await page.getByRole("radio", { name: /^Karaoke/ }).check();
   await page.getByRole("button", { name: "Yes, make the video" }).first().click();
   await expect(page).toHaveURL(/step=check/);
   // Saying yes again makes nothing more.
