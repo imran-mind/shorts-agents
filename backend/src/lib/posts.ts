@@ -122,7 +122,7 @@ export function changePost(post: AppPost, change: Omit<PostUpdate, "id" | "versi
 // ---- The store: MongoDB (lib/db.ts) or one JSON file in the user's data folder ----
 
 export type Doc = IdeaSet | AppPost;
-export type Kind = "sets" | "posts";
+export type Kind = "sets" | "posts" | "usage";
 /** A deleted item is kept (deletedAt) so Undo can bring it back. */
 export type Stored<T> = T & { deletedAt?: string | null };
 
@@ -150,7 +150,7 @@ export function memoryPosts(read?: () => FileData, write?: (d: FileData) => void
   let kept: FileData = {};
   const load = read ?? (() => structuredClone(kept));
   const save = write ?? ((d: FileData) => void (kept = d));
-  const mine = <T extends Doc>(d: FileData, u: string, kind: Kind) => ((d[u] ??= { sets: {}, posts: {} })[kind] as Record<string, Stored<T>>);
+  const mine = <T extends Doc>(d: FileData, u: string, kind: Kind) => (((d[u] ??= { sets: {}, posts: {}, usage: {} })[kind] ??= {}) as Record<string, Stored<T>>);
   return {
     list: async <T extends Doc>(u: string, kind: Kind) => Object.values(mine<T>(load(), u, kind)),
     get: async <T extends Doc>(u: string, kind: Kind, id: string) => {

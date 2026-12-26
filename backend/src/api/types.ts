@@ -1309,3 +1309,10 @@ export interface PostSource {
   url?: string;
   text: string;
 }
+
+/** E47 (#171): this month's use. `renews` is the day the count starts again. */
+export interface AppUsage {
+  videos: { used: number; limit: number };
+  posts: { used: number; limit: number };
+  renews: string;
+}

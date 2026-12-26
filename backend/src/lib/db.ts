@@ -227,7 +227,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   };
   // E45 (#157): the new app's idea sets and posts; a save names the version it read.
   type Row = Stored<Doc> & { userId: string };
-  const appCols: Record<Kind, Collection<Row>> = { sets: db.collection<Row>("idea_sets"), posts: db.collection<Row>("app_posts") };
+  const appCols: Record<Kind, Collection<Row>> = { sets: db.collection<Row>("idea_sets"), posts: db.collection<Row>("app_posts"), usage: db.collection<Row>("app_usage") };
   await Promise.all(Object.values(appCols).map((col) => col.createIndex({ userId: 1, id: 1 }, { unique: true })));
   const noIds = { projection: { _id: 0, userId: 0 } };
   const posts: PostStore = {
@@ -236,8 +236,14 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
     put: async (userId, kind, doc, was) => {
       const row = { ...doc, userId } as Row;
       if (was) return (await appCols[kind].replaceOne({ userId, id: doc.id, version: was }, row)).matchedCount === 1;
-      await appCols[kind].insertOne(row);
-      return true;
+      // Two first saves at once: the unique index refuses the second.
+      return appCols[kind].insertOne(row).then(
+        () => true,
+        (e: { code?: number }) => {
+          if (e.code === 11000) return false;
+          throw e;
+        },
+      );
     },
   };
   await migrateUserSecrets(db.collection("user_secrets"));

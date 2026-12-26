@@ -18,7 +18,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S47.5 The monthly use line and limits (#171)
-Status: todo · Acceptance criteria: the issue
+Status: todo (limits built; counting starts when the story step exists) · Acceptance criteria: the issue
 
 ### S47.6 Working on it (#172)
 Status: todo · Acceptance criteria: the issue

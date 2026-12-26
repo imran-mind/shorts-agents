@@ -1,7 +1,7 @@
 // E45 S45.4 (#158): Create's step bar and saving: every change goes to the idea set, one set per flow. Each step's
 // screen is a stand-in until its own story.
 import { useEffect, useRef, useState } from "react";
-import type { AppSettingsView, IdeaMode, IdeaSet, PostKind, PostPlatform, PostSource } from "@contract";
+import type { AppSettingsView, AppUsage, IdeaMode, IdeaSet, PostKind, PostPlatform, PostSource } from "@contract";
 import { firstIdeas } from "../../lib/firstIdeas.ts";
 import { ApiFailure, get, post } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
@@ -9,6 +9,7 @@ import { canPress, STEPS, stepFrom, stepsFor, type StepId } from "../../lib/step
 import { navigate } from "../../app/router.ts";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
+import { usesLine } from "../../lib/uses.ts";
 import { Speak } from "./Speak.tsx";
 import { Sources } from "./Sources.tsx";
 import { ChoiceCard, ChoicePill, PlatformTick } from "../../ui/parts.tsx";
@@ -48,6 +49,15 @@ export function CreateFlow({ params }: PageProps) {
   const [when, setWhen] = useState<{ day: string | null; time: string | null }>(() => ({ day: params.get("day"), time: params.get("time") }));
   const [type, setType] = useState<PostKind>("text");
   const [where, setWhere] = useState<PostPlatform[]>(ONE_PLATFORMS);
+  const [use, setUse] = useState<AppUsage | null>(null);
+  useEffect(() => {
+    let live = true;
+    get<AppUsage>(`/api/app/usage?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`).then(
+      (u) => live && setUse(u),
+      () => undefined, // the server still checks
+    );
+    return () => void (live = false);
+  }, [id]);
   const [sources, setSources] = useState<PostSource[]>([]);
   const draft = useRef({ idea: "", sources: [] as PostSource[], mode: "week" as IdeaMode, type: "text" as PostKind, where: ONE_PLATFORMS, ...when });
   const server = useRef<IdeaSet | null>(null);
@@ -145,7 +155,9 @@ export function CreateFlow({ params }: PageProps) {
     void save();
   };
   const nowhere = mode === "one" && !where.length;
-  const ready = (!!idea.trim() || !!sources.length) && !nowhere;
+  const picked = (!!idea.trim() || !!sources.length) && !nowhere;
+  const uses = use && usesLine(use, mode, picked);
+  const ready = picked && !uses?.blocked;
 
   return (
     <section className="page band" data-page="create" id="u-create">
@@ -199,8 +211,8 @@ export function CreateFlow({ params }: PageProps) {
           <h3>What should we make from it?</h3>
           <div className="urowset">
             {MODES.map((m) => (
-              <ChoiceCard key={m.value} value={m.value} label={m.label} selected={mode === m.value} onSelect={() => edit({ mode: m.value })}>
-                {m.note}
+              <ChoiceCard key={m.value} value={m.value} label={m.label} selected={mode === m.value} disabled={m.value === "video" && !!uses?.noVideos} onSelect={() => edit({ mode: m.value })}>
+                {m.value === "week" && uses?.noVideos ? "One idea, 4 posts" : m.note}
               </ChoiceCard>
             ))}
           </div>
@@ -231,6 +243,20 @@ export function CreateFlow({ params }: PageProps) {
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}
           {set?.mode === "one" && ` (${TYPES.find(([v]) => v === set.kinds[0])?.[1]} to ${set.platforms.map((p) => PLATFORMS[p]).join(", ")})`}
         </p>
+      )}
+      {step === "share" && uses && (
+        <>
+          {uses.noVideos && (
+            <p className="small" id="c-novideos">
+              {uses.noVideos} <a href={dashboardPath("settings")}>Get more videos</a>
+            </p>
+          )}
+          {uses.line && (
+            <p className="small" id="c-uses">
+              {uses.line}
+            </p>
+          )}
+        </>
       )}
       {step !== "done" && (
         <div className="urowset">
