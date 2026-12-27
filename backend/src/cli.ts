@@ -5,7 +5,7 @@ import { handReminders, siteBase } from "./lib/handtick.ts";
 import { drawFor } from "./lib/liImage.ts";
 import { linkedinNotify } from "./lib/linkedinMail.ts";
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as analytics from "./agents/analytics.ts";
 import * as approval from "./agents/approval.ts";
@@ -49,7 +49,10 @@ import { mediaLink } from "./lib/postmedia.ts";
 import { youtubeSender } from "./lib/postyoutube.ts";
 import { runOfStory } from "./lib/appvideo.ts";
 import type { PostStore } from "./lib/posts.ts";
-import type { IdeaSet } from "./api/types.ts";
+import type { AppPost, IdeaSet } from "./api/types.ts";
+import { linkedinSender } from "./lib/postlinkedin.ts";
+import { card, cardsOf, drawCard } from "./lib/cards.ts";
+import { appSettings } from "./lib/appsettings.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
@@ -356,6 +359,30 @@ function usersOf(db: Database): Users {
 
 /** E54: the platforms the posting engine can really send to, each with the user's own connection. */
 function realSenders(users: Users, posts: PostStore): Senders {
+  /** The post's finished video, on this computer. */
+  const videoFile = async (userId: string, post: AppPost) => {
+    const u = await users.forId(userId);
+    const set = post.setId ? await posts.get<IdeaSet>(userId, "sets", post.setId) : null;
+    const run = set && runOfStory(set, u.store.allRuns().map((id) => u.store.runState(id)));
+    if (!run) throw new Error("The video file is gone. Make it again.");
+    const tmp = join(u.store.dataDir, "cache");
+    mkdirSync(tmp, { recursive: true });
+    return { run, tmp, file: await mp4Of(run, blobFromEnv(await users.envFor(u)), tmp) };
+  };
+  const linkedin = linkedinSender(async (userId) => {
+    const c = await users.social(userId, "linkedin")?.load();
+    if (!c || c.needsReconnect || Date.parse(c.expiresAt) < Date.now()) return null;
+    const u = await users.forId(userId);
+    const cards = (post: AppPost) => cardsOf(post, appSettings(u.store.cfg(), "en").name);
+    return {
+      accountId: c.accountId,
+      token: c.token,
+      ...(process.env.LINKEDIN_API_VERSION ? { version: process.env.LINKEDIN_API_VERSION } : {}),
+      pictures: (post) => cards(post).length,
+      picture: (post, n) => card(join(u.store.dataDir, "cards"), cards(post)[n]!, post.photo ?? undefined, drawCard(ROOT)),
+      video: async (post) => readFileSync((await videoFile(userId, post)).file),
+    };
+  });
   const youtube = youtubeSender(async (userId) => {
     const u = await users.forId(userId);
     const env = await users.envFor(u);
@@ -364,13 +391,8 @@ function realSenders(users: Users, posts: PostStore): Senders {
     return {
       uploader: createUploader({ accessToken: () => auth.accessToken(), units: { dataDir: u.store.dataDir, today: u.store.today, limit: () => quotaLimit(env, "write") } }),
       async video(post) {
-        const set = post.setId ? await posts.get<IdeaSet>(userId, "sets", post.setId) : null;
-        const run = set && runOfStory(set, u.store.allRuns().map((id) => u.store.runState(id)));
-        if (!run) throw new Error("The video file is gone. Make it again.");
-        const blob = blobFromEnv(env);
-        const tmp = join(u.store.dataDir, "cache");
-        mkdirSync(tmp, { recursive: true });
-        return { file: await mp4Of(run, blob, tmp), cover: await coverOf(run, blob, tmp), tags: (run.meta as { tags?: string[] } | undefined)?.tags ?? [] };
+        const { run, file, tmp } = await videoFile(userId, post);
+        return { file, cover: await coverOf(run, blobFromEnv(env), tmp), tags: (run.meta as { tags?: string[] } | undefined)?.tags ?? [] };
       },
     };
   });
@@ -380,7 +402,7 @@ function realSenders(users: Users, posts: PostStore): Senders {
     if (!connection || connection.needsReconnect || connection.accountType === "PERSONAL") return null;
     return { connection, link: (post, n) => mediaLink(base!, userId, post.id, n, Date.now()) };
   });
-  return { youtube, instagram };
+  return { youtube, instagram, linkedin };
 }
 
 /** E15: deletes each video one day after it was done (bucket objects, local files, then the MongoDB entry via the save). */
