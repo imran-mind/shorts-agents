@@ -491,6 +491,21 @@ test("step 22 (S51.8): my own words go out exactly as typed", async ({ page }) =
   expect(text).toBe(words);
 });
 
+test("step 23 (S52.1): four accounts; Connect asks first; a cancelled sign-in says so calmly", async ({ page }) => {
+  await page.goto("/dashboard/accounts");
+  await expect(page.locator("#u-accounts .uaccounts li")).toHaveCount(4);
+  await expect(page.locator("li[data-platform=linkedin]")).toContainText("Coming soon");
+  const row = (platform: string, state: string) => ({ platform, state, account: null, note: null });
+  await page.route("**/api/app/accounts", (r) => r.fulfill({ json: { accounts: [row("youtube", "off"), row("instagram", "soon"), row("linkedin", "soon"), row("x", "soon")] } }));
+  await page.goto("/dashboard/accounts?notconnected=youtube");
+  await expect(page.getByText("YouTube was not connected. Nothing changed. You can try again.")).toBeVisible();
+  await page.locator("li[data-platform=youtube]").getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByRole("dialog")).toContainText("We never see your password");
+  await expect(page.getByRole("button", { name: "Continue to YouTube" })).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -77,7 +77,8 @@ import { removeRunFiles } from "../lib/videofiles.ts";
 import { Readable } from "node:stream";
 import { createConnect, forgetYouTube, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
-import { InstagramError } from "../lib/instagram.ts";
+import { InstagramError, SWITCH_STEPS } from "../lib/instagram.ts";
+import { backCookie, backWith, readBack, safeBack } from "../lib/backpath.ts";
 import { publishReel, withPublishLock, type IgPublishState } from "../lib/instagramPublish.ts";
 import { reelProblem } from "../lib/instagramFormat.ts";
 import { CLONE_LANGUAGE_CODES, cloneFor, cloneLanguage, clonesByLanguage, isCloneLanguage } from "../lib/clonescripts.ts";
@@ -92,7 +93,7 @@ import { tmpdir } from "node:os";
 import { transcribe } from "../lib/transcribe.ts";
 import { claim, limitsFrom, monthOf, release } from "../lib/usage.ts";
 import { newPost, postCreateSchema, PostRefused } from "../lib/posts.ts";
-import type { AppPost, IdeaSet } from "./types.ts";
+import type { AppAccount, AppPost, IdeaSet } from "./types.ts";
 import { createJobs } from "../lib/appjobs.ts";
 import { drawCard, type DrawCard } from "../lib/cards.ts";
 import { postsRoutes } from "./posts.ts";
@@ -1075,9 +1076,9 @@ export function createDashboard(deps: ServerDeps): Server {
       const fail = (e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch(fail);
       // Google's redirect after Connect YouTube: a cross-site navigation, so no session cookie; `state` says who.
-      if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(res, url).catch(fail);
+      if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(req, res, url).catch(fail);
       // Instagram's redirect (#124): the same cross-site case; `state` says who.
-      if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(res, url).catch(fail);
+      if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(req, res, url).catch(fail);
       // #126: Instagram fetches a Reel's video from here: public, but only with a link this server signed for that video.
       if (req.method === "GET" && url.pathname === "/api/instagram/media") return void instagramMedia(res, url).catch(fail);
       // Login on (E13): every other route needs a signed-in session, and runs as that user (E14).
@@ -1235,9 +1236,30 @@ export function createDashboard(deps: ServerDeps): Server {
     return " Publishing to Instagram now: its status shows on the draft.";
   }
 
-  async function instagramCallback(res: ServerResponse, url: URL): Promise<void> {
+  function fromCookie(req: IncomingMessage, url: URL): Record<string, string> {
+    const from = safeBack(url.searchParams.get("from"));
+    return from ? { "set-cookie": backCookie(from, String(req.headers["x-forwarded-proto"] ?? "") === "https") } : {};
+  }
+
+  /** #203: the four places a post can go, as the new app shows them. */
+  async function appAccounts(c: Ctx): Promise<AppAccount[]> {
+    const soon = (platform: AppAccount["platform"], note = "Coming soon"): AppAccount => ({ platform, state: "soon", account: null, note });
+    const yt = await youtubeStatus(c).catch((): YouTubeStatus => "reconnect");
+    const youtube: AppAccount = !c.env.YT_CLIENT_ID && yt === "none" ? soon("youtube", "Google is checking our app") : { platform: "youtube", state: yt === "connected" ? "connected" : yt === "reconnect" ? "again" : "off", account: yt === "none" ? null : c.store.cfg().channel.trim() || null, note: null };
+    let instagram = soon("instagram");
+    if (sectionVisible("instagramConnection") && users) {
+      const ig = await instagramStatus(c);
+      const personal = ig.status !== "none" && (await users.instagram(c.userId)?.load())?.accountType === "PERSONAL";
+      instagram = { platform: "instagram", state: personal ? "personal" : ig.status === "connected" ? "connected" : ig.status === "reconnect" ? "again" : ig.status === "unreachable" ? "unchecked" : "off", account: ig.username ? `@${ig.username}` : null, note: personal ? SWITCH_STEPS : null };
+    }
+    return [youtube, instagram, soon("linkedin"), soon("x")];
+  }
+
+  async function instagramCallback(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const came = readBack(req.headers.cookie);
     const back = (q: string) => {
-      res.writeHead(302, { location: `/dashboard/profile?instagram=${encodeURIComponent(q)}`, "cache-control": "no-store" });
+      const location = came ? backWith(came, q.startsWith("connected") ? "connected" : "notconnected", "instagram") : `/dashboard/profile?instagram=${encodeURIComponent(q)}`;
+      res.writeHead(302, { location, "cache-control": "no-store", ...(came ? { "set-cookie": backCookie(null, false) } : {}) });
       res.end();
     };
     if (!sectionVisible("instagramConnection")) return back("Instagram isn't available right now");
@@ -1251,9 +1273,11 @@ export function createDashboard(deps: ServerDeps): Server {
     }
   }
 
-  async function youtubeCallback(res: ServerResponse, url: URL): Promise<void> {
+  async function youtubeCallback(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const came = readBack(req.headers.cookie);
     const back = (q: string) => {
-      res.writeHead(302, { location: `/dashboard/profile?youtube=${encodeURIComponent(q)}`, "cache-control": "no-store" });
+      const location = came ? backWith(came, q.startsWith("connected") ? "connected" : "notconnected", "youtube") : `/dashboard/profile?youtube=${encodeURIComponent(q)}`;
+      res.writeHead(302, { location, "cache-control": "no-store", ...(came ? { "set-cookie": backCookie(null, false) } : {}) });
       res.end();
     };
     let done: Awaited<ReturnType<Connect["finish"]>>;
@@ -1355,6 +1379,7 @@ export function createDashboard(deps: ServerDeps): Server {
           })
           .catch(fail500(res));
       }
+      if (get && url.pathname === "/api/app/accounts") return void appAccounts(c).then((accounts) => json(res, 200, { accounts }), fail500(res));
       // E50 (#187): where the story's video is. Once it is made, its draft becomes "Needs your check".
       if (get && url.pathname === "/api/app/video") {
         const store = deps.posts ?? filePosts(c.store.dataDir);
@@ -1633,7 +1658,7 @@ export function createDashboard(deps: ServerDeps): Server {
         } catch (e) {
           to = `/dashboard/profile?instagram=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
         }
-        res.writeHead(302, { location: to, "cache-control": "no-store" });
+        res.writeHead(302, { location: to, "cache-control": "no-store", ...fromCookie(req, url) });
         return void res.end();
       }
       if (get && url.pathname === "/api/youtube/connect") {
@@ -1644,7 +1669,7 @@ export function createDashboard(deps: ServerDeps): Server {
         } catch (e) {
           to = `/dashboard/profile?youtube=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`;
         }
-        res.writeHead(302, { location: to, "cache-control": "no-store" });
+        res.writeHead(302, { location: to, "cache-control": "no-store", ...fromCookie(req, url) });
         return void res.end();
       }
       if (req.method === "POST" && url.pathname === "/api/instagram/publish") {

@@ -131,3 +131,9 @@
 .uapp .uchat form{display:flex;gap:8px;margin:8px 0}
 .uapp .uchat input{flex:1;min-width:0;font:inherit;font-size:16px;min-height:44px}
 .uapp .uchat-me{font-weight:700}
+/* S52.1 (#203). */
+.uapp .uaccounts{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.uapp .uaccounts li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid currentColor;border-radius:12px;padding:12px}
+.uapp .uaccounts li>div{display:flex;flex-direction:column}
+.uapp .uaccounts summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.uapp .uaccounts .uask{flex-basis:100%}
