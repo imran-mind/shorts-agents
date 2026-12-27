@@ -15,7 +15,7 @@ import { forTime, POSTING, postingOf, posts as count, spreadNote } from "../../l
 const zone = () => encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
 const nameOf = (p: AppPost) => p.title || POST_TYPES[p.kind === "image" ? "photo" : p.kind === "short" ? "text" : p.kind];
 
-export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void; onDone: () => void }) {
+export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void; onDone: (ids: string[]) => void }) {
   const [all, setAll] = useState<AppPost[] | null>(null);
   const [clock, setClock] = useState<"12" | "24">("12");
   const [way, setWay] = useState<TimeWay | "pick">("daily");
@@ -108,7 +108,7 @@ export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void
       fail(e);
     }
   };
-  const send = () => run(async () => (await schedule(), onDone()));
+  const send = () => run(async () => (await schedule(), onDone([...timed, ...blocked].map((p) => p.id))));
   // S53.3: schedule these first, then go to check that draft, or to make a new one for the same day.
   const after = () => ({ after: String(goable.length), on: day });
   const connectLink = () => dashboardPath("accounts", { from: `${location.pathname}${location.search}` });
