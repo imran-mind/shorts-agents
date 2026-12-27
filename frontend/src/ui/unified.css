@@ -145,3 +145,16 @@
 .uapp #p-list{max-width:640px}
 .uapp #p-list li{flex-wrap:wrap;align-items:center}
 .uapp .ublock{flex-basis:100%;font-size:1rem;margin:8px 0 0}
+/* E56: the calendar */
+.uapp .ucal{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.uapp .ucal>li{border:1px solid currentColor;border-radius:8px;padding:6px}
+.uapp .ucal>li[aria-current="date"]{border-width:3px}
+.uapp .ucal h2{font-size:.9rem;margin:0 0 6px}
+.uapp .ucal ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.uapp .ucal ul li{border:1px solid currentColor;border-left:6px solid #777;border-radius:6px;overflow-wrap:anywhere}
+.uapp .ucal ul li[data-status="scheduled"]{border-left-color:#2563eb}
+.uapp .ucal ul li[data-status="posted"]{border-left-color:#16a34a}
+.uapp .ucal ul li[data-status="draft"]{border-left-color:#ca8a04}
+.uapp .ucal ul li[data-status="failed"]{border-left-color:#dc2626}
+.uapp .ucal ul a{display:flex;flex-direction:column;padding:6px;min-height:44px;color:inherit;text-decoration:none}
+@media (max-width:767px){.uapp .ucal{grid-template-columns:minmax(0,1fr)}}

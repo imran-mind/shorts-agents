@@ -16,7 +16,7 @@ const typeOf = (p: AppPost) => POST_TYPES[p.kind === "image" ? "photo" : p.kind 
 const needsCheck = (p: AppPost) => p.status === "draft" && (p.detail === "check" || p.detail === "story");
 
 /** Where a row goes: a draft to its check step, any other to its own page. */
-const open = (p: AppPost) => (p.status === "draft" ? dashboardPath("create", { set: p.setId ?? "", step: p.detail === "story" ? "story" : "check" }) : dashboardPath("posts", { post: p.id }));
+export const openPost = (p: AppPost) => (p.status === "draft" ? dashboardPath("create", { set: p.setId ?? "", step: p.detail === "story" ? "story" : "check" }) : dashboardPath("posts", { post: p.id }));
 
 export function Posts({ params }: PageProps) {
   const one = params.get("post");
@@ -131,11 +131,11 @@ function List({ params }: PageProps) {
                         </span>
                       </span>
                       {p.status === "failed" || needsCheck(p) ? (
-                        <a className="ulinkbtn" href={open(p)}>
+                        <a className="ulinkbtn" href={openPost(p)}>
                           {p.status === "failed" ? "Fix" : "Check"}
                         </a>
                       ) : (
-                        <a href={open(p)} aria-label={`Open ${p.title || typeOf(p)}`}>
+                        <a href={openPost(p)} aria-label={`Open ${p.title || typeOf(p)}`}>
                           ›
                         </a>
                       )}
