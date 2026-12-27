@@ -1243,6 +1243,8 @@ export interface Delivery {
   state: "waiting" | "sending" | "posted" | "failed";
   url?: string;
   reason?: string;
+  /** E54: when the send was claimed. */
+  at?: string;
 }
 
 /** The words as they were before a change. */

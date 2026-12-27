@@ -1,3 +1,5 @@
+import { fakeSender, postDue } from "../src/lib/poster.ts";
+import { memoryPosts } from "../src/lib/posts.ts";
 // The API on fixture data for the dashboard's Playwright tests (frontend/e2e): a temp project folder, fake CLI commands, fake Claude.
 // Nothing here touches the real data/, YouTube, Telegram or Claude.
 import { EventEmitter } from "node:events";
@@ -9,6 +11,10 @@ import { createDashboard } from "../src/api/server.ts";
 import { memoryLinkedIn } from "../src/lib/linkedin.ts";
 
 /** E36: what the fake AI "reads" from any LinkedIn profile PDF. */
+const e2eUsers = new Set<string>();
+const e2eSent: { userId: string; post: string }[] = [];
+const e2eStore = memoryPosts();
+const e2ePosts: typeof e2eStore = { ...e2eStore, put: (id, kind, doc, was) => (e2eUsers.add(id), e2eStore.put(id, kind, doc, was)) };
 let e2eStates: Record<string, "connected" | "off" | "soon"> = {};
 const LI_DRAFT = {
   type: "text",
@@ -314,11 +320,17 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers,
     drawCard: async (_props, out) => writeFileSync(out, Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64")),
     // E47 (#168): source links never leave the machine: one good article, everything else is a dead link.
-    accountStates: () => e2eStates, getPage: async (url) => (url.hostname === "example.com" ? { status: 200, type: "text/html", body: `<title>Practice tips</title><article><p>${"Practise slowly every day. ".repeat(8)}</p></article>` } : { status: 404, type: "text/html", body: "" }), now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
+    accountStates: () => e2eStates, posts: e2ePosts, getPage: async (url) => (url.hostname === "example.com" ? { status: 200, type: "text/html", body: `<title>Practice tips</title><article><p>${"Practise slowly every day. ".repeat(8)}</p></article>` } : { status: 404, type: "text/html", body: "" }), now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
   server.removeAllListeners("request");
   server.on("request", (req, res) => {
     const u = new URL(req.url ?? "/", "http://fixture");
+    // E54: one pass of the posting engine with the fake platform, at ?at=.
+    if (req.method === "POST" && u.pathname === "/__e2e/post-due") {
+      const fake = fakeSender(e2eSent);
+      const at = new Date(u.searchParams.get("at")!);
+      return void postDue(e2ePosts, [...e2eUsers], { youtube: fake, instagram: fake, linkedin: fake, x: fake }, () => at).then(() => res.end(String(e2eSent.length)));
+    }
     if (req.method === "POST" && u.pathname === "/__e2e/connected") {
       const list = (u.searchParams.get("list") ?? "").split(",");
       const rest = u.searchParams.get("rest") === "soon" ? "soon" : "off";
