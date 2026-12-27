@@ -31,7 +31,7 @@ export interface Taken {
 /** Times other posts already have (scheduled, posted or failed), as instants. */
 export function takenBy(posts: AppPost[], zone: string): Taken[] {
   return posts.flatMap((p) =>
-    p.status === "draft" || !p.day
+    (p.status === "draft" && !p.held) || !p.day
       ? []
       : p.platforms.flatMap((platform) => {
           const time = p.times[platform];

@@ -9,7 +9,7 @@ Source: GitHub epic imran-mind/shorts-agents#210.
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.2 Time screen: one a day (#212)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.3 Several posts on one day (#213)
 Status: todo · Acceptance criteria: the issue

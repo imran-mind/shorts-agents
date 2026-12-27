@@ -531,6 +531,42 @@ test("step 24 (S53.1): 5 posts get the free days; saved times keep their zone", 
   expect([...days].sort()).toEqual(days);
 });
 
+test("step 25 (S53.2): 2 approved posts get one a day; a past time is refused; back and again", async ({ page }) => {
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const set = await send("/api/app/sets", { idea: "Time screen", mode: "one", kinds: ["text"], platforms: ["linkedin"] });
+    for (const title of ["First", "Second"]) {
+      const p = await send("/api/app/posts", { setId: set.id, kind: "text", platforms: ["linkedin"], title, text: { linkedin: "Hi" } });
+      await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    }
+    await send("/api/app/posts", { setId: set.id, kind: "text", platforms: ["linkedin"], title: "Third" });
+    return set.id as string;
+  });
+  // A "one post" set needs its plan job done before later steps show.
+  await page.route("**/api/app/sets/one*", async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ json: { ...(await answer.json()), job: { status: "done" }, draftsJob: { status: "done" } } });
+  });
+  await page.goto(`/dashboard/create?set=${id}&step=time`);
+  await expect(page.locator("#c-time h2")).toHaveText("When should they go out?");
+  await expect(page.locator("#t-list li")).toHaveCount(2);
+  await expect(page.locator("#c-time")).toContainText("1 draft is not approved yet.");
+  await page.locator("#t-posting").selectOption("weekly");
+  await expect(page.locator("#choice-daily")).toContainText("Spread out");
+  const first = page.locator("#t-list li").first();
+  await first.getByRole("button", { name: "Change" }).click();
+  await first.getByLabel("Day").fill("2020-01-01");
+  await page.getByRole("button", { name: "Schedule 2 posts" }).click();
+  await expect(page.locator("#c-time [role=alert]")).toHaveText("Pick a time that is still ahead");
+  await page.getByRole("button", { name: "Back to drafts" }).click();
+  await page.goBack();
+  await page.getByRole("button", { name: "Schedule 2 posts" }).click();
+  await expect(page).toHaveURL(/step=done/);
+  const states = await page.evaluate(async (set) => (await (await fetch("/api/app/posts")).json()).items.filter((p: { setId: string }) => p.setId === set).map((p: { status: string }) => p.status).sort(), id);
+  expect(states).toEqual(["draft", "scheduled", "scheduled"]);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -1267,6 +1267,8 @@ export interface AppPost {
   times: Partial<Record<PostPlatform, string>>;
   /** E53: the time zone `day` and `times` are in. */
   zone?: string;
+  /** E53 (#212): a video still being made keeps this time; approving it schedules it. */
+  held?: boolean;
   status: PostStatus;
   detail: DraftDetail | null;
   deliveries: Delivery[];
@@ -1298,6 +1300,11 @@ export interface PlannedTime {
 export interface TimePlan {
   zone: string;
   items: PlannedTime[];
+}
+/** POST /api/app/schedule?tz= {items: [{id, version, day, times}]} → the posts. An approved draft becomes scheduled;
+ * a video still being made keeps the time. */
+export interface ScheduleAnswer {
+  items: AppPost[];
 }
 
 // ---- E45 S45.5 (#159): the new app's user settings ----

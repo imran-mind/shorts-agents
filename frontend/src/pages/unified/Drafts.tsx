@@ -346,7 +346,7 @@ export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const load = () =>
     get<{ items: AppPost[] }>("/api/app/posts").then(
-      (r) => setPosts(r.items.filter((p) => p.setId === set.id)),
+      (r) => setPosts(r.items.filter((p) => p.setId === set.id && p.status === "draft")),
       (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
     );
   useEffect(() => void load(), [set.id]);
