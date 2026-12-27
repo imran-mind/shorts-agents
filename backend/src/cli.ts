@@ -50,6 +50,8 @@ import { youtubeSender } from "./lib/postyoutube.ts";
 import { runOfStory } from "./lib/appvideo.ts";
 import type { PostStore } from "./lib/posts.ts";
 import type { AppPost, IdeaSet } from "./api/types.ts";
+import { xCost, xSender } from "./lib/postx.ts";
+import { freshToken } from "./lib/social.ts";
 import { linkedinSender } from "./lib/postlinkedin.ts";
 import { card, cardsOf, drawCard } from "./lib/cards.ts";
 import { appSettings } from "./lib/appsettings.ts";
@@ -369,18 +371,42 @@ function realSenders(users: Users, posts: PostStore): Senders {
     mkdirSync(tmp, { recursive: true });
     return { run, tmp, file: await mp4Of(run, blobFromEnv(await users.envFor(u)), tmp) };
   };
+  /** A user's cards and video, as LinkedIn and X upload them. */
+  const files = async (userId: string) => {
+    const u = await users.forId(userId);
+    const cards = (post: AppPost) => cardsOf(post, appSettings(u.store.cfg(), "en").name);
+    return {
+      pictures: (post: AppPost) => cards(post).length,
+      picture: (post: AppPost, n: number) => card(join(u.store.dataDir, "cards"), cards(post)[n]!, post.photo ?? undefined, drawCard(ROOT)),
+      video: async (post: AppPost) => readFileSync((await videoFile(userId, post)).file),
+    };
+  };
+  // #221: X costs money, so nothing is sent there until the owner sets a monthly cap.
+  const cap = Number(process.env.X_MONTHLY_CAP_USD?.trim() || 0);
+  const x = xSender(async (userId) => {
+    const vault = users.social(userId, "x");
+    if (!vault || !(await vault.load())) return null;
+    const c = await freshToken(process.env, userId, vault, { now: Date.now() });
+    return c.needsReconnect ? null : { token: c.token, ...(await files(userId)) };
+  }, {
+    cap,
+    async spent() {
+      const month = new Date().toISOString().slice(0, 7);
+      let sum = 0;
+      for (const id of await users.userIds())
+        for (const p of await posts.list<AppPost>(id, "posts"))
+          if (p.deliveries.some((d) => d.platform === "x" && (d.state === "posted" || d.state === "sending") && d.at?.startsWith(month))) sum += xCost(p.text.x ?? "");
+      return sum;
+    },
+  });
   const linkedin = linkedinSender(async (userId) => {
     const c = await users.social(userId, "linkedin")?.load();
     if (!c || c.needsReconnect || Date.parse(c.expiresAt) < Date.now()) return null;
-    const u = await users.forId(userId);
-    const cards = (post: AppPost) => cardsOf(post, appSettings(u.store.cfg(), "en").name);
     return {
       accountId: c.accountId,
       token: c.token,
       ...(process.env.LINKEDIN_API_VERSION ? { version: process.env.LINKEDIN_API_VERSION } : {}),
-      pictures: (post) => cards(post).length,
-      picture: (post, n) => card(join(u.store.dataDir, "cards"), cards(post)[n]!, post.photo ?? undefined, drawCard(ROOT)),
-      video: async (post) => readFileSync((await videoFile(userId, post)).file),
+      ...(await files(userId)),
     };
   });
   const youtube = youtubeSender(async (userId) => {
@@ -402,7 +428,7 @@ function realSenders(users: Users, posts: PostStore): Senders {
     if (!connection || connection.needsReconnect || connection.accountType === "PERSONAL") return null;
     return { connection, link: (post, n) => mediaLink(base!, userId, post.id, n, Date.now()) };
   });
-  return { youtube, instagram, linkedin };
+  return { youtube, instagram, linkedin, ...(cap > 0 ? { x } : {}) };
 }
 
 /** E15: deletes each video one day after it was done (bucket objects, local files, then the MongoDB entry via the save). */
