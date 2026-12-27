@@ -15,7 +15,7 @@ Status: todo (built; the name is from your settings, not the connected accounts)
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S51.4 Pick a title and where it goes (#197)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S51.5 Video details under one button (#198)
 Status: todo · Acceptance criteria: the issue

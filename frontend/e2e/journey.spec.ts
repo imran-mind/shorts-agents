@@ -171,7 +171,8 @@ test("step 10 (S47.4): one post picks a type and platforms; none ticked stops Co
   await page.locator("#tick-instagram").uncheck();
   await page.locator("#c-next").click();
   await expect(page.locator("#c-drafts .udraft[data-kind=pdf]")).toContainText("LinkedIn");
-  await expect(page.locator("#c-drafts .udraft")).not.toContainText("Instagram");
+  await expect(page.locator("#c-drafts .udraft").getByRole("checkbox", { name: "Instagram" })).not.toBeChecked();
+  await expect(page.locator("#c-drafts .udraft").getByRole("tab", { name: "Instagram" })).toHaveCount(0);
 });
 
 test("step 11 (S47.2): a link alone is a source; a dead link says so; remove works", async ({ page }) => {
@@ -410,6 +411,14 @@ test("step 21 (S51.1): the check screen lists the drafts and opens one at a time
   await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
   // S51.3: each platform has its own words; X is counted; "everywhere" can be taken back.
   const draft = page.locator("#c-drafts .udraft:visible");
+  // S51.4: my own title, and where it goes.
+  await draft.getByLabel(/^Or write your own/).fill("My own title");
+  await draft.getByLabel(/^Or write your own/).blur();
+  await expect(draft.locator(".upost")).toBeVisible();
+  for (const name of ["LinkedIn", "Instagram", "X"]) await draft.getByRole("checkbox", { name }).click();
+  await expect(draft).toContainText("Pick at least one to approve.");
+  for (const name of ["LinkedIn", "Instagram", "X"]) await draft.getByRole("checkbox", { name }).click();
+  await expect(draft.getByRole("tab", { name: "X" })).toBeVisible();
   await draft.getByRole("tab", { name: "X" }).click();
   await draft.getByLabel("Text for X").fill("x".repeat(300));
   await expect(draft).toContainText("Too long for X. Please make it shorter.");

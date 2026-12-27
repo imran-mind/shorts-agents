@@ -1,9 +1,10 @@
 // E51 S51.2 (#195): the draft as each platform will show it.
 import { useEffect, useState } from "react";
 import type { AppPost, KindRule, PlatformRules, PostPlatform } from "@contract";
-import { API, get, media, post } from "../../api/client.ts";
+import { API, get, media } from "../../api/client.ts";
 import { pagesOn, postedText, xLength } from "../../lib/preview.ts";
 import { PLATFORMS } from "../../lib/status.ts";
+import { savePost } from "./savepost.ts";
 import { Button } from "../../ui/Button.tsx";
 
 const ACTIONS: Partial<Record<PostPlatform, string>> = { linkedin: "Like · Comment · Repost · Send", x: "Reply · Repost · Like · Views" };
@@ -103,8 +104,6 @@ export function usePreviewInfo() {
   return info;
 }
 
-const saving = new Map<string, Promise<AppPost | null>>();
-
 /** E51 S51.3 (#196): the words of the open platform. Saved when the box is left; X is counted as you type. */
 function EditText({ post: p, on, onSaved }: { post: AppPost; on: PostPlatform; onSaved: (p: AppPost) => void }) {
   const [text, setText] = useState<string | null>(null);
@@ -112,17 +111,9 @@ function EditText({ post: p, on, onSaved }: { post: AppPost; on: PostPlatform; o
   const [copied, setCopied] = useState<AppPost["text"] | null>(null);
   const value = text ?? p.text[on] ?? "";
   const count = xLength(postedText({ ...p, text: { x: value } }, "x"));
-  // One save at a time for a post, each on top of the one before (leaving the box and pressing a button happen together).
   const save = (change: (now: AppPost["text"]) => AppPost["text"]) => {
-    const run = (saving.get(p.id) ?? Promise.resolve(null)).then(async (last) => {
-      const base = last && last.version > p.version ? last : p;
-      const saved = await post<AppPost>("/api/app/posts/update", { id: p.id, version: base.version, text: change(base.text) });
-      onSaved(saved);
-      return saved;
-    });
-    saving.set(p.id, run.catch(() => null));
     setError("");
-    return run.then(
+    return savePost(p, (now) => ({ text: change(now.text) }), onSaved).then(
       () => (setText(null), true),
       (e: unknown) => (setError(e instanceof Error ? e.message : String(e)), false),
     );
