@@ -15,7 +15,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.4 Day list (#233)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.5 Your posting plan (#234)
 Status: todo · Acceptance criteria: the issue

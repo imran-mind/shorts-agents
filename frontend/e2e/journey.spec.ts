@@ -992,7 +992,8 @@ test("step 42 (S56.2): the month: change month, open a day, phone", async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(cal.locator('[data-day="2032-01-06"] .ucount')).toHaveText("1 !");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await cal.locator('[data-day="2032-01-06"] a').click();
+  // A day with posts opens its list; an empty one its week.
+  await cal.locator('[data-day="2032-01-07"] a').click();
   await expect(cal.getByRole("heading", { level: 1 })).toHaveText("5 to 11 January");
   await request.post(`${API}/__e2e/connected?list=`);
 });
@@ -1020,6 +1021,32 @@ test("step 43 (S56.3): drag to a new day, undo, past day, fill a day", async ({ 
   await expect(page).toHaveURL(/day=2034-03-10/);
   await page.goto("/dashboard/calendar?day=2020-01-01");
   await expect(cal.getByRole("link", { name: /Fill this day/ })).toHaveCount(0);
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
+test("step 44 (S56.4): the day list: note, add, Escape", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=x`);
+  await page.goto("/dashboard/calendar");
+  await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    for (const [title, time] of [["First", "10:00"], ["Second close", "11:00"], ["Third", "18:00"]]) {
+      const p = await send("/api/app/posts", { kind: "text", platforms: ["x"], title, text: { x: "Hi" } });
+      const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+      await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2035-05-05", times: { x: time } }] });
+    }
+  });
+  await page.goto("/dashboard/calendar?view=month&day=2035-05-05");
+  const cal = page.locator("#u-calendar");
+  await cal.locator('[data-day="2035-05-05"] a').click();
+  const list = page.locator("#u-day");
+  await expect(list.getByRole("heading")).toHaveText("Sat 5 May, 3 posts");
+  await expect(list).toContainText("X gets 2 posts less than 3 hours apart");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("May 2035");
+  await cal.locator('[data-day="2035-05-05"] a').click();
+  await list.getByRole("link", { name: "+ Add a time" }).click();
+  await expect(page).toHaveURL(/create\?day=2035-05-05/);
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
