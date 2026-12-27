@@ -1050,6 +1050,25 @@ test("step 44 (S56.4): the day list: note, add, Escape", async ({ page, request 
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 45 (S56.5): change the posting plan; scheduled posts stay", async ({ page }) => {
+  await page.goto("/dashboard/calendar?day=2035-05-05");
+  const plan = page.locator("#u-plan");
+  await plan.getByRole("button", { name: "Change" }).click();
+  await plan.getByLabel("How often").selectOption("three");
+  await plan.getByLabel("Time").fill("08:30");
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan).toContainText("Three days a week, ");
+  await expect(plan).toContainText("8:30");
+  await expect(page.locator('#u-calendar [data-day="2035-05-05"]')).toContainText("First");
+  const saved = await page.evaluate(async () => (await (await fetch("/api/app/settings")).json()).settings.plan);
+  expect(saved).toEqual({ days: ["Mon", "Wed", "Fri"], time: "08:30" });
+  await plan.getByRole("button", { name: "Change" }).click();
+  await plan.getByLabel("How often").selectOption("daily");
+  await plan.getByLabel("Time").fill("19:00");
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan).toContainText("Every day, ");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
