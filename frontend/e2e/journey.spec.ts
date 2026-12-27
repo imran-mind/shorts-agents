@@ -738,6 +738,26 @@ test("step 29 (S52.7): platforms not open yet: set reminders, copy, download, ma
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 30 (S54.1): a scheduled post goes out once at its time", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=linkedin`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "text", platforms: ["linkedin"], title: "Engine", text: { linkedin: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2031-01-01", times: { linkedin: "10:00" } }] });
+    return p.id as string;
+  });
+  const state = () => page.evaluate(async (id) => (await (await fetch(`/api/app/posts/one?id=${id}`)).json()).status as string, id);
+  const run = async (at: string) => Number(await (await request.post(`${API}/__e2e/post-due?at=${at}`)).text());
+  const before = await run("2031-01-01T09:59:00Z");
+  expect(await state()).toBe("scheduled");
+  expect(await run("2031-01-01T10:01:00Z")).toBe(before + 1);
+  expect(await run("2031-01-01T10:02:00Z")).toBe(before + 1);
+  expect(await state()).toBe("posted");
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

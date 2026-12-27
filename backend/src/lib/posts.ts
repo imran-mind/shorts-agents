@@ -91,6 +91,7 @@ const waiting = (p: PostPlatform[], old: Delivery[]): Delivery[] => p.map((platf
 export function changePost(post: AppPost, change: Omit<PostUpdate, "id" | "version">, now: Date): AppPost {
   const { status, approved, ...fields } = change;
   if (post.status === "posted") throw new PostRefused("A posted post can't be changed", 409);
+  if (post.deliveries.some((d) => d.state === "sending")) throw new PostRefused("It is being posted now", 409);
   const next: AppPost = { ...post, ...fields, updatedAt: now.toISOString() };
   // The words, title and platforms: what an approval is about.
   const words = (p: AppPost) => JSON.stringify([p.title, p.platforms.toSorted(), PLATFORMS.map((k) => p.text[k] ?? "")]);

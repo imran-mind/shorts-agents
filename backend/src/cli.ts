@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
 import { handReminders, siteBase } from "./lib/handtick.ts";
 import { drawFor } from "./lib/liImage.ts";
 import { linkedinNotify } from "./lib/linkedinMail.ts";
@@ -669,6 +670,13 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       // Login (E13): on with MongoDB + SMTP, else off (the line says why). With login, each email is its own user (E14).
       const login = loginFromEnv(process.env, opened?.db?.auth ?? null);
       const users = login.auth && opened?.db ? usersOf(opened.db) : undefined;
+      // E54 (#217): due posts go out, checked every minute. Only the fake platform so far (MOCK_POSTING=true).
+      if (users && opened?.db && sectionVisible("unifiedApp")) {
+        const posts = opened.db.posts;
+        const fake = fakeSender();
+        const senders: Senders = process.env.MOCK_POSTING === "true" ? { youtube: fake, instagram: fake, linkedin: fake, x: fake } : {};
+        startPoster(async () => postDue(posts, await users.userIds(), senders));
+      }
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin, posts: opened.db.posts } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);
