@@ -75,5 +75,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E52 · Connect accounts](backlog/E52-connect-accounts.md) | 40 | YouTube, Instagram, LinkedIn and X connected (behind `sections.unifiedApp`) | Accounts connect | 0/7 |
 | [E53 · Time and Done](backlog/E53-time-and-done.md) | 41 | Pick when posts go out (behind `sections.unifiedApp`) | Approved drafts get times | 0/5 |
 | [E54 · Posting to the platforms](backlog/E54-posting.md) | 42 | Approved posts go out on time, once (behind `sections.unifiedApp`) | Posts reach the platforms | 0/7 |
+| [E55 · Posts](backlog/E55-posts.md) | 43 | Find and fix any post (behind `sections.unifiedApp`) | One place for every post | 0/4 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

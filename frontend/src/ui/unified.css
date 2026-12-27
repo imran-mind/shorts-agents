@@ -138,3 +138,10 @@
 .uapp .uaccounts summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .uapp .uaccounts .uask{flex-basis:100%}
 .uapp .uaccounts .udanger{background:#b3261e;color:#fff;border-color:#b3261e}
+/* E55: the Posts list */
+.uapp .utabs a{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;color:inherit;border:1px solid currentColor;border-radius:999px;text-decoration:none}
+.uapp .utabs a[aria-current="page"]{border-width:3px;font-weight:700}
+.uapp #u-posts input[type="search"]{margin-top:12px;min-height:44px;width:100%;max-width:420px;font:inherit}
+.uapp #p-list{max-width:640px}
+.uapp #p-list li{flex-wrap:wrap;align-items:center}
+.uapp .ublock{flex-basis:100%;font-size:1rem;margin:8px 0 0}
