@@ -247,7 +247,7 @@ async function source(c: PostsCtx, req: IncomingMessage, url: URL): Promise<Post
 async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, action: string): Promise<unknown> {
   const get = req.method === "GET" || req.method === "HEAD";
   if (get && action === "") {
-    const all = await c.store.list<Doc>(c.userId, kind);
+    const all = await c.store.list<IdeaSet | AppPost>(c.userId, kind);
     return { items: all.filter((d) => !d.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => (kind === "sets" ? view(c.jobs.seen(c.userId, d as Stored<IdeaSet>)) : view(d))) };
   }
   if (get && action === "/one") {

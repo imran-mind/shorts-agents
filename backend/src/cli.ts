@@ -1,6 +1,8 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
 import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
+import { appMails, sampleMails, type MailUser } from "./lib/appmail.ts";
+import { videoRow } from "./api/videos.ts";
 import { handReminders, siteBase } from "./lib/handtick.ts";
 import { drawFor } from "./lib/liImage.ts";
 import { linkedinNotify } from "./lib/linkedinMail.ts";
@@ -357,6 +359,27 @@ function usersOf(db: Database): Users {
   const ownerId = userIdOf(process.env);
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined;
   return createUsers({ root: ROOT, dir: db.directory(ownerId, ownerEmail), ownerId, ownerStore: store, env: process.env });
+}
+
+/** E54 (#223): who gets emails, and their choices. A video that just finished makes its draft ready, so it is mailed
+    even when the app is closed. */
+async function mailUsers(users: Users, posts: PostStore): Promise<MailUser[]> {
+  const emails = new Map((await users.accounts()).map((a) => [a.userId, a.email]));
+  const out: MailUser[] = [];
+  for (const id of await users.userIds()) {
+    const u = await users.forId(id);
+    const settings = appSettings(u.store.cfg(), "en");
+    for (const post of await posts.list<AppPost>(id, "posts")) {
+      if (post.deletedAt || post.kind !== "video" || post.detail !== "making" || !post.setId) continue;
+      const set = await posts.get<IdeaSet>(id, "sets", post.setId);
+      const run = set && runOfStory(set, u.store.allRuns().map((r) => u.store.runState(r)));
+      if (!run || videoRow(run, false).state !== "completed") continue;
+      const mp4 = (run.render as { mp4: string }).mp4;
+      await posts.put<AppPost>(id, "posts", { ...post, media: [mp4], detail: "check", updatedAt: new Date().toISOString(), version: post.version + 1 }, post.version);
+    }
+    out.push({ id, email: emails.get(id) ?? null, alerts: settings.alerts, zone: settings.timeZone === "auto" ? u.store.cfg().publish.timezone || "Asia/Kolkata" : settings.timeZone });
+  }
+  return out;
 }
 
 /** E54: the platforms the posting engine can really send to, each with the user's own connection. */
@@ -758,7 +781,13 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         const posts = opened.db.posts;
         const fake = fakeSender();
         const senders: Senders = process.env.MOCK_POSTING === "true" ? { youtube: fake, instagram: fake, linkedin: fake, x: fake } : realSenders(users, posts);
-        startPoster(async () => postDue(posts, await users.userIds(), senders));
+        // E54 (#223): the emails follow each pass, when email is set up.
+        const smtp = mailSettings(process.env);
+        startPoster(async () => {
+          const lines = await postDue(posts, await users.userIds(), senders);
+          if (!smtp) return lines;
+          return [...lines, ...(await appMails(posts, await mailUsers(users, posts), smtpMailer(smtp), siteBase(process.env), new Date()))];
+        });
       }
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin, posts: opened.db.posts } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
@@ -789,7 +818,9 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (!s) throw new Error("Set SMTP_USER (your Gmail address) and SMTP_PASS (a Google app password) in backend/.env first");
       if (!to) throw new Error("Usage: mail-test <email>");
       await sendMail({ to, subject: "Shorts Agent: test email", text: "This is a test from Shorts Agent. Email works: login codes will arrive like this.\n" }, s);
-      console.log(`Sent a test email to ${to} from ${s.user}`);
+      // E54 (#223): one of each of the app's emails too.
+      for (const sample of sampleMails(to, siteBase(process.env))) await sendMail(sample, s);
+      console.log(`Sent test emails to ${to} from ${s.user}`);
       return;
     }
     case "quota": {

@@ -847,6 +847,12 @@ test("step 35 (S54.6): a failed post says why and goes again only where it faile
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 36 (S54.7): email choices are saved, weekly is on and posted is off", async ({ page }) => {
+  await page.goto("/dashboard");
+  const alerts = await page.evaluate(async () => (await (await fetch("/api/app/settings")).json()).settings.alerts);
+  expect([alerts.ready, alerts.weekly, alerts.posted]).toEqual([true, true, false]);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

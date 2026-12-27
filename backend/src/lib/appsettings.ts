@@ -36,7 +36,7 @@ export const appSettingsInputSchema = z
     usualTimes: z.array(time).min(1).max(6),
     plan: z.strictObject({ days: z.array(z.enum(DAYS)).max(7), time }),
     video: z.strictObject({ seconds: z.int().min(10).max(170), aspect: z.enum(["9:16", "16:9"]), editStyle: z.string().max(20), captions: z.string().max(20), theme: z.string().max(40), platforms: z.array(z.enum(["youtube", "instagram", "linkedin", "x"])).max(4) }),
-    alerts: z.strictObject({ ready: z.boolean(), posted: z.boolean(), reminders: z.boolean() }),
+    alerts: z.strictObject({ ready: z.boolean(), posted: z.boolean(), weekly: z.boolean(), reminders: z.boolean() }),
     welcomed: z.boolean(),
   })
   .partial();
@@ -69,10 +69,10 @@ export function appSettings(cfg: Config, browser?: string | null): AppSettings {
       theme: cfg.styles[0]!.name,
       platforms: ["youtube", "instagram"],
     },
-    alerts: { ready: true, posted: true, reminders: true },
+    alerts: { ready: true, posted: false, weekly: true, reminders: true },
     welcomed: false,
   };
-  return { ...defaults, ...cfg.app };
+  return { ...defaults, ...cfg.app, alerts: { ...defaults.alerts, ...cfg.app?.alerts } };
 }
 
 export const settingsView = (cfg: Config, browser?: string | null): AppSettingsView => ({ settings: appSettings(cfg, browser), languages: POST_LANGUAGES.map(([code, name]) => ({ code, name })) });
