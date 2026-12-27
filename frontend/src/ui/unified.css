@@ -137,3 +137,4 @@
 .uapp .uaccounts li>div{display:flex;flex-direction:column}
 .uapp .uaccounts summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .uapp .uaccounts .uask{flex-basis:100%}
+.uapp .uaccounts .udanger{background:#b3261e;color:#fff;border-color:#b3261e}

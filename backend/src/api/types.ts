@@ -1387,4 +1387,6 @@ export interface AppAccount {
   account: string | null;
   /** Why it isn't ready, in one line. */
   note: string | null;
+  /** #208: scheduled posts that would move to Drafts on Disconnect. */
+  waiting: number;
 }

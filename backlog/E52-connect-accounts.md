@@ -15,13 +15,13 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S52.4 Connect LinkedIn (#206)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S52.5 Connect X (#207)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S52.6 Disconnect safely (#208)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S52.7 Post by hand before a platform approves us (#209)
-Status: todo · Acceptance criteria: the issue
+Status: todo (waits for the Time screen: reminders replace scheduling) · Acceptance criteria: the issue

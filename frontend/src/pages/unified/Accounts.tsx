@@ -7,12 +7,13 @@ import { Button } from "../../ui/Button.tsx";
 import { Loading, LoadError } from "../../ui/states.tsx";
 
 const WHAT = { youtube: "Videos and Shorts", instagram: "Reels, photos and carousels", linkedin: "Posts, photos, PDFs and videos", x: "Short posts and pictures" } as const;
-const CONNECT: Partial<Record<AppAccount["platform"], string>> = { youtube: "/api/youtube", instagram: "/api/instagram" };
+const CONNECT: Record<AppAccount["platform"], string> = { youtube: "/api/youtube", instagram: "/api/instagram", linkedin: "/api/linkedin-account", x: "/api/x" };
 
 export function Accounts() {
   const [rows, setRows] = useState<AppAccount[] | null>(null);
   const [failed, setFailed] = useState("");
   const [asking, setAsking] = useState<AppAccount["platform"] | null>(null);
+  const [leaving, setLeaving] = useState<AppAccount["platform"] | null>(null);
   const params = new URLSearchParams(location.search);
   const from = params.get("from") ?? "/dashboard/accounts";
   const [connected, not] = [params.get("connected"), params.get("notconnected")] as (keyof typeof PLATFORMS | null)[];
@@ -57,11 +58,22 @@ export function Accounts() {
               {r.state === "connected" || r.state === "unchecked" ? (
                 <details>
                   <summary>Connected</summary>
-                  <Button action={() => disconnect(r.platform)}>Disconnect</Button>
+                  <Button onClick={() => setLeaving(r.platform)}>Disconnect</Button>
                 </details>
               ) : r.state !== "soon" ? (
                 <Button onClick={() => setAsking(r.platform)}>{r.state === "again" ? `Connect ${PLATFORMS[r.platform]} again` : r.state === "personal" ? "Try again" : "Connect"}</Button>
               ) : null}
+              {leaving === r.platform && (
+                <div className="uask" role="dialog" aria-label={`Disconnect ${PLATFORMS[r.platform]}`}>
+                  <p>
+                    <b>Disconnect {PLATFORMS[r.platform]}?</b> We stop posting there.{r.waiting > 0 && ` ${r.waiting} ${r.waiting === 1 ? "post" : "posts"} for it will move to Drafts.`} You can connect it again any time.
+                  </p>
+                  <Button className="udanger" action={() => disconnect(r.platform).then(() => setLeaving(null))}>
+                    Disconnect
+                  </Button>
+                  <Button onClick={() => setLeaving(null)}>Keep it</Button>
+                </div>
+              )}
               {asking === r.platform && (
                 <div className="uask" role="dialog" aria-label={`Connect ${PLATFORMS[r.platform]}`}>
                   <p>

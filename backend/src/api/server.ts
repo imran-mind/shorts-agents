@@ -78,6 +78,9 @@ import { Readable } from "node:stream";
 import { createConnect, forgetYouTube, type Connect, type MyChannel } from "../lib/ytconnect.ts";
 import { createInstagramConnect, disconnectInstagram, igStatus, refreshIfDue, type InstagramConnect, type IgStatusView } from "../lib/igconnect.ts";
 import { InstagramError, SWITCH_STEPS } from "../lib/instagram.ts";
+import { createSocialConnect, socialState, type Social } from "../lib/social.ts";
+import { detachPlatform, onlyFor } from "../lib/detach.ts";
+import type { Stored } from "../lib/posts.ts";
 import { backCookie, backWith, readBack, safeBack } from "../lib/backpath.ts";
 import { publishReel, withPublishLock, type IgPublishState } from "../lib/instagramPublish.ts";
 import { reelProblem } from "../lib/instagramFormat.ts";
@@ -492,6 +495,7 @@ export function createDashboard(deps: ServerDeps): Server {
   const connect = deps.connect ?? createConnect({ env: deps.env });
   const appJobs = createJobs(now);
   const google = createGoogleSignIn({ env: deps.env, ...(deps.fetch ? { fetch: deps.fetch } : {}), now });
+  const social = createSocialConnect({ env: deps.env, fetch: deps.fetch });
   const igConnect = deps.igConnect ?? createInstagramConnect({ env: deps.env });
   // S19.5: with users, YouTube tokens are kept sealed in MongoDB (the data folder's file without them).
   const users = deps.users;
@@ -1076,6 +1080,7 @@ export function createDashboard(deps: ServerDeps): Server {
       const fail = (e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       if (url.pathname.startsWith("/api/auth/")) return void authRoutes(req, res, url).catch(fail);
       // Google's redirect after Connect YouTube: a cross-site navigation, so no session cookie; `state` says who.
+      if (req.method === "GET" && (url.pathname === "/api/linkedin-account/callback" || url.pathname === "/api/x/callback")) return void socialCallback(req, res, url, url.pathname === "/api/x/callback" ? "x" : "linkedin").catch(fail);
       if (req.method === "GET" && url.pathname === "/api/youtube/callback") return void youtubeCallback(req, res, url).catch(fail);
       // Instagram's redirect (#124): the same cross-site case; `state` says who.
       if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(req, res, url).catch(fail);
@@ -1243,16 +1248,23 @@ export function createDashboard(deps: ServerDeps): Server {
 
   /** #203: the four places a post can go, as the new app shows them. */
   async function appAccounts(c: Ctx): Promise<AppAccount[]> {
-    const soon = (platform: AppAccount["platform"], note = "Coming soon"): AppAccount => ({ platform, state: "soon", account: null, note });
+    const soon = (platform: AppAccount["platform"], note = "Coming soon"): Omit<AppAccount, "waiting"> => ({ platform, state: "soon", account: null, note });
     const yt = await youtubeStatus(c).catch((): YouTubeStatus => "reconnect");
-    const youtube: AppAccount = !c.env.YT_CLIENT_ID && yt === "none" ? soon("youtube", "Google is checking our app") : { platform: "youtube", state: yt === "connected" ? "connected" : yt === "reconnect" ? "again" : "off", account: yt === "none" ? null : c.store.cfg().channel.trim() || null, note: null };
+    const youtube: Omit<AppAccount, "waiting"> = !c.env.YT_CLIENT_ID && yt === "none" ? soon("youtube", "Google is checking our app") : { platform: "youtube", state: yt === "connected" ? "connected" : yt === "reconnect" ? "again" : "off", account: yt === "none" ? null : c.store.cfg().channel.trim() || null, note: null };
     let instagram = soon("instagram");
     if (sectionVisible("instagramConnection") && users) {
       const ig = await instagramStatus(c);
       const personal = ig.status !== "none" && (await users.instagram(c.userId)?.load())?.accountType === "PERSONAL";
       instagram = { platform: "instagram", state: personal ? "personal" : ig.status === "connected" ? "connected" : ig.status === "reconnect" ? "again" : ig.status === "unreachable" ? "unchecked" : "off", account: ig.username ? `@${ig.username}` : null, note: personal ? SWITCH_STEPS : null };
     }
-    return [youtube, instagram, soon("linkedin"), soon("x")];
+    const others = await Promise.all(
+      (["linkedin", "x"] as const).map(async (platform) => {
+        const s = await socialState(deps.env, platform, c.userId, users?.social(c.userId, platform) ?? null, { now: now().getTime(), fetch: deps.fetch }).catch(() => ({ state: "unchecked" as const, account: null }));
+        return { platform, ...s, note: s.state === "soon" ? "Coming soon" : null };
+      }),
+    );
+    const posts = await (deps.posts ?? filePosts(c.store.dataDir)).list<Stored<AppPost> & AppPost>(c.userId, "posts");
+    return [youtube, instagram, ...others].map((a) => ({ ...a, waiting: onlyFor(posts, a.platform) }));
   }
 
   async function instagramCallback(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -1294,6 +1306,21 @@ export function createDashboard(deps: ServerDeps): Server {
     await c.store.updateConfig((raw) => applyChannel(raw, ch));
     if (c.env.YT_API_KEY) start(c, "seed", ["seed"]); // your Shorts and your normal views, in the background
     return back("connected");
+  }
+
+  /** #208: nothing is sent to that platform from here on; its scheduled posts go back to Drafts. */
+  function detach(c: Ctx, platform: AppAccount["platform"]) {
+    return detachPlatform(deps.posts ?? filePosts(c.store.dataDir), c.userId, platform, now().toISOString());
+  }
+
+  async function socialCallback(req: IncomingMessage, res: ServerResponse, url: URL, platform: Social): Promise<void> {
+    const came = readBack(req.headers.cookie) ?? "/dashboard/accounts";
+    const done = await social.finish(platform, url.searchParams, (userId) => users?.social(userId, platform) ?? null).then(
+      () => true,
+      () => false,
+    );
+    res.writeHead(302, { location: backWith(came, done ? "connected" : "notconnected", platform), "cache-control": "no-store", "set-cookie": backCookie(null, false) });
+    res.end();
   }
 
   /** Every other route (behind the session check when login is on), for the request's user. */
@@ -1661,6 +1688,27 @@ export function createDashboard(deps: ServerDeps): Server {
         res.writeHead(302, { location: to, "cache-control": "no-store", ...fromCookie(req, url) });
         return void res.end();
       }
+      const linked = /^\/api\/(linkedin-account|x)\/(connect|disconnect)$/.exec(url.pathname);
+      if (linked) {
+        const platform: Social = linked[1] === "x" ? "x" : "linkedin";
+        if (get && linked[2] === "connect") {
+          let to: string;
+          try {
+            to = social.start(c.userId, platform);
+          } catch {
+            to = `/dashboard/accounts?notconnected=${platform}`;
+          }
+          res.writeHead(302, { location: to, "cache-control": "no-store", ...fromCookie(req, url) });
+          return void res.end();
+        }
+        if (req.method === "POST" && linked[2] === "disconnect") {
+          return void social
+            .disconnect(platform, users?.social(c.userId, platform) ?? null)
+            .then(() => detach(c, platform))
+            .then(() => json(res, 200, { message: "Disconnected" }))
+            .catch(fail500(res));
+        }
+      }
       if (get && url.pathname === "/api/youtube/connect") {
         // Connect YouTube (E14): off to Google; it comes back to /api/youtube/callback.
         let to: string;
@@ -1683,6 +1731,7 @@ export function createDashboard(deps: ServerDeps): Server {
       if (req.method === "POST" && url.pathname === "/api/instagram/disconnect") {
         // #125: forgets the token: no Instagram publish runs for this user afterwards.
         return void disconnectInstagram(users?.instagram(c.userId) ?? null)
+          .then(() => detach(c, "instagram"))
           .then(() => {
             igCache.delete(c.userId);
             trackEvent("InstagramDisconnected", { userId: c.userId, platform: "instagram" });
@@ -1708,6 +1757,7 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (req.method === "POST" && url.pathname === "/api/youtube/disconnect") {
         return void dropYouTube(c)
+          .then(() => detach(c, "youtube"))
           .then(() => json(res, 200, { message: "YouTube disconnected: your channel details and video results from YouTube are deleted" }))
           .catch((e: unknown) => json(res, 500, { error: e instanceof Error ? e.message : String(e) }));
       }
