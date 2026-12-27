@@ -245,10 +245,10 @@ keys:
 # E52 S52.7 (#209): may the app post to each platform for the user? open = yes, once connected; checking = the platform
 # is checking our app; soon = not open yet. While not open, the user gets a reminder by email and posts by hand.
 platforms:
-  youtube: open
-  instagram: open
-  linkedin: open
-  x: open
+  youtube: checking
+  instagram: soon
+  linkedin: soon
+  x: soon
 
 sections:
   # Which settings sections users see. visible: false = not rendered at all, removed from navigation and setup,
