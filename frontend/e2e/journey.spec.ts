@@ -958,6 +958,26 @@ test("step 40 (S55.4): fix a failed post: sign in again, post it now, once", asy
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 41 (S56.1): the week: arrows, Today, a post on its day", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=x`);
+  await page.goto("/dashboard/calendar?day=2032-01-06");
+  const cal = page.locator("#u-calendar");
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("5 to 11 January");
+  await expect(cal.locator('[data-day="2032-01-06"]')).toContainText("Move me");
+  await expect(cal.locator('[data-day="2032-01-06"]')).toContainText("Failed"); // step 40 ran the engine past its time
+  await cal.getByRole("link", { name: "Next week" }).click();
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("12 to 18 January");
+  await cal.getByRole("link", { name: "Previous week" }).click();
+  await cal.getByRole("link", { name: "Today" }).click();
+  await expect(cal.locator('[aria-current="date"]')).toHaveCount(1);
+  await page.goto("/dashboard/calendar?day=2020-01-01");
+  await expect(cal).toContainText("This week is over.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cal.locator(".ucal > li")).toHaveCount(7);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

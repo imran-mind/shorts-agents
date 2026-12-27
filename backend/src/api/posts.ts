@@ -257,6 +257,15 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const list = postList(posts, sets, { tab, q: (url.searchParams.get("q") ?? "").slice(0, 100), page: Number(url.searchParams.get("page")) || 1 });
     return { ...list, items: list.items.map((p) => view(p)) };
   }
+  // E56 (#230): the posts of a date range, for the calendar.
+  if (get && action === "/range" && kind === "posts") {
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    const all = (await c.store.list<AppPost>(c.userId, "posts")).filter((p) => !p.deletedAt && p.day && p.day >= from && p.day <= to);
+    // A draft that no connected account could ever send is left out.
+    const { connected, hand } = await c.reach();
+    return { items: all.filter((p) => p.status !== "draft" || p.held || p.platforms.some((k) => connected.has(k) || hand.has(k))).map((p) => view(p)) };
+  }
   if (get && action === "/one") {
     const doc = await live(c, kind, url.searchParams.get("id") ?? "");
     return kind === "sets" ? view(c.jobs.seen(c.userId, doc as Stored<IdeaSet>)) : view(doc);
