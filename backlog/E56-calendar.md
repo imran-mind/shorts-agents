@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.3 Move a post and fill an empty day (#232)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.4 Day list (#233)
 Status: todo · Acceptance criteria: the issue

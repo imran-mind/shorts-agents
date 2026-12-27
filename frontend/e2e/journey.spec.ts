@@ -997,6 +997,32 @@ test("step 42 (S56.2): the month: change month, open a day, phone", async ({ pag
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 43 (S56.3): drag to a new day, undo, past day, fill a day", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=x`);
+  await page.goto("/dashboard/calendar");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "text", platforms: ["x"], title: "Drag me", text: { x: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2034-03-07", times: { x: "10:00" } }] });
+    return p.id as string;
+  });
+  await page.goto("/dashboard/calendar?day=2034-03-07");
+  const cal = page.locator("#u-calendar");
+  const day = (d: string) => cal.locator(`[data-day="${d}"]`);
+  await day("2034-03-07").getByText("Drag me").dragTo(day("2034-03-09"));
+  await expect(cal).toContainText("Moved to Thu 9 Mar.");
+  await expect(day("2034-03-09")).toContainText("10:00");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(day("2034-03-07")).toContainText("Drag me");
+  expect(await page.evaluate(async (id) => (await (await fetch(`/api/app/posts/one?id=${id}`)).json()).day, id)).toBe("2034-03-07");
+  await day("2034-03-10").getByRole("link", { name: /Fill this day/ }).click();
+  await expect(page).toHaveURL(/day=2034-03-10/);
+  await page.goto("/dashboard/calendar?day=2020-01-01");
+  await expect(cal.getByRole("link", { name: /Fill this day/ })).toHaveCount(0);
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
