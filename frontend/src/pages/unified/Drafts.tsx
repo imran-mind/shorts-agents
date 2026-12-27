@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { dashboardPath } from "../../lib/paths.ts";
 import { approvedCount, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
 import { Preview, usePreviewInfo } from "./Preview.tsx";
-import type { AppPost, IdeaSet, VideoNow } from "@contract";
+import { savePost } from "./savepost.ts";
+import type { KindRule, AppPost, IdeaSet, VideoNow } from "@contract";
 import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
-import { POST_TYPES } from "../../lib/status.ts";
+import { PLATFORMS, POST_TYPES } from "../../lib/status.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
 
 const typeOf = (p: AppPost) => POST_TYPES[p.kind === "image" ? "photo" : p.kind === "short" ? "text" : p.kind];
@@ -55,7 +56,7 @@ function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
   const save = async () => {
     setError("");
     try {
-      onSaved(await post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, pages: edit }));
+      await savePost(p, () => ({ pages: edit }), onSaved);
       setEdit(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -163,7 +164,7 @@ function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
   const change = async (what: object) => {
     setError("");
     try {
-      onSaved(await post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, ...what }));
+      await savePost(p, () => what, onSaved);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -192,6 +193,67 @@ function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
   );
 }
 
+const TITLE_USE = { video: "YouTube shows it as the title.", text: "It is the first line of your post.", short: "It is the first line of your post.", image: "It is written on the picture.", carousel: "It is written on the first page.", pdf: "It is written on the first page." } as const;
+const ALL_PLATFORMS = ["youtube", "instagram", "linkedin", "x"] as const;
+
+/** E51 S51.4 (#197): the title (three choices, or your own) and where the draft goes. */
+function Choices({ post: p, kindRules, onPickTitle, onSaved }: { post: AppPost; kindRules?: KindRule | undefined; onPickTitle: (t: string) => void; onSaved: (p: AppPost) => void }) {
+  const [own, setOwn] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const change = async (what: object) => {
+    setError("");
+    try {
+      await savePost(p, typeof what === "function" ? (what as (now: AppPost) => object) : () => what, onSaved);
+      setOwn(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const value = own ?? (p.titleOptions.includes(p.title) ? "" : p.title);
+  const offered = kindRules?.platforms ?? p.platforms;
+  const usual = kindRules?.ticked;
+  const changed = !!usual && [...usual].sort().join() !== [...p.platforms].sort().join();
+  return (
+    <div className="uchoices">
+      <fieldset>
+        <legend>Title</legend>
+        {p.titleOptions.map((t) => (
+          <label key={t}>
+            <input type="radio" name={`title-${p.id}`} checked={p.title === t} onChange={() => onPickTitle(t)} />
+            {t}
+          </label>
+        ))}
+        <label className="uown">
+          Or write your own
+          <input maxLength={100} value={value} onChange={(e) => setOwn(e.target.value)} onBlur={() => void (own?.trim() && own.trim() !== p.title && change({ title: own.trim() }))} />
+          <span className="small">{value.length} of 100</span>
+        </label>
+        <p className="small">{TITLE_USE[p.kind]}</p>
+      </fieldset>
+      <fieldset>
+        <legend>{p.kind === "video" ? "Where will this video go?" : "Where will this post go?"}</legend>
+        {ALL_PLATFORMS.filter((x) => offered.includes(x)).map((x) => (
+          <label key={x}>
+            <input type="checkbox" checked={p.platforms.includes(x)} onChange={(e) => {
+              const on = e.target.checked;
+              void change((now: AppPost) => ({ platforms: ALL_PLATFORMS.filter((y) => (y === x ? on : now.platforms.includes(y))) }));
+            }} />
+            {PLATFORMS[x]}
+          </label>
+        ))}
+        {p.kind === "video" && <p className="small">{changed ? "Changed only for this video." : "From your Video settings. A change here is only for this video."}</p>}
+        {kindRules && !offered.includes("youtube") && <p className="small">YouTube takes only videos from us for now.</p>}
+        {!p.platforms.length && <p className="small err">Pick at least one to approve.</p>}
+      </fieldset>
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -207,7 +269,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
   const pick = async (p: AppPost, title: string) => {
     setError("");
     try {
-      saved(await post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, title }));
+      await savePost(p, () => ({ title }), saved);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -249,12 +311,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
       {posts.map((p) => (
         <section className="udraft" key={p.id} data-kind={p.kind} hidden={p.id !== picked}>
           <h3>{typeOf(p)}</h3>
-          {p.titleOptions.map((t) => (
-            <label key={t}>
-              <input type="radio" name={`title-${p.id}`} checked={p.title === t} onChange={() => void pick(p, t)} />
-              {t}
-            </label>
-          ))}
+          <Choices post={p} kindRules={info.kinds?.[p.kind]} onPickTitle={(t) => void pick(p, t)} onSaved={saved} />
           <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} onSaved={saved} />
           {p.kind === "video" && <Cover post={p} onSaved={saved} />}
           {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}

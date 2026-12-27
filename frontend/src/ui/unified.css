@@ -117,3 +117,8 @@
 /* S51.3 (#196). */
 .uapp .uedit label{display:flex;flex-direction:column;gap:4px}
 .uapp .uedit textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box}
+/* S51.4 (#197). */
+.uapp .uchoices fieldset{border:0;padding:0;margin:10px 0}
+.uapp .uchoices label{display:flex;gap:8px;align-items:center;min-height:44px}
+.uapp .uchoices .uown{flex-direction:column;align-items:stretch;gap:4px}
+.uapp .uchoices .uown input{font:inherit;font-size:16px;min-height:44px}
