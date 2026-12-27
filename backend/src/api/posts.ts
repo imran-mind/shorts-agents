@@ -314,6 +314,13 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const { id, version, ...change } = postUpdateSchema.parse(body);
     const post = await live<AppPost>(c, kind, id);
     if (post.version !== version) throw STALE();
+    // #215: a new time for a scheduled post must still be ahead.
+    if (post.status === "scheduled" && !change.status && (change.day || change.times)) {
+      const day = change.day ?? post.day!;
+      const times = change.times ?? post.times;
+      const zone = change.zone ?? post.zone ?? "UTC";
+      if (post.platforms.some((p) => times[p] && instant(zone, day, times[p]!) <= c.now().getTime())) throw new PostRefused("Pick a time that is still ahead");
+    }
     let next = changePost(post, change, c.now());
     // #214: a kept time can't schedule a post that has nowhere to go.
     if (post.held && next.status === "scheduled" && !change.status) {

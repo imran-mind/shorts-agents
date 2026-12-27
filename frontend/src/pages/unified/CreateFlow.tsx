@@ -12,6 +12,7 @@ import { PLATFORMS } from "../../lib/status.ts";
 import { usesLine } from "../../lib/uses.ts";
 import { Drafts } from "./Drafts.tsx";
 import { Time } from "./Time.tsx";
+import { Done } from "./Done.tsx";
 import { WriteOwn } from "./WriteOwn.tsx";
 import { Story } from "./Story.tsx";
 import { Plan } from "./Plan.tsx";
@@ -283,7 +284,9 @@ export function CreateFlow({ params }: PageProps) {
       ) : step === "check" && set && set.mode !== "write" ? (
         <Drafts key={set.id} set={set} onTime={() => void forward()} />
       ) : step === "time" && set ? (
-        <Time key={set.id} set={set} onBack={() => to(set.mode === "write" ? "write" : "check")} onDone={() => to("done")} />
+        <Time key={set.id} set={set} onBack={() => to(set.mode === "write" ? "write" : "check")} onDone={(ids) => navigate(dashboardPath("create", { set: set.id, step: "done", ids: ids.join() }))} />
+      ) : step === "done" && set ? (
+        <Done key={set.id} set={set} params={params} />
       ) : (
         <p id="c-standin">
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}

@@ -615,6 +615,7 @@ test("step 26 (S53.3): all in one day: change a time, add an approved draft, che
 });
 
 test("step 27 (S53.4): one post: now; close times; one account missing, all missing, connect and return", async ({ page, request }) => {
+  await page.clock.setFixedTime("2026-12-04T04:00:00Z");
   await request.post(`${API}/__e2e/connected?list=`);
   await page.goto("/dashboard");
   const make = (idea: string, titles: string[], platforms: string[]) =>
@@ -649,6 +650,7 @@ test("step 27 (S53.4): one post: now; close times; one account missing, all miss
   await page.locator("#choice-now").click();
   await page.getByRole("button", { name: "Post 1 now" }).click();
   await expect(page).toHaveURL(/step=done/);
+  await expect(page.locator("#c-done h2")).toHaveText("1 post on the way");
   const two = await make("Two close", ["One", "Two"], ["linkedin"]);
   await page.goto(`/dashboard/create?set=${two}&step=time`);
   await page.locator("#choice-day").click();
@@ -661,6 +663,47 @@ test("step 27 (S53.4): one post: now; close times; one account missing, all miss
   }
   await expect(page.locator(".unote")).toContainText("LinkedIn gets 2 posts less than 3 hours apart");
   await expect(page.getByRole("button", { name: "Schedule 2 posts" })).toBeEnabled();
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
+test("step 28 (S53.5): all scheduled and some left; connect and return; change; refresh; now", async ({ page, request }) => {
+  await page.clock.setFixedTime("2026-12-04T04:00:00Z"); // the fixture's own now
+  await request.post(`${API}/__e2e/connected?list=linkedin`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    for (const p of (await (await fetch("/api/app/posts")).json()).items) if (p.status === "draft") await send("/api/app/posts/delete", { id: p.id });
+    const set = await send("/api/app/sets", { idea: "Done screen", mode: "one", kinds: ["text"], platforms: ["linkedin"] });
+    for (const [title, platform] of [["Goes", "linkedin"], ["Stays", "x"]] as const) {
+      const p = await send("/api/app/posts", { setId: set.id, kind: "text", platforms: [platform], title, text: { [platform]: "Hi" } });
+      await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    }
+    return set.id as string;
+  });
+  await page.route("**/api/app/sets/one*", async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ json: { ...(await answer.json()), job: { status: "done" }, draftsJob: { status: "done" } } });
+  });
+  await page.goto(`/dashboard/create?set=${id}&step=time`);
+  await page.getByRole("button", { name: "Schedule 1 post" }).click();
+  await expect(page.locator("#c-done h2")).toHaveText("1 post scheduled");
+  await expect(page.locator("#c-done")).toContainText("1 post still needs you. See it below.");
+  await expect(page.getByRole("link", { name: "Connect X" })).toBeVisible();
+  await page.locator("#d-list li", { hasText: "Goes" }).getByRole("button", { name: "Change" }).click();
+  await page.locator("#d-list input[name=day]").fill("2030-02-01");
+  await page.locator("#d-list").getByRole("button", { name: "OK" }).click();
+  await expect(page.locator("#d-list li", { hasText: "Goes" })).toContainText("Fri 1 Feb");
+  await page.reload();
+  await expect(page.locator("#c-done h2")).toHaveText("1 post scheduled");
+  await request.post(`${API}/__e2e/connected?list=linkedin,x`);
+  await page.goto(`${page.url()}&connected=x`);
+  await expect(page.locator("#c-done")).toContainText("X is connected, and the post is scheduled.");
+  await expect(page.locator("#c-done h2")).toHaveText("2 posts scheduled");
+  await page.reload();
+  await expect(page.locator("#c-done h2")).toHaveText("2 posts scheduled");
+  await expect(page.getByRole("link", { name: "Make something new" })).toBeVisible();
+  await page.getByRole("link", { name: "Open calendar" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/calendar/);
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
