@@ -75,6 +75,13 @@ export async function createContainer(o: { igUserId: string; token: string; vide
   return j.id;
 }
 
+/** E54: a picture, a carousel's child or the carousel itself. */
+export async function createImageContainer(o: { igUserId: string; token: string; form: Record<string, string>; fetch?: typeof fetch }): Promise<string> {
+  const j = await graph(o.fetch ?? fetch, o.token, "POST", `${o.igUserId}/media`, o.form);
+  if (typeof j.id !== "string") throw new InstagramError("Instagram didn't take the picture", "API");
+  return j.id;
+}
+
 /** Polls the container until Instagram says FINISHED. ERROR and EXPIRED are permanent; a timeout is retryable. */
 export async function waitForContainer(o: { containerId: string; token: string; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; tries?: number }): Promise<void> {
   const sleep = o.sleep ?? sleepMs;

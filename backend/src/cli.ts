@@ -44,6 +44,8 @@ import { describe as describeJobs, install as installJobs, remove as removeJobs 
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
 import { createUploader, quotaLimit, youtube } from "./lib/youtube.ts";
+import { instagramSender } from "./lib/postinstagram.ts";
+import { mediaLink } from "./lib/postmedia.ts";
 import { youtubeSender } from "./lib/postyoutube.ts";
 import { runOfStory } from "./lib/appvideo.ts";
 import type { PostStore } from "./lib/posts.ts";
@@ -372,7 +374,13 @@ function realSenders(users: Users, posts: PostStore): Senders {
       },
     };
   });
-  return { youtube };
+  const base = process.env.PUBLIC_BASE_URL?.trim();
+  const instagram = instagramSender(async (userId) => {
+    const connection = base ? await users.instagram(userId)?.load() : null;
+    if (!connection || connection.needsReconnect || connection.accountType === "PERSONAL") return null;
+    return { connection, link: (post, n) => mediaLink(base!, userId, post.id, n, Date.now()) };
+  });
+  return { youtube, instagram };
 }
 
 /** E15: deletes each video one day after it was done (bucket objects, local files, then the MongoDB entry via the save). */
