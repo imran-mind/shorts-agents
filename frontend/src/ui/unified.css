@@ -102,3 +102,7 @@
 .uapp .ucover fieldset{display:flex;gap:10px;border:0;padding:0;flex-wrap:wrap}
 .uapp .ucover fieldset label{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:44px}
 .uapp .ucover img{border-radius:8px;border:1px solid currentColor}
+/* S51.1 (#194). */
+.uapp .udraftlist{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
+.uapp .udraftlist button,.uapp .udraftlist a{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;min-height:44px;padding:6px 12px;font:inherit;color:inherit;text-align:start;text-decoration:none;background:transparent;border:1px solid currentColor;border-radius:10px;cursor:pointer}
+.uapp .udraftlist button[aria-current="true"]{border-width:3px}

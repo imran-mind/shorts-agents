@@ -388,6 +388,22 @@ test("step 20 (S49.4, S49.5): a PDF guide has 5 pages, a real PDF and the fittin
   await expect(page.locator(".upages img").nth(1)).toHaveAttribute("alt", "Page 2: Tune first");
 });
 
+test("step 21 (S51.1): the check screen lists the drafts and opens one at a time", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  await page.locator("#c-idea").fill("Two drafts");
+  await page.locator("#c-next").click();
+  for (const k of ["video", "image", "short"]) await page.locator(`#k-${k}`).uncheck();
+  await page.locator("#c-make").click();
+  await expect(page.getByRole("heading", { name: "Check your drafts" })).toBeVisible();
+  await expect(page.locator("#c-drafts")).toContainText("0 of 2 approved");
+  const list = page.locator("#c-drafts .udraftlist button");
+  await expect(list).toHaveCount(2);
+  await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
+  await list.nth(1).click();
+  await expect(list.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
