@@ -1269,6 +1269,9 @@ export interface AppPost {
   zone?: string;
   /** E53 (#212): a video still being made keeps this time; approving it schedules it. */
   held?: boolean;
+  /** E52 (#209): the platforms the user posts to by hand (not open to us yet), and when we emailed the reminder. */
+  byHand?: PostPlatform[];
+  remindedAt?: string | null;
   status: PostStatus;
   detail: DraftDetail | null;
   deliveries: Delivery[];

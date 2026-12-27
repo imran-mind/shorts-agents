@@ -18,4 +18,4 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.5 Done screen (#215)
-Status: todo (built; Copy text and Download come with S52.7) · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue

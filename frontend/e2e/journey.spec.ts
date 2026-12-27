@@ -707,6 +707,37 @@ test("step 28 (S53.5): all scheduled and some left; connect and return; change; 
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 29 (S52.7): platforms not open yet: set reminders, copy, download, mark as posted", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.clock.setFixedTime("2026-12-04T04:00:00Z");
+  await request.post(`${API}/__e2e/connected?list=&rest=soon`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    for (const p of (await (await fetch("/api/app/posts")).json()).items) if (p.status === "draft") await send("/api/app/posts/delete", { id: p.id });
+    const set = await send("/api/app/sets", { idea: "By hand", mode: "one", kinds: ["image"], platforms: ["linkedin"] });
+    const p = await send("/api/app/posts", { setId: set.id, kind: "image", platforms: ["linkedin"], title: "Hand post", text: { linkedin: "Copy me" } });
+    await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    return set.id as string;
+  });
+  await page.route("**/api/app/sets/one*", async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ json: { ...(await answer.json()), job: { status: "done" }, draftsJob: { status: "done" } } });
+  });
+  await page.goto(`/dashboard/create?set=${id}&step=time`);
+  await expect(page.locator("#c-time")).toContainText("Posting for you opens when each platform approves our app.");
+  await page.getByRole("button", { name: "Set reminders for 1 post" }).click();
+  await expect(page.locator("#c-done h2")).toHaveText("1 post ready, reminders set");
+  await expect(page.locator("#d-list")).toContainText("Reminder set");
+  await expect(page.locator("#c-done")).not.toContainText("Scheduled");
+  await page.getByRole("button", { name: "Copy text" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Hand post\nCopy me");
+  await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", /api\/app\/card/);
+  await page.getByRole("button", { name: "Mark as posted" }).click();
+  await expect(page.locator("#d-list")).toContainText("Posted");
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -25,6 +25,9 @@ export function forTime(all: AppPost[]): { going: AppPost[]; making: AppPost[]; 
   return { going: drafts.filter((p) => p.detail === "approved"), making: drafts.filter((p) => p.detail === "making"), unapproved: drafts.filter((p) => p.detail === "check").length };
 }
 
+/** #209: a scheduled post that only the user can send. */
+export const onlyByHand = (p: AppPost): boolean => !!p.byHand?.length && p.byHand.length === p.platforms.length;
+
 /** Today on this device, "2026-12-28". */
 export const today = (): string => new Date().toLocaleDateString("en-CA");
 
@@ -33,7 +36,8 @@ export const onDay = (all: AppPost[], day: string): { post: AppPost; time: strin
   all.flatMap((p) => (p.status !== "draft" && p.day === day && p.platforms[0] && p.times[p.platforms[0]] ? [{ post: p, time: p.times[p.platforms[0]]! }] : []));
 
 /** S53.5: the Done screen's title for what was scheduled, sent now and left over. */
-export function doneTitle(scheduled: number, now: number, left: number): string {
+export function doneTitle(scheduled: number, now: number, left: number, reminders = 0): string {
+  if (reminders && reminders === scheduled + now) return `${posts(reminders)} ready, reminders set`;
   if (now && !scheduled) return `${posts(now)} on the way`;
   if (scheduled || now) return `${posts(scheduled + now)} scheduled`;
   return left ? `${posts(left)} still ${left === 1 ? "needs" : "need"} you. See ${left === 1 ? "it" : "them"} below.` : "Nothing is scheduled";

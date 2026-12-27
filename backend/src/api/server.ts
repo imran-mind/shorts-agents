@@ -211,8 +211,8 @@ export interface ServerDeps {
   drawCard?: DrawCard;
   /** E47: fetches a source link's page (replaced in tests). */
   getPage?: GetPage;
-  /** Tests: platforms to treat as connected. */
-  connected?: () => AppAccount["platform"][];
+  /** Tests: the state to give a platform. */
+  accountStates?: () => Partial<Record<AppAccount["platform"], AppAccount["state"]>>;
   /** Claude, for Rewrite (replaced in tests). */
   ask?: typeof realAsk;
   /** Starts `npx tsx src/cli.ts <args>` in the background with this environment (replaced in tests). */
@@ -1249,6 +1249,8 @@ export function createDashboard(deps: ServerDeps): Server {
   }
 
   /** #203: the four places a post can go, as the new app shows them. */
+  const PLATFORM_NAMES = { youtube: "YouTube", instagram: "Instagram", linkedin: "LinkedIn", x: "X" } as const;
+
   async function appAccounts(c: Ctx): Promise<AppAccount[]> {
     const soon = (platform: AppAccount["platform"], note = "Coming soon"): Omit<AppAccount, "waiting"> => ({ platform, state: "soon", account: null, note });
     const yt = await youtubeStatus(c).catch((): YouTubeStatus => "reconnect");
@@ -1266,8 +1268,13 @@ export function createDashboard(deps: ServerDeps): Server {
       }),
     );
     const posts = await (deps.posts ?? filePosts(c.store.dataDir)).list<Stored<AppPost> & AppPost>(c.userId, "posts");
-    const test = deps.connected?.() ?? [];
-    return [youtube, instagram, ...others].map((a) => ({ ...a, ...(test.includes(a.platform) ? { state: "connected" as const, note: null } : {}), waiting: onlyFor(posts, a.platform) }));
+    const test = deps.accountStates?.() ?? {};
+    const gate = (a: Omit<AppAccount, "waiting">): Omit<AppAccount, "waiting"> => {
+      const set = features().platforms[a.platform];
+      if (test[a.platform]) return { ...a, state: test[a.platform]!, note: test[a.platform] === "soon" ? (a.note ?? "Coming soon") : null };
+      return set === "open" ? a : soon(a.platform, set === "checking" ? `${a.platform === "youtube" ? "Google" : PLATFORM_NAMES[a.platform]} is checking our app` : "Coming soon");
+    };
+    return [youtube, instagram, ...others].map((a) => ({ ...gate(a), waiting: onlyFor(posts, a.platform) }));
   }
 
   async function instagramCallback(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -1528,7 +1535,11 @@ export function createDashboard(deps: ServerDeps): Server {
               }
             }
           : null;
-        const pc = { connected: async () => new Set((await appAccounts(c)).filter((a) => a.state === "connected" || a.state === "unchecked").map((a) => a.platform)), cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        const pc = { reach: async () => {
+          const all = await appAccounts(c);
+          const of = (...states: AppAccount["state"][]) => new Set(all.filter((a) => states.includes(a.state)).map((a) => a.platform));
+          return { connected: of("connected", "unchecked"), hand: of("soon") };
+        }, cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

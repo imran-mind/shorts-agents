@@ -9,7 +9,7 @@ import { createDashboard } from "../src/api/server.ts";
 import { memoryLinkedIn } from "../src/lib/linkedin.ts";
 
 /** E36: what the fake AI "reads" from any LinkedIn profile PDF. */
-let e2eConnected: ("youtube" | "instagram" | "linkedin" | "x")[] = [];
+let e2eStates: Record<string, "connected" | "off" | "soon"> = {};
 const LI_DRAFT = {
   type: "text",
   about: "Why we moved our video pipeline to one VM",
@@ -314,13 +314,15 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   const server = createDashboard({ store, root, env, spawnCli, ask, fetch: providers,
     drawCard: async (_props, out) => writeFileSync(out, Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64")),
     // E47 (#168): source links never leave the machine: one good article, everything else is a dead link.
-    connected: () => e2eConnected, getPage: async (url) => (url.hostname === "example.com" ? { status: 200, type: "text/html", body: `<title>Practice tips</title><article><p>${"Practise slowly every day. ".repeat(8)}</p></article>` } : { status: 404, type: "text/html", body: "" }), now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
+    accountStates: () => e2eStates, getPage: async (url) => (url.hostname === "example.com" ? { status: 200, type: "text/html", body: `<title>Practice tips</title><article><p>${"Practise slowly every day. ".repeat(8)}</p></article>` } : { status: 404, type: "text/html", body: "" }), now: () => new Date("2026-12-04T04:00:00Z"), linkedin: memoryLinkedIn(), draw: () => async () => ({ data: LI_PNG, mime: "image/png", usd: 0.039, model: "fixture-image" }), ...(users ? { auth: fixtureAuth(), users } : {}) });
   const handle = server.listeners("request")[0] as (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void;
   server.removeAllListeners("request");
   server.on("request", (req, res) => {
     const u = new URL(req.url ?? "/", "http://fixture");
     if (req.method === "POST" && u.pathname === "/__e2e/connected") {
-      e2eConnected = (u.searchParams.get("list") ?? "").split(",").filter(Boolean) as typeof e2eConnected;
+      const list = (u.searchParams.get("list") ?? "").split(",");
+      const rest = u.searchParams.get("rest") === "soon" ? "soon" : "off";
+      e2eStates = Object.fromEntries(["youtube", "instagram", "linkedin", "x"].map((p) => [p, list.includes(p) ? "connected" : rest]));
       return void res.end("ok");
     }
     if (req.method !== "POST" || u.pathname !== "/__e2e/features") return handle(req, res);
