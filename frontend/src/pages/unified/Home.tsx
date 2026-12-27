@@ -4,6 +4,7 @@ import type { AppPost, IdeaSet } from "@contract";
 import { get } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { stopped, waiting, week } from "../../lib/home.ts";
+import { Failure } from "./Failure.tsx";
 import { POST_TYPES } from "../../lib/status.ts";
 import { dayText } from "../../lib/when.ts";
 
@@ -61,6 +62,7 @@ export function Home() {
                 {nameOf(r.post)} · {r.note}
               </span>
               <a href={dashboardPath("posts", { post: r.post.id })}>{r.action}</a>
+              {r.post.status === "failed" && <Failure post={r.post} onChange={(next) => setData({ ...data, posts: data.posts.map((p) => (p.id === next.id ? next : p)) })} />}
             </li>
           ))}
         </ul>

@@ -2,6 +2,7 @@
 // owner's monthly cap. NOT VERIFIED against X's own pages (docs.x.com was not reachable on 2026-12-27): the media
 // upload calls and the prices come from third-party summaries. Try each kind on a test account first.
 import type { AppPost } from "../api/types.ts";
+import { beforePublish, ShortProblem } from "./postfail.ts";
 import type { Sender } from "./poster.ts";
 
 const API = "https://api.x.com/2";
@@ -47,9 +48,10 @@ export function xSender(
     const j = (await res.json().catch(() => ({}))) as { detail?: string };
     if (res.ok) return j;
     if (res.status === 401) throw new Error(SIGNED_OUT);
-    if (res.status === 429) throw new Error("X has had too many requests. Try again later.");
+    if (res.status === 429) throw new ShortProblem("X has had too many requests. Try again later.");
     if (/duplicate/i.test(j.detail ?? "")) throw new Error("X refused it: you already posted these words.");
-    throw new Error(`X did not accept it (${(j.detail ?? `HTTP ${res.status}`).slice(0, 160)})`);
+    const no = new Error(`X did not accept it (${(j.detail ?? `HTTP ${res.status}`).slice(0, 160)})`);
+    throw Object.assign(no, { transient: res.status >= 500 });
   }
   const part = (bytes: Uint8Array, more: Record<string, string>): FormData => {
     const f = new FormData();
@@ -88,7 +90,7 @@ export function xSender(
       const text = post.text.x ?? "";
       if (xLength(text) > 280) throw new Error("This is over X's 280 characters. Make it shorter.");
       if ((await money.spent()) > money.cap + 1e-9) throw new Error("This month's limit for X is used up. It can go out next month.");
-      const ids = await media(a, post);
+      const ids = await beforePublish(() => media(a, post));
       const { data } = await call(a, "/tweets", { text, ...(ids.length ? { media: { media_ids: ids } } : {}) });
       return { url: `https://x.com/i/status/${data.id}` };
     },

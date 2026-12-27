@@ -823,6 +823,30 @@ test("step 34 (S54.5): an X post is posted once", async ({ page, request }) => {
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 35 (S54.6): a failed post says why and goes again only where it failed", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=linkedin,x`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "text", platforms: ["linkedin"], title: "Missed one", text: { linkedin: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2031-06-01", times: { linkedin: "10:00" } }] });
+    return p.id as string;
+  });
+  // Two hours late: it is not sent without asking.
+  await request.post(`${API}/__e2e/post-due?at=2031-06-01T12:00:00Z`);
+  await page.goto("/dashboard");
+  const home = page.locator("#c-home");
+  await expect(home).toContainText("We missed its time.");
+  await expect(home.getByRole("button", { name: "Try again" }).first()).toBeVisible();
+  const status = await page.evaluate(async (id) => {
+    const p = await (await fetch(`/api/app/posts/one?id=${id}`)).json();
+    return (await (await fetch("/api/app/posts/retry", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ id, version: p.version }) })).json()).status;
+  }, id);
+  expect(status).toBe("scheduled");
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

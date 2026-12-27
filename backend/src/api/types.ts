@@ -1245,6 +1245,11 @@ export interface Delivery {
   reason?: string;
   /** E54: when the send was claimed. */
   at?: string;
+  /** E54 S54.6: how many short problems it met, and when it goes again. */
+  tries?: number;
+  retryAt?: string;
+  /** E54 S54.6: the one thing the user can do about a failure. */
+  action?: "connect" | "edit" | "retry" | "check";
 }
 
 /** The words as they were before a change. */

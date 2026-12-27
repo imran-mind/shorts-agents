@@ -21,7 +21,7 @@ Status: todo (built; API not verified) · Acceptance criteria: the issue
 Status: todo (built; API and prices not verified) · Acceptance criteria: the issue
 
 ### S54.6 When one platform fails (#222)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S54.7 Emails (#223)
 Status: todo · Acceptance criteria: the issue
