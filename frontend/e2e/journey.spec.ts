@@ -774,6 +774,23 @@ test("step 31 (S54.2): a YouTube video is posted once and keeps its link", async
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 32 (S54.3): an Instagram photo is posted once; a made-up media link shows nothing", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=instagram`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "image", platforms: ["instagram"], title: "Photo out", text: { instagram: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2031-03-01", times: { instagram: "10:00" } }] });
+    return p.id as string;
+  });
+  await request.post(`${API}/__e2e/post-due?at=2031-03-01T10:01:00Z`);
+  const post = await page.evaluate(async (id) => (await (await fetch(`/api/app/posts/one?id=${id}`)).json()), id);
+  expect(post.status).toBe("posted");
+  expect((await request.get(`${API}/api/app/media?t=made.up`)).status()).toBe(404);
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

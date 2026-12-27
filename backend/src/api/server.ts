@@ -98,7 +98,8 @@ import { claim, limitsFrom, monthOf, release } from "../lib/usage.ts";
 import { newPost, postCreateSchema, PostRefused } from "../lib/posts.ts";
 import type { AppAccount, AppPost, IdeaSet } from "./types.ts";
 import { createJobs } from "../lib/appjobs.ts";
-import { drawCard, type DrawCard } from "../lib/cards.ts";
+import { card, cardsOf, drawCard, type DrawCard } from "../lib/cards.ts";
+import { readMedia } from "../lib/postmedia.ts";
 import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
@@ -1088,6 +1089,8 @@ export function createDashboard(deps: ServerDeps): Server {
       if (req.method === "GET" && url.pathname === "/api/instagram/callback") return void instagramCallback(req, res, url).catch(fail);
       // #126: Instagram fetches a Reel's video from here: public, but only with a link this server signed for that video.
       if (req.method === "GET" && url.pathname === "/api/instagram/media") return void instagramMedia(res, url).catch(fail);
+      // E54 (#219): a platform fetches a post's picture or video: public, but only with a link we signed just now.
+      if (req.method === "GET" && url.pathname === "/api/app/media") return void postMedia(res, url).catch(fail);
       // Login on (E13): every other route needs a signed-in session, and runs as that user (E14).
       if (!deps.auth) return routes(req, res, url, port, ownerCtx);
       return void deps.auth
@@ -1182,6 +1185,28 @@ export function createDashboard(deps: ServerDeps): Server {
     if (!base) return null;
     const t = signLink({ u: c.userId, r: runId, k: "video", p: "instagram", e: now().getTime() + 30 * 60_000 }, linkKey);
     return `${base}/api/instagram/media?t=${encodeURIComponent(t)}`;
+  }
+  async function postMedia(res: ServerResponse, url: URL): Promise<void> {
+    const claims = sectionVisible("unifiedApp") ? readMedia(url.searchParams.get("t") ?? "", now().getTime()) : null;
+    if (!claims) return void json(res, 404, { error: "Not found" });
+    const c = await ctxFor(null, claims.u);
+    const store = deps.posts ?? filePosts(c.store.dataDir);
+    const post = await store.get<AppPost>(c.userId, "posts", claims.id);
+    if (!post || post.deletedAt) return void json(res, 404, { error: "Not found" });
+    if (claims.n < 0) {
+      const set = post.setId ? await store.get<IdeaSet>(c.userId, "sets", post.setId) : null;
+      const run = set && runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
+      const video = run && (await packStream(c, packFiles(run).mp4));
+      if (!video) return void json(res, 404, { error: "The video file is gone" });
+      res.writeHead(200, { "content-type": "video/mp4", "cache-control": "private, no-store", ...video.headers });
+      for await (const chunk of video.body) res.write(chunk);
+      return void res.end();
+    }
+    const props = cardsOf(post, appSettings(c.store.cfg(), "en").name)[claims.n];
+    if (!props) return void json(res, 404, { error: "Not found" });
+    const jpeg = await card(join(c.store.dataDir, "cards"), props, post.photo ?? undefined, deps.drawCard ?? drawCard(deps.root));
+    res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "private, no-store" });
+    res.end(jpeg);
   }
   async function instagramMedia(res: ServerResponse, url: URL): Promise<void> {
     const claims = readLink(url.searchParams.get("t") ?? "", linkKey, now().getTime());
