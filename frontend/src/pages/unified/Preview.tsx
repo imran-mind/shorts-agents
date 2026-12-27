@@ -1,14 +1,14 @@
 // E51 S51.2 (#195): the draft as each platform will show it.
 import { useEffect, useState } from "react";
 import type { AppPost, KindRule, PlatformRules, PostPlatform } from "@contract";
-import { API, get, media } from "../../api/client.ts";
-import { pagesOn, postedText } from "../../lib/preview.ts";
+import { API, get, media, post } from "../../api/client.ts";
+import { pagesOn, postedText, xLength } from "../../lib/preview.ts";
 import { PLATFORMS } from "../../lib/status.ts";
 import { Button } from "../../ui/Button.tsx";
 
 const ACTIONS: Partial<Record<PostPlatform, string>> = { linkedin: "Like · Comment · Repost · Send", x: "Reply · Repost · Like · Views" };
 
-export function Preview({ post: p, name, kindRules }: { post: AppPost; name: string; kindRules?: KindRule | undefined }) {
+export function Preview({ post: p, name, kindRules, onSaved }: { post: AppPost; name: string; kindRules?: KindRule | undefined; onSaved: (p: AppPost) => void }) {
   const [on, setOn] = useState<PostPlatform>(p.platforms[0]!);
   const [page, setPage] = useState(0);
   const [tries, setTries] = useState(0);
@@ -86,6 +86,7 @@ export function Preview({ post: p, name, kindRules }: { post: AppPost; name: str
         )}
       </div>
       {note && <p className="small">{note}</p>}
+      <EditText key={platform} post={p} on={platform} onSaved={onSaved} />
     </div>
   );
 }
@@ -100,4 +101,70 @@ export function usePreviewInfo() {
     );
   }, []);
   return info;
+}
+
+const saving = new Map<string, Promise<AppPost | null>>();
+
+/** E51 S51.3 (#196): the words of the open platform. Saved when the box is left; X is counted as you type. */
+function EditText({ post: p, on, onSaved }: { post: AppPost; on: PostPlatform; onSaved: (p: AppPost) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState<AppPost["text"] | null>(null);
+  const value = text ?? p.text[on] ?? "";
+  const count = xLength(postedText({ ...p, text: { x: value } }, "x"));
+  // One save at a time for a post, each on top of the one before (leaving the box and pressing a button happen together).
+  const save = (change: (now: AppPost["text"]) => AppPost["text"]) => {
+    const run = (saving.get(p.id) ?? Promise.resolve(null)).then(async (last) => {
+      const base = last && last.version > p.version ? last : p;
+      const saved = await post<AppPost>("/api/app/posts/update", { id: p.id, version: base.version, text: change(base.text) });
+      onSaved(saved);
+      return saved;
+    });
+    saving.set(p.id, run.catch(() => null));
+    setError("");
+    return run.then(
+      () => (setText(null), true),
+      (e: unknown) => (setError(e instanceof Error ? e.message : String(e)), false),
+    );
+  };
+  const everywhere = async () => {
+    let before = p.text;
+    const done = await save((t) => {
+      before = { ...t, [on]: value };
+      return Object.fromEntries(p.platforms.map((x) => [x, value]));
+    });
+    if (done) setCopied(before);
+  };
+  return (
+    <div className="uedit">
+      <label>
+        {on === "youtube" ? "Description for YouTube" : `Text for ${PLATFORMS[on]}`}
+        <textarea rows={4} maxLength={5000} value={value} onChange={(e) => setText(e.target.value)} onBlur={() => void (value !== (p.text[on] ?? "") && save((t) => ({ ...t, [on]: value })))} />
+      </label>
+      {on === "x" && (
+        <p className="small" role="status">
+          {count} of 280 characters{count > 280 && ". Too long for X. Please make it shorter."}
+        </p>
+      )}
+      {p.platforms.length > 1 && <Button onClick={() => void everywhere()}>Use this text everywhere</Button>}
+      {copied && (
+        <p className="small" role="status">
+          Every platform now has this text.{" "}
+          <Button
+            onClick={() => {
+              void save(() => copied);
+              setCopied(null);
+            }}
+          >
+            Undo
+          </Button>
+        </p>
+      )}
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }

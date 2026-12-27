@@ -114,3 +114,6 @@
 .uapp .upost img{display:block;max-width:100%;height:auto;border-radius:10px}
 .uapp .upost-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .uapp .upager{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* S51.3 (#196). */
+.uapp .uedit label{display:flex;flex-direction:column;gap:4px}
+.uapp .uedit textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box}

@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built; the name is from your settings, not the connected accounts) · Acceptance criteria: the issue
 
 ### S51.3 Edit the text for each platform (#196)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S51.4 Pick a title and where it goes (#197)
 Status: todo · Acceptance criteria: the issue
