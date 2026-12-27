@@ -1265,6 +1265,8 @@ export interface AppPost {
   aiLabel: boolean;
   day: string | null;
   times: Partial<Record<PostPlatform, string>>;
+  /** E53: the time zone `day` and `times` are in. */
+  zone?: string;
   status: PostStatus;
   detail: DraftDetail | null;
   deliveries: Delivery[];
@@ -1282,6 +1284,20 @@ export interface AppPost {
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+// ---- E53 S53.1 (#211): POST /api/app/plan?tz= {way, ids, from?} → the times (nothing is saved) ----
+
+/** daily: one a day on the posting plan; day: all on one day; now. */
+export type TimeWay = "daily" | "day" | "now";
+export interface PlannedTime {
+  id: string;
+  day: string;
+  times: Partial<Record<PostPlatform, string>>;
+}
+export interface TimePlan {
+  zone: string;
+  items: PlannedTime[];
 }
 
 // ---- E45 S45.5 (#159): the new app's user settings ----

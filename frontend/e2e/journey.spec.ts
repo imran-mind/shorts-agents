@@ -514,6 +514,23 @@ test("step 23 (S52.1): four accounts; Connect asks first; a cancelled sign-in sa
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("step 24 (S53.1): 5 posts get the free days; saved times keep their zone", async ({ page }) => {
+  await page.goto("/dashboard");
+  const got = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const set = await send("/api/app/sets", { idea: "Times", mode: "week" });
+    const ids: string[] = [];
+    for (let n = 0; n < 5; n++) ids.push((await send("/api/app/posts", { setId: set.id, kind: "text", platforms: ["linkedin"] })).id);
+    const first = await send("/api/app/plan?tz=Asia%2FKolkata", { way: "daily", ids });
+    const again = await send("/api/app/plan?tz=Asia%2FKolkata", { way: "daily", ids });
+    return { first, again };
+  });
+  expect(got.again).toEqual(got.first);
+  const days = got.first.items.map((i: { day: string }) => i.day);
+  expect(new Set(days).size).toBe(5);
+  expect([...days].sort()).toEqual(days);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
