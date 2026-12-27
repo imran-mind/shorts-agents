@@ -361,6 +361,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const { id } = idSchema.parse(body);
     const doc = await c.store.get<Doc>(c.userId, kind, id);
     if (!doc) throw MISSING();
+    if (kind === "posts" && action === "/delete" && (doc as AppPost).deliveries.some((d) => d.state === "sending")) throw new PostRefused("It is being posted now", 409);
     const deletedAt = action === "/delete" ? c.now().toISOString() : null;
     return view(await save<Doc>(c, kind, { ...doc, deletedAt }, doc.version));
   }

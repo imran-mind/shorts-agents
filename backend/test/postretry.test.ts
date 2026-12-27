@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { AppPost } from "../src/api/types.ts";
 import { fakeSender, postDue, type Sender } from "../src/lib/poster.ts";
 import { ShortProblem } from "../src/lib/postfail.ts";
-import { memoryPosts, newPost, postCreateSchema } from "../src/lib/posts.ts";
+import { changePost, memoryPosts, newPost, postCreateSchema } from "../src/lib/posts.ts";
 
 const due = new Date("2030-01-01T10:00:00Z");
 async function setup() {
@@ -30,4 +30,11 @@ test("a short problem is tried again with longer waits, then fails on that platf
   const post = await get();
   assert.equal(tries, 4);
   assert.deepEqual([of(post, "linkedin").state, of(post, "linkedin").action, of(post, "instagram").state, post.status], ["failed", "retry", "posted", "failed"]);
+});
+
+test("a post being sent cannot be changed", async () => {
+  const { get } = await setup();
+  const post = await get();
+  post.deliveries[0]!.state = "sending";
+  assert.throws(() => changePost(post, { title: "New" }, due), /being posted now/);
 });

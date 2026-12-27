@@ -874,6 +874,40 @@ test("step 37 (S55.1): the Posts list: tabs, search, pages", async ({ page }) =>
   await expect(posts).toContainText(/Showing \d+ to (\d+) of \1 posts/);
 });
 
+test("step 38 (S55.2): a scheduled post: change its time, edit it, move it to drafts, delete it", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=x`);
+  await page.goto("/dashboard/posts");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "text", platforms: ["x"], title: "Move me", text: { x: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2032-01-05", times: { x: "10:00" } }] });
+    return p.id as string;
+  });
+  await page.goto(`/dashboard/posts?post=${id}`);
+  const one = page.locator("#u-post");
+  await expect(one).toContainText("Goes out Mon 5 Jan");
+  await one.getByRole("button", { name: "Change time" }).click();
+  await one.getByLabel("Day").fill("2032-01-06");
+  await one.getByRole("button", { name: "Save time" }).click();
+  await expect(one).toContainText("New time saved");
+  await expect(one).toContainText("Goes out Tue 6 Jan");
+  await one.getByRole("button", { name: "Edit post" }).click();
+  await expect(one).toContainText("It keeps its time");
+  await one.getByRole("button", { name: "Save changes" }).click();
+  await expect(one).toContainText("Changes saved.");
+  await one.getByRole("button", { name: "Move to drafts" }).click();
+  await expect(one).toContainText("It will not go out.");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(one).toContainText("Goes out Tue 6 Jan");
+  await one.getByRole("button", { name: "Delete", exact: true }).click();
+  await one.getByRole("button", { name: "Delete post" }).click();
+  await expect(page.locator("#u-posts")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(one).toContainText("Goes out Tue 6 Jan");
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

@@ -339,6 +339,28 @@ function Chat({ post: p, onSaved, onClose }: { post: AppPost; onSaved: (p: AppPo
   );
 }
 
+/** E55 (#226): the same editor, for one post outside the drafts list. */
+export function Editor({ post: p, previewOnly, onSaved }: { post: AppPost; previewOnly?: boolean; onSaved: (p: AppPost) => void }) {
+  const info = usePreviewInfo();
+  const [error, setError] = useState("");
+  const preview = <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} onSaved={onSaved} />;
+  if (previewOnly) return preview;
+  return (
+    <section className="udraft" data-kind={p.kind}>
+      <Choices post={p} kindRules={info.kinds?.[p.kind]} onPickTitle={(title) => void savePost(p, () => ({ title }), onSaved).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} onSaved={onSaved} />
+      {preview}
+      {p.kind === "video" && <Details post={p} onSaved={onSaved} />}
+      {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={onSaved} />}
+      {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={onSaved} />}
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
