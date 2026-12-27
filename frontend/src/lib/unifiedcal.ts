@@ -47,3 +47,13 @@ export function monthCell(posts: AppPost[], day: string): { all: number; shown: 
   const shown = mine.length > 3 ? mine.slice(0, 2) : mine;
   return { all: mine.length, shown, more: mine.length - shown.length, needs: mine.some((p) => p.status === "failed" || statusWord(p) === WORDS.draft) };
 }
+
+/** S56.4: two posts for one platform under 3 hours apart on a day, as S53 warns. */
+export function closeInDay(posts: AppPost[]): { platform: AppPost["platforms"][number]; first: string; second: string }[] {
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const all = posts.flatMap((p) => p.platforms.flatMap((platform) => (p.times[platform] ? [{ platform, time: p.times[platform]! }] : []))).sort((a, b) => a.time.localeCompare(b.time));
+  return all.flatMap((a, n) => {
+    const b = all.slice(n + 1).find((x) => x.platform === a.platform);
+    return b && minutes(b.time) - minutes(a.time) < 180 ? [{ platform: a.platform, first: a.time, second: b.time }] : [];
+  });
+}

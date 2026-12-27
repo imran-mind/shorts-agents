@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AppPost } from "@contract";
-import { dayCards, mondayOf, monthDays, shiftMonth, weekTitle } from "./unifiedcal.ts";
+import { closeInDay, dayCards, mondayOf, monthDays, shiftMonth, weekTitle } from "./unifiedcal.ts";
 
 test("a week across two months and two years", () => {
   assert.equal(mondayOf("2026-12-27"), "2026-12-21");
@@ -22,4 +22,9 @@ test("months of 5 and 6 weeks, and a year change", () => {
   assert.deepEqual([monthDays("2026-12-15").length, monthDays("2026-12-15")[0], monthDays("2026-12-15").at(-1)], [35, "2026-11-30", "2027-01-03"]);
   assert.equal(monthDays("2026-08-01").length, 42);
   assert.deepEqual([shiftMonth("2026-12-31", 1), shiftMonth("2027-01-31", -1)], ["2027-01-01", "2026-12-01"]);
+});
+
+test("close times: one platform, under 3 hours", () => {
+  const post = (platform: string, time: string) => ({ platforms: [platform], times: { [platform]: time } }) as unknown as AppPost;
+  assert.deepEqual(closeInDay([post("x", "09:00"), post("x", "11:59"), post("linkedin", "09:30"), post("x", "15:00")]), [{ platform: "x", first: "09:00", second: "11:59" }]);
 });

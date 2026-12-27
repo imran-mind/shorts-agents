@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { AppPost, AppSettingsView } from "@contract";
 import { get, post as send } from "../../api/client.ts";
+import { navigate } from "../../app/router.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { PLATFORMS } from "../../lib/status.ts";
 import { today } from "../../lib/timeplan.ts";
@@ -11,6 +12,7 @@ import { dayText, timeText } from "../../lib/when.ts";
 import { useUndo } from "../../ui/undo.tsx";
 import { LoadError, Loading } from "../../ui/states.tsx";
 import type { PageProps } from "../index.ts";
+import { DayList } from "./DayList.tsx";
 import { openPost } from "./Posts.tsx";
 
 const fill = (day: string, time: string) => dashboardPath("create", { day, time });
@@ -68,6 +70,9 @@ export function Calendar({ params }: PageProps) {
     }
   };
   const to = (day: string, view: "week" | "month" = month ? "month" : "week") => dashboardPath("calendar", { ...(view === "month" ? { view } : {}), ...(day === now ? {} : { day }) });
+  const opened = days.find((d) => d === params.get("open"));
+  const here = to(chosen);
+  const openDay = (day: string) => `${here}${here.includes("?") ? "&" : "?"}open=${day}`;
   const step = (n: 1 | -1) => (month ? shiftMonth(chosen, n) : shift(monday, 7 * n));
   const unit = month ? "month" : "week";
   return (
@@ -80,7 +85,7 @@ export function Calendar({ params }: PageProps) {
         <a href={to(chosen, "week")} aria-current={month ? undefined : "page"}>Week</a>
         <a href={to(chosen, "month")} aria-current={month ? "page" : undefined}>Month</a>
       </nav>
-      {month ? <Month posts={posts} days={days} of={chosen.slice(0, 7)} now={now} open={(d) => to(d, "week")} /> : (
+      {month ? <Month posts={posts} days={days} of={chosen.slice(0, 7)} now={now} open={(d) => (posts.some((p) => p.day === d) ? openDay(d) : to(d, "week"))} /> : (
         <>
           <p className="small">Drag a post to a new day, or click an empty time to fill it.</p>
           {said && <p role="status">{said}</p>}
@@ -97,14 +102,15 @@ export function Calendar({ params }: PageProps) {
               <button type="submit">Save time</button>
             </form>
           )}
-          <Week posts={posts} days={days} now={now} clock={clock} usual={usual} onMove={move} />
+          <Week posts={posts} days={days} now={now} clock={clock} usual={usual} onMove={move} openDay={openDay} />
         </>
       )}
+      {opened && <DayList key={opened} day={opened} posts={posts} now={now} clock={clock} addAt={usual} onClose={() => navigate(here, true)} />}
     </section>
   );
 }
 
-/** #231: a day opens its week (the day list comes with S56.4). Each line says its status, so colour is never alone. */
+/** #231: a day with posts opens its list, an empty one its week. Each line says its status, so colour is never alone. */
 function Month({ posts, days, of, now, open }: { posts: AppPost[]; days: string[]; of: string; now: string; open: (day: string) => string }) {
   return (
     <>
@@ -147,7 +153,7 @@ function Month({ posts, days, of, now, open }: { posts: AppPost[]; days: string[
 
 const movable = (p: AppPost) => (p.status === "scheduled" || p.status === "draft") && !p.deliveries.some((d) => d.state === "sending");
 
-function Week({ posts, days, now, clock, usual, onMove }: { posts: AppPost[]; days: string[]; now: string; clock: "12" | "24"; usual: string; onMove: (id: string, day: string) => void }) {
+function Week({ posts, days, now, clock, usual, onMove, openDay }: { posts: AppPost[]; days: string[]; now: string; clock: "12" | "24"; usual: string; onMove: (id: string, day: string) => void; openDay: (day: string) => string }) {
   return (
     <>
       {days[6]! < now && <p>This week is over.</p>}
@@ -170,7 +176,7 @@ function Week({ posts, days, now, clock, usual, onMove }: { posts: AppPost[]; da
               }
             >
               <h2>
-                {dayText(day)}
+                {shown.length ? <a href={openDay(day)}>{dayText(day)}</a> : dayText(day)}
                 {day === now && <span className="small"> Today</span>}
               </h2>
               <ul>
@@ -187,7 +193,7 @@ function Week({ posts, days, now, clock, usual, onMove }: { posts: AppPost[]; da
               </ul>
               {more > 0 && (
                 <p className="small">
-                  <a href={dashboardPath("posts")}>+{more} more</a>
+                  <a href={openDay(day)}>+{more} more</a>
                 </p>
               )}
               {day >= now && (
