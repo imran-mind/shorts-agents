@@ -339,8 +339,10 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   await expect(card).toContainText("Your video is being made");
   await expect(card).toContainText("About 4 minutes left.");
   // S50.6: three covers and the AI label, on by default.
+  await expect(page.locator("#c-drafts")).toContainText("cover and AI label are ready.");
+  await page.getByRole("button", { name: "Details for YouTube: Change" }).click();
   await expect(page.locator("#c-drafts .ucover img")).toHaveCount(3);
-  const label = page.getByRole("checkbox", { name: "Say that this video was made with AI" });
+  const label = page.getByRole("checkbox", { name: /^Show the made with AI label/ });
   await expect(label).toBeChecked();
   await label.click();
   await expect(label).not.toBeChecked();
