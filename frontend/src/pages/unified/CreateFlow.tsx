@@ -94,6 +94,9 @@ export function CreateFlow({ params }: PageProps) {
   };
   useEffect(() => {
     if (id && server.current?.id !== id) void load();
+    // E55 (#227): "Make more like this" brings its idea with it.
+    const more = params.get("idea");
+    if (!id && more && !server.current && !draft.current.idea) edit({ idea: more.slice(0, 4000) });
     // Back or Forward to the bare address: a clean screen.
     if (!id && server.current) {
       server.current = null;

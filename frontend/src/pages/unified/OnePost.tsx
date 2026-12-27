@@ -1,7 +1,7 @@
 // E55 S55.2 (#226): one post. A scheduled one can have its time or words changed, go back to Drafts, or be deleted.
 // Once it is being sent nothing changes: the server refuses, and a save that arrives first wins over the send.
 import { useEffect, useState } from "react";
-import type { AppPost, AppSettingsView } from "@contract";
+import type { AppPost, AppSettingsView, PostPlatform } from "@contract";
 import { get, post as send } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { dashboardPath } from "../../lib/paths.ts";
@@ -12,6 +12,46 @@ import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { useUndo } from "../../ui/undo.tsx";
 import { Editor } from "./Drafts.tsx";
 import { Failure } from "./Failure.tsx";
+
+/** A link is shown only when it goes to the platform's own site. */
+const SITES: Record<PostPlatform, string[]> = { youtube: ["youtube.com", "youtu.be"], instagram: ["instagram.com"], linkedin: ["linkedin.com"], x: ["x.com"] };
+const real = (platform: PostPlatform, url: string | undefined): boolean => {
+  if (!url?.startsWith("https://")) return false;
+  const host = URL.canParse(url) ? new URL(url).hostname : "";
+  return SITES[platform].some((s) => host === s || host.endsWith(`.${s}`));
+};
+const NUMBERS = [["views", "Views"], ["likes", "Likes"], ["comments", "Comments"]] as const;
+
+function Posted({ post: p, clock }: { post: AppPost; clock: "12" | "24" }) {
+  const sent = p.deliveries.filter((d) => d.state === "posted");
+  const counted = sent.filter((d) => NUMBERS.some(([k]) => d[k] !== undefined));
+  return (
+    <>
+      {p.day && <p>Posted {dayTimeText(p.day, p.times[p.platforms[0]!] ?? "00:00", clock)}</p>}
+      <p>
+        {sent
+          .filter((d) => real(d.platform, d.url))
+          .map((d) => (
+            <a key={d.platform} className="ulinkbtn" href={d.url} target="_blank" rel="noreferrer">
+              See on {PLATFORMS[d.platform]}
+            </a>
+          ))}
+      </p>
+      {counted.length ? (
+        <dl className="unumbers">
+          {counted.map((d) => (
+            <div key={d.platform}>
+              <dt>{PLATFORMS[d.platform]}</dt>
+              <dd>{NUMBERS.filter(([k]) => d[k] !== undefined).map(([k, label]) => `${label} ${d[k]!.toLocaleString("en")}`).join(" · ")}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="small">Numbers show here when the platform has them.</p>
+      )}
+    </>
+  );
+}
 
 const STATUS = { draft: "Draft", scheduled: "Scheduled", posted: "Posted", failed: "Failed" } as const;
 
@@ -89,6 +129,17 @@ export function OnePost({ id }: { id: string }) {
       </p>
       {p.status === "scheduled" && <p>Goes out {when}</p>}
       {p.status === "failed" && <Failure post={p} onChange={setPost} />}
+      {p.status === "posted" && (
+        <>
+          <Posted post={p} clock={clock} />
+          <div className="uactions">
+            <a className="ulinkbtn" href={dashboardPath("create", { idea: `More like ${p.title || "this post"}` })}>
+              Make more like this
+            </a>
+            <Button onClick={() => setOpen("delete")}>Delete</Button>
+          </div>
+        </>
+      )}
       {p.status === "scheduled" && sending && <p role="status">It is being posted now, so it cannot be changed.</p>}
       {p.status === "scheduled" && !sending && (
         <div className="uactions">
@@ -137,7 +188,11 @@ export function OnePost({ id }: { id: string }) {
       )}
       {open === "delete" && (
         <div role="alertdialog" aria-label="Delete this post?">
-          <p>Delete this post? It will not go out. You can undo this right after.</p>
+          <p>
+            {p.status === "posted"
+              ? `We remove it from this list. It stays on ${p.deliveries.filter((d) => d.state === "posted").map((d) => PLATFORMS[d.platform]).join(", ")}.`
+              : "Delete this post? It will not go out. You can undo this right after."}
+          </p>
           <Button action={remove}>Delete post</Button> <Button onClick={() => setOpen("")}>Keep it</Button>
         </div>
       )}
