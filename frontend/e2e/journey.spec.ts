@@ -408,6 +408,22 @@ test("step 21 (S51.1): the check screen lists the drafts and opens one at a time
   await list.nth(1).click();
   await expect(list.nth(1)).toHaveAttribute("aria-current", "true");
   await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
+  // S51.3: each platform has its own words; X is counted; "everywhere" can be taken back.
+  const draft = page.locator("#c-drafts .udraft:visible");
+  await draft.getByRole("tab", { name: "X" }).click();
+  await draft.getByLabel("Text for X").fill("x".repeat(300));
+  await expect(draft).toContainText("Too long for X. Please make it shorter.");
+  await draft.getByLabel("Text for X").fill("Short words");
+  await draft.getByLabel("Text for X").blur();
+  await draft.getByRole("tab", { name: "LinkedIn" }).click();
+  await expect(draft.getByLabel("Text for LinkedIn")).not.toHaveValue("Short words");
+  const before = await draft.getByLabel("Text for LinkedIn").inputValue();
+  await draft.getByRole("button", { name: "Use this text everywhere" }).click();
+  await expect(draft).toContainText("Every platform now has this text.");
+  await draft.getByRole("button", { name: "Undo" }).click();
+  await draft.getByRole("tab", { name: "X" }).click();
+  await expect(draft.getByLabel("Text for X")).toHaveValue("Short words");
+  await expect(draft.getByLabel("Text for X")).not.toHaveValue(before);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {

@@ -255,7 +255,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
               {t}
             </label>
           ))}
-          <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} />
+          <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} onSaved={saved} />
           {p.kind === "video" && <Cover post={p} onSaved={saved} />}
           {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}
           {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
