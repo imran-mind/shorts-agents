@@ -758,6 +758,22 @@ test("step 30 (S54.1): a scheduled post goes out once at its time", async ({ pag
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 31 (S54.2): a YouTube video is posted once and keeps its link", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=youtube`);
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "video", platforms: ["youtube"], title: "Video out", media: ["a.mp4"] });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2031-02-01", times: { youtube: "10:00" } }] });
+    return p.id as string;
+  });
+  await request.post(`${API}/__e2e/post-due?at=2031-02-01T10:01:00Z`);
+  const post = await page.evaluate(async (id) => (await (await fetch(`/api/app/posts/one?id=${id}`)).json()), id);
+  expect([post.status, post.deliveries[0].url]).toEqual(["posted", `https://example.com/posted/${id}`]);
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
