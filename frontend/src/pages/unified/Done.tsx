@@ -1,5 +1,6 @@
 // E53 S53.5 (#215): what happened. It only reads, except when the user comes back from connecting an account: then the
 // posts left over get the next free day. A post already scheduled is never scheduled again.
+import { Failure } from "./Failure.tsx";
 import { useEffect, useState } from "react";
 import type { AppAccount, AppPost, AppSettingsView, IdeaSet, TimePlan } from "@contract";
 import { get, media, post, API } from "../../api/client.ts";
@@ -107,6 +108,7 @@ export function Done({ set, params }: { set: IdeaSet; params: PageProps["params"
                 Change
               </button>
             )}
+            {p.status === "failed" && <Failure post={p} onChange={(next) => setAll((list) => list!.map((x) => (x.id === next.id ? next : x)))} />}{" "}
             {p.status === "scheduled" && !!p.byHand?.length && <ByHand post={p} onPosted={() => posted(p)} />}
             {open === p.id && (
               <form

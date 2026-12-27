@@ -310,6 +310,15 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const at = c.now().toISOString();
     return view(await save<AppPost>(c, kind, { ...post, status: "posted", updatedAt: at, deliveries: post.platforms.map((platform) => ({ platform, state: "posted" as const })) }, version));
   }
+  // E54 (#222): only what failed goes again, now. What was posted stays as it is.
+  if (action === "/retry" && kind === "posts") {
+    const { id, version } = againSchema.parse(body);
+    const post = await live<AppPost>(c, kind, id);
+    if (post.status !== "failed") throw new PostRefused("Nothing failed on this post", 409);
+    const at = c.now().toISOString();
+    const deliveries = post.deliveries.map((d) => (d.state === "posted" || post.byHand?.includes(d.platform) ? d : { platform: d.platform, state: "waiting" as const, retryAt: at }));
+    return view(await save<AppPost>(c, kind, { ...post, status: "scheduled", updatedAt: at, deliveries }, version));
+  }
   if (action === "/update") {
     if (kind === "sets") {
       const { id, version, ...change } = setUpdateSchema.parse(body);

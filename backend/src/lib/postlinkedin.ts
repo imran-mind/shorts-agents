@@ -2,6 +2,7 @@
 // NOT VERIFIED against LinkedIn's own pages (learn.microsoft.com was not reachable on 2026-12-27): the request shapes
 // come from search summaries of the Posts, Images, Documents and Videos APIs. Try each kind on a test account first.
 import type { AppPost } from "../api/types.ts";
+import { beforePublish, ShortProblem } from "./postfail.ts";
 import { pdfFromJpegs } from "./pdf.ts";
 import type { Sender } from "./poster.ts";
 
@@ -41,9 +42,10 @@ export function linkedinSender(open: (userId: string) => Promise<LinkedInAccount
     });
     if (res.ok) return res;
     if (res.status === 401) throw new Error(SIGNED_OUT);
-    if (res.status === 429) throw new Error("LinkedIn has had too many requests. Try again later.");
+    if (res.status === 429) throw new ShortProblem("LinkedIn has had too many requests. Try again later.");
     const j = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(`LinkedIn did not accept it (${(j.message ?? `HTTP ${res.status}`).slice(0, 160)})`);
+    const no = new Error(`LinkedIn did not accept it (${(j.message ?? `HTTP ${res.status}`).slice(0, 160)})`);
+    throw Object.assign(no, { transient: res.status >= 500 });
   }
   const start = async <T>(a: LinkedInAccount, what: "images" | "documents" | "videos", more: object = {}): Promise<T> =>
     ((await (await call(a, `${API}/${what}?action=initializeUpload`, { method: "POST", body: { initializeUploadRequest: { owner: `urn:li:person:${a.accountId}`, ...more } } })).json()) as { value: T }).value;
@@ -94,7 +96,7 @@ export function linkedinSender(open: (userId: string) => Promise<LinkedInAccount
     async send(userId, post) {
       const a = await open(userId);
       if (!a) throw new Error(SIGNED_OUT);
-      const made = await content(a, post);
+      const made = await beforePublish(() => content(a, post));
       const res = await call(a, `${API}/posts`, {
         method: "POST",
         body: {

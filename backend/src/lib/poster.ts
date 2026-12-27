@@ -2,6 +2,7 @@
 // A send is claimed first (delivery "sending", saved on the version read), so of two workers only one sends. If a
 // send stops in the middle, the platform is asked before anything is sent again.
 import type { AppPost, Delivery, PostPlatform } from "../api/types.ts";
+import { actionFor, RETRY_MINUTES, ShortProblem } from "./postfail.ts";
 import { instant } from "./planner.ts";
 import type { PostStore, Stored } from "./posts.ts";
 
@@ -21,7 +22,9 @@ export const STALE_MS = 10 * 60_000;
 export const LATE_MS = 60 * 60_000;
 
 const dueAt = (p: AppPost, platform: PostPlatform): number => (p.day && p.times[platform] ? instant(p.zone ?? "UTC", p.day, p.times[platform]!) : Infinity);
-const waiting = (p: AppPost, d: Delivery, now: number) => d.state === "waiting" && !d.reason && !p.byHand?.includes(d.platform) && dueAt(p, d.platform) <= now;
+/** When it should go now: its time, or the new try's. */
+const nextAt = (p: AppPost, d: Delivery): number => (d.retryAt ? Date.parse(d.retryAt) : dueAt(p, d.platform));
+const waiting = (p: AppPost, d: Delivery, now: number) => d.state === "waiting" && !d.reason && !p.byHand?.includes(d.platform) && nextAt(p, d) <= now;
 
 /** The post's status once nothing is left to send: any failure makes it failed; what was never connected is left out. */
 export function settled(post: AppPost): AppPost {
@@ -56,15 +59,15 @@ async function one(store: PostStore, userId: string, post: AppPost, d: Delivery,
   const tag = `post ${userId}: ${post.id} ${d.platform}`;
   if (stale) {
     const found = await sender.find(userId, post).catch(() => "unknown" as const);
-    if (found === "unknown") await set({ state: "failed", reason: `We are not sure it went out. Check ${NAMES[d.platform]} before trying again.` });
+    if (found === "unknown") await set({ state: "failed", reason: `We are not sure it went out. Check ${NAMES[d.platform]} before trying again.`, action: "check" });
     else await set(found ? { state: "posted", ...found } : { state: "waiting" });
     return `${tag}: checked after a stop`;
   }
   // Claim it. A user's change or another worker since we read it wins.
   const claimed = settled({ ...post, deliveries: post.deliveries.map((x) => (x.platform === d.platform ? { ...x, state: "sending" as const, at: now().toISOString() } : x)), updatedAt: now().toISOString() });
   if (!(await store.put<AppPost>(userId, "posts", { ...(claimed as Stored<AppPost>), version: post.version + 1 }, post.version))) return null;
-  if (at - dueAt(post, d.platform) > LATE_MS) {
-    await set({ state: "failed", reason: "We missed its time. Choose a new time." });
+  if (at - nextAt(post, d) > LATE_MS) {
+    await set({ state: "failed", reason: "We missed its time. Choose a new time.", action: "retry" });
     return `${tag}: too late`;
   }
   try {
@@ -75,7 +78,13 @@ async function one(store: PostStore, userId: string, post: AppPost, d: Delivery,
     await set({ state: "posted", ...(await sender.send(userId, { ...claimed, version: post.version + 1 })) });
     return `${tag}: posted`;
   } catch (e) {
-    await set({ state: "failed", reason: e instanceof Error ? e.message.slice(0, 200) : "It did not go out" });
+    const reason = e instanceof Error ? e.message.slice(0, 200) : "It did not go out";
+    const tries = d.tries ?? 0;
+    if (e instanceof ShortProblem && tries < RETRY_MINUTES.length) {
+      await set({ state: "waiting", tries: tries + 1, retryAt: new Date(now().getTime() + RETRY_MINUTES[tries]! * 60_000).toISOString() });
+      return `${tag}: will try again`;
+    }
+    await set({ state: "failed", reason, action: actionFor(reason) });
     return `${tag}: failed`;
   }
 }
