@@ -284,6 +284,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
     }
     if (o?.label === "writing your story") return { data: schema.parse({ lines: Array.from({ length: Number(/exactly (\d+) scenes/.exec(p)?.[1] ?? 12) }, (_, i) => ({ text: `Story line ${i + 1}`, picture: "a desk" })) }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "checking the facts") return { data: schema.parse({ flags: [], cautions: [], sources: [] }), usage: { usd: 0, ms: 1 } };
+    if (o?.label === "changing your draft") return { data: schema.parse({ say: "Done. The title is shorter. The text did not change.", title: "Shorter title", text: null, pages: null }), usage: { usd: 0, ms: 1 } };
     if (o?.label === "writing your drafts") {
       const n = ++drafts;
       const pages = /Also write "pages"/.test(p) ? { pages: [1, 2, 3, 4].map((i) => ({ title: `Step ${i}`, body: "Slowly." })) } : {};
