@@ -1377,3 +1377,14 @@ export interface VideoNow {
   /** Ready: the MP4's path for /media. */
   mp4?: string;
 }
+
+/** E52 (#203): GET /api/app/accounts — the four places a post can go. No token is ever in it. */
+export interface AppAccount {
+  platform: PostPlatform;
+  /** again: the access ran out; personal: Instagram's personal account; soon: not open yet. */
+  state: "connected" | "again" | "off" | "soon" | "personal" | "unchecked";
+  /** The account's name when connected. */
+  account: string | null;
+  /** Why it isn't ready, in one line. */
+  note: string | null;
+}
