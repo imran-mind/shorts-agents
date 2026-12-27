@@ -360,6 +360,8 @@ export interface UploadInput {
   /** Scheduled publish time; the video stays private until then. Null = a private draft with no time. */
   publishAt: Date | null;
   madeForKids: boolean;
+  /** E54: public at once (posted at its time), not private. */
+  public?: boolean;
   /** AI-generated voice or visuals that look real: disclosed to YouTube. */
   syntheticMedia: boolean;
 }
@@ -368,7 +370,7 @@ export interface UploadInput {
 export const insertBody = (v: UploadInput) => ({
   snippet: { title: v.title, description: v.description, tags: v.tags },
   status: {
-    privacyStatus: "private",
+    privacyStatus: v.public ? "public" : "private",
     ...(v.publishAt ? { publishAt: v.publishAt.toISOString() } : {}),
     selfDeclaredMadeForKids: v.madeForKids,
     containsSyntheticMedia: v.syntheticMedia,

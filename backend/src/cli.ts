@@ -43,7 +43,11 @@ import { quotaCommand } from "./quotacmd.ts";
 import { describe as describeJobs, install as installJobs, remove as removeJobs } from "./lib/osjobs.ts";
 import { PORT, serve } from "./api/server.ts";
 import { telegramFromEnv } from "./lib/telegram.ts";
-import { youtube } from "./lib/youtube.ts";
+import { createUploader, quotaLimit, youtube } from "./lib/youtube.ts";
+import { youtubeSender } from "./lib/postyoutube.ts";
+import { runOfStory } from "./lib/appvideo.ts";
+import type { PostStore } from "./lib/posts.ts";
+import type { IdeaSet } from "./api/types.ts";
 import { runPipeline, runStep, type Agent, type PipelineDeps } from "./pipeline.ts";
 import { planReport, statusText } from "./status.ts";
 import { connectDb, storageLine, userIdOf } from "./lib/db.ts";
@@ -60,7 +64,7 @@ const PERSONAL = [...OWN_ONLY_NAMES, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_
 import { spawnSync } from "node:child_process";
 import type { Database } from "./lib/db.ts";
 import { blobFromEnv } from "./lib/blob.ts";
-import { BLOB_TMP, expireRun } from "./lib/videofiles.ts";
+import { BLOB_TMP, coverOf, expireRun, mp4Of } from "./lib/videofiles.ts";
 import { mailSettings, sendMail, smtpMailer } from "./lib/mail.ts";
 import { approveLocally, processUpdates, recentRuns, relayoutLocally } from "./tick.ts";
 import { EDIT_STYLE_IDS, isEditStyleId } from "./lib/editing.ts";
@@ -346,6 +350,29 @@ function usersOf(db: Database): Users {
   const ownerId = userIdOf(process.env);
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined;
   return createUsers({ root: ROOT, dir: db.directory(ownerId, ownerEmail), ownerId, ownerStore: store, env: process.env });
+}
+
+/** E54: the platforms the posting engine can really send to, each with the user's own connection. */
+function realSenders(users: Users, posts: PostStore): Senders {
+  const youtube = youtubeSender(async (userId) => {
+    const u = await users.forId(userId);
+    const env = await users.envFor(u);
+    const auth = createAuth({ clientId: env.YT_CLIENT_ID, clientSecret: env.YT_CLIENT_SECRET, dataDir: u.store.dataDir, env });
+    if (!env.YT_CLIENT_ID || !env.YT_CLIENT_SECRET || !auth.loggedIn()) return null;
+    return {
+      uploader: createUploader({ accessToken: () => auth.accessToken(), units: { dataDir: u.store.dataDir, today: u.store.today, limit: () => quotaLimit(env, "write") } }),
+      async video(post) {
+        const set = post.setId ? await posts.get<IdeaSet>(userId, "sets", post.setId) : null;
+        const run = set && runOfStory(set, u.store.allRuns().map((id) => u.store.runState(id)));
+        if (!run) throw new Error("The video file is gone. Make it again.");
+        const blob = blobFromEnv(env);
+        const tmp = join(u.store.dataDir, "cache");
+        mkdirSync(tmp, { recursive: true });
+        return { file: await mp4Of(run, blob, tmp), cover: await coverOf(run, blob, tmp), tags: (run.meta as { tags?: string[] } | undefined)?.tags ?? [] };
+      },
+    };
+  });
+  return { youtube };
 }
 
 /** E15: deletes each video one day after it was done (bucket objects, local files, then the MongoDB entry via the save). */
@@ -674,7 +701,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (users && opened?.db && sectionVisible("unifiedApp")) {
         const posts = opened.db.posts;
         const fake = fakeSender();
-        const senders: Senders = process.env.MOCK_POSTING === "true" ? { youtube: fake, instagram: fake, linkedin: fake, x: fake } : {};
+        const senders: Senders = process.env.MOCK_POSTING === "true" ? { youtube: fake, instagram: fake, linkedin: fake, x: fake } : realSenders(users, posts);
         startPoster(async () => postDue(posts, await users.userIds(), senders));
       }
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin, posts: opened.db.posts } : {}) }, port);
