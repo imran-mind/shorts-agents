@@ -1,6 +1,7 @@
 // E49 S49.1 + S49.2: the drafts as written, with their three titles. The full Check screen is E50.
 import { useEffect, useState } from "react";
 import { dashboardPath } from "../../lib/paths.ts";
+import { approvedCount, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
 import type { AppPost, IdeaSet, VideoNow } from "@contract";
 import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -219,6 +220,7 @@ function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
   const load = () =>
     get<{ items: AppPost[] }>("/api/app/posts").then(
       (r) => setPosts(r.items.filter((p) => p.setId === set.id)),
@@ -234,12 +236,42 @@ export function Drafts({ set }: { set: IdeaSet }) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+  if (posts && picked === null) {
+    // #194: opened once; a later change elsewhere does not move the user.
+    const first = openDraft(posts, null);
+    if (first) setPicked(first.id);
+  }
   if (!posts) return error ? <LoadError onRetry={() => void load()} /> : <Loading />;
+  const storyWaits = !!set.story && !set.videoAsked && (set.kinds.length ? set.kinds : ["video"]).includes("video") && !posts.some((p) => p.kind === "video");
   return (
     <div id="c-drafts">
-      <h2>Your drafts</h2>
+      <h2>Check your drafts</h2>
+      {/* #194: the video counts while its story still waits for a yes. */}
+      {(posts.length > 1 || storyWaits) && (
+        <>
+          <p className="small">{approvedCount(posts, storyWaits ? 1 : 0)}</p>
+          <ul className="udraftlist">
+            {storyWaits && (
+              <li>
+                <a href={`${dashboardPath("create")}?set=${encodeURIComponent(set.id)}&step=story`}>
+                  <b>Video</b> <span className="small">The story is ready: Read the story</span>
+                </a>
+              </li>
+            )}
+            {posts.map((p) => (
+              <li key={p.id}>
+                <button type="button" aria-current={p.id === picked} onClick={() => setPicked(p.id)}>
+                  <b>{typeOf(p)}</b> <span className="small">{p.detail ? DETAIL_WORDS[p.detail] : ""}</span>
+                  {p.detail === "approved" && <span aria-hidden="true"> ✓</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {/* The others stay on the page, hidden, so nothing typed in them is lost. */}
       {posts.map((p) => (
-        <section className="udraft" key={p.id} data-kind={p.kind}>
+        <section className="udraft" key={p.id} data-kind={p.kind} hidden={p.id !== picked}>
           <h3>{typeOf(p)}</h3>
           {p.titleOptions.map((t) => (
             <label key={t}>

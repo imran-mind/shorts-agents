@@ -71,5 +71,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E48 · Plan and story](backlog/E48-plan-and-story.md) | 36 | The user sees a plan and a story and says yes (behind `sections.unifiedApp`) | Plan and Story work | 0/5 |
 | [E49 · Write the drafts](backlog/E49-write-the-drafts.md) | 37 | Each ticked kind becomes a draft for each platform (behind `sections.unifiedApp`) | Drafts are written | 0/5 |
 | [E50 · Teaching video](backlog/E50-teaching-video.md) | 38 | The approved story becomes a teaching video (behind `sections.unifiedApp`) | Videos are made | 0/6 |
+| [E51 · Check the drafts](backlog/E51-check-the-drafts.md) | 39 | Read, change and approve each draft (behind `sections.unifiedApp`) | Drafts are approved | 0/8 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
