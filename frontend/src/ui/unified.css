@@ -106,3 +106,11 @@
 .uapp .udraftlist{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
 .uapp .udraftlist button,.uapp .udraftlist a{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;min-height:44px;padding:6px 12px;font:inherit;color:inherit;text-align:start;text-decoration:none;background:transparent;border:1px solid currentColor;border-radius:10px;cursor:pointer}
 .uapp .udraftlist button[aria-current="true"]{border-width:3px}
+/* S51.2 (#195). */
+.uapp .utabs{display:flex;gap:6px;flex-wrap:wrap}
+.uapp .utabs button{min-height:44px;padding:0 14px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;cursor:pointer}
+.uapp .utabs button[aria-selected="true"]{border-width:3px;font-weight:700}
+.uapp .upost{border:1px solid currentColor;border-radius:12px;padding:12px;margin:8px 0;max-width:420px}
+.uapp .upost img{display:block;max-width:100%;height:auto;border-radius:10px}
+.uapp .upost-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.uapp .upager{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
