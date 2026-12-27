@@ -870,3 +870,5 @@ button.linkish{border:0;background:none;padding:0 4px;text-decoration:underline;
 button.btn-danger{background:#d92d20;border-color:#d92d20;color:#fff;font-weight:600}
 button.btn-danger:hover:not(:disabled){background:#b42318}
 button.btn-danger:disabled{opacity:.5;cursor:not-allowed}
+/* E53 (#214): a yellow note, never a stop. */
+.unote { background: #fff4cc; color: #4a3800; border-radius: 8px; padding: 10px 12px; font-size: 14px; }

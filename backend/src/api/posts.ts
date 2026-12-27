@@ -15,9 +15,9 @@ import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
-import { instant, planPosts } from "../lib/planner.ts";
+import { closeTimes, instant, planPosts, takenBy, wall } from "../lib/planner.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
-import type { AppPost, AppSettings, IdeaSet, PostSource, ScheduleAnswer, TimePlan } from "./types.ts";
+import type { AppPost, AppSettings, IdeaSet, PostSource, ScheduleAnswer, TimePlan, CloseTimes, PostPlatform } from "./types.ts";
 
 export interface PostsCtx {
   /** E49 (#183): where this user's pictures are, and what draws them. */
@@ -36,6 +36,8 @@ export interface PostsCtx {
   /** E47 (#168): reads a PDF or photo with Claude; link pages are fetched by getPage (replaced in tests). */
   ask: typeof ask;
   getPage?: GetPage;
+  /** E53 (#214): the platforms this user has connected. A post for none of them is never called Scheduled. */
+  connected: () => Promise<Set<PostPlatform>>;
   userId: string;
   store: PostStore;
   now: () => Date;
@@ -101,16 +103,41 @@ const scheduleSchema = z.strictObject({
   now: z.boolean().optional(),
 });
 
+const closeSchema = scheduleSchema.pick({ items: true }).extend({ items: z.array(z.strictObject({ id: z.string(), day: z.string(), times: z.partialRecord(z.enum(["youtube", "instagram", "linkedin", "x"]), z.string()) })).max(30) });
+
+/** E53 (#214): where these times put two posts for one platform close together. */
+async function close(c: PostsCtx, req: IncomingMessage, url: URL): Promise<CloseTimes> {
+  const { items } = closeSchema.parse(await c.readBody(req));
+  const zone = zoneOf(c, url);
+  const all = (await c.store.list<AppPost>(c.userId, "posts")).filter((p) => !p.deletedAt);
+  const mine = items.flatMap((i) => {
+    const post = all.find((p) => p.id === i.id);
+    if (!post) return [];
+    const { day, times } = postUpdateSchema.parse({ id: i.id, version: post.version, day: i.day, times: i.times });
+    return takenBy([{ ...post, status: "scheduled", day: day!, times: times!, zone }], zone);
+  });
+  const others = takenBy(all.filter((p) => !items.some((i) => i.id === p.id)), zone);
+  const at = new Set(mine.map((t) => `${t.platform} ${t.at}`));
+  return {
+    items: closeTimes([...mine, ...others])
+      .filter((x) => at.has(`${x.platform} ${x.first}`) || at.has(`${x.platform} ${x.second}`))
+      .map((x) => ({ platform: x.platform, first: wall(zone, new Date(x.first)).time, second: wall(zone, new Date(x.second)).time })),
+  };
+}
+
 /** E53 (#212): give these drafts their times. Every one is checked before any is saved. */
 async function schedule(c: PostsCtx, req: IncomingMessage, url: URL): Promise<ScheduleAnswer> {
   const { items, now } = scheduleSchema.parse(await c.readBody(req));
   const zone = zoneOf(c, url);
   const next: { post: Stored<AppPost>; was: number }[] = [];
+  const connected = await c.connected();
   for (const { id, version, day, times } of items) {
     const post = await live<AppPost>(c, "posts", id);
     if (post.status !== "draft") continue; // already done: a second press or a refresh changes nothing
     if (post.version !== version) throw STALE();
     const making = post.detail === "making";
+    // #214: nothing to send it to: it stays in Drafts.
+    if (!making && !post.platforms.some((p) => connected.has(p))) continue;
     const { day: d, times: t } = postUpdateSchema.parse({ id, version, day, times });
     // "Now" is this minute, which has just begun.
     const past = c.now().getTime() - (now ? 120_000 : 0);
@@ -287,7 +314,13 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const { id, version, ...change } = postUpdateSchema.parse(body);
     const post = await live<AppPost>(c, kind, id);
     if (post.version !== version) throw STALE();
-    return view(await save<AppPost>(c, kind, changePost(post, change, c.now()), version));
+    let next = changePost(post, change, c.now());
+    // #214: a kept time can't schedule a post that has nowhere to go.
+    if (post.held && next.status === "scheduled" && !change.status) {
+      const connected = await c.connected();
+      if (!next.platforms.some((p) => connected.has(p))) next = { ...next, status: "draft", detail: "approved", deliveries: [] };
+    }
+    return view(await save<AppPost>(c, kind, next, version));
   }
   if (action === "/delete" || action === "/restore") {
     const { id } = idSchema.parse(body);
@@ -328,9 +361,10 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
   }
   const isPlan = req.method === "POST" && url.pathname === "/api/app/plan";
   const isSchedule = req.method === "POST" && url.pathname === "/api/app/schedule";
-  if (!m && !isSource && !isSpeech && !isPlan && !isSchedule) return false;
+  const isClose = req.method === "POST" && url.pathname === "/api/app/close";
+  if (!m && !isSource && !isSpeech && !isPlan && !isSchedule && !isClose) return false;
   try {
-    c.json(res, 200, isSchedule ? await schedule(c, req, url) : isPlan ? await plan(c, req, url) : isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
+    c.json(res, 200, isClose ? await close(c, req, url) : isSchedule ? await schedule(c, req, url) : isPlan ? await plan(c, req, url) : isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
   } catch (e) {
     if (e instanceof PostRefused) c.json(res, e.status, { error: e.message });
     else if (e instanceof SourceError) c.json(res, 422, { error: e.message });
