@@ -18,6 +18,7 @@ import { fileToken, TOKEN_ENV, TOKEN_SECRET, tokenPath, type SavedToken, type To
 import type { VideoDoc } from "./db.ts";
 import { videoDocOf } from "./videos.ts";
 import { syncVideo } from "./videofiles.ts";
+import { SOCIAL_SECRET, type Social, type SocialConnection, type SocialVault } from "./social.ts";
 import { IG_SECRET, type IgConnection, type IgVault } from "./igconnect.ts";
 
 export const USER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -268,6 +269,24 @@ export function createUsers(deps: UsersDeps) {
         async remove() {
           await deps.dir.setSecret(userId, TOKEN_SECRET, null);
           rmSync(tokenPath(dataDir), { force: true });
+        },
+      };
+    },
+    /** E52 (#206, #207): LinkedIn and X, sealed like Instagram; null without SECRETS_KEY. */
+    social(userId: string, platform: Social): SocialVault | null {
+      const b = sealer();
+      if (!b) return null;
+      const name = SOCIAL_SECRET[platform];
+      return {
+        async load() {
+          const sealed = (await deps.dir.secrets(userId))[name];
+          return sealed ? (JSON.parse(b.open(sealed)) as SocialConnection) : null;
+        },
+        async save(c: SocialConnection) {
+          await deps.dir.setSecret(userId, name, b.seal(JSON.stringify(c)));
+        },
+        async remove() {
+          await deps.dir.setSecret(userId, name, null);
         },
       };
     },

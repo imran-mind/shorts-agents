@@ -504,6 +504,14 @@ test("step 23 (S52.1): four accounts; Connect asks first; a cancelled sign-in sa
   await expect(page.getByRole("button", { name: "Continue to YouTube" })).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.unroute("**/api/app/accounts");
+  await page.route("**/api/app/accounts", (r) => r.fulfill({ json: { accounts: [{ ...row("instagram", "connected"), account: "@teach", waiting: 2 }] } }));
+  await page.reload();
+  await page.locator("li[data-platform=instagram] summary").click();
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("dialog")).toContainText("2 posts for it will move to Drafts");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
