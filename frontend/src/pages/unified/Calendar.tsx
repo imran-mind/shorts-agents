@@ -1,16 +1,19 @@
-// E56 S56.1 (#230) and S56.2 (#231): the week or the month. View and day are in the address.
+// E56 S56.1-S56.3 (#230-#232): the week or the month; in the week a post is dragged to a new day and keeps its time.
+// Keyboard and phone use Change time on the post. View and day are in the address.
 import { useEffect, useState } from "react";
 import type { AppPost, AppSettingsView } from "@contract";
-import { get } from "../../api/client.ts";
+import { get, post as send } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { PLATFORMS } from "../../lib/status.ts";
 import { today } from "../../lib/timeplan.ts";
 import { dayCards, firstTime, mondayOf, monthCell, monthDays, monthName, shift, shiftMonth, statusWord, WORDS, weekTitle } from "../../lib/unifiedcal.ts";
 import { dayText, timeText } from "../../lib/when.ts";
+import { useUndo } from "../../ui/undo.tsx";
 import { LoadError, Loading } from "../../ui/states.tsx";
 import type { PageProps } from "../index.ts";
 import { openPost } from "./Posts.tsx";
 
+const fill = (day: string, time: string) => dashboardPath("create", { day, time });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function Calendar({ params }: PageProps) {
@@ -23,6 +26,11 @@ export function Calendar({ params }: PageProps) {
   const [from, until] = [days[0]!, days.at(-1)!];
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [clock, setClock] = useState<"12" | "24">("12");
+  const [usual, setUsual] = useState("19:00");
+  const [said, setSaid] = useState("");
+  /** A move to today at a time already gone: it needs a new one. */
+  const [late, setLate] = useState<{ post: AppPost; day: string } | null>(null);
+  const undo = useUndo();
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   useEffect(() => {
@@ -34,10 +42,31 @@ export function Calendar({ params }: PageProps) {
     );
     return () => void (live = false);
   }, [from, until, again]);
-  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => setClock(v.settings.clock), () => undefined), []);
+  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => (setClock(v.settings.clock), setUsual(v.settings.plan.time)), () => undefined), []);
 
   if (failed) return <LoadError onRetry={() => setAgain(again + 1)} />;
   if (!posts) return <Loading />;
+  const update = async (p: AppPost, change: object) => {
+    const next = await send<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, ...change });
+    setPosts((all) => all!.map((x) => (x.id === next.id ? next : x)));
+    return next;
+  };
+  const move = async (id: string, day: string, time?: string) => {
+    const p = posts.find((x) => x.id === id);
+    if (!p || p.day === day || !movable(p) || day < now) return;
+    setSaid("");
+    setLate(null);
+    const times = time ? Object.fromEntries(p.platforms.map((k) => [k, time])) : p.times;
+    if (day === now && Object.values(times).some((t) => t! <= new Date().toTimeString().slice(0, 5))) return setLate({ post: p, day });
+    try {
+      const next = await update(p, { day, ...(time ? { times } : {}) });
+      const words = `Moved to ${dayText(day)}.`;
+      setSaid(words);
+      undo({ text: words, undo: async () => (await update(next, { day: p.day, times: p.times }), setSaid("")) });
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : String(e));
+    }
+  };
   const to = (day: string, view: "week" | "month" = month ? "month" : "week") => dashboardPath("calendar", { ...(view === "month" ? { view } : {}), ...(day === now ? {} : { day }) });
   const step = (n: 1 | -1) => (month ? shiftMonth(chosen, n) : shift(monday, 7 * n));
   const unit = month ? "month" : "week";
@@ -51,7 +80,26 @@ export function Calendar({ params }: PageProps) {
         <a href={to(chosen, "week")} aria-current={month ? undefined : "page"}>Week</a>
         <a href={to(chosen, "month")} aria-current={month ? "page" : undefined}>Month</a>
       </nav>
-      {month ? <Month posts={posts} days={days} of={chosen.slice(0, 7)} now={now} open={(d) => to(d, "week")} /> : <Week posts={posts} days={days} now={now} clock={clock} />}
+      {month ? <Month posts={posts} days={days} of={chosen.slice(0, 7)} now={now} open={(d) => to(d, "week")} /> : (
+        <>
+          <p className="small">Drag a post to a new day, or click an empty time to fill it.</p>
+          {said && <p role="status">{said}</p>}
+          {late && (
+            <form
+              className="urowset"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void move(late.post.id, late.day, String(new FormData(e.currentTarget).get("time")));
+              }}
+            >
+              <p role="alert">That time has passed today. Pick a new time.</p>
+              <input type="time" name="time" required aria-label="New time" />
+              <button type="submit">Save time</button>
+            </form>
+          )}
+          <Week posts={posts} days={days} now={now} clock={clock} usual={usual} onMove={move} />
+        </>
+      )}
     </section>
   );
 }
@@ -97,7 +145,9 @@ function Month({ posts, days, of, now, open }: { posts: AppPost[]; days: string[
   );
 }
 
-function Week({ posts, days, now, clock }: { posts: AppPost[]; days: string[]; now: string; clock: "12" | "24" }) {
+const movable = (p: AppPost) => (p.status === "scheduled" || p.status === "draft") && !p.deliveries.some((d) => d.state === "sending");
+
+function Week({ posts, days, now, clock, usual, onMove }: { posts: AppPost[]; days: string[]; now: string; clock: "12" | "24"; usual: string; onMove: (id: string, day: string) => void }) {
   return (
     <>
       {days[6]! < now && <p>This week is over.</p>}
@@ -105,15 +155,28 @@ function Week({ posts, days, now, clock }: { posts: AppPost[]; days: string[]; n
         {days.map((day) => {
           const { shown, more } = dayCards(posts, day);
           return (
-            <li key={day} data-day={day} aria-current={day === now ? "date" : undefined}>
+            <li
+              key={day}
+              data-day={day}
+              aria-current={day === now ? "date" : undefined}
+              onDragOver={day < now ? undefined : (e) => e.preventDefault()}
+              onDrop={
+                day < now
+                  ? undefined
+                  : (e) => {
+                      e.preventDefault();
+                      onMove(e.dataTransfer.getData("text/post"), day);
+                    }
+              }
+            >
               <h2>
                 {dayText(day)}
                 {day === now && <span className="small"> Today</span>}
               </h2>
               <ul>
                 {shown.map((p) => (
-                  <li key={p.id} data-status={p.status}>
-                    <a href={openPost(p)}>
+                  <li key={p.id} data-status={p.status} draggable={movable(p)} onDragStart={(e) => e.dataTransfer.setData("text/post", p.id)}>
+                    <a href={openPost(p)} draggable={false}>
                       <span className="small">{firstTime(p) ? timeText(firstTime(p), clock) : "No time yet"}</span>
                       <b>{p.title || "Post"}</b>
                       <span className="small">{p.platforms.map((k) => PLATFORMS[k]).join(", ")}</span>
@@ -125,6 +188,19 @@ function Week({ posts, days, now, clock }: { posts: AppPost[]; days: string[]; n
               {more > 0 && (
                 <p className="small">
                   <a href={dashboardPath("posts")}>+{more} more</a>
+                </p>
+              )}
+              {day >= now && (
+                <p className="small">
+                  {shown.length ? (
+                    <a className="uplus" href={fill(day, usual)} aria-label={`Add a post on ${dayText(day)}`}>
+                      +
+                    </a>
+                  ) : (
+                    <a href={fill(day, usual)} aria-label={`Fill this day, ${dayText(day)}`}>
+                      {timeText(usual, clock)} Fill this time
+                    </a>
+                  )}
                 </p>
               )}
             </li>

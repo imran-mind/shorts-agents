@@ -165,3 +165,5 @@
 .uapp .umonth>li[data-out]{opacity:.55}
 .uapp .umonth .ucount{display:none}
 @media (max-width:767px){.uapp .ucal.umonth{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}.uapp .umonth>li>a{min-height:56px;padding:4px;align-items:center}.uapp .umonth ul,.uapp .umonth .umore{display:none}.uapp .umonth .ucount{display:inline}}
+.uapp .ucal ul li[draggable="true"]{cursor:grab}
+.uapp .ucal .uplus{display:inline-flex;min-width:44px;min-height:44px;align-items:center;justify-content:center;font-size:1.4rem}
