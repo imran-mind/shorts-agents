@@ -18,7 +18,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S51.5 Video details under one button (#198)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; description and hashtags are edited in the text box above) · Acceptance criteria: the issue
 
 ### S51.6 Approve, approve all, write again, remove (#199)
 Status: todo · Acceptance criteria: the issue

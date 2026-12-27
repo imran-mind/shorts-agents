@@ -182,7 +182,7 @@ function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
       </fieldset>
       <label className="uchoice">
         <input type="checkbox" checked={p.aiLabel} onChange={(e) => void change({ aiLabel: e.target.checked })} />
-        Say that this video was made with AI
+        Show the made with AI label. Platforms ask for it when a video or picture looks real
       </label>
       {error && (
         <p className="small err" role="alert">
@@ -254,6 +254,23 @@ function Choices({ post: p, kindRules, onPickTitle, onSaved }: { post: AppPost; 
   );
 }
 
+/** E51 S51.5 (#198): a video's details stay closed; nothing in them must be changed to approve. */
+function Details({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="udetails">
+      {!open && <p className="small">{p.platforms.includes("youtube") ? "Description, hashtags, cover and AI label are ready." : "Text and AI label are ready."}</p>}
+      <Button onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? "Show less" : p.platforms.includes("youtube") ? "Details for YouTube: Change" : "Details: Change"}
+      </Button>
+      {/* Kept on the page when closed, so the covers are ready when opened. */}
+      <div hidden={!open}>
+        <Cover post={p} onSaved={onSaved} />
+      </div>
+    </div>
+  );
+}
+
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -313,7 +330,7 @@ export function Drafts({ set }: { set: IdeaSet }) {
           <h3>{typeOf(p)}</h3>
           <Choices post={p} kindRules={info.kinds?.[p.kind]} onPickTitle={(t) => void pick(p, t)} onSaved={saved} />
           <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} onSaved={saved} />
-          {p.kind === "video" && <Cover post={p} onSaved={saved} />}
+          {p.kind === "video" && <Details post={p} onSaved={saved} />}
           {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}
           {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
