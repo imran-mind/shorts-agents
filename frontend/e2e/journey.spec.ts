@@ -360,7 +360,7 @@ test("step 19 (S49.3): a photo post has its picture; a new one and the user's ow
   await page.locator("#choice-one").click();
   await page.locator("#choice-image").click();
   await page.locator("#c-next").click();
-  const img = page.locator("#c-drafts .upicture img");
+  const img = page.locator("#c-drafts .upreview img");
   await expect(img).toHaveJSProperty("naturalWidth", 1);
   const first = await img.getAttribute("src");
   await page.getByRole("button", { name: "New picture" }).click();
@@ -377,15 +377,21 @@ test("step 20 (S49.4, S49.5): a PDF guide has 5 pages, a real PDF and the fittin
   await page.locator("#choice-one").click();
   await page.locator("#choice-pdf").click();
   await page.locator("#c-next").click();
-  await expect(page.locator(".upages img")).toHaveCount(5);
-  await expect(page.locator(".upages")).toContainText("X takes no PDF and up to 4 pictures");
+  await expect(page.locator(".upreview")).toContainText("1 of 5");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator(".upreview img")).toHaveAttribute("src", /page=1&/);
+  await page.getByRole("tab", { name: "X" }).click();
+  await expect(page.locator(".upreview")).toContainText("1 of 4");
+  await expect(page.locator(".upreview")).toContainText("X allows 4 pictures");
+  await page.getByRole("tab", { name: "LinkedIn" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   const href = await page.getByRole("link", { name: "Open the PDF" }).getAttribute("href");
   const pdf = await page.request.get(href!);
   expect((await pdf.body()).subarray(0, 8).toString()).toBe("%PDF-1.4");
   await page.getByRole("button", { name: "Edit pages" }).click();
   await page.getByLabel("Page 2 title").fill("Tune first");
   await page.getByRole("button", { name: "Save pages" }).click();
-  await expect(page.locator(".upages img").nth(1)).toHaveAttribute("alt", "Page 2: Tune first");
+  await expect(page.locator(".upreview img")).toHaveAttribute("alt", "Page 2: Tune first");
 });
 
 test("step 21 (S51.1): the check screen lists the drafts and opens one at a time", async ({ page }) => {

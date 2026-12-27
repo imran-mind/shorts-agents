@@ -2,20 +2,18 @@
 import { useEffect, useState } from "react";
 import { dashboardPath } from "../../lib/paths.ts";
 import { approvedCount, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
+import { Preview, usePreviewInfo } from "./Preview.tsx";
 import type { AppPost, IdeaSet, VideoNow } from "@contract";
 import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
-import { PLATFORMS, POST_TYPES } from "../../lib/status.ts";
+import { POST_TYPES } from "../../lib/status.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
 
 const typeOf = (p: AppPost) => POST_TYPES[p.kind === "image" ? "photo" : p.kind === "short" ? "text" : p.kind];
 
 /** The very picture that gets posted; a new title, look or photo draws it again. */
 function Picture({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => void }) {
-  const [broken, setBroken] = useState(0);
-  const [tries, setTries] = useState(0);
   const [error, setError] = useState("");
-  const src = `${API}/api/app/card?post=${encodeURIComponent(p.id)}&v=${p.version}-${tries}`;
   const change = async (what: () => Promise<AppPost>) => {
     setError("");
     try {
@@ -26,15 +24,6 @@ function Picture({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
   };
   return (
     <div className="upicture">
-      {(p.kind === "text" || p.kind === "short") && <p className="small">Instagram needs a picture, so your first line goes on one.</p>}
-      {broken === p.version + tries ? (
-        <p className="small err" role="alert">
-          We could not make the picture. Your words are kept.{" "}
-          <Button onClick={() => setTries(tries + 1)}>Try again</Button>
-        </p>
-      ) : (
-        <img src={src} alt={`Picture: ${p.title}`} width={270} height={338} onError={() => setBroken(p.version + tries)} />
-      )}
       <div className="urowset">
         <Button action={() => change(() => post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, look: ((p.look ?? 0) + 1) % 3, photo: null }))}>New picture</Button>
         <label className="ufile">
@@ -63,7 +52,6 @@ function Picture({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
 function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => void }) {
   const [edit, setEdit] = useState<{ title: string; body: string }[] | null>(null);
   const [error, setError] = useState("");
-  const count = 1 + (p.pages?.length ?? 0);
   const save = async () => {
     setError("");
     try {
@@ -75,26 +63,13 @@ function Pages({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
   };
   return (
     <div className="upages">
-      <ol>
-        {Array.from({ length: count }, (_, i) => (
-          <li key={i}>
-            <img src={`${API}/api/app/card?post=${encodeURIComponent(p.id)}&page=${i}&v=${p.version}`} alt={`Page ${i + 1}: ${i ? p.pages![i - 1]!.title : p.title}`} width={162} height={203} loading="lazy" />
-          </li>
-        ))}
-      </ol>
-      {p.kind === "pdf" ? (
-        <>
-          <p className="small">
-            LinkedIn gets the real PDF.{" "}
-            <a href={`${API}/api/app/card/pdf?post=${encodeURIComponent(p.id)}&v=${p.version}`} target="_blank" rel="noopener noreferrer">
-              Open the PDF
-            </a>
-          </p>
-          {p.platforms.includes("instagram") && <p className="small">Instagram takes no PDF, so the pages go out as a carousel.</p>}
-          {p.platforms.includes("x") && <p className="small">X takes no PDF and up to 4 pictures, so we send 4 pages as pictures.</p>}
-        </>
-      ) : (
-        p.platforms.includes("x") && <p className="small">X allows 4 pictures in one post, so we make it fit in 4.</p>
+      {p.kind === "pdf" && (
+        <p className="small">
+          LinkedIn gets the real PDF.{" "}
+          <a href={`${API}/api/app/card/pdf?post=${encodeURIComponent(p.id)}&v=${p.version}`} target="_blank" rel="noopener noreferrer">
+            Open the PDF
+          </a>
+        </p>
       )}
       {edit ? (
         <>
@@ -220,6 +195,7 @@ function Cover({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) => v
 export function Drafts({ set }: { set: IdeaSet }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
+  const info = usePreviewInfo();
   const [picked, setPicked] = useState<string | null>(null);
   const load = () =>
     get<{ items: AppPost[] }>("/api/app/posts").then(
@@ -279,19 +255,11 @@ export function Drafts({ set }: { set: IdeaSet }) {
               {t}
             </label>
           ))}
+          <Preview post={p} name={info.name} kindRules={info.kinds?.[p.kind]} />
           {p.kind === "video" && <Cover post={p} onSaved={saved} />}
           {p.kind === "video" && <Video setId={set.id} onChange={() => void load()} />}
           {(p.kind === "carousel" || p.kind === "pdf") && <Pages post={p} onSaved={saved} />}
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
-          {p.platforms.map(
-            (x) =>
-              p.text[x] && (
-                <div key={x}>
-                  <b>{PLATFORMS[x]}</b>
-                  <p>{p.text[x]}</p>
-                </div>
-              ),
-          )}
         </section>
       ))}
       {error && (
