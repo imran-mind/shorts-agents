@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import { DASHBOARD_HEADER, type AppPost, type DraftDetail, type PostStatus } from "../src/api/types.ts";
 import { createDashboard } from "../src/api/server.ts";
 import { features, openFeatures, setFeatures } from "../src/lib/features.ts";
-import { canDetail, canMove, filePosts, memoryPosts, newPost, postCreateSchema } from "../src/lib/posts.ts";
+import { canDetail, canMove, changePost, filePosts, memoryPosts, newPost, postCreateSchema } from "../src/lib/posts.ts";
 import { createStore, ROOT } from "../src/lib/store.ts";
 
 test("status changes: every allowed and refused one", () => {
@@ -81,4 +81,12 @@ test("stores: another user reads and changes nothing; the file store keeps posts
     assert.equal((await store.list("amy", "posts")).length, 1);
   }
   assert.equal((await filePosts(dir).list("amy", "posts")).length, 1);
+});
+
+test("a video that kept a time is scheduled when approved, unless the time passed", () => {
+  const now = new Date("2026-12-28T08:00:00Z");
+  const post = { ...newPost(postCreateSchema.parse({ kind: "video", platforms: ["youtube"], media: ["a.mp4"] }), now), held: true, day: "2026-12-29", times: { youtube: "19:00" }, zone: "Asia/Kolkata" };
+  assert.equal(changePost(post, { approved: true }, now).status, "scheduled");
+  const late = changePost(post, { approved: true }, new Date("2026-12-30T00:00:00Z"));
+  assert.deepEqual([late.status, late.detail, late.held], ["draft", "approved", false]);
 });

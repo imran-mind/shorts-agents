@@ -15,9 +15,9 @@ import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
-import { planPosts } from "../lib/planner.ts";
+import { instant, planPosts } from "../lib/planner.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
-import type { AppPost, AppSettings, IdeaSet, PostSource, TimePlan } from "./types.ts";
+import type { AppPost, AppSettings, IdeaSet, PostSource, ScheduleAnswer, TimePlan } from "./types.ts";
 
 export interface PostsCtx {
   /** E49 (#183): where this user's pictures are, and what draws them. */
@@ -81,11 +81,11 @@ const chatBody = z.strictObject({ id: z.string(), version: z.number().int(), mes
 const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story", "drafts"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
-const planSchema = z.strictObject({ way: z.enum(["daily", "day", "now"]), ids: z.array(z.string()).min(1).max(30), from: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable().optional() });
+const planSchema = z.strictObject({ way: z.enum(["daily", "day", "now"]), ids: z.array(z.string()).min(1).max(30), days: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).min(1).optional(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), from: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable().optional() });
 
 /** E53 (#211): the times for these posts. Nothing is saved. */
 async function plan(c: PostsCtx, req: IncomingMessage, url: URL): Promise<TimePlan> {
-  const { way, ids, from } = planSchema.parse(await c.readBody(req));
+  const { way, ids, from, days, time } = planSchema.parse(await c.readBody(req));
   const all = (await c.store.list<AppPost>(c.userId, "posts")).filter((p) => !p.deletedAt);
   const posts = ids.map((id) => {
     const post = all.find((p) => p.id === id);
@@ -93,7 +93,34 @@ async function plan(c: PostsCtx, req: IncomingMessage, url: URL): Promise<TimePl
     return post;
   });
   const zone = zoneOf(c, url);
-  return { zone, items: planPosts(posts, all, { way, from: from ?? null, zone, now: c.now(), plan: c.brand.plan, usualTimes: c.brand.usualTimes }) };
+  return { zone, items: planPosts(posts, all, { way, from: from ?? null, zone, now: c.now(), plan: { days: days ?? c.brand.plan.days, time: time ?? c.brand.plan.time }, usualTimes: c.brand.usualTimes }) };
+}
+
+const scheduleSchema = z.strictObject({
+  items: z.array(z.strictObject({ id: z.string(), version: z.number().int(), day: z.string(), times: z.partialRecord(z.enum(["youtube", "instagram", "linkedin", "x"]), z.string()) })).min(1).max(30),
+  now: z.boolean().optional(),
+});
+
+/** E53 (#212): give these drafts their times. Every one is checked before any is saved. */
+async function schedule(c: PostsCtx, req: IncomingMessage, url: URL): Promise<ScheduleAnswer> {
+  const { items, now } = scheduleSchema.parse(await c.readBody(req));
+  const zone = zoneOf(c, url);
+  const next: { post: Stored<AppPost>; was: number }[] = [];
+  for (const { id, version, day, times } of items) {
+    const post = await live<AppPost>(c, "posts", id);
+    if (post.status !== "draft") continue; // already done: a second press or a refresh changes nothing
+    if (post.version !== version) throw STALE();
+    const making = post.detail === "making";
+    const { day: d, times: t } = postUpdateSchema.parse({ id, version, day, times });
+    // "Now" is this minute, which has just begun.
+    const past = c.now().getTime() - (now ? 120_000 : 0);
+    if (post.platforms.some((p) => !t![p] || instant(zone, d!, t![p]!) <= past)) throw new PostRefused("Pick a time that is still ahead");
+    next.push({ post: changePost(post, making ? { day: d!, times: t!, zone } : { day: d!, times: t!, zone, status: "scheduled" }, c.now()), was: version });
+    if (making) next.at(-1)!.post.held = true;
+  }
+  const saved: AppPost[] = [];
+  for (const { post, was } of next) saved.push(view(await save<AppPost>(c, "posts", post, was)));
+  return { items: saved };
 }
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
@@ -300,9 +327,10 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
     return true;
   }
   const isPlan = req.method === "POST" && url.pathname === "/api/app/plan";
-  if (!m && !isSource && !isSpeech && !isPlan) return false;
+  const isSchedule = req.method === "POST" && url.pathname === "/api/app/schedule";
+  if (!m && !isSource && !isSpeech && !isPlan && !isSchedule) return false;
   try {
-    c.json(res, 200, isPlan ? await plan(c, req, url) : isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
+    c.json(res, 200, isSchedule ? await schedule(c, req, url) : isPlan ? await plan(c, req, url) : isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
   } catch (e) {
     if (e instanceof PostRefused) c.json(res, e.status, { error: e.message });
     else if (e instanceof SourceError) c.json(res, 422, { error: e.message });

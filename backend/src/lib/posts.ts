@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { z } from "zod";
 import { KIND_RULES, ruleProblem, wrongPlatform } from "./platformrules.ts";
+import { instant } from "./planner.ts";
 import type { AppPost, Delivery, DraftDetail, IdeaSet, PostPlatform, PostStatus } from "../api/types.ts";
 
 const PLATFORMS = ["youtube", "instagram", "linkedin", "x"] as const;
@@ -103,6 +104,14 @@ export function changePost(post: AppPost, change: Omit<PostUpdate, "id" | "versi
     const to: DraftDetail = approved ? "approved" : "check";
     if (!canDetail(next.detail!, to)) throw new PostRefused("This draft isn't ready to approve", 409);
     next.detail = to;
+    // E53 (#212): a video that kept a time while it was made goes out at that time, if it is still ahead.
+    if (approved && next.held) {
+      next.held = false;
+      if (!status && next.day && next.platforms.length && next.platforms.every((p) => next.times[p] && instant(next.zone ?? "UTC", next.day!, next.times[p]!) > now.getTime())) {
+        next.status = "scheduled";
+        next.detail = null;
+      }
+    }
   }
   if (status && status !== next.status) {
     if (!canMove(next.status, status)) throw new PostRefused(`A ${next.status} post can't become ${status}`, 409);
