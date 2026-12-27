@@ -1303,6 +1303,10 @@ export interface TimePlan {
 }
 /** POST /api/app/schedule?tz= {items: [{id, version, day, times}]} → the posts. An approved draft becomes scheduled;
  * a video still being made keeps the time. */
+/** POST /api/app/close?tz= {items} → pairs of posts for one platform less than 3 hours apart. A note, never a stop. */
+export interface CloseTimes {
+  items: { platform: PostPlatform; first: string; second: string }[];
+}
 export interface ScheduleAnswer {
   items: AppPost[];
 }

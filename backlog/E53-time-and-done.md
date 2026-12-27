@@ -15,7 +15,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.4 Now, one post, close times and missing accounts (#214)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.5 Done screen (#215)
 Status: todo · Acceptance criteria: the issue

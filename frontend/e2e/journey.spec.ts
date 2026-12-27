@@ -531,7 +531,8 @@ test("step 24 (S53.1): 5 posts get the free days; saved times keep their zone", 
   expect([...days].sort()).toEqual(days);
 });
 
-test("step 25 (S53.2): 2 approved posts get one a day; a past time is refused; back and again", async ({ page }) => {
+test("step 25 (S53.2): 2 approved posts get one a day; a past time is refused; back and again", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=linkedin`);
   await page.goto("/dashboard");
   const id = await page.evaluate(async () => {
     const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -567,7 +568,8 @@ test("step 25 (S53.2): 2 approved posts get one a day; a past time is refused; b
   expect(states).toEqual(["draft", "scheduled", "scheduled"]);
 });
 
-test("step 26 (S53.3): all in one day: change a time, add an approved draft, check another, make new", async ({ page }) => {
+test("step 26 (S53.3): all in one day: change a time, add an approved draft, check another, make new", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=linkedin`);
   await page.goto("/dashboard");
   const id = await page.evaluate(async () => {
     const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -610,6 +612,56 @@ test("step 26 (S53.3): all in one day: change a time, add an approved draft, che
   await page.getByRole("button", { name: "Make a new post" }).click();
   await expect(page.locator("#c-after")).toContainText("scheduled for Fri 3 May. Now make one more.");
   await expect(page.locator("#c-day")).toContainText("Fri 3 May");
+});
+
+test("step 27 (S53.4): one post: now; close times; one account missing, all missing, connect and return", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=`);
+  await page.goto("/dashboard");
+  const make = (idea: string, titles: string[], platforms: string[]) =>
+    page.evaluate(
+      async ([idea, titles, platforms]) => {
+        const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+        for (const p of (await (await fetch("/api/app/posts")).json()).items) if (p.status === "draft") await send("/api/app/posts/delete", { id: p.id });
+        const set = await send("/api/app/sets", { idea, mode: "one", kinds: ["text"], platforms: ["linkedin"] });
+        for (const title of titles) {
+          const p = await send("/api/app/posts", { setId: set.id, kind: "text", platforms, title, text: Object.fromEntries((platforms as string[]).map((k) => [k, "Hi"])) });
+          await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+        }
+        return set.id as string;
+      },
+      [idea, titles, platforms] as const,
+    );
+  await page.route("**/api/app/sets/one*", async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ json: { ...(await answer.json()), job: { status: "done" }, draftsJob: { status: "done" } } });
+  });
+  const one = await make("Just one", ["Solo"], ["x", "linkedin"]);
+  await page.goto(`/dashboard/create?set=${one}&step=time`);
+  await expect(page.locator("#t-blocked")).toContainText("X, LinkedIn are not connected, so this post cannot go out yet.");
+  await expect(page.getByRole("button", { name: "Connect an account to schedule" })).toBeVisible();
+  await request.post(`${API}/__e2e/connected?list=linkedin`);
+  await page.goto(`/dashboard/create?set=${one}&step=time&connected=linkedin`);
+  await expect(page.locator("[data-missing=x]")).toContainText("X is not connected. 1 post goes out on the other platforms only, until you connect it.");
+  await expect(page.getByRole("link", { name: "Connect X" })).toHaveAttribute("href", /accounts\?from=/);
+  await expect(page.locator("#choice-daily")).toContainText("Next free day");
+  await page.locator("#choice-pick").click();
+  await expect(page.locator("#t-list input[type=time]")).toHaveCount(2);
+  await page.locator("#choice-now").click();
+  await page.getByRole("button", { name: "Post 1 now" }).click();
+  await expect(page).toHaveURL(/step=done/);
+  const two = await make("Two close", ["One", "Two"], ["linkedin"]);
+  await page.goto(`/dashboard/create?set=${two}&step=time`);
+  await page.locator("#choice-day").click();
+  await page.locator("#t-day").fill("2030-06-07");
+  for (const [name, at] of [["One", "10:00"], ["Two", "11:00"]] as const) {
+    const row = page.locator("#t-list li", { hasText: name });
+    await row.getByRole("button").click();
+    await page.getByLabel(`Time for ${name}`).fill(at);
+    await row.getByRole("button", { name: "OK" }).click();
+  }
+  await expect(page.locator(".unote")).toContainText("LinkedIn gets 2 posts less than 3 hours apart");
+  await expect(page.getByRole("button", { name: "Schedule 2 posts" })).toBeEnabled();
+  await request.post(`${API}/__e2e/connected?list=`);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
