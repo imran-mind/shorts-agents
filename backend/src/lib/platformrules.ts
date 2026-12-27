@@ -67,9 +67,9 @@ export function ruleProblem(post: Pick<AppPost, "kind" | "platforms" | "title" |
   if (wrong) return wrong;
   if (!post.platforms.length) return "Pick at least one platform";
   if (post.platforms.includes("x") && xLength(xText(post)) > X_LIMIT) return `The X text is over ${X_LIMIT} characters`;
-  // Text posts need no file: Instagram gets the first line on a picture.
-  if (post.kind !== "text" && !post.media.length) return "Add the picture, pages or video first";
-  if (post.kind === "carousel" && post.platforms.includes("linkedin")) {
+  // Pictures and pages are drawn from the words (lib/cards.ts), so only a video needs its file first.
+  if (post.kind === "video" && !post.media.length) return "The video is not ready yet";
+  if (post.kind === "carousel" && post.media.length && post.platforms.includes("linkedin")) {
     const n = post.media.length;
     if (n < LINKEDIN_PICTURES.min || n > LINKEDIN_PICTURES.max) return `LinkedIn takes ${LINKEDIN_PICTURES.min} to ${LINKEDIN_PICTURES.max} pictures`;
   }

@@ -413,6 +413,27 @@ test("step 21 (S51.1): the check screen lists the drafts and opens one at a time
   await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
   // S51.3: each platform has its own words; X is counted; "everywhere" can be taken back.
   const draft = page.locator("#c-drafts .udraft:visible");
+  // S51.6: write again and take it back; remove and take it back; approve one, then the rest.
+  const textBox = draft.getByLabel("Text for LinkedIn");
+  const written = await textBox.inputValue();
+  await page.getByRole("button", { name: "Write again" }).click();
+  await expect(page.getByText("We wrote it again.")).toBeVisible();
+  await expect(textBox).not.toHaveValue(written);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(textBox).toHaveValue(written);
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.locator("#c-drafts .udraft")).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("#c-drafts .udraft")).toHaveCount(2);
+  await page.getByRole("button", { name: "Approve all 2" }).click();
+  await expect(page.locator("#c-drafts")).toContainText("2 of 2 approved");
+  await expect(page.getByRole("button", { name: "Pick time for 2 posts" })).toBeVisible();
+  await page.getByRole("button", { name: "Approved ✓" }).click();
+  await expect(page.locator("#c-drafts")).toContainText("1 of 2 approved");
+  await page.getByRole("button", { name: "Approve and pick time" }).click();
+  await expect(page).not.toHaveURL(/step=check/);
+  await page.goBack();
+  await expect(page.locator("#c-drafts")).toContainText("2 of 2 approved");
   // S51.4: my own title, and where it goes.
   await draft.getByLabel(/^Or write your own/).fill("My own title");
   await draft.getByLabel(/^Or write your own/).blur();

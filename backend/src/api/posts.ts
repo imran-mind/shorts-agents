@@ -9,7 +9,7 @@ import { monthOf, usage, type Limits } from "../lib/usage.ts";
 import { card, cardsOf, PHOTO_MAX_BYTES, photoType, savePhoto, type CardProps, type DrawCard } from "../lib/cards.ts";
 import { pdfFromJpegs } from "../lib/pdf.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
-import { draftsWork } from "../lib/draftsjob.ts";
+import { draftsWork, rewrite } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
 import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
@@ -75,6 +75,7 @@ const zoneOf = (c: PostsCtx, url: URL): string => {
   }
 };
 
+const againSchema = z.strictObject({ id: z.string(), version: z.number().int() });
 const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story", "drafts"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
@@ -205,6 +206,17 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const input = postCreateSchema.parse(body);
     await ownSet(c, input.setId);
     return view(await save<AppPost>(c, kind, newPost(input, c.now()), 0));
+  }
+  // E51 S51.6 (#199): a new version of one draft; the old words stay in its history.
+  if (action === "/again" && kind === "posts") {
+    const { id, version } = againSchema.parse(body);
+    const post = await live<AppPost>(c, kind, id);
+    if (post.version !== version) throw STALE();
+    if (post.kind === "video" || !post.setId) throw new PostRefused("This draft cannot be written again", 409);
+    const set = await live<IdeaSet>(c, "sets", post.setId);
+    const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
+    const written = await rewrite(c.ask, set, post, language, c.brand.tone);
+    return view(await save<AppPost>(c, kind, changePost(post, written.change, c.now()), version).then((s) => s));
   }
   if (action === "/update") {
     if (kind === "sets") {

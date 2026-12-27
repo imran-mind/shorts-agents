@@ -121,3 +121,12 @@ export const draftsWork =
     await step(3);
     return {};
   };
+
+/** S51.6 (#199): one draft written anew, as the words to put on it. The caller keeps the old ones in its history. */
+export async function rewrite(ai: typeof ask, set: IdeaSet, post: AppPost, language: string, tone: string[]) {
+  const platforms = post.platforms.length ? post.platforms : KIND_RULES[post.kind].ticked;
+  const { data } = await ai(`${draftPrompt(set, post.kind, platforms, language, tone, "")}\nThe user asked for a new version: say it differently from this one.\n<old>\n${post.title}\n${Object.values(post.text).join("\n")}\n</old>`, paged(post.kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
+  const draft = fitX(data as Draft);
+  const text = Object.fromEntries(platforms.map((p) => [p, draft.text[p].trim()]));
+  return { change: { title: draft.titles[0]!, titleOptions: draft.titles, text, ...(draft.pages ? { pages: draft.pages } : {}) } };
+}

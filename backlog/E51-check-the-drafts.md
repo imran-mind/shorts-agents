@@ -21,7 +21,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built; description and hashtags are edited in the text box above) · Acceptance criteria: the issue
 
 ### S51.6 Approve, approve all, write again, remove (#199)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S51.7 Chat to change a draft (#200)
 Status: todo · Acceptance criteria: the issue
