@@ -1351,6 +1351,20 @@ export interface AppSettingsView {
   languages: { code: string; name: string }[];
 }
 
+// ---- E55 S55.1 (#225): the Posts list (GET /api/app/posts/list?tab=&q=&page=) ----
+export type PostsTab = "all" | "draft" | "scheduled" | "posted" | "failed";
+export interface PostList {
+  /** One page, 8 at most, in order. */
+  items: AppPost[];
+  /** For the ideas with two or more posts in this list. */
+  ideas: Record<string, { title: string; count: number; drafts: boolean }>;
+  total: number;
+  page: number;
+  pages: number;
+  /** False: this user has no posts at all. */
+  any: boolean;
+}
+
 // ---- E45 S45.6 (#160): what each platform accepts (GET /api/app/rules) ----
 
 export interface KindRule {

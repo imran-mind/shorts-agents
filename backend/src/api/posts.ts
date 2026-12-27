@@ -1,5 +1,6 @@
 // E45 S45.3 (#157): /api/app/sets and /api/app/posts. Every store call carries the signed-in user's id, so another
 // user's id reads as 404. A save names the version it read: a second tab saving over it gets 409.
+import { postList, TABS } from "../lib/postlist.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -249,6 +250,12 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
   if (get && action === "") {
     const all = await c.store.list<IdeaSet | AppPost>(c.userId, kind);
     return { items: all.filter((d) => !d.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => (kind === "sets" ? view(c.jobs.seen(c.userId, d as Stored<IdeaSet>)) : view(d))) };
+  }
+  if (get && action === "/list" && kind === "posts") {
+    const tab = TABS.find((t) => t === url.searchParams.get("tab")) ?? "all";
+    const [posts, sets] = await Promise.all([c.store.list<AppPost>(c.userId, "posts"), c.store.list<IdeaSet>(c.userId, "sets")]);
+    const list = postList(posts, sets, { tab, q: (url.searchParams.get("q") ?? "").slice(0, 100), page: Number(url.searchParams.get("page")) || 1 });
+    return { ...list, items: list.items.map((p) => view(p)) };
   }
   if (get && action === "/one") {
     const doc = await live(c, kind, url.searchParams.get("id") ?? "");

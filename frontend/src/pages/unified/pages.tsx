@@ -6,6 +6,7 @@ import type { UnifiedId } from "../../lib/unified.ts";
 import type { PageProps } from "../index.ts";
 import { Accounts } from "./Accounts.tsx";
 import { CreateFlow } from "./CreateFlow.tsx";
+import { Posts } from "./Posts.tsx";
 
 function Empty({ id, title, children }: { id: UnifiedId; title: string; children?: ReactNode }) {
   return (
@@ -33,7 +34,7 @@ function Settings() {
 
 export const UNIFIED_COMPONENTS: Record<UnifiedId, FC<PageProps>> = {
   create: CreateFlow,
-  posts: () => <Empty id="posts" title="Posts" />,
+  posts: Posts,
   calendar: () => <Empty id="calendar" title="Calendar" />,
   results: () => <Empty id="results" title="Results" />,
   accounts: Accounts,

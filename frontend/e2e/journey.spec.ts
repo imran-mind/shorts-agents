@@ -853,6 +853,27 @@ test("step 36 (S54.7): email choices are saved, weekly is on and posted is off",
   expect([alerts.ready, alerts.weekly, alerts.posted]).toEqual([true, true, false]);
 });
 
+test("step 37 (S55.1): the Posts list: tabs, search, pages", async ({ page }) => {
+  await page.goto("/dashboard/posts");
+  const posts = page.locator("#u-posts");
+  await expect(posts).toContainText(/Showing 1 to 8 of \d+ posts/);
+  await posts.getByRole("link", { name: "Posted", exact: true }).click();
+  await expect(page).toHaveURL(/tab=posted/);
+  await expect(posts.getByRole("link", { name: "Posted", exact: true })).toHaveAttribute("aria-current", "page");
+  for (const name of ["Drafts", "Scheduled", "Failed", "All"]) await posts.getByRole("link", { name, exact: true }).click();
+  await posts.getByRole("searchbox").fill("Video out");
+  await posts.getByRole("searchbox").press("Enter");
+  await expect(posts).toContainText("Showing 1 to 1 of 1 posts");
+  await page.goBack();
+  await expect(posts).toContainText(/Showing 1 to 8/);
+  await page.goto("/dashboard/posts?q=nothing-like-this");
+  await expect(posts).toContainText("Nothing found here.");
+  await posts.getByRole("link", { name: "Show all posts" }).click();
+  // A page past the end (the last post was deleted) shows the last page.
+  await page.goto("/dashboard/posts?page=99");
+  await expect(posts).toContainText(/Showing \d+ to (\d+) of \1 posts/);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
