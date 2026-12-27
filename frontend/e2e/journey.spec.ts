@@ -467,6 +467,30 @@ test("step 21 (S51.1): the check screen lists the drafts and opens one at a time
   await expect(draft.getByLabel("Text for X")).not.toHaveValue(before);
 });
 
+test("step 22 (S51.8): my own words go out exactly as typed", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  const words = "  My lesson today:\nslow is fast.  ";
+  await page.locator("#c-idea").fill(words);
+  await page.locator("#c-write").click();
+  await expect(page.locator("#c-own h2")).toHaveText("Write your post");
+  const box = page.getByLabel("Your post");
+  await expect(box).toHaveValue(words.trim());
+  await expect(page.getByRole("checkbox", { name: "LinkedIn" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Instagram" })).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: "No title, only my words" })).toBeChecked();
+  await box.fill("y".repeat(281));
+  await expect(page.getByRole("button", { name: "Pick time" })).toBeDisabled();
+  await box.fill(words);
+  await page.getByRole("button", { name: "Pick time" }).click();
+  await expect(page).toHaveURL(/step=time/);
+  const text = await page.evaluate(async () => {
+    const id = new URLSearchParams(location.search).get("set");
+    const all = (await (await fetch("/api/app/posts")).json()).items;
+    return all.find((p: { setId: string }) => p.setId === id).text.linkedin;
+  });
+  expect(text).toBe(words);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
