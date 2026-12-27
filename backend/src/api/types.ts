@@ -1250,6 +1250,8 @@ export interface Delivery {
   retryAt?: string;
   /** E54 S54.6: the one thing the user can do about a failure. */
   action?: "connect" | "edit" | "retry" | "check";
+  /** E54 S54.7: the failure was emailed. */
+  told?: boolean;
 }
 
 /** The words as they were before a change. */
@@ -1281,6 +1283,8 @@ export interface AppPost {
   remindedAt?: string | null;
   status: PostStatus;
   detail: DraftDetail | null;
+  /** E54 S54.7: which emails about this post went out. */
+  told?: ("ready" | "posted")[];
   deliveries: Delivery[];
   history: PostSnapshot[];
   chat: { role: "user" | "ai"; text: string; at: string }[];
@@ -1336,7 +1340,7 @@ export interface AppSettings {
   usualTimes: string[];
   plan: { days: ("Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun")[]; time: string };
   video: { seconds: number; aspect: "9:16" | "16:9"; editStyle: string; captions: string; theme: string; platforms: PostPlatform[] };
-  alerts: { ready: boolean; posted: boolean; reminders: boolean };
+  alerts: { ready: boolean; posted: boolean; weekly: boolean; reminders: boolean };
   /** E46 (#164): the two questions were answered or skipped. */
   welcomed: boolean;
 }
