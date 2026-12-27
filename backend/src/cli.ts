@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { handReminders, siteBase } from "./lib/handtick.ts";
 import { drawFor } from "./lib/liImage.ts";
 import { linkedinNotify } from "./lib/linkedinMail.ts";
 import { eventsConfig, flushEvents, startEventTimer, trackEvent } from "./lib/events.ts";
@@ -420,6 +421,12 @@ async function tickAll(db: Database): Promise<void> {
       const who = li.map((u) => ({ id: u.id, email: emails.get(u.id) ?? null, tz: u.tz }));
       for (const line of await linkedinNotify(db.linkedin, who, smtpMailer(mail), base, new Date())) console.log(line);
     }
+  }
+  // E52 S52.7 (#209): reminders for posts the user posts by hand.
+  const handMail = sectionVisible("unifiedApp") ? mailSettings(process.env) : null;
+  if (handMail) {
+    const emails = (await users.accounts()).map((a) => ({ id: a.userId, email: a.email }));
+    for (const line of await handReminders(db.posts, emails, smtpMailer(handMail), siteBase(process.env), new Date())) console.log(line);
   }
   for (const id of await users.userIds()) {
     const u = await users.forId(id);

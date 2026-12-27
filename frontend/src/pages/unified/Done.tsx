@@ -2,11 +2,12 @@
 // posts left over get the next free day. A post already scheduled is never scheduled again.
 import { useEffect, useState } from "react";
 import type { AppAccount, AppPost, AppSettingsView, IdeaSet, TimePlan } from "@contract";
-import { get, post } from "../../api/client.ts";
+import { get, media, post, API } from "../../api/client.ts";
+import { Button } from "../../ui/Button.tsx";
 import { dashboardPath } from "../../lib/paths.ts";
 import { PLATFORMS, type PlatformId } from "../../lib/status.ts";
 import { dayTimeText } from "../../lib/when.ts";
-import { doneTitle } from "../../lib/timeplan.ts";
+import { doneTitle, onlyByHand } from "../../lib/timeplan.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
 import type { PageProps } from "../index.ts";
 
@@ -66,12 +67,23 @@ export function Done({ set, params }: { set: IdeaSet; params: PageProps["params"
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-  const title = doneTitle(out.length - now.length, now.length, left.length);
+  const waiting = out.filter((p) => p.status === "scheduled");
+  const reminders = waiting.filter(onlyByHand).length;
+  const title = doneTitle(out.length - now.length, now.length, left.length, reminders);
+  const posted = async (p: AppPost) => {
+    setError("");
+    try {
+      const next = await post<AppPost>("/api/app/posts/posted", { id: p.id, version: p.version });
+      setAll((list) => list!.map((x) => (x.id === p.id ? next : x)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   return (
     <div id="c-done">
       <h2>{title}</h2>
-      {out.length > 0 && <p>You can close the app. We post for you. If one fails, we email you right away.</p>}
+      {out.length > 0 && <p>{reminders && reminders === out.length ? "We remind you at these times, and you post in two taps." : "You can close the app. We post for you. If one fails, we email you right away."}</p>}
       {came && fixed > 0 && (
         <p role="status">
           {PLATFORMS[came]} is connected, and the {fixed === 1 ? "post is" : "posts are"} scheduled.
@@ -88,13 +100,14 @@ export function Done({ set, params }: { set: IdeaSet; params: PageProps["params"
             <b>{nameOf(p)}</b>{" "}
             <span className="small">
               {dayTimeText(p.day!, p.times[p.platforms[0]!]!, clock)} · {p.platforms.map((k) => PLATFORMS[k]).join(", ")} ·{" "}
-              {p.held ? "Still being made" : p.status === "posted" ? "Posted" : p.status === "failed" ? "Failed" : sending(p) ? "Posting now" : "Scheduled"}
+              {p.held ? "Still being made" : p.status === "posted" ? "Posted" : p.status === "failed" ? "Failed" : onlyByHand(p) ? "Reminder set" : sending(p) ? "Posting now" : "Scheduled"}
             </span>{" "}
-            {p.status === "scheduled" && !sending(p) && (
+            {p.status === "scheduled" && (!sending(p) || onlyByHand(p)) && (
               <button type="button" className="ulink" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
                 Change
               </button>
             )}
+            {p.status === "scheduled" && !!p.byHand?.length && <ByHand post={p} onPosted={() => posted(p)} />}
             {open === p.id && (
               <form
                 className="urowset"
@@ -143,6 +156,45 @@ export function Done({ set, params }: { set: IdeaSet; params: PageProps["params"
           Open calendar
         </a>
       </div>
+    </div>
+  );
+}
+
+/** #209: what the user needs to post it: the text, the picture or video, and a way to say it is done. */
+function ByHand({ post: p, onPosted }: { post: AppPost; onPosted: () => Promise<void> }) {
+  const [copied, setCopied] = useState("");
+  const card = (page: number) => `${API}/api/app/card?post=${encodeURIComponent(p.id)}&page=${page}&v=${p.version}`;
+  const file = p.kind === "video" ? (p.media[0] ? media(p.media[0]) : null) : p.kind === "pdf" ? `${API}/api/app/card/pdf?post=${encodeURIComponent(p.id)}` : p.kind === "image" || p.kind === "carousel" || p.photo || p.byHand!.includes("instagram") ? card(0) : null;
+  return (
+    <div className="urowset">
+      {p.byHand!.map((k) => (
+        <Button
+          key={k}
+          action={async () => {
+            await navigator.clipboard.writeText([p.title, p.text[k] ?? ""].filter(Boolean).join("\n"));
+            setCopied(PLATFORMS[k]);
+          }}
+        >
+          Copy text{p.byHand!.length > 1 ? ` for ${PLATFORMS[k]}` : ""}
+        </Button>
+      ))}
+      {file && (
+        <a className="btn" href={file} download>
+          Download
+        </a>
+      )}
+      {p.kind === "carousel" &&
+        p.pages?.map((_, n) => (
+          <a className="btn" href={card(n + 1)} download key={n}>
+            Page {n + 2}
+          </a>
+        ))}
+      <Button action={onPosted}>Mark as posted</Button>
+      {copied && (
+        <span className="small" role="status">
+          Copied for {copied}
+        </span>
+      )}
     </div>
   );
 }

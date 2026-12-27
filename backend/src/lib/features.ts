@@ -102,6 +102,9 @@ export const featuresSchema = z.strictObject({
     })
     .default({ targetMinutes: 5, maxCostUsd: 0.5 }),
   keys: z.strictObject({ mode: z.enum(["platform", "own"]) }),
+  platforms: z
+    .strictObject(Object.fromEntries((["youtube", "instagram", "linkedin", "x"] as const).map((p) => [p, z.enum(["open", "checking", "soon"]).default("open")])) as Record<"youtube" | "instagram" | "linkedin" | "x", z.ZodDefault<z.ZodEnum<{ open: "open"; checking: "checking"; soon: "soon" }>>>)
+    .default({ youtube: "open", instagram: "open", linkedin: "open", x: "open" }),
   sections: z.strictObject(Object.fromEntries(SECTION_IDS.map((id) => [id, z.strictObject({ visible: z.boolean() })])) as Record<SectionId, z.ZodObject<{ visible: z.ZodBoolean }>>),
 });
 export type Features = z.infer<typeof featuresSchema>;
@@ -226,6 +229,7 @@ export function openFeatures(f: Features = loadFeatures()): Features {
   o.audio.voice.cloneLanguages = [...CLONE_LANGUAGE_CODES];
   for (const id of SECTION_IDS) o.sections[id] = { visible: true };
   o.sections.unifiedApp = { visible: false }; // E45: a different app, not one more section; its own tests turn it on
+  o.platforms = { youtube: "open", instagram: "open", linkedin: "open", x: "open" };
   o.keys = { mode: "own" };
   o.ai.writer.fallback = []; // E23: one AI per test unless a test sets a chain
   return o;

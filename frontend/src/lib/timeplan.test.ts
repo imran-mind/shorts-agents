@@ -9,4 +9,6 @@ test("the words of the Time screen", () => {
 
 test("Done's title for each mix", () => {
   assert.deepEqual([doneTitle(4, 0, 0), doneTitle(0, 4, 0), doneTitle(3, 1, 1), doneTitle(0, 0, 2)], ["4 posts scheduled", "4 posts on the way", "4 posts scheduled", "2 posts still need you. See them below."]);
+  assert.equal(doneTitle(4, 0, 0, 4), "4 posts ready, reminders set");
+  assert.equal(doneTitle(4, 0, 0, 1), "4 posts scheduled");
 });

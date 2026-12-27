@@ -54,9 +54,14 @@ export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void
   const going = [...ready, ...(way === "day" ? (all ?? []).filter((p) => extra.includes(p.id) && p.status === "draft") : [])];
   const connected = new Set(accounts.filter((a) => a.state === "connected" || a.state === "unchecked").map((a) => a.platform));
   // #214: a post with nowhere to go stays in Drafts; one with somewhere goes there only.
-  const goable = going.filter((p) => p.platforms.some((k) => connected.has(k)));
+  // #209: "soon" platforms are posted by hand, after a reminder.
+  const hand = new Set(accounts.filter((a) => a.state === "soon").map((a) => a.platform));
+  const reach = (k: PostPlatform) => connected.has(k) || hand.has(k);
+  const goable = going.filter((p) => p.platforms.some(reach));
   const blocked = going.filter((p) => !goable.includes(p));
-  const missing = [...new Set(going.flatMap((p) => p.platforms))].filter((k) => !connected.has(k));
+  const missing = [...new Set(going.flatMap((p) => p.platforms))].filter((k) => !reach(k));
+  const byHand = goable.some((p) => p.platforms.some((k) => hand.has(k)));
+  const allByHand = goable.length > 0 && goable.every((p) => p.platforms.every((k) => !connected.has(k)));
   const timed = [...goable, ...making];
   const one = going.length + making.length === 1 && way !== "day";
   const planned = way === "day" ? onDay(all ?? [], day) : [];
@@ -124,7 +129,8 @@ export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void
   return (
     <div id="c-time">
       <h2>When should they go out?</h2>
-      <p>We post them for you at these times.</p>
+      <p>{allByHand ? "We remind you at these times, and you post in two taps." : "We post them for you at these times."}</p>
+      {byHand && <p className="small">Posting for you opens when each platform approves our app.</p>}
       {one ? (
         <div className="urowset">
           <ChoiceCard value="daily" label={set.day ? `On ${dayText(set.day)}` : "Next free day"} selected={way === "daily"} onSelect={() => setWay("daily")}>
@@ -313,13 +319,13 @@ export function Time({ set, onBack, onDone }: { set: IdeaSet; onBack: () => void
         </p>
       )}
       <div className="uactions">
-        {accounts.length > 0 && !connected.size ? (
+        {accounts.length > 0 && !connected.size && !hand.size ? (
           <Button main onClick={() => navigate(connectLink())}>
             Connect an account to schedule
           </Button>
         ) : (
           <Button main disabled={!goable.length || !items} action={send}>
-            {way === "now" ? `Post ${goable.length} now` : `Schedule ${count(goable.length)}`}
+            {allByHand ? `Set reminders for ${count(goable.length)}` : way === "now" ? `Post ${goable.length} now` : `Schedule ${count(goable.length)}`}
           </Button>
         )}
         <Button onClick={onBack}>Back to drafts</Button>

@@ -36,8 +36,9 @@ export interface PostsCtx {
   /** E47 (#168): reads a PDF or photo with Claude; link pages are fetched by getPage (replaced in tests). */
   ask: typeof ask;
   getPage?: GetPage;
-  /** E53 (#214): the platforms this user has connected. A post for none of them is never called Scheduled. */
-  connected: () => Promise<Set<PostPlatform>>;
+  /** E53 (#214) + E52 (#209): the platforms this user has connected, and the ones they post to by hand. A post for
+   * neither is never called Scheduled. */
+  reach: () => Promise<{ connected: Set<PostPlatform>; hand: Set<PostPlatform> }>;
   userId: string;
   store: PostStore;
   now: () => Date;
@@ -130,20 +131,21 @@ async function schedule(c: PostsCtx, req: IncomingMessage, url: URL): Promise<Sc
   const { items, now } = scheduleSchema.parse(await c.readBody(req));
   const zone = zoneOf(c, url);
   const next: { post: Stored<AppPost>; was: number }[] = [];
-  const connected = await c.connected();
+  const { connected, hand } = await c.reach();
   for (const { id, version, day, times } of items) {
     const post = await live<AppPost>(c, "posts", id);
     if (post.status !== "draft") continue; // already done: a second press or a refresh changes nothing
     if (post.version !== version) throw STALE();
     const making = post.detail === "making";
     // #214: nothing to send it to: it stays in Drafts.
-    if (!making && !post.platforms.some((p) => connected.has(p))) continue;
+    if (!making && !post.platforms.some((p) => connected.has(p) || hand.has(p))) continue;
     const { day: d, times: t } = postUpdateSchema.parse({ id, version, day, times });
     // "Now" is this minute, which has just begun.
     const past = c.now().getTime() - (now ? 120_000 : 0);
     if (post.platforms.some((p) => !t![p] || instant(zone, d!, t![p]!) <= past)) throw new PostRefused("Pick a time that is still ahead");
     next.push({ post: changePost(post, making ? { day: d!, times: t!, zone } : { day: d!, times: t!, zone, status: "scheduled" }, c.now()), was: version });
     if (making) next.at(-1)!.post.held = true;
+    Object.assign(next.at(-1)!.post, { byHand: post.platforms.filter((p) => hand.has(p)), remindedAt: null });
   }
   const saved: AppPost[] = [];
   for (const { post, was } of next) saved.push(view(await save<AppPost>(c, "posts", post, was)));
@@ -300,6 +302,14 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const talk = [...post.chat, { role: "user" as const, text: message, at }, { role: "ai" as const, text: got.say, at }].slice(-20);
     return view(await save<AppPost>(c, kind, { ...changed, chat: talk }, version));
   }
+  // E52 (#209): the user posted it themselves.
+  if (action === "/posted" && kind === "posts") {
+    const { id, version } = againSchema.parse(body);
+    const post = await live<AppPost>(c, kind, id);
+    if (post.status !== "scheduled" || !post.byHand?.length) throw new PostRefused("This post has no reminder", 409);
+    const at = c.now().toISOString();
+    return view(await save<AppPost>(c, kind, { ...post, status: "posted", updatedAt: at, deliveries: post.platforms.map((platform) => ({ platform, state: "posted" as const })) }, version));
+  }
   if (action === "/update") {
     if (kind === "sets") {
       const { id, version, ...change } = setUpdateSchema.parse(body);
@@ -320,12 +330,14 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
       const times = change.times ?? post.times;
       const zone = change.zone ?? post.zone ?? "UTC";
       if (post.platforms.some((p) => times[p] && instant(zone, day, times[p]!) <= c.now().getTime())) throw new PostRefused("Pick a time that is still ahead");
+      Object.assign(post, { remindedAt: null });
     }
     let next = changePost(post, change, c.now());
     // #214: a kept time can't schedule a post that has nowhere to go.
     if (post.held && next.status === "scheduled" && !change.status) {
-      const connected = await c.connected();
-      if (!next.platforms.some((p) => connected.has(p))) next = { ...next, status: "draft", detail: "approved", deliveries: [] };
+      const { connected, hand } = await c.reach();
+      if (!next.platforms.some((p) => connected.has(p) || hand.has(p))) next = { ...next, status: "draft", detail: "approved", deliveries: [] };
+      else next.byHand = next.platforms.filter((p) => hand.has(p));
     }
     return view(await save<AppPost>(c, kind, next, version));
   }
