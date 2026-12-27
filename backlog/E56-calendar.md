@@ -9,7 +9,7 @@ Source: GitHub epic imran-mind/shorts-agents#229.
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.2 Month view (#231)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S56.3 Move a post and fill an empty day (#232)
 Status: todo · Acceptance criteria: the issue

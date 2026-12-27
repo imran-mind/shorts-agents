@@ -978,6 +978,25 @@ test("step 41 (S56.1): the week: arrows, Today, a post on its day", async ({ pag
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 42 (S56.2): the month: change month, open a day, phone", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=x`);
+  await page.goto("/dashboard/calendar?day=2032-01-06");
+  const cal = page.locator("#u-calendar");
+  await cal.getByRole("link", { name: "Month", exact: true }).click();
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("January 2032");
+  await expect(cal.locator('[data-day="2032-01-06"]')).toContainText("Failed: Move me");
+  await expect(cal.getByRole("list", { name: "Colour key" })).toContainText("Needs you");
+  await cal.getByRole("link", { name: "Next month" }).click();
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("February 2032");
+  await cal.getByRole("link", { name: "Previous month" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cal.locator('[data-day="2032-01-06"] .ucount')).toHaveText("1 !");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await cal.locator('[data-day="2032-01-06"] a').click();
+  await expect(cal.getByRole("heading", { level: 1 })).toHaveText("5 to 11 January");
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

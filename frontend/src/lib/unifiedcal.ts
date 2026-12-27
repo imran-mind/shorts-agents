@@ -24,3 +24,26 @@ export function dayCards(posts: AppPost[], day: string): { shown: AppPost[]; mor
   const mine = posts.filter((p) => p.day === day).sort((a, b) => firstTime(a).localeCompare(firstTime(b)) || a.createdAt.localeCompare(b.createdAt));
   return mine.length > 5 ? { shown: mine.slice(0, 4), more: mine.length - 4 } : { shown: mine, more: 0 };
 }
+
+// S56.2 (#231): the month, as full weeks from Monday.
+export const monthDays = (day: string): string[] => {
+  const first = `${day.slice(0, 7)}-01`;
+  const last = shift(shiftMonth(first, 1), -1);
+  const days: string[] = [];
+  for (let d = mondayOf(first); d <= shift(mondayOf(last), 6); d = shift(d, 1)) days.push(d);
+  return days;
+};
+/** The first of the month `n` months away. */
+export const shiftMonth = (day: string, n: number): string => {
+  const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+};
+export const monthName = (day: string): string => `${month(day)} ${day.slice(0, 4)}`;
+
+/** Up to 3 lines; more shows 2 and how many are left. `needs`: something is failed or waits for the user. */
+export function monthCell(posts: AppPost[], day: string): { all: number; shown: AppPost[]; more: number; needs: boolean } {
+  const mine = posts.filter((p) => p.day === day).sort((a, b) => firstTime(a).localeCompare(firstTime(b)) || a.createdAt.localeCompare(b.createdAt));
+  const shown = mine.length > 3 ? mine.slice(0, 2) : mine;
+  return { all: mine.length, shown, more: mine.length - shown.length, needs: mine.some((p) => p.status === "failed" || statusWord(p) === WORDS.draft) };
+}
