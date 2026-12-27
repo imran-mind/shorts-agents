@@ -43,6 +43,8 @@ const postFields = {
   aiLabel: z.boolean(),
   day: day.nullable(),
   times: perPlatform(time),
+  /** E53: the zone the day and times are in. */
+  zone: z.string().max(60).refine((v) => Intl.supportedValuesOf("timeZone").includes(v) || v === "UTC" || v === "Asia/Kolkata", "Unknown time zone").optional(),
 };
 export const postCreateSchema = z.strictObject({ ...postFields, platforms: platforms.optional(), setId: z.string().nullable().default(null), title: postFields.title.default(""), titleOptions: postFields.titleOptions.default([]), text: postFields.text.default({}), media: postFields.media.default([]), aiLabel: postFields.aiLabel.default(false), day: postFields.day.default(null), times: postFields.times.default({}) });
 export const postUpdateSchema = z

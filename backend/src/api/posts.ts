@@ -15,8 +15,9 @@ import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
+import { planPosts } from "../lib/planner.ts";
 import { changePost, newPost, newSet, PostRefused, postCreateSchema, postUpdateSchema, setCreateSchema, setUpdateSchema, type Doc, type Kind, type PostStore, type Stored } from "../lib/posts.ts";
-import type { AppPost, AppSettings, IdeaSet, PostSource } from "./types.ts";
+import type { AppPost, AppSettings, IdeaSet, PostSource, TimePlan } from "./types.ts";
 
 export interface PostsCtx {
   /** E49 (#183): where this user's pictures are, and what draws them. */
@@ -79,6 +80,21 @@ const againSchema = z.strictObject({ id: z.string(), version: z.number().int() }
 const chatBody = z.strictObject({ id: z.string(), version: z.number().int(), message: z.string().trim().min(1).max(500) });
 const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story", "drafts"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
+
+const planSchema = z.strictObject({ way: z.enum(["daily", "day", "now"]), ids: z.array(z.string()).min(1).max(30), from: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable().optional() });
+
+/** E53 (#211): the times for these posts. Nothing is saved. */
+async function plan(c: PostsCtx, req: IncomingMessage, url: URL): Promise<TimePlan> {
+  const { way, ids, from } = planSchema.parse(await c.readBody(req));
+  const all = (await c.store.list<AppPost>(c.userId, "posts")).filter((p) => !p.deletedAt);
+  const posts = ids.map((id) => {
+    const post = all.find((p) => p.id === id);
+    if (!post) throw MISSING();
+    return post;
+  });
+  const zone = zoneOf(c, url);
+  return { zone, items: planPosts(posts, all, { way, from: from ?? null, zone, now: c.now(), plan: c.brand.plan, usualTimes: c.brand.usualTimes }) };
+}
 
 const NO_SPEECH = "Speaking is not set up yet. Type your idea instead.";
 
@@ -283,9 +299,10 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
     }
     return true;
   }
-  if (!m && !isSource && !isSpeech) return false;
+  const isPlan = req.method === "POST" && url.pathname === "/api/app/plan";
+  if (!m && !isSource && !isSpeech && !isPlan) return false;
   try {
-    c.json(res, 200, isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
+    c.json(res, 200, isPlan ? await plan(c, req, url) : isSpeech ? await speech(c, req) : isSource ? await source(c, req, url) : await handle(c, req, url, m![1] as Kind, m![2] ?? ""));
   } catch (e) {
     if (e instanceof PostRefused) c.json(res, e.status, { error: e.message });
     else if (e instanceof SourceError) c.json(res, 422, { error: e.message });

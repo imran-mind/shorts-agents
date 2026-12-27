@@ -73,5 +73,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E50 · Teaching video](backlog/E50-teaching-video.md) | 38 | The approved story becomes a teaching video (behind `sections.unifiedApp`) | Videos are made | 0/6 |
 | [E51 · Check the drafts](backlog/E51-check-the-drafts.md) | 39 | Read, change and approve each draft (behind `sections.unifiedApp`) | Drafts are approved | 0/8 |
 | [E52 · Connect accounts](backlog/E52-connect-accounts.md) | 40 | YouTube, Instagram, LinkedIn and X connected (behind `sections.unifiedApp`) | Accounts connect | 0/7 |
+| [E53 · Time and Done](backlog/E53-time-and-done.md) | 41 | Pick when posts go out (behind `sections.unifiedApp`) | Approved drafts get times | 0/5 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
