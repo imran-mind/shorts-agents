@@ -33,8 +33,15 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
   const saving = useSyncExternalStore(writes.subscribe, writes.count);
   // Pressing Create always starts a clean Create screen, even from Create itself.
   const [fresh, setFresh] = useState(0);
-  // The counts stay 0 until ideas and posts are one model (S45.3, issue #157).
-  const badge = postsBadge(0, 0);
+  // #228: how many posts failed, looked at again on every page and after a post changes.
+  const [failedPosts, setFailedPosts] = useState(0);
+  useEffect(() => {
+    const count = () => void get<{ items: { status: string }[] }>("/api/app/posts").then((r) => setFailedPosts(r.items.filter((p) => p.status === "failed").length), () => undefined);
+    count();
+    addEventListener("posts-changed", count);
+    return () => removeEventListener("posts-changed", count);
+  }, [page]);
+  const badge = postsBadge(0, failedPosts);
 
   useEffect(() => {
     document.title = `${TITLE[page]} · Let's Go Social`;

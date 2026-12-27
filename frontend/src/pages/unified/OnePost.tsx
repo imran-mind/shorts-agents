@@ -11,7 +11,7 @@ import { Button } from "../../ui/Button.tsx";
 import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { useUndo } from "../../ui/undo.tsx";
 import { Editor } from "./Drafts.tsx";
-import { Failure } from "./Failure.tsx";
+import { FixPost } from "./FixPost.tsx";
 
 /** A link is shown only when it goes to the platform's own site. */
 const SITES: Record<PostPlatform, string[]> = { youtube: ["youtube.com", "youtu.be"], instagram: ["instagram.com"], linkedin: ["linkedin.com"], x: ["x.com"] };
@@ -22,21 +22,27 @@ const real = (platform: PostPlatform, url: string | undefined): boolean => {
 };
 const NUMBERS = [["views", "Views"], ["likes", "Likes"], ["comments", "Comments"]] as const;
 
+function Links({ post: p }: { post: AppPost }) {
+  return (
+    <p>
+      {p.deliveries
+        .filter((d) => d.state === "posted" && real(d.platform, d.url))
+        .map((d) => (
+          <a key={d.platform} className="ulinkbtn" href={d.url} target="_blank" rel="noreferrer">
+            See on {PLATFORMS[d.platform]}
+          </a>
+        ))}
+    </p>
+  );
+}
+
 function Posted({ post: p, clock }: { post: AppPost; clock: "12" | "24" }) {
   const sent = p.deliveries.filter((d) => d.state === "posted");
   const counted = sent.filter((d) => NUMBERS.some(([k]) => d[k] !== undefined));
   return (
     <>
       {p.day && <p>Posted {dayTimeText(p.day, p.times[p.platforms[0]!] ?? "00:00", clock)}</p>}
-      <p>
-        {sent
-          .filter((d) => real(d.platform, d.url))
-          .map((d) => (
-            <a key={d.platform} className="ulinkbtn" href={d.url} target="_blank" rel="noreferrer">
-              See on {PLATFORMS[d.platform]}
-            </a>
-          ))}
-      </p>
+      <Links post={p} />
       {counted.length ? (
         <dl className="unumbers">
           {counted.map((d) => (
@@ -63,6 +69,14 @@ export function OnePost({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [missing, setMissing] = useState<"" | "gone" | "failed">("");
   const undo = useUndo();
+  // #228: after "Post it now", watch until it has gone (or failed again).
+  const [going, setGoing] = useState(false);
+  useEffect(() => {
+    if (!going || p?.status !== "scheduled") return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [going, p?.status]);
+  useEffect(() => void (p && dispatchEvent(new Event("posts-changed"))), [p?.status]);
   const load = () =>
     get<AppPost>(`/api/app/posts/one?id=${encodeURIComponent(id)}`).then(setPost, (e: { status?: number }) => setMissing(e.status === 404 ? "gone" : "failed"));
   useEffect(() => {
@@ -128,7 +142,20 @@ export function OnePost({ id }: { id: string }) {
         {STATUS[p.status]} · {p.platforms.map((k) => PLATFORMS[k]).join(", ")}
       </p>
       {p.status === "scheduled" && <p>Goes out {when}</p>}
-      {p.status === "failed" && <Failure post={p} onChange={setPost} />}
+      {p.status === "failed" && (
+        <>
+          <FixPost post={p} onChange={(next) => (setOpen(""), setPost(next), setGoing(true))} onError={setError} />
+          <Links post={p} />
+          <div className="uactions">
+            <Button aria-expanded={open === "edit"} onClick={() => setOpen(open === "edit" ? "" : "edit")}>
+              Edit post
+            </Button>
+            <Button onClick={() => setOpen("delete")}>Delete</Button>
+          </div>
+        </>
+      )}
+      {going && p.status === "scheduled" && <p role="status">It goes out within a minute.</p>}
+      {going && p.status === "posted" && <p role="status">Posted to {p.deliveries.filter((d) => d.state === "posted").map((d) => PLATFORMS[d.platform]).join(", ")}.</p>}
       {p.status === "posted" && (
         <>
           <Posted post={p} clock={clock} />
@@ -189,7 +216,7 @@ export function OnePost({ id }: { id: string }) {
       {open === "delete" && (
         <div role="alertdialog" aria-label="Delete this post?">
           <p>
-            {p.status === "posted"
+            {p.deliveries.some((d) => d.state === "posted")
               ? `We remove it from this list. It stays on ${p.deliveries.filter((d) => d.state === "posted").map((d) => PLATFORMS[d.platform]).join(", ")}.`
               : "Delete this post? It will not go out. You can undo this right after."}
           </p>
@@ -205,7 +232,7 @@ export function OnePost({ id }: { id: string }) {
       {open === "edit" && !sending ? (
         <div id="u-edit">
           <h2>Edit your post</h2>
-          <p className="small">It keeps its time</p>
+          {p.status === "scheduled" && <p className="small">It keeps its time</p>}
           <Editor post={p} onSaved={setPost} />
           <Button
             main

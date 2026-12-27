@@ -16,7 +16,7 @@ const names = (all: PostPlatform[]) => all.map((p) => NAMES[p]).join(", ");
 const titleOf = (p: AppPost) => line(p.title) || "Your post";
 
 export const postLink = (base: string, p: AppPost): string =>
-  `${base}/dashboard/create?set=${encodeURIComponent(p.setId ?? "")}&step=${p.status === "draft" ? "check" : `done&ids=${encodeURIComponent(p.id)}`}`;
+  p.status === "draft" ? `${base}/dashboard/create?set=${encodeURIComponent(p.setId ?? "")}&step=check` : `${base}/dashboard/posts?post=${encodeURIComponent(p.id)}`;
 
 const mail = (to: string, subject: string, heading: string, lines: string[], button: string, link: string): Mail => ({ to, subject, text: [heading, "", ...lines, "", `${button}:`, link, "", "—", "Let's Go Social"].join("\n") });
 

@@ -23,7 +23,7 @@ test("failed: one email, always, with a clean title", async () => {
   const sent = await run(make(failed), user({ ready: false, posted: false, weekly: false }));
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.subject, "Failed on LinkedIn: Big Bcc: x@y.z <b>");
-  assert.match(sent[0]!.text, /Your post did not go out on LinkedIn\n\nNo\nInstagram already has it\.\n\nFix it now:\nhttps:\/\/site\.test\/dashboard\/create\?set=&step=done/);
+  assert.match(sent[0]!.text, /Your post did not go out on LinkedIn\n\nNo\nInstagram already has it\.\n\nFix it now:\nhttps:\/\/site\.test\/dashboard\/posts\?post=/);
 });
 
 test("ready and posted follow the choices", async () => {
