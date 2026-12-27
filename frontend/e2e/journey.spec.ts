@@ -931,6 +931,33 @@ test("step 39 (S55.3): a posted post: links, numbers, make more, delete", async 
   await expect(page.locator("#c-idea")).toHaveValue("More like Video out");
 });
 
+test("step 40 (S55.4): fix a failed post: sign in again, post it now, once", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=linkedin,instagram`);
+  await page.goto("/dashboard/posts");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const p = await send("/api/app/posts", { kind: "text", platforms: ["linkedin"], title: "Fix me", text: { linkedin: "Hi" } });
+    const ok = await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+    await send("/api/app/schedule?tz=UTC", { items: [{ id: ok.id, version: ok.version, day: "2033-01-01", times: { linkedin: "10:00" } }] });
+    return p.id as string;
+  });
+  // Two hours late: it fails.
+  await request.post(`${API}/__e2e/post-due?at=2033-01-01T12:00:00Z`);
+  await page.goto(`/dashboard/posts?post=${id}`);
+  const one = page.locator("#u-post");
+  await expect(one.getByRole("heading", { name: "Failed on LinkedIn" })).toBeVisible();
+  await expect(one).toContainText("It goes out once, right away.");
+  const badge = page.locator("#sidenav .ubadge");
+  const before = Number(await badge.textContent());
+  await one.getByRole("button", { name: "Post it now" }).dblclick();
+  await expect(one).toContainText("It goes out within a minute.");
+  if (before > 1) await expect(badge).toHaveText(String(before - 1));
+  else await expect(badge).toHaveCount(0);
+  await request.post(`${API}/__e2e/post-due?at=2026-12-04T04:01:00Z`);
+  await expect(one).toContainText("Posted to LinkedIn.", { timeout: 15_000 });
+  await request.post(`${API}/__e2e/connected?list=`);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
