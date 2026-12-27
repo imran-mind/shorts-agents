@@ -567,6 +567,51 @@ test("step 25 (S53.2): 2 approved posts get one a day; a past time is refused; b
   expect(states).toEqual(["draft", "scheduled", "scheduled"]);
 });
 
+test("step 26 (S53.3): all in one day: change a time, add an approved draft, check another, make new", async ({ page }) => {
+  await page.goto("/dashboard");
+  const id = await page.evaluate(async () => {
+    const send = async (path: string, body: unknown) => (await fetch(path, { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    // Only this step's drafts wait.
+    for (const p of (await (await fetch("/api/app/posts")).json()).items) if (p.status === "draft") await send("/api/app/posts/delete", { id: p.id });
+    const make = async (idea: string, titles: string[], approved: boolean) => {
+      const set = await send("/api/app/sets", { idea, mode: "one", kinds: ["text"], platforms: ["linkedin"] });
+      for (const title of titles) {
+        const p = await send("/api/app/posts", { setId: set.id, kind: "text", platforms: ["linkedin"], title, text: { linkedin: "Hi" } });
+        if (approved) await send("/api/app/posts/update", { id: p.id, version: p.version, approved: true });
+      }
+      return set.id as string;
+    };
+    await make("Other approved", ["Waiting approved"], true);
+    await make("Other to check", ["Waiting check"], false);
+    return make("One day", ["Alpha", "Beta"], true);
+  });
+  await page.route("**/api/app/sets/one*", async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ json: { ...(await answer.json()), job: { status: "done" }, draftsJob: { status: "done" } } });
+  });
+  await page.goto(`/dashboard/create?set=${id}&step=time`);
+  await page.locator("#choice-day").click();
+  await page.locator("#t-day").fill("2030-05-03");
+  await expect(page.locator("#c-time h3")).toHaveText("Fri 3 May, 2 posts");
+  const alpha = page.locator("#t-list li", { hasText: "Alpha" });
+  await alpha.getByRole("button").click();
+  await page.getByLabel("Time for Alpha").fill("21:00");
+  await alpha.getByRole("button", { name: "OK" }).click();
+  await expect(alpha).toContainText("21:00");
+  await page.locator("#t-add").click();
+  await page.locator("#t-waiting li", { hasText: "Waiting approved" }).getByRole("button", { name: "Add" }).click();
+  await expect(page.locator("#t-list li")).toHaveCount(3);
+  await page.locator("#t-add").click();
+  await page.locator("#t-waiting li", { hasText: "Waiting check" }).getByRole("button", { name: "Check it" }).click();
+  await expect(page.locator("#c-after")).toHaveText("3 posts scheduled for Fri 3 May. Now check this one.");
+  await page.getByRole("button", { name: "Approve and pick time" }).click();
+  await expect(page.locator("#t-list li", { hasText: "Already planned" })).toHaveCount(3);
+  await page.locator("#t-add").click();
+  await page.getByRole("button", { name: "Make a new post" }).click();
+  await expect(page.locator("#c-after")).toContainText("scheduled for Fri 3 May. Now make one more.");
+  await expect(page.locator("#c-day")).toContainText("Fri 3 May");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

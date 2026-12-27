@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.3 Several posts on one day (#213)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S53.4 Now, one post, close times and missing accounts (#214)
 Status: todo · Acceptance criteria: the issue

@@ -24,3 +24,10 @@ export function forTime(all: AppPost[]): { going: AppPost[]; making: AppPost[]; 
   const drafts = all.filter((p) => p.status === "draft");
   return { going: drafts.filter((p) => p.detail === "approved"), making: drafts.filter((p) => p.detail === "making"), unapproved: drafts.filter((p) => p.detail === "check").length };
 }
+
+/** Today on this device, "2026-12-28". */
+export const today = (): string => new Date().toLocaleDateString("en-CA");
+
+/** S53.3: what that day already has, with its first platform's time. */
+export const onDay = (all: AppPost[], day: string): { post: AppPost; time: string }[] =>
+  all.flatMap((p) => (p.status !== "draft" && p.day === day && p.platforms[0] && p.times[p.platforms[0]] ? [{ post: p, time: p.times[p.platforms[0]]! }] : []));
