@@ -27,4 +27,4 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (words only: chat cannot change the video, theme, captions or length yet) · Acceptance criteria: the issue
 
 ### S51.8 Write it myself (#201)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue

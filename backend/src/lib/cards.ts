@@ -48,6 +48,7 @@ export function cardsOf(post: AppPost, name: string): CardProps[] {
     const all = [{ title: post.title, body: "" }, ...(post.pages ?? [])];
     return all.map((p, i) => ({ title: p.title, ...(p.body ? { body: p.body } : {}), page: `${i + 1} / ${all.length}`, ...common }));
   }
+  if ((post.kind === "text" || post.kind === "short") && post.photo) return [{ title: "" }];
   if ((post.kind === "text" || post.kind === "short") && post.platforms.includes("instagram")) return [{ title: firstLine(post.text.instagram ?? post.title), ...common }];
   return [];
 }

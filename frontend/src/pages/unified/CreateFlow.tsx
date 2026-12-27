@@ -11,6 +11,7 @@ import { LoadError, Loading, NotFound } from "../../ui/states.tsx";
 import { PLATFORMS } from "../../lib/status.ts";
 import { usesLine } from "../../lib/uses.ts";
 import { Drafts } from "./Drafts.tsx";
+import { WriteOwn } from "./WriteOwn.tsx";
 import { Story } from "./Story.tsx";
 import { Plan } from "./Plan.tsx";
 import { Home } from "./Home.tsx";
@@ -267,6 +268,8 @@ export function CreateFlow({ params }: PageProps) {
           onSaved={(s) => ((server.current = s), setSet(s))}
           onNext={() => to("check")}
         />
+      ) : step === "write" && set ? (
+        <WriteOwn key={set.id} set={set} onTime={() => void forward()} />
       ) : step === "check" && set && set.mode !== "write" && set.draftsJob?.status !== "done" ? (
         <Working key="drafts" kind="drafts" set={set} onSet={(s) => ((server.current = s), setSet(s))} />
       ) : step === "check" && set && set.mode !== "write" ? (
@@ -291,7 +294,7 @@ export function CreateFlow({ params }: PageProps) {
           )}
         </>
       )}
-      {step !== "done" && step !== "story" && !(step === "check" && set?.mode !== "write") && !(step === "plan" && set?.job?.status === "done") && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
+      {step !== "done" && step !== "story" && step !== "write" && !(step === "check" && set?.mode !== "write") && !(step === "plan" && set?.job?.status === "done") && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
         <div className="urowset">
           <button type="button" className="main" id="c-next" disabled={!ready} onClick={() => void forward()}>
             Continue

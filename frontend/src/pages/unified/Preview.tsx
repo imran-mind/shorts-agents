@@ -17,7 +17,7 @@ export function Preview({ post: p, name, kindRules, onSaved }: { post: AppPost; 
   const platform = p.platforms.includes(on) ? on : p.platforms[0];
   if (!platform) return null;
   const paged = p.kind === "carousel" || p.kind === "pdf";
-  const hasPicture = paged || p.kind === "image" || ((p.kind === "text" || p.kind === "short") && platform === "instagram");
+  const hasPicture = paged || p.kind === "image" || ((p.kind === "text" || p.kind === "short") && (platform === "instagram" || !!p.photo));
   const pages = hasPicture ? pagesOn(platform, paged ? 1 + (p.pages?.length ?? 0) : 1) : [];
   const at = Math.min(page, pages.length - 1);
   const card = (n: number) => `${API}/api/app/card?post=${encodeURIComponent(p.id)}&page=${n}&v=${p.version}-${tries}`;

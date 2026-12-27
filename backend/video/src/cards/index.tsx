@@ -43,7 +43,7 @@ function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
   return (
     <div style={{ width: CARD.width, height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
       {photo && <img src={photo} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} />}
-      {photo && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
+      {photo && title && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
       <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", overflowWrap: "break-word" }}>
         <div dir="auto" style={{ fontWeight: 800, lineHeight: 1.2 }}>
           {title}
