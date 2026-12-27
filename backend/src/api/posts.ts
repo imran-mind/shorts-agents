@@ -9,7 +9,7 @@ import { monthOf, usage, type Limits } from "../lib/usage.ts";
 import { card, cardsOf, PHOTO_MAX_BYTES, photoType, savePhoto, type CardProps, type DrawCard } from "../lib/cards.ts";
 import { pdfFromJpegs } from "../lib/pdf.ts";
 import { jobKey, type Jobs } from "../lib/appjobs.ts";
-import { draftsWork, rewrite } from "../lib/draftsjob.ts";
+import { chat, draftsWork, rewrite } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
 import { POST_LANGUAGES } from "../lib/appsettings.ts";
 import { planWork } from "../lib/planjob.ts";
@@ -76,6 +76,7 @@ const zoneOf = (c: PostsCtx, url: URL): string => {
 };
 
 const againSchema = z.strictObject({ id: z.string(), version: z.number().int() });
+const chatBody = z.strictObject({ id: z.string(), version: z.number().int(), message: z.string().trim().min(1).max(500) });
 const jobSchema = z.strictObject({ id: z.string(), retry: z.boolean().optional(), job: z.enum(["plan", "story", "drafts"]).optional() });
 const readSchema = z.strictObject({ text: z.string() });
 
@@ -217,6 +218,17 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
     const written = await rewrite(c.ask, set, post, language, c.brand.tone);
     return view(await save<AppPost>(c, kind, changePost(post, written.change, c.now()), version).then((s) => s));
+  }
+  // E51 S51.7 (#200): a change asked for in words, on this draft only.
+  if (action === "/chat" && kind === "posts") {
+    const { id, version, message } = chatBody.parse(body);
+    const post = await live<AppPost>(c, kind, id);
+    if (post.version !== version) throw STALE();
+    const got = await chat(c.ask, post, message);
+    const at = c.now().toISOString();
+    const changed = Object.keys(got.change).length ? changePost(post, got.change, c.now()) : post;
+    const talk = [...post.chat, { role: "user" as const, text: message, at }, { role: "ai" as const, text: got.say, at }].slice(-20);
+    return view(await save<AppPost>(c, kind, { ...changed, chat: talk }, version));
   }
   if (action === "/update") {
     if (kind === "sets") {

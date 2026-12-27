@@ -126,3 +126,8 @@
 .uapp .uactions{position:sticky;bottom:0;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;background:inherit;z-index:1}
 .uapp .uapproved{background:#1f9d55;color:#fff}
 @media (max-width:767px){.uapp .uactions{bottom:64px}}
+/* S51.7 (#200). */
+.uapp .uchat{border:1px solid currentColor;border-radius:12px;padding:12px;margin:8px 0}
+.uapp .uchat form{display:flex;gap:8px;margin:8px 0}
+.uapp .uchat input{flex:1;min-width:0;font:inherit;font-size:16px;min-height:44px}
+.uapp .uchat-me{font-weight:700}

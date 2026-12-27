@@ -413,6 +413,15 @@ test("step 21 (S51.1): the check screen lists the drafts and opens one at a time
   await expect(page.locator("#c-drafts .udraft:visible")).toHaveCount(1);
   // S51.3: each platform has its own words; X is counted; "everywhere" can be taken back.
   const draft = page.locator("#c-drafts .udraft:visible");
+  // S51.7: ask for a change in words, and take it back.
+  await page.getByRole("button", { name: "Chat to change" }).click();
+  await page.getByLabel("What to change").fill("Make the title shorter");
+  await page.getByLabel("What to change").press("Enter");
+  await expect(page.locator(".uchat")).toContainText("Done. The title is shorter.");
+  await expect(draft.getByRole("textbox", { name: /^Or write your own/ })).toHaveValue("Shorter title");
+  await page.getByRole("button", { name: "Undo the change" }).click();
+  await expect(draft.getByRole("textbox", { name: /^Or write your own/ })).toHaveValue("");
+  await page.getByRole("button", { name: "Close chat" }).click();
   // S51.6: write again and take it back; remove and take it back; approve one, then the rest.
   const textBox = draft.getByLabel("Text for LinkedIn");
   const written = await textBox.inputValue();

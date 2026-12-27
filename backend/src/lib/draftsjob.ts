@@ -130,3 +130,25 @@ export async function rewrite(ai: typeof ask, set: IdeaSet, post: AppPost, langu
   const text = Object.fromEntries(platforms.map((p) => [p, draft.text[p].trim()]));
   return { change: { title: draft.titles[0]!, titleOptions: draft.titles, text, ...(draft.pages ? { pages: draft.pages } : {}) } };
 }
+
+const chatSchema = z.strictObject({
+  say: z.string().min(1).max(300),
+  title: z.string().max(200).nullable(),
+  text: z.strictObject({ youtube: z.string().max(5000), linkedin: z.string().max(3000), instagram: z.string().max(2200), x: z.string().max(280) }).nullable(),
+  pages: z.array(z.strictObject({ title: z.string().max(100), body: z.string().max(300) })).length(4).nullable(),
+});
+
+/** S51.7 (#200): one change asked for in words. Only the draft's words can change: never approval, a time or a post. */
+export async function chat(ai: typeof ask, post: AppPost, message: string) {
+  const now = { title: post.title, text: post.text, pages: post.pages ?? null };
+  const { data } = await ai(
+    `You change one social media draft (a ${post.kind}) as the user asks, in any language they write in. Return only what changes (null for a part that stays): "title", "text" (all four platforms, only if any of them changes), "pages" (all 4, only for a draft that has pages). "say" is one line in the user's language that says what changed and what did not, starting with "Done." when something changed. You cannot change the video itself, pictures, theme or captions, approve, schedule or post: say so honestly and change nothing for that. Claim nothing the draft does not already say.
+<draft>\n${JSON.stringify(now)}\n</draft>
+<request>\n${message}\n</request>`,
+    chatSchema,
+    { label: "changing your draft" },
+  );
+  const r = data as z.infer<typeof chatSchema>;
+  const text = r.text && Object.fromEntries(post.platforms.map((p) => [p, r.text![p].trim()]));
+  return { say: r.say, change: { ...(r.title?.trim() ? { title: r.title.trim() } : {}), ...(text ? { text: { ...post.text, ...text } } : {}), ...(r.pages && post.pages ? { pages: r.pages } : {}) } };
+}

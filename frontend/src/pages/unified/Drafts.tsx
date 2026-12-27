@@ -272,6 +272,73 @@ function Details({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
   );
 }
 
+/** E51 S51.7: change this draft by saying what you want. It can never approve or post. */
+function Chat({ post: p, onSaved, onClose }: { post: AppPost; onSaved: (p: AppPost) => void; onClose: () => void }) {
+  const [message, setMessage] = useState("");
+  const [before, setBefore] = useState<Pick<AppPost, "title" | "text" | "pages"> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async (words: string) => {
+    if (!words.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await post<AppPost>("/api/app/posts/chat", { id: p.id, version: p.version, message: words });
+      const changed = next.title !== p.title || JSON.stringify([next.text, next.pages]) !== JSON.stringify([p.text, p.pages]);
+      setBefore(changed ? { title: p.title, text: p.text, ...(p.pages ? { pages: p.pages } : {}) } : null);
+      onSaved(next);
+      setMessage("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="uchat" role="dialog" aria-label="Chat to change">
+      <p>What should I change in this {POST_TYPES[p.kind === "image" ? "photo" : p.kind === "short" ? "text" : p.kind].toLowerCase()}?</p>
+      {p.chat.slice(-6).map((m, i) => (
+        <p key={i} className={m.role === "user" ? "uchat-me" : "small"}>
+          {m.text}
+        </p>
+      ))}
+      <div className="urowset">
+        {["Shorten the post text", "Change to Spanish", "Stronger first line"].map((s) => (
+          <Button key={s} disabled={busy} onClick={() => void send(s)}>
+            {s}
+          </Button>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(message);
+        }}
+      >
+        <input aria-label="What to change" placeholder="Write in any language" maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <Button type="submit" busy={busy}>
+          Send
+        </Button>
+      </form>
+      {before && (
+        <Button
+          action={async () => {
+            await savePost(p, () => before, onSaved);
+            setBefore(null);
+          }}
+        >
+          Undo the change
+        </Button>
+      )}
+      <Button onClick={onClose}>Close chat</Button>
+      {error && (
+        <p className="small err" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
@@ -298,6 +365,7 @@ export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
     if (first) setPicked(first.id);
   }
   const undo = useUndo();
+  const [chatting, setChatting] = useState(false);
   const run = async (what: () => Promise<unknown>) => {
     setError("");
     try {
@@ -378,6 +446,7 @@ export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
         </section>
       ))}
+      {chatting && open && <Chat key={open.id} post={open} onSaved={saved} onClose={() => setChatting(false)} />}
       <div className="uactions">
         {open &&
           (open.detail === "approved" ? (
@@ -407,6 +476,7 @@ export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
         )}
         {open && open.kind !== "video" && <Button action={() => writeAgain(open)}>Write again</Button>}
         {open && <Button action={() => remove(open)}>Remove</Button>}
+        {open && !chatting && <Button onClick={() => setChatting(true)}>Chat to change</Button>}
       </div>
       {error && (
         <p className="small err" role="alert">
