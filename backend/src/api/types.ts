@@ -1252,6 +1252,10 @@ export interface Delivery {
   action?: "connect" | "edit" | "retry" | "check";
   /** E54 S54.7: the failure was emailed. */
   told?: boolean;
+  /** E55 S55.3: the platform's numbers, once we have them (E57 collects them). */
+  views?: number;
+  likes?: number;
+  comments?: number;
 }
 
 /** The words as they were before a change. */

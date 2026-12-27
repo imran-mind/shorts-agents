@@ -908,6 +908,29 @@ test("step 38 (S55.2): a scheduled post: change its time, edit it, move it to dr
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 39 (S55.3): a posted post: links, numbers, make more, delete", async ({ page }) => {
+  await page.goto("/dashboard/posts?tab=posted&q=Video%20out");
+  await page.locator("#p-list").getByRole("link", { name: "Open Video out" }).click();
+  const one = page.locator("#u-post");
+  await expect(one).toContainText("Posted");
+  await expect(one).toContainText("Numbers show here when the platform has them.");
+  // The fake platform's address is not YouTube's, so no link is shown.
+  await expect(one.getByRole("link", { name: /See on/ })).toHaveCount(0);
+  await page.route("**/api/app/posts/one?*", async (route) => {
+    const post = await (await route.fetch()).json();
+    post.deliveries = [{ platform: "youtube", state: "posted", url: "https://youtu.be/abc", views: 1200, likes: 30, comments: 2 }];
+    await route.fulfill({ json: post });
+  });
+  await page.reload();
+  await expect(one.getByRole("link", { name: "See on YouTube" })).toHaveAttribute("href", "https://youtu.be/abc");
+  await expect(one).toContainText("Views 1,200 · Likes 30 · Comments 2");
+  await one.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(one).toContainText("We remove it from this list. It stays on YouTube.");
+  await one.getByRole("button", { name: "Keep it" }).click();
+  await one.getByRole("link", { name: "Make more like this" }).click();
+  await expect(page.locator("#c-idea")).toHaveValue("More like Video out");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

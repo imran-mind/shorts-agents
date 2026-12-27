@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S55.3 One posted post: links and numbers (#227)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S55.4 Fix a failed post (#228)
 Status: todo · Acceptance criteria: the issue
