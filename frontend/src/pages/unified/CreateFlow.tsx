@@ -100,7 +100,9 @@ export function CreateFlow({ params }: PageProps) {
       draft.current = { idea: "", sources: [], mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
       setType("text");
       setWhere(ONE_PLATFORMS);
-      setWhen({ day: null, time: null });
+      setWhen({ day: params.get("day"), time: params.get("time") });
+      draft.current.day = params.get("day");
+      draft.current.time = params.get("time");
       setSet(null);
       setIdea("");
       setMode("week");
@@ -182,6 +184,11 @@ export function CreateFlow({ params }: PageProps) {
           </li>
         ))}
       </ol>
+      {params.get("after") && params.get("on") && (
+        <p className="upill" id="c-after" role="status">
+          {params.get("after")} {params.get("after") === "1" ? "post" : "posts"} scheduled for {dayText(params.get("on")!)}. Now {id ? "check this one" : "make one more"}.
+        </p>
+      )}
       {step === "share" ? (
         <>
           <h2 id="c-heading">What do you want to share today?</h2>
