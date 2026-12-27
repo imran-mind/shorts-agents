@@ -1,7 +1,7 @@
 // E56 S56.1-S56.3 (#230-#232): the week or the month; in the week a post is dragged to a new day and keeps its time.
 // Keyboard and phone use Change time on the post. View and day are in the address.
 import { useEffect, useState } from "react";
-import type { AppPost, AppSettingsView } from "@contract";
+import type { AppPost, AppSettings, AppSettingsView } from "@contract";
 import { get, post as send } from "../../api/client.ts";
 import { navigate } from "../../app/router.ts";
 import { dashboardPath } from "../../lib/paths.ts";
@@ -13,6 +13,7 @@ import { useUndo } from "../../ui/undo.tsx";
 import { LoadError, Loading } from "../../ui/states.tsx";
 import type { PageProps } from "../index.ts";
 import { DayList } from "./DayList.tsx";
+import { PostingPlan } from "./PostingPlan.tsx";
 import { openPost } from "./Posts.tsx";
 
 const fill = (day: string, time: string) => dashboardPath("create", { day, time });
@@ -28,7 +29,8 @@ export function Calendar({ params }: PageProps) {
   const [from, until] = [days[0]!, days.at(-1)!];
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [clock, setClock] = useState<"12" | "24">("12");
-  const [usual, setUsual] = useState("19:00");
+  const [plan, setPlan] = useState<AppSettings["plan"] | null>(null);
+  const usual = plan?.time ?? "19:00";
   const [said, setSaid] = useState("");
   /** A move to today at a time already gone: it needs a new one. */
   const [late, setLate] = useState<{ post: AppPost; day: string } | null>(null);
@@ -44,7 +46,7 @@ export function Calendar({ params }: PageProps) {
     );
     return () => void (live = false);
   }, [from, until, again]);
-  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => (setClock(v.settings.clock), setUsual(v.settings.plan.time)), () => undefined), []);
+  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => (setClock(v.settings.clock), setPlan(v.settings.plan)), () => undefined), []);
 
   if (failed) return <LoadError onRetry={() => setAgain(again + 1)} />;
   if (!posts) return <Loading />;
@@ -105,6 +107,7 @@ export function Calendar({ params }: PageProps) {
           <Week posts={posts} days={days} now={now} clock={clock} usual={usual} onMove={move} openDay={openDay} />
         </>
       )}
+      {plan && <PostingPlan plan={plan} clock={clock} onSaved={setPlan} />}
       {opened && <DayList key={opened} day={opened} posts={posts} now={now} clock={clock} addAt={usual} onClose={() => navigate(here, true)} />}
     </section>
   );
