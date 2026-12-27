@@ -9,7 +9,7 @@ Source: GitHub epic imran-mind/shorts-agents#224.
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S55.2 One scheduled post: change, move or delete (#226)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S55.3 One posted post: links and numbers (#227)
 Status: todo · Acceptance criteria: the issue

@@ -9,15 +9,21 @@ import { PLATFORMS, POST_TYPES } from "../../lib/status.ts";
 import { dayTimeText } from "../../lib/when.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
 import type { PageProps } from "../index.ts";
+import { OnePost } from "./OnePost.tsx";
 
 const TABS: [PostsTab, string][] = [["all", "All"], ["draft", "Drafts"], ["scheduled", "Scheduled"], ["posted", "Posted"], ["failed", "Failed"]];
 const typeOf = (p: AppPost) => POST_TYPES[p.kind === "image" ? "photo" : p.kind === "short" ? "text" : p.kind];
 const needsCheck = (p: AppPost) => p.status === "draft" && (p.detail === "check" || p.detail === "story");
 
-/** Where a row goes. One post's own page comes with S55.2; until then, the create steps that show it. */
-const open = (p: AppPost) => dashboardPath("create", p.status === "draft" ? { set: p.setId ?? "", step: p.detail === "story" ? "story" : "check" } : { set: p.setId ?? "", step: "done", ids: p.id });
+/** Where a row goes: a draft to its check step, any other to its own page. */
+const open = (p: AppPost) => (p.status === "draft" ? dashboardPath("create", { set: p.setId ?? "", step: p.detail === "story" ? "story" : "check" }) : dashboardPath("posts", { post: p.id }));
 
 export function Posts({ params }: PageProps) {
+  const one = params.get("post");
+  return one ? <OnePost key={one} id={one} /> : <List params={params} />;
+}
+
+function List({ params }: PageProps) {
   const tab = (TABS.find(([id]) => id === params.get("tab"))?.[0] ?? "all") as PostsTab;
   const q = params.get("q") ?? "";
   const page = Number(params.get("page")) || 1;
