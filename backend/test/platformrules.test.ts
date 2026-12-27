@@ -23,7 +23,8 @@ test("X counts: 280 passes, 281 doesn't; emoji and CJK count 2, a link 23", () =
 test("title line counts for X; pictures and pages", () => {
   assert.match(ruleProblem({ kind: "text", platforms: ["x"], title: "t".repeat(10), text: { x: "a".repeat(270) }, media: [] })!, /280/);
   assert.match(ruleProblem({ kind: "carousel", platforms: ["linkedin"], title: "", text: {}, media: ["1"] })!, /2 to 20/);
-  assert.match(ruleProblem({ kind: "pdf", platforms: ["instagram"], title: "", text: {}, media: [] })!, /pages/);
+  assert.equal(ruleProblem({ kind: "pdf", platforms: ["instagram"], title: "", text: {}, media: [] }), null);
+  assert.match(ruleProblem({ kind: "video", platforms: ["youtube"], title: "", text: {}, media: [] })!, /not ready/);
   assert.deepEqual(fitPages([1, 2, 3, 4, 5], 4), [1, 2, 4, 5]);
   assert.deepEqual(fitPages([1, 2], 4), [1, 2]);
 });

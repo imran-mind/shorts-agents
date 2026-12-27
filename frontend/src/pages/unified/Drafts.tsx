@@ -1,9 +1,10 @@
 // E49 S49.1 + S49.2: the drafts as written, with their three titles. The full Check screen is E50.
 import { useEffect, useState } from "react";
 import { dashboardPath } from "../../lib/paths.ts";
-import { approvedCount, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
+import { approvedCount, canApprove, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
 import { Preview, usePreviewInfo } from "./Preview.tsx";
 import { savePost } from "./savepost.ts";
+import { useUndo } from "../../ui/undo.tsx";
 import type { KindRule, AppPost, IdeaSet, VideoNow } from "@contract";
 import { API, get, media, post, postImage } from "../../api/client.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -271,7 +272,7 @@ function Details({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
   );
 }
 
-export function Drafts({ set }: { set: IdeaSet }) {
+export function Drafts({ set, onTime }: { set: IdeaSet; onTime: () => void }) {
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [error, setError] = useState("");
   const info = usePreviewInfo();
@@ -296,8 +297,49 @@ export function Drafts({ set }: { set: IdeaSet }) {
     const first = openDraft(posts, null);
     if (first) setPicked(first.id);
   }
+  const undo = useUndo();
+  const run = async (what: () => Promise<unknown>) => {
+    setError("");
+    try {
+      await what();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const approve = (p: AppPost, approved: boolean) => savePost(p, () => ({ approved }), saved);
+  const writeAgain = (p: AppPost) =>
+    run(async () => {
+      const before = { title: p.title, titleOptions: p.titleOptions, text: p.text, ...(p.pages ? { pages: p.pages } : {}) };
+      const next = await post<AppPost>("/api/app/posts/again", { id: p.id, version: p.version });
+      saved(next);
+      undo({ text: "We wrote it again.", undo: async () => void (await savePost(next, () => before, saved)) });
+    });
+  const remove = (p: AppPost) =>
+    run(async () => {
+      await post("/api/app/posts/delete", { id: p.id });
+      setPicked(null);
+      await load();
+      undo({
+        text: "Draft removed.",
+        undo: async () => {
+          await post("/api/app/posts/restore", { id: p.id });
+          await load();
+          setPicked(p.id);
+        },
+      });
+    });
   if (!posts) return error ? <LoadError onRetry={() => void load()} /> : <Loading />;
   const storyWaits = !!set.story && !set.videoAsked && (set.kinds.length ? set.kinds : ["video"]).includes("video") && !posts.some((p) => p.kind === "video");
+  const open = posts.find((p) => p.id === picked) ?? null;
+  const ready = posts.filter((p) => p.detail === "check" && canApprove(p));
+  const approved = posts.filter((p) => p.detail === "approved").length;
+  const approveAndNext = (p: AppPost) =>
+    run(async () => {
+      await approve(p, true);
+      const next = posts.find((x) => x.id !== p.id && x.detail === "check");
+      if (next) setPicked(next.id);
+      else onTime();
+    });
   return (
     <div id="c-drafts">
       <h2>Check your drafts</h2>
@@ -336,6 +378,36 @@ export function Drafts({ set }: { set: IdeaSet }) {
           {(p.kind === "image" || ((p.kind === "text" || p.kind === "short") && p.platforms.includes("instagram"))) && <Picture post={p} onSaved={saved} />}
         </section>
       ))}
+      <div className="uactions">
+        {open &&
+          (open.detail === "approved" ? (
+            <Button className="uapproved" action={() => run(() => approve(open, false))} aria-pressed>
+              Approved ✓
+            </Button>
+          ) : (
+            <Button main disabled={!canApprove(open)} action={() => approveAndNext(open)}>
+              {posts.some((p) => p.id !== open.id && p.detail === "check") ? "Approve and see next" : "Approve and pick time"}
+            </Button>
+          ))}
+        {ready.length > 1 && (
+          <Button
+            action={() =>
+              run(async () => {
+                for (const p of ready) await approve(p, true);
+              })
+            }
+          >
+            Approve all {ready.length}
+          </Button>
+        )}
+        {approved > 0 && (
+          <Button onClick={onTime}>
+            Pick time for {approved} {approved === 1 ? "post" : "posts"}
+          </Button>
+        )}
+        {open && open.kind !== "video" && <Button action={() => writeAgain(open)}>Write again</Button>}
+        {open && <Button action={() => remove(open)}>Remove</Button>}
+      </div>
       {error && (
         <p className="small err" role="alert">
           {error}

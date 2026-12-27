@@ -270,7 +270,7 @@ export function CreateFlow({ params }: PageProps) {
       ) : step === "check" && set && set.mode !== "write" && set.draftsJob?.status !== "done" ? (
         <Working key="drafts" kind="drafts" set={set} onSet={(s) => ((server.current = s), setSet(s))} />
       ) : step === "check" && set && set.mode !== "write" ? (
-        <Drafts key={set.id} set={set} />
+        <Drafts key={set.id} set={set} onTime={() => void forward()} />
       ) : (
         <p id="c-standin">
           The {STEPS[step]} screen comes in a later story. Your idea: {set?.idea}
@@ -291,7 +291,7 @@ export function CreateFlow({ params }: PageProps) {
           )}
         </>
       )}
-      {step !== "done" && step !== "story" && !(step === "check" && set?.draftsJob?.status !== "done" && set?.mode !== "write") && !(step === "plan" && set?.job?.status === "done") && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
+      {step !== "done" && step !== "story" && !(step === "check" && set?.mode !== "write") && !(step === "plan" && set?.job?.status === "done") && (step === "share" || set?.mode === "write" || set?.job?.status === "done") && (
         <div className="urowset">
           <button type="button" className="main" id="c-next" disabled={!ready} onClick={() => void forward()}>
             Continue
