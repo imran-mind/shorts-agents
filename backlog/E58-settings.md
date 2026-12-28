@@ -27,7 +27,7 @@ Status: todo (built from features.yml; no image models exist yet) · Acceptance 
 Status: todo (built; only the menu is translated so far) · Acceptance criteria: the issue
 
 ### S58.8 Notifications (#248)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S58.9 Download your data and delete your account (#249)
 Status: todo · Acceptance criteria: the issue

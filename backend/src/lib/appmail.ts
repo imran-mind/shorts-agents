@@ -20,17 +20,20 @@ export const postLink = (base: string, p: AppPost): string =>
 
 const mail = (to: string, subject: string, heading: string, lines: string[], button: string, link: string): Mail => ({ to, subject, text: [heading, "", ...lines, "", `${button}:`, link, "", "—", "Let's Go Social"].join("\n") });
 
+/** #248: every email but Failed says where to change what we send. */
+const withChoices = (m: Mail, base: string): Mail => ({ ...m, text: m.text.replace("\n\n—\n", `\n\nChange which emails you get:\n${base}/dashboard/settings?tab=notifications\n\n—\n`) });
+
 export function failedMail(to: string, post: AppPost, platform: PostPlatform, reason: string, base: string): Mail {
   const has = post.deliveries.filter((d) => d.state === "posted").map((d) => d.platform);
   return mail(to, `Failed on ${NAMES[platform]}: ${titleOf(post)}`, `Your post did not go out on ${NAMES[platform]}`, [line(reason), ...(has.length ? [`${names(has)} already ${has.length === 1 ? "has" : "have"} it.`] : [])], "Fix it now", postLink(base, post));
 }
 
 export const readyMail = (to: string, post: AppPost, base: string): Mail =>
-  mail(to, `Draft ready: ${titleOf(post)}`, "Your draft is ready", ["Check it, then pick a time."], "Check it", postLink(base, post));
+  withChoices(mail(to, `Draft ready: ${titleOf(post)}`, "Your draft is ready", ["Check it, then pick a time."], "Check it", postLink(base, post)), base);
 
 export const postedMail = (to: string, post: AppPost, base: string): Mail => {
   const out = post.deliveries.filter((d) => d.state === "posted" && d.url);
-  return mail(to, `Posted: ${titleOf(post)}`, `Your post went out on ${names(out.map((d) => d.platform))}`, out.map((d) => `${NAMES[d.platform]}: ${d.url}`), "See it", postLink(base, post));
+  return withChoices(mail(to, `Posted: ${titleOf(post)}`, `Your post went out on ${names(out.map((d) => d.platform))}`, out.map((d) => `${NAMES[d.platform]}: ${d.url}`), "See it", postLink(base, post)), base);
 };
 
 export function weeklyMail(to: string, posts: AppPost[], today: string, base: string): Mail {
@@ -38,14 +41,14 @@ export function weeklyMail(to: string, posts: AppPost[], today: string, base: st
   const out = posts.filter((p) => p.status === "posted" && p.day && p.day >= day(-7) && p.day < today);
   const empty = [0, 1, 2, 3, 4, 5, 6].map(day).filter((d) => !posts.some((p) => p.day === d && p.status !== "draft"));
   const named = (d: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
-  return mail(
+  return withChoices(mail(
     to,
     "Your week on Let's Go Social",
     out.length ? `${out.length} ${out.length === 1 ? "post" : "posts"} went out last week` : "Nothing went out last week",
     [...out.map((p) => `- ${titleOf(p)} (${names(p.deliveries.filter((d) => d.state === "posted").map((d) => d.platform))})`), "", empty.length ? `Empty days this week: ${empty.map(named).join(", ")}` : "Every day this week has a post."],
     "Plan this week",
     `${base}/dashboard/create`,
-  );
+  ), base);
 }
 
 export interface MailUser {

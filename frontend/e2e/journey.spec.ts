@@ -1243,6 +1243,18 @@ test("step 55 (S58.7): profile: 24 hour clock, Español, six times", async ({ pa
   await page.evaluate(async () => fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ clock: "12", appLanguage: "en", usualTimes: ["09:00", "13:00", "19:00"] }) }));
 });
 
+test("step 56 (S58.8): notifications: change and reload", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=notifications");
+  const box = page.locator("#u-notifications");
+  await expect(box).toContainText("A post failed: Always on");
+  await box.getByRole("switch", { name: "A post went out" }).check();
+  await expect(box).toContainText("Saved.");
+  await page.reload();
+  await expect(box.getByRole("switch", { name: "A post went out" })).toBeChecked();
+  await box.getByRole("switch", { name: "A post went out" }).uncheck();
+  await expect(box).toContainText("Saved.");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
