@@ -106,7 +106,7 @@ import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { videoDefaults } from "../lib/videodefaults.ts";
 import { withCost } from "../lib/aicost.ts";
-import { modelsOff, ownerAi, setModel } from "../lib/ownerai.ts";
+import { modelsOff, ownerAi, setModel, setPostingStop, STOPS } from "../lib/ownerai.ts";
 import { planOf } from "../lib/plan.ts";
 import { rezone } from "../lib/rezone.ts";
 import { appModels } from "../lib/appmodels.ts";
@@ -2024,6 +2024,11 @@ export function createDashboard(deps: ServerDeps): Server {
         if (get) return json(res, 200, ownerAi(features(), c.env, dir));
         return void readBody(req)
           .then((body) => {
+            if (STOPS.includes(String(body.stop)) && typeof body.on === "boolean") {
+              setPostingStop(dir, String(body.stop), body.on);
+              secLog("posting.stop", { ip: clientIp(req, trustCf), what: String(body.stop), stopped: body.on });
+              return json(res, 200, ownerAi(features(), c.env, dir));
+            }
             if (!ownerAi(features(), c.env, dir).models.some((m) => m.id === body.id) || typeof body.on !== "boolean") return json(res, 400, { error: "That model is not offered" });
             setModel(dir, String(body.id), body.on, c.email ?? c.userId);
             json(res, 200, ownerAi(features(), c.env, dir));

@@ -18,7 +18,7 @@ Status: todo (names, focus outline, less motion; contrast and texts not reviewed
 Status: todo · Acceptance criteria: the issue
 
 ### S61.5 Safety and load check (#264)
-Status: todo · Acceptance criteria: the issue
+Status: todo (stop switch built; route review, load check and alerts not done) · Acceptance criteria: the issue
 
 ### S61.6 The entire test (#265)
 Status: todo · Acceptance criteria: the issue

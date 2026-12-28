@@ -20,6 +20,14 @@ export function setModel(dir: string, id: string, on: boolean, by: string, at = 
   writeFileSync(file(dir), JSON.stringify({ off, changes: [{ id, on, by, at: at.toISOString() }, ...was.changes].slice(0, 100) }));
 }
 
+export const STOPS = ["all", "youtube", "instagram", "linkedin", "x"];
+const stopFile = (dir: string) => join(dir, "posting-stop.json");
+/** E61: what may not be posted now. Read on every send, so a change works within a minute. */
+export const postingStopped = (dir: string): string[] => (existsSync(stopFile(dir)) ? (JSON.parse(readFileSync(stopFile(dir), "utf8")) as string[]) : []);
+export function setPostingStop(dir: string, what: string, stop: boolean): void {
+  writeFileSync(stopFile(dir), JSON.stringify([...postingStopped(dir).filter((x) => x !== what), ...(stop ? [what] : [])]));
+}
+
 /** An estimate, not a measure: a post is taken as 2000 tokens in and 1000 out, a video as 5 posts' worth. */
 const postUsd = (price?: { in: number; out: number }) => (price ? (2000 * price.in + 1000 * price.out) / 1_000_000 : 0);
 
@@ -39,5 +47,6 @@ export function ownerAi(f: Features, env: Env, dir: string, now = new Date()): O
     todayUsd: totalUsd(costLines(env, now.toISOString().slice(0, 10))),
     models: [...all.writers, ...all.voices].map((m) => ({ ...m, on: !off.includes(m.id) })),
     changes,
+    stopped: postingStopped(dir),
   };
 }

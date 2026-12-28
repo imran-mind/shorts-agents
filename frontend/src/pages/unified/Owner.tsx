@@ -16,6 +16,13 @@ export function Owner() {
     <section className="page band" data-page="owner" id="u-owner">
       <h1>Models and AI cost</h1>
       <p>A separate page for your login only. It is not in the app that customers use.</p>
+      <h2>Stop posting</h2>
+      <p className="small">Ticked: nothing is sent there. Posts stay scheduled.</p>
+      {["all", "youtube", "instagram", "linkedin", "x"].map((s) => (
+        <label key={s}>
+          <input type="checkbox" checked={d.stopped.includes(s)} onChange={(e) => void post<OwnerAi>("/api/owner/ai", { stop: s, on: e.target.checked }).then(setD)} /> {s}
+        </label>
+      ))}
       <h2>Real cost</h2>
       <p>
         This month {usd(d.monthUsd)}, today {usd(d.todayUsd)}. These are measured.

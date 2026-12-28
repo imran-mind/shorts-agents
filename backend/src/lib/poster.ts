@@ -90,12 +90,15 @@ async function one(store: PostStore, userId: string, post: AppPost, d: Delivery,
 }
 
 /** One pass over these users' scheduled posts. */
-export async function postDue(store: PostStore, userIds: string[], senders: Senders, now: () => Date = () => new Date()): Promise<string[]> {
+export async function postDue(store: PostStore, userIds: string[], senders: Senders, now: () => Date = () => new Date(), stopped: () => string[] = () => []): Promise<string[]> {
   const lines: string[] = [];
   for (const userId of userIds) {
     for (const listed of await store.list<AppPost>(userId, "posts")) {
       if (listed.deletedAt || listed.status !== "scheduled") continue;
       for (const { platform } of listed.deliveries) {
+        // E61: the owner's stop switch: nothing is sent, the post stays scheduled.
+        const stop = stopped();
+        if (stop.includes("all") || stop.includes(platform)) continue;
         // Read again for each platform: the last send changed it, or the user did.
         const post = await store.get<AppPost>(userId, "posts", listed.id);
         if (!post || post.deletedAt || post.status !== "scheduled") break;

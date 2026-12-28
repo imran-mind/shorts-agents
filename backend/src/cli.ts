@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { postingStopped } from "./lib/ownerai.ts";
 import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
 import { collectNumbers, type Readers } from "./lib/numbers.ts";
 import { instagramNumbers, xNumbers, youtubeNumbers } from "./lib/numberreaders.ts";
@@ -811,7 +812,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         const readers = realReaders(users);
         let read = 0;
         startPoster(async () => {
-          const lines = await postDue(posts, await users.userIds(), senders);
+          const lines = await postDue(posts, await users.userIds(), senders, undefined, () => postingStopped(store.dataDir));
           if (Date.now() - read > 3_600_000) {
             read = Date.now();
             lines.push(...(await collectNumbers(posts, await users.userIds(), readers, new Date())));
