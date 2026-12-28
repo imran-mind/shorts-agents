@@ -301,6 +301,12 @@ test("step 17 (S48.3): points can be edited; sources open in a new tab", async (
 
 test("step 18 (S48.4): the story is written and checked before it is shown", async ({ page }) => {
   await page.goto("/dashboard/create");
+  // The story's length follows Settings → Video (E58): say which, whatever the site's own config has.
+  await page.evaluate(async () => {
+    const { video } = (await (await fetch("/api/app/settings")).json()).settings;
+    await fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ video: { ...video, seconds: 60 } }) });
+  });
+  await page.reload();
   await page.locator("#c-idea").fill("Teach chords");
   await page.locator("#choice-video").click();
   await page.locator("#c-next").click();
@@ -1175,6 +1181,26 @@ test("step 51 (S58.3): add a logo and remove it; refuse, then accept a suggestio
   await read();
   await added.getByRole("button", { name: "Use these" }).click();
   await expect(page.getByLabel("What do you teach?")).toHaveValue("Chess");
+});
+
+test("step 52 (S58.4): video settings: change each, save, none ticked", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=video");
+  const form = page.locator("#u-video");
+  await form.getByLabel("Length").selectOption("90");
+  await form.getByLabel("Aspect ratio").selectOption("16:9");
+  await form.getByLabel("Editing style").selectOption("cinematic");
+  await form.locator("label", { hasText: "Night" }).first().click();
+  await form.locator("label", { hasText: "Karaoke" }).click();
+  for (const box of await form.getByRole("checkbox").all()) await box.uncheck();
+  await expect(form).toContainText("None ticked. You will pick each time you check a video.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toContainText("Saved.");
+  const video = await page.evaluate(async () => (await (await fetch("/api/app/settings")).json()).settings.video);
+  expect(video).toMatchObject({ seconds: 90, aspect: "16:9", editStyle: "cinematic", theme: "night", captions: "karaoke", platforms: [] });
+  await page.locator("#u-template").getByRole("button", { name: "Change" }).click();
+  await expect(page.locator("#u-template")).toContainText("Template:");
+  // Put back for the steps after.
+  await page.evaluate(async () => fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ video: { seconds: 60, aspect: "9:16", editStyle: "clean", theme: "bright", captions: "box", platforms: ["youtube", "instagram"] } }) }));
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {

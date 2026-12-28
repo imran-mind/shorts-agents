@@ -187,3 +187,9 @@
 .uapp .ustack{display:flex;flex-direction:column;gap:14px;max-width:560px}
 .uapp .ustack label{display:flex;flex-direction:column;gap:4px}
 .uapp .uchips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 8px;padding:0}
+.uapp .uexamples{display:flex;flex-wrap:wrap;gap:8px}
+.uapp .ustack .uexamples label{width:150px;border:1px solid currentColor;border-radius:8px;padding:8px}
+.uapp .uexample{display:flex;align-items:center;justify-content:center;height:48px;border-radius:6px;font-weight:800;background:#b8f5d0;color:#0b0b0b}
+.uapp .theme-night{background:#0b0b0b;color:#fff}.uapp .theme-chalkboard{background:#1f4037;color:#f4f4f4}.uapp .theme-notebook{background:#fff6d6;color:#1a1a1a}
+.uapp .captions-box{background:#222;color:#fff}.uapp .captions-pop{background:#222;color:#ffd84d;font-size:1.3rem}.uapp .captions-karaoke{background:#222;color:#4dd2ff}.uapp .captions-outline{background:#eee;color:#fff;-webkit-text-stroke:2px #000}
+.uapp .ustack label.uline{flex-direction:row;align-items:center;min-height:32px}

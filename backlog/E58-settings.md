@@ -15,7 +15,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S58.4 Video settings (#244)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S58.5 Audio: your own voice (#245)
 Status: todo · Acceptance criteria: the issue

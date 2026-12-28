@@ -3,6 +3,7 @@ import type { FC } from "react";
 import { useAuth } from "../../app/Auth.tsx";
 import { dashboardPath } from "../../lib/paths.ts";
 import { Brand } from "./settings/Brand.tsx";
+import { Video } from "./settings/Video.tsx";
 import { dropDrafts } from "./settings/useSettings.ts";
 import { Button } from "../../ui/Button.tsx";
 
@@ -17,7 +18,7 @@ export const TABS: { id: string; label: string; note: string }[] = [
 ];
 
 /** Each tab's screen; the ones without one yet are built by the next stories (Billing by E59). */
-const PANELS: Partial<Record<string, FC>> = { brand: Brand };
+const PANELS: Partial<Record<string, FC>> = { brand: Brand, video: Video };
 
 export function Settings({ params }: { params: URLSearchParams }) {
   const { me, logout } = useAuth();
