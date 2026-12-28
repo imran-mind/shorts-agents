@@ -1,0 +1,33 @@
+# E58 · Settings
+
+[← Backlog](../backlog.md)
+
+**Phase:** 46 · **Goal:** pick once, and every new video and post uses it · **Milestone:** settings behind `sections.unifiedApp`
+Source: GitHub epic imran-mind/shorts-agents#240.
+
+### S58.1 Settings frame (#241)
+Status: todo (built) · Acceptance criteria: the issue
+
+### S58.2 My brand (#242)
+Status: todo · Acceptance criteria: the issue
+
+### S58.3 Help us know you better (#243)
+Status: todo · Acceptance criteria: the issue
+
+### S58.4 Video settings (#244)
+Status: todo · Acceptance criteria: the issue
+
+### S58.5 Audio: your own voice (#245)
+Status: todo · Acceptance criteria: the issue
+
+### S58.6 Models (#246)
+Status: todo · Acceptance criteria: the issue
+
+### S58.7 Profile (#247)
+Status: todo · Acceptance criteria: the issue
+
+### S58.8 Notifications (#248)
+Status: todo · Acceptance criteria: the issue
+
+### S58.9 Download your data and delete your account (#249)
+Status: todo · Acceptance criteria: the issue
