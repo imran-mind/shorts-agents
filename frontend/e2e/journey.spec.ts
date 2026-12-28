@@ -1132,6 +1132,27 @@ test("step 49 (S58.1): settings tabs by link, phone list and back", async ({ pag
   await expect(box.locator("#u-row-accounts")).toBeVisible();
 });
 
+test("step 50 (S58.2): my brand: five words, no sixth, remove, kept across tabs, saved", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=brand");
+  const form = page.locator("#u-brand");
+  await expect(form.getByRole("button", { name: /^Remove / })).toHaveCount(3);
+  await form.getByLabel("Add a word").selectOption("Warm");
+  await form.getByLabel("Add a word").selectOption("Calm");
+  await expect(form).toContainText("5 of 5 words. Remove one to add another");
+  await expect(form.getByLabel("Add a word")).toHaveCount(0);
+  await form.getByRole("button", { name: "Remove Warm" }).click();
+  await form.getByLabel("Who is it for?").fill("Class 9 students");
+  const tabs = page.getByRole("navigation", { name: "Settings" });
+  await tabs.getByRole("link", { name: "Video" }).click();
+  await tabs.getByRole("link", { name: "My brand" }).click();
+  await expect(form.getByLabel("Who is it for?")).toHaveValue("Class 9 students");
+  await expect(form).toContainText("Not saved yet.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toContainText("Saved.");
+  await page.reload();
+  await expect(form.getByLabel("Who is it for?")).toHaveValue("Class 9 students");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

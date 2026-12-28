@@ -21,8 +21,12 @@ const planSchema = z.strictObject({
   angles: z.strictObject({ video: line, carousel: line, text: line, image: line, short: line, pdf: line }),
 });
 
+/** E58 S58.2: what every prompt is told about the writer. */
+export const aboutBrand = (brand: Pick<AppSettings, "topics" | "audience" | "tone">): string =>
+  [brand.topics.length && `They teach: ${brand.topics.join(", ")}.`, brand.audience && `Their students: ${brand.audience}.`, brand.tone.length && `They sound: ${brand.tone.join(", ")}.`].filter(Boolean).join(" ");
+
 export function planPrompt(set: IdeaSet, brand: AppSettings): string {
-  const about = [brand.topics.length && `They teach: ${brand.topics.join(", ")}.`, brand.audience && `Their students: ${brand.audience}.`, brand.tone.length && `They sound: ${brand.tone.join(", ")}.`].filter(Boolean).join(" ");
+  const about = aboutBrand(brand);
   const from = set.sources.length
     ? `Use only the idea and the sources. A point taken from a source lists that source's link in "links".\n${sourcesBlock(set.sources)}`
     : `Search the web. Every point that states a fact lists in "links" the https pages you actually opened for it. Never make up a link.`;

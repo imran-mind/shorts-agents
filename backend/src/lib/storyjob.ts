@@ -19,8 +19,8 @@ const checkSchema = z.strictObject({
   sources: z.array(z.string().max(500)).max(20),
 });
 
-export function storyPrompt(set: IdeaSet, language: string): string {
-  return `Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
+export function storyPrompt(set: IdeaSet, language: string, about = ""): string {
+  return `${about ? `About the teacher. ${about}\n` : ""}Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
 <idea>\n${set.idea}\n</idea>
 <points>\n${set.points.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n</points>
 ${sourcesBlock(set.sources)}`;
@@ -33,10 +33,10 @@ const checkPrompt = (set: IdeaSet, lines: { text: string }[]) =>
 ${sourcesBlock(set.sources)}`;
 
 export const storyWork =
-  (ai: typeof ask, language: string): JobWork =>
+  (ai: typeof ask, language: string, about = ""): JobWork =>
   async (set, step) => {
     await step(1);
-    const { data } = await ai(storyPrompt(set, language), storySchema(scenesFor(set.videoLength)), { label: "writing your story" });
+    const { data } = await ai(storyPrompt(set, language, about), storySchema(scenesFor(set.videoLength)), { label: "writing your story" });
     const lines = data.lines as { text: string; picture: string }[];
     await step(2);
     for (let round = 0; ; round++) {
