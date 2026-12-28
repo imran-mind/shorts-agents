@@ -1397,6 +1397,8 @@ export interface PostSource {
 
 /** E47 (#171): this month's use. `renews` is the day the count starts again. */
 export interface AppUsage {
+  /** E59: the plan, when the site has one set (env APP_PLAN); never a made-up one. */
+  plan?: { name: string; price: string; renews: string };
   videos: { used: number; limit: number };
   posts: { used: number; limit: number };
   renews: string;

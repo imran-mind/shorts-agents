@@ -28,6 +28,8 @@ export interface PostsCtx {
   cardDir: string;
   drawCard: DrawCard;
   brandName: string;
+  /** E59 S59.1: from APP_PLAN, or none. */
+  plan?: { name: string; price: string; renews: string } | null;
   /** E48: My brand, for the plan. */
   brand: AppSettings;
   jobs: Jobs;
@@ -445,7 +447,7 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
     return true;
   }
   if (url.pathname === "/api/app/usage" && req.method === "GET") {
-    c.json(res, 200, await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url))));
+    c.json(res, 200, { ...(await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url)))), ...(c.plan ? { plan: c.plan } : {}) });
     return true;
   }
   if ((req.method === "GET" && (url.pathname === "/api/app/card" || url.pathname === "/api/app/card/pdf")) || (req.method === "POST" && url.pathname === "/api/app/card/photo")) {
