@@ -6,7 +6,7 @@
 Source: GitHub epic imran-mind/shorts-agents#259. The switch-on (S61.7) waits for Imran.
 
 ### S61.1 All 19 languages, with right to left for Arabic (#260)
-Status: todo (right to left in the app's screens; pictures, captions and voice per language not checked) · Acceptance criteria: the issue
+Status: todo (right to left in the app and captions; cards checked in all 19 languages, CJK font in the image; video captions, scenes and voice per language not checked by eye or ear; native readers) · Acceptance criteria: the issue
 
 ### S61.2 Phone and tablet pass (#261)
 Status: todo (no sideways scroll on main screens; not tried on a real phone) · Acceptance criteria: the issue

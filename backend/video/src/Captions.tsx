@@ -1,6 +1,6 @@
 // Captions: the current phrase of the spoken line, the word being said highlighted. Shown text, never under the art.
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { hasDevanagari, SPRINGS } from "../../src/lib/editing.ts";
+import { hasDevanagari, hasNoSpaces, isRtl, SPRINGS } from "../../src/lib/editing.ts";
 import { useLayout } from "./layout.ts";
 import { useEdit } from "./motion.ts";
 import { isEmphasis } from "./pacing.ts";
@@ -25,6 +25,7 @@ const BoxCaptions: React.FC<{ timing: Timing; theme: Theme }> = ({ timing, theme
   if (!phrase.length) return null;
   const chars = phrase.reduce((n, u) => n + u.shown.length + 1, 0);
   const size = chars <= 28 ? caption.sizes[0] : chars <= 40 ? caption.sizes[1] : caption.sizes[2];
+  const said = phrase.map((u) => u.shown).join(" ");
   return (
     <div
       style={{
@@ -39,7 +40,9 @@ const BoxCaptions: React.FC<{ timing: Timing; theme: Theme }> = ({ timing, theme
       }}
     >
       <div
+        dir={isRtl(said) ? "rtl" : "ltr"}
         style={{
+          overflowWrap: hasNoSpaces(said) ? "anywhere" : "normal",
           background: theme.captionBg,
           color: theme.captionFg,
           borderRadius: 28,
@@ -96,7 +99,8 @@ const KineticCaptions: React.FC<{ timing: Timing; theme: Theme; cues: (string | 
   const chars = phrase.reduce((n, u) => n + u.shown.length + 1, 0);
   const size = chars <= 28 ? caption.sizes[0] : chars <= 40 ? caption.sizes[1] : caption.sizes[2];
   const deva = phrase.some((u) => hasDevanagari(u.shown));
-  const lineHeight = deva ? 1.45 : 1.15;
+  const said = phrase.map((u) => u.shown).join(" ");
+  const lineHeight = deva || isRtl(said) ? 1.45 : 1.15;
   const stroke = cs.stroke ? "0 6px 0 rgba(0,0,0,0.9), 0 10px 24px rgba(0,0,0,0.45)" : "none";
   const outline = cs.stroke ? { WebkitTextStroke: `${Math.round(size * 0.16)}px #111`, paintOrder: "stroke fill" } : {};
   const unit = phrase[active];
@@ -115,6 +119,7 @@ const KineticCaptions: React.FC<{ timing: Timing; theme: Theme; cues: (string | 
       }}
     >
       <div
+        dir={isRtl(said) ? "rtl" : "ltr"}
         style={{
           background: cs.box ? theme.captionBg : "transparent",
           color: cs.box ? theme.captionFg : "#FFFFFF",
@@ -133,8 +138,10 @@ const KineticCaptions: React.FC<{ timing: Timing; theme: Theme; cues: (string | 
           maxWidth: "100%",
           maxHeight: (size * lineHeight + 6) * caption.maxLines + 36,
           overflow: "hidden",
-          // Devanagari words never break inside a conjunct; English keeps whole words too.
-          wordBreak: "keep-all",
+          // Devanagari words never break inside a conjunct; English keeps whole words too. Chinese, Japanese and
+          // Thai have no spaces, so they may break inside.
+          wordBreak: hasNoSpaces(said) ? "normal" : "keep-all",
+          overflowWrap: hasNoSpaces(said) ? "anywhere" : "normal",
         }}
       >
         {phrase.map((u, i) => {

@@ -152,4 +152,8 @@ export const editStyleOf = (id: unknown): EditStyle => EDIT_STYLES[isEditStyleId
 export const captionStyleOf = (style: EditStyle, id: unknown): CaptionStyle => CAPTION_STYLES[isCaptionStyleId(id) ? id : style.captions];
 
 /** Text in Devanagari (Hindi): captions give it a taller line and a font that has its glyphs. */
+/** E61: Arabic (and Hebrew) captions are laid out right to left. */
+export const isRtl = (text: string): boolean => /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
+/** E61: Chinese, Japanese and Thai have no spaces between words, so a long phrase must be allowed to break inside. */
+export const hasNoSpaces = (text: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(text);
 export const hasDevanagari = (text: string): boolean => /[ऀ-ॿ]/.test(text);
