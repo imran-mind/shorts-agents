@@ -44,7 +44,7 @@ export function instagramSender(open: (userId: string) => Promise<InstagramAccou
         return containerId;
       });
       const mediaId = await publishContainer({ ...ig, containerId });
-      return { url: await permalinkOf(mediaId, token, deps.fetch).catch(() => "") };
+      return { ref: mediaId, url: await permalinkOf(mediaId, token, deps.fetch).catch(() => "") };
     },
     find: async () => "unknown",
   };

@@ -9,7 +9,7 @@ import type { PostStore, Stored } from "./posts.ts";
 export interface Sender {
   /** This user can post to this platform now. */
   ready(userId: string): Promise<boolean>;
-  send(userId: string, post: AppPost): Promise<{ url?: string }>;
+  send(userId: string, post: AppPost): Promise<{ url?: string; ref?: string }>;
   /** After a stopped send: the post if it is there, null if it surely is not, "unknown" if the platform can't say. */
   find(userId: string, post: AppPost): Promise<{ url?: string } | null | "unknown">;
 }

@@ -1,6 +1,7 @@
 // E45 S45.3 (#157): one data model for ideas and posts: input schemas, status rules and the store. The server owns
 // status, deliveries, history, chat and runId; a request can only do what the rules here allow.
 // Today's linkedin_posts and videos are not touched: S61.4 reads them into this shape.
+import type { NumberRecord } from "./numbers.ts";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -140,8 +141,8 @@ export interface MailMark {
   version: number;
   day: string;
 }
-export type Doc = IdeaSet | AppPost | MailMark;
-export type Kind = "sets" | "posts" | "usage" | "mail";
+export type Doc = IdeaSet | AppPost | MailMark | NumberRecord;
+export type Kind = "sets" | "posts" | "usage" | "mail" | "numbers";
 /** A deleted item is kept (deletedAt) so Undo can bring it back. */
 export type Stored<T> = T & { deletedAt?: string | null };
 
@@ -169,7 +170,7 @@ export function memoryPosts(read?: () => FileData, write?: (d: FileData) => void
   let kept: FileData = {};
   const load = read ?? (() => structuredClone(kept));
   const save = write ?? ((d: FileData) => void (kept = d));
-  const mine = <T extends Doc>(d: FileData, u: string, kind: Kind) => (((d[u] ??= { sets: {}, posts: {}, usage: {}, mail: {} })[kind] ??= {}) as Record<string, Stored<T>>);
+  const mine = <T extends Doc>(d: FileData, u: string, kind: Kind) => (((d[u] ??= { sets: {}, posts: {}, usage: {}, mail: {}, numbers: {} })[kind] ??= {}) as Record<string, Stored<T>>);
   return {
     list: async <T extends Doc>(u: string, kind: Kind) => Object.values(mine<T>(load(), u, kind)),
     get: async <T extends Doc>(u: string, kind: Kind, id: string) => {

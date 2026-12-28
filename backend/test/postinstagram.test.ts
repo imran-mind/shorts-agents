@@ -23,7 +23,7 @@ function ig(o: { status?: string; left?: number } = {}) {
 
 test("a Reel, one photo and a carousel", async () => {
   const reel = ig();
-  assert.deepEqual(await reel.sender.send("u", make("video", { media: ["a.mp4"] })), { url: "https://instagram.com/p/1" });
+  assert.deepEqual(await reel.sender.send("u", make("video", { media: ["a.mp4"] })), { ref: "c2", url: "https://instagram.com/p/1" });
   assert.deepEqual([reel.forms[0]!.media_type, reel.forms[0]!.video_url], ["REELS", "https://site.test/-1"]);
   const photo = ig();
   await photo.sender.send("u", make("image"));

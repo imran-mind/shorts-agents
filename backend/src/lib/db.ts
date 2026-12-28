@@ -227,7 +227,7 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
   };
   // E45 (#157): the new app's idea sets and posts; a save names the version it read.
   type Row = Stored<Doc> & { userId: string };
-  const appCols: Record<Kind, Collection<Row>> = { sets: db.collection<Row>("idea_sets"), posts: db.collection<Row>("app_posts"), usage: db.collection<Row>("app_usage"), mail: db.collection<Row>("app_mail") };
+  const appCols: Record<Kind, Collection<Row>> = { sets: db.collection<Row>("idea_sets"), posts: db.collection<Row>("app_posts"), usage: db.collection<Row>("app_usage"), mail: db.collection<Row>("app_mail"), numbers: db.collection<Row>("app_numbers") };
   await Promise.all(Object.values(appCols).map((col) => col.createIndex({ userId: 1, id: 1 }, { unique: true })));
   const noIds = { projection: { _id: 0, userId: 0 } };
   const posts: PostStore = {
