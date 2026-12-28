@@ -1439,6 +1439,8 @@ export interface VideoNow {
   minutes?: number;
   /** Ready: the MP4's path for /media. */
   mp4?: string;
+  /** Stopped: the part that failed, in everyday words. */
+  part?: string;
 }
 
 /** E52 (#203): GET /api/app/accounts — the four places a post can go. No token is ever in it. */

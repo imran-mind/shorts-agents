@@ -147,7 +147,7 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
   if (v.state === "stopped")
     return (
       <p className="small err" role="alert">
-        The video stopped. Your story is safe, and this did not use up a video. <Button action={retry}>Try again</Button> <Button action={change}>Change the story</Button>
+        The video stopped{v.part ? ` while ${v.part}` : ""}. Your story is safe, and this did not use up a video. <Button action={retry}>Try again</Button> <Button action={change}>Change the story</Button>
         {failed && <span> {failed}</span>}
       </p>
     );

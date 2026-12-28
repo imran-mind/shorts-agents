@@ -19,5 +19,7 @@ test("story video: states", () => {
   assert.equal(videoNow({ set, run: run({}), running: true, place: 0, now: at }).state, "making");
   assert.equal(videoNow({ set, run: run({ episode: "e1", render: { mp4: "a.mp4" } }), running: false, place: 0, now: at }).mp4, "a.mp4");
   assert.equal(videoNow({ set, run: run({ failed: "video" }), running: false, place: 0, now: at }).state, "stopped");
+  assert.equal(videoNow({ set, run: run({ failed: "video" }), running: false, place: 0, now: at }).part, "making the voice and pictures");
+  assert.equal(videoNow({ set, run: run({ failed: "script" }), running: false, place: 0, now: at }).part, "getting the story ready");
   assert.equal(videoNow({ set, run: null, running: false, place: 0, now: at }).state, "stopped");
 });
