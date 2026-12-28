@@ -1,6 +1,7 @@
 // E20 · pieces shared by the landing page, sign-in and the legal pages: logo, footer, background, slim header.
 import { useId, type ReactNode } from "react";
 import { BRAND, NAV_LINKS, SOCIALS } from "./content.ts";
+import { NEW_NAV } from "./newContent.ts";
 import "./tokens.css";
 import "./site.css";
 
@@ -53,7 +54,7 @@ const SOCIAL_ICONS: Record<(typeof SOCIALS)[number]["name"], ReactNode> = {
   LinkedIn: <path d="M4 9h3.5v11H4V9Zm1.75-5.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM10 9h3.3v1.6c.5-.9 1.7-1.8 3.4-1.8 3.4 0 3.8 2.2 3.8 5V20H17v-5.4c0-1.3 0-3-1.8-3s-2 1.4-2 2.9V20H10V9Z" fill="currentColor" />,
 };
 
-export function Footer({ home = "" }: { home?: string }): ReactNode {
+export function Footer({ home = "", isNew = false }: { home?: string; isNew?: boolean }): ReactNode {
   const socials = SOCIALS.filter((s) => s.url);
   return (
     <footer className="foot">
@@ -61,7 +62,7 @@ export function Footer({ home = "" }: { home?: string }): ReactNode {
         <div className="foot-grid">
           <div className="about">
             <Logo />
-            <p>AI agents that run your social media, so you can go social without the grind.</p>
+            <p>{isNew ? "One idea in, a week of teaching posts out." : "AI agents that run your social media, so you can go social without the grind."}</p>
             {socials.length > 0 && (
               <div className="socials">
                 {socials.map((s) => (
@@ -75,7 +76,7 @@ export function Footer({ home = "" }: { home?: string }): ReactNode {
           <nav aria-label="Product">
             <h2>Product</h2>
             <ul>
-              {NAV_LINKS.map((l) => (
+              {(isNew ? NEW_NAV : NAV_LINKS).map((l) => (
                 <li key={l.href}><a href={home + l.href}>{l.label}</a></li>
               ))}
             </ul>
@@ -93,12 +94,13 @@ export function Footer({ home = "" }: { home?: string }): ReactNode {
             <ul>
               <li><a href="/privacy">Privacy</a></li>
               <li><a href="/terms">Terms</a></li>
+              {isNew && <li><a href="/delete-data">Delete your data</a></li>}
             </ul>
           </nav>
         </div>
         <div className="foot-base">
           <span>© {new Date().getFullYear()} {BRAND}. All rights reserved.</span>
-          <span>Made for creators who'd rather create.</span>
+          <span>{isNew ? "Made for coaches and teachers." : "Made for creators who'd rather create."}</span>
         </div>
       </div>
     </footer>
@@ -106,7 +108,7 @@ export function Footer({ home = "" }: { home?: string }): ReactNode {
 }
 
 /** Sign-in and legal pages: the brand background, a slim header with the logo, the page, the footer. */
-export function SiteFrame({ children }: { children: ReactNode }): ReactNode {
+export function SiteFrame({ children, isNew }: { children: ReactNode; isNew?: boolean }): ReactNode {
   return (
     <div className="site">
       <a className="skip" href="#main">Skip to content</a>
@@ -116,7 +118,7 @@ export function SiteFrame({ children }: { children: ReactNode }): ReactNode {
         <a className="back" href="/">← Back to home</a>
       </header>
       <main id="main">{children}</main>
-      <Footer home="/" />
+      <Footer home="/" isNew={isNew} />
     </div>
   );
 }

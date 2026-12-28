@@ -1,6 +1,5 @@
 // Privacy policy and terms (E17): public pages, readable without signing in. Approved by the owner on 9 December 2026.
 import type { ReactNode } from "react";
-import type { LegalPageId } from "../../lib/legal.ts";
 
 const UPDATED = "22 December 2026";
 
@@ -141,7 +140,7 @@ function Terms(): ReactNode {
   );
 }
 
-export function LegalPage({ which }: { which: LegalPageId }): ReactNode {
+export function LegalPage({ which }: { which: "privacy" | "terms" }): ReactNode {
   return (
     <div className="wrap legal-page" data-page={which}>
       <article>

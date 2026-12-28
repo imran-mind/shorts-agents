@@ -610,7 +610,7 @@ export interface AuthMe {
   /** E14: the signed-in user's id, and whether they own this dashboard (app keys, the CLI's YouTube login). */
   userId?: string;
   owner?: boolean;
-  /** E46 (#162): set while the new app is on: what the public sign-in screen needs. */
+  /** E46 (#162): set while the new app is on: what the public pages (sign in, landing, legal) need. */
   newApp?: { price: string | null; google: boolean };
 }
 

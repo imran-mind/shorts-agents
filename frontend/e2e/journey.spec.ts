@@ -141,6 +141,16 @@ test("step 8 (S46.3, S46.4): two questions, then ideas about the topic for a fir
   await expect(page).toHaveURL(/\/dashboard\/create$/);
 });
 
+test("step 8b (S46.5): signed out, the new promise, then Terms, Privacy and delete data", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await expect(page.locator("#hero-h")).toContainText("a week of teaching posts out");
+  for (const name of ["Terms", "Privacy", "Delete your data"]) {
+    await page.locator("footer").getByRole("link", { name, exact: true }).click();
+    await expect(page.locator(".legal-page h1")).toBeVisible();
+  }
+});
+
 test("step 9 (S47.1): three choices; a calendar day shows and can be removed; a double click makes one set", async ({ page }) => {
   await page.goto("/dashboard/create?day=2026-12-25&time=19:00");
   await expect(page.locator("#c-day")).toContainText("For Fri 25 Dec, 19:00");

@@ -1,13 +1,13 @@
 // E20: the site's paths. "/" is the public landing page, "/login" and "/signup" the sign-in form, "/dashboard/<page>"
 // the app, "/privacy" and "/terms" the legal pages. Pure helpers, so the router and its tests share them.
 
-export type Area = "landing" | "login" | "signup" | "dashboard" | "privacy" | "terms";
+export type Area = "landing" | "login" | "signup" | "dashboard" | "privacy" | "terms" | "delete-data";
 
 /** Which part of the site a pathname belongs to; null for an unknown path (the router sends it home). */
 export function areaOf(pathname: string): Area | null {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return "landing";
-  if (p === "/login" || p === "/signup" || p === "/privacy" || p === "/terms") return p.slice(1) as Area;
+  if (p === "/login" || p === "/signup" || p === "/privacy" || p === "/terms" || p === "/delete-data") return p.slice(1) as Area;
   if (p === "/dashboard" || /^\/dashboard\/[\w-]+$/.test(p)) return "dashboard";
   return null;
 }
