@@ -57,7 +57,7 @@ export function Models() {
       <label>
         <span>Video</span>
         <select value="remotion" disabled>
-          <option value="remotion">Remotion</option>
+          <option value="remotion">Animated drawings</option>
         </select>
       </label>
       {choose("voice", "Audio", m.voices)}
