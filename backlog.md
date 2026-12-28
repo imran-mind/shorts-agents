@@ -78,5 +78,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E55 · Posts](backlog/E55-posts.md) | 43 | Find and fix any post (behind `sections.unifiedApp`) | One place for every post | 0/4 |
 | [E56 · Calendar](backlog/E56-calendar.md) | 44 | See the week or month and fill empty days (behind `sections.unifiedApp`) | A calendar that can be changed | 0/5 |
 | [E57 · Results](backlog/E57-results.md) | 45 | Numbers from every platform (behind `sections.unifiedApp`) | See what is working | 0/4 |
+| [E58 · Settings](backlog/E58-settings.md) | 46 | Seven settings tabs (behind `sections.unifiedApp`) | Pick once | 0/9 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

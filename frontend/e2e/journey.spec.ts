@@ -1114,6 +1114,24 @@ test("step 48 (S57.4): one tip, and its button picks the choice in Create", asyn
   await expect(page.locator("#choice-image")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("step 49 (S58.1): settings tabs by link, phone list and back", async ({ page }) => {
+  await page.goto("/dashboard/settings");
+  const box = page.locator("#u-settings");
+  await expect(box.getByRole("heading", { level: 2 })).toHaveText("My brand");
+  for (const name of ["Video", "Audio", "Models", "Profile", "Notifications", "Billing"]) {
+    await box.getByRole("navigation", { name: "Settings" }).getByRole("link", { name }).click();
+    await expect(box.getByRole("heading", { level: 2 })).toHaveText(name);
+    await expect(page).toHaveURL(new RegExp(`tab=${name.toLowerCase()}`));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/settings");
+  await expect(box.locator("#u-row-brand")).toContainText("Language, topics, how it sounds");
+  await box.locator("#u-row-audio").click();
+  await expect(box.getByRole("heading", { level: 2 })).toHaveText("Audio");
+  await box.getByRole("link", { name: "All settings" }).click();
+  await expect(box.locator("#u-row-accounts")).toBeVisible();
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
