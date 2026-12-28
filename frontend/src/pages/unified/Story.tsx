@@ -1,5 +1,5 @@
 // E48 S48.5 (#179): "Is this story right?": read it, change any line, say yes.
-import type { AppSettings, AppSettingsView } from "@contract";
+import type { AppSettings, AppSettingsView, TemplatesList } from "@contract";
 import { get } from "../../api/client.ts";
 import { useEffect, useState } from "react";
 import type { AppUsage, IdeaSet } from "@contract";
@@ -48,6 +48,11 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
   const [own, setOwn] = useState<{ theme?: string; captions?: string; shape?: string; editing?: string }>({});
   const [usual, setUsual] = useState<AppSettings["video"] | null>(null);
   useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => setUsual(v.settings.video), () => undefined), []);
+  const [templates, setTemplates] = useState<TemplatesList | null>(null);
+  useEffect(() => void get<TemplatesList>("/api/templates").then(setTemplates, () => undefined), []);
+  // The look picked below draws the video, so a template that only brings its own pictures is not offered.
+  const offered = templates?.templates.filter((t) => t.renders && t.style !== "3d" && t.style !== "ai_faceless_story") ?? [];
+  const template = set.videoTemplate ?? templates?.selected.template ?? templates?.defaultTemplate ?? "";
   const theme = own.theme ?? set.videoTheme ?? (THEMES.some(([id]) => id === usual?.theme) ? usual!.theme : "bright");
   const captions = own.captions ?? set.videoCaptions ?? usual?.captions ?? "box";
   const shape = own.shape ?? set.videoShape ?? (usual?.aspect === "16:9" ? "desktop" : "reel");
@@ -61,6 +66,12 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
     run(async () => {
       const saved = await save();
       onSaved(await post<IdeaSet>("/api/app/sets/update", { id: saved.id, version: saved.version, videoLength: seconds }));
+    });
+  // So does a new template.
+  const setTemplate = (videoTemplate: string) =>
+    run(async () => {
+      const saved = await save();
+      onSaved(await post<IdeaSet>("/api/app/sets/update", { id: saved.id, version: saved.version, videoTemplate }));
     });
   const yes = () =>
     run(async () => {
@@ -118,6 +129,18 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
             <option value="120">2 minutes</option>
           </select>
         </label>
+        {offered.length > 0 && (
+          <label className="uchoice">
+            Template (a new template writes the story again)
+            <select value={template} disabled={!!set.videoAsked} onChange={(e) => void setTemplate(e.target.value)}>
+              {offered.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="uchoice">
           Aspect ratio
           <select value={shape} disabled={!!set.videoAsked} onChange={(e) => setShape(e.target.value)}>

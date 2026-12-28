@@ -1584,7 +1584,7 @@ export function createDashboard(deps: ServerDeps): Server {
               throw e;
             }
             const title = (set.idea || set.sources[0]?.name || "My video").replace(/\s+/g, " ").slice(0, 80);
-            const r = start(c, "run", ["run", "--new", "--layout", layout, "--own-script", JSON.stringify({ text, title, language, theme, captions, editing })], title);
+            const r = start(c, "run", ["run", "--new", "--layout", layout, "--own-script", JSON.stringify({ text, title, language, theme, captions, editing }), ...(set.videoTemplate && !templateProblem(set.videoTemplate) ? ["--template", set.videoTemplate] : [])], title);
             if (!r.ok) {
               await release(store, c.userId, month, now(), { videos: [set.id] });
               await undo();

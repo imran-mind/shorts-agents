@@ -1223,6 +1223,8 @@ export interface IdeaSet {
   /** E50 (#190): seconds; 60 when unset. */
   videoLength?: 30 | 45 | 60 | 90 | 120;
   videoShape?: string;
+  /** E50 S50.4 (#190): the video template picked for this video; none = the user's usual one. */
+  videoTemplate?: string;
   videoStyle?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;

@@ -319,6 +319,13 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   await expect(page.getByRole("button", { name: "Yes, make the video" })).toHaveCount(2);
   await page.getByLabel(/^Length/).selectOption("45");
   await expect(page.locator("#c-story li")).toHaveCount(9);
+  // S50.4: Classic Explainer unless another template is picked; the pick stays after a reload.
+  await expect(page.getByLabel(/^Template/)).toHaveValue("classic-explainer");
+  await page.getByLabel(/^Template/).selectOption("myth-vs-fact");
+  await expect(page.getByLabel(/^Template/)).toHaveValue("myth-vs-fact");
+  await page.reload();
+  await expect(page.getByLabel(/^Template/)).toHaveValue("myth-vs-fact");
+  await expect(page.locator("#c-story li")).toHaveCount(9);
   await page.getByLabel("Aspect ratio").selectOption("desktop");
   await expect(page.locator("#c-story")).toContainText("not a YouTube Short");
   await page.getByLabel("Aspect ratio").selectOption("reel");
