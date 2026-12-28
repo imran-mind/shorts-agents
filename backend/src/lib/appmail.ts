@@ -1,6 +1,7 @@
 // E54 S54.7 (#223): the app's emails: a post failed, a draft is ready, a post went out, the weekly summary.
 // One plain layout. Each is claimed (saved on the version read) before it is sent, so there are no doubles; a failed
 // send gives the claim back. A link only opens the app, which needs sign in: an email can't approve or post.
+import { maskEmails } from "./seclog.ts";
 import type { AppPost, AppSettings, PostPlatform } from "../api/types.ts";
 import type { Mail, Mailer } from "./mail.ts";
 import { wall } from "./planner.ts";
@@ -68,7 +69,7 @@ async function once(store: PostStore, userId: string, post: Stored<AppPost>, tol
     return tag;
   } catch (e) {
     await store.put<AppPost>(userId, "posts", { ...post, version: claimed.version + 1 }, claimed.version);
-    return `${tag} failed: ${e instanceof Error ? e.message : String(e)}`;
+    return `${tag} failed: ${maskEmails(e)}`;
   }
 }
 
@@ -114,7 +115,7 @@ async function weekly(store: PostStore, u: MailUser, mailer: Mailer, base: strin
     return [`mail ${u.id}: weekly summary`];
   } catch (e) {
     await store.put(u.id, "mail", { id: "weekly", version: version + 2, day: was?.day ?? "" }, version + 1);
-    return [`mail ${u.id}: weekly summary failed: ${e instanceof Error ? e.message : String(e)}`];
+    return [`mail ${u.id}: weekly summary failed: ${maskEmails(e)}`];
   }
 }
 

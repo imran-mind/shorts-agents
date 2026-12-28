@@ -70,6 +70,9 @@ Severity follows OWASP-style likelihood × impact. Status is current as of this 
 | SEC-13 | Large final image with build tools | Container | Low | `Dockerfile` | `node:22-bookworm` carries compilers that an attacker inside the container could use. | A slimmer runtime stage once Remotion's and Kokoro's native needs are pinned; an image scan in CI. | M | Accepted for launch |
 | SEC-14 | The site's CSP allows inline styles | Headers | Low | Caddyfile | `style-src 'unsafe-inline'` (React style attributes) weakens CSS-injection defence; scripts are `'self'` only. | Move inline styles to classes over time. | M | Accepted |
 | SEC-15 | Download links could leak to another user | IDOR | Medium | `/api/download/*` (E34, #46) | A file link copied into another account, or a run id named directly, could fetch someone else's video. | Links are HMAC-signed with a per-start key, expire in 10 minutes and name the user they were made for; the file route also needs that user's session and reads the run from their own store (two-user test in `test/users.test.ts`); 30 links per user per 10 minutes. | S | Fixed |
+| SEC-16 | New app: no per-user cap on AI calls, uploads or sends | Cost / abuse | Medium | `/api/app/*`, `lib/poster.ts` (#264) | Unlimited plan, chat and re-write calls, file uploads, or posts to a platform from one account. | 200 AI calls and 50 uploads per user in 24 hours (in memory), 25 sends per platform (from the posts). | S | Fixed |
+
+New app review (#264, 2026-12-28): links (public addresses only, checked on each redirect), uploads (size and first-byte checks), platform access (sealed tokens; owner's stop switch), AI input (sources fenced as information; outputs schema-checked), cross-user ids (`test/safety-load.test.ts`). Payment: not built yet, so not reviewed. The stop switch covers the new app's sender only, not the old Shorts and Instagram publishing.
 
 **Open Critical or High: none.**
 

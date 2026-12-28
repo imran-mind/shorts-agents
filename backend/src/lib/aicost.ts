@@ -18,6 +18,9 @@ type Env = Record<string, string | undefined>;
 const scope = new AsyncLocalStorage<{ user?: string; post?: string }>();
 export const withCost = <T>(who: { user?: string; post?: string }, fn: () => T): T => scope.run({ ...scope.getStore(), ...who }, fn);
 
+/** Who the running AI work is for. */
+export const costUser = (): string | undefined => scope.getStore()?.user;
+
 export function recordCost(call: { provider: string; model: string; label?: string; costUsd: number; ok: boolean }, env: Env = process.env, now = new Date()): void {
   const file = env.AI_COST_FILE;
   if (!file) return;

@@ -169,7 +169,8 @@ async function speech(c: PostsCtx, req: IncomingMessage): Promise<{ text: string
   const wav = await c.readAudio(req).catch((e: unknown) => {
     throw new PostRefused(e instanceof Error ? e.message : String(e));
   });
-  const text = await c.speech(wav).catch(() => {
+  const text = await c.speech(wav).catch((e: unknown) => {
+    if (e instanceof PostRefused) throw e;
     throw new PostRefused("We could not turn that into words. Try again, or type it.", 502);
   });
   if (!text.trim()) throw new PostRefused("We heard no words. Try again closer to the microphone.", 422);

@@ -33,7 +33,7 @@ test("due goes out once; not due, deleted and by hand don't", async () => {
 test("two workers and 100 posts: exactly 100 sends", async () => {
   const sent: { userId: string; post: string }[] = [];
   const s = await setup({}, 100);
-  await Promise.all([postDue(s.store, ["u"], { x: fakeSender(sent) }, now), postDue(s.store, ["u"], { x: fakeSender(sent) }, now)]);
+  await Promise.all([postDue(s.store, ["u"], { x: fakeSender(sent) }, now, undefined, 100), postDue(s.store, ["u"], { x: fakeSender(sent) }, now, undefined, 100)]);
   assert.equal(sent.length, 100);
   assert.equal(new Set(sent.map((x) => x.post)).size, 100);
 });

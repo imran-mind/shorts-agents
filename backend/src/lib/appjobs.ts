@@ -2,6 +2,7 @@
 // truth; a job left "working" by a restart reads as failed, and the same job never runs twice.
 import { createHash, randomUUID } from "node:crypto";
 import type { IdeaSet, SetJob } from "../api/types.ts";
+import { trackEvent } from "./events.ts";
 import type { PostStore, Stored } from "./posts.ts";
 
 export const STOPPED = "It stopped before it finished. Try again.";
@@ -59,10 +60,13 @@ export function createJobs(now: () => Date = () => new Date()) {
       return set;
     }
     const step = async (n: number) => void (await update(store, userId, set.id, () => ({ [field]: { ...job, step: n } })));
+    const from = now().getTime();
+    const finished = (ok: boolean) => trackEvent("AppJobFinished", { userId, job: kind, ok, durationMs: now().getTime() - from });
     void work(started, step)
-      .then((result) => update(store, userId, set.id, () => ({ ...result, [field]: { ...job, status: "done" } })))
+      .then((result) => (finished(true), update(store, userId, set.id, () => ({ ...result, [field]: { ...job, status: "done" } }))))
       .catch(async (e: unknown) => {
         console.error("app job failed:", e instanceof Error ? e.message : e);
+        finished(false);
         await update(store, userId, set.id, (s) => ({ [field]: { ...(s[field] ?? job), status: "failed", error: "We could not finish. Your idea is kept. Try again." } }));
       })
       .catch(() => undefined)
