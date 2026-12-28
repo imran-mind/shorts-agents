@@ -1,4 +1,5 @@
 // E49 S49.1 + S49.2: the drafts as written, with their three titles. The full Check screen is E50.
+import { SavedPhotos } from "./SavedPhotos.tsx";
 import { useEffect, useState } from "react";
 import { dashboardPath } from "../../lib/paths.ts";
 import { approvedCount, canApprove, DETAIL_WORDS, openDraft } from "../../lib/checklist.ts";
@@ -28,6 +29,7 @@ function Picture({ post: p, onSaved }: { post: AppPost; onSaved: (p: AppPost) =>
     <div className="upicture">
       <div className="urowset">
         <Button action={() => change(() => post<AppPost>("/api/app/posts/update", { id: p.id, version: p.version, look: ((p.look ?? 0) + 1) % 3, photo: null }))}>New picture</Button>
+        <SavedPhotos onPick={(id) => void change(() => post<AppPost>(`/api/app/card/photo?post=${encodeURIComponent(p.id)}&version=${p.version}&saved=${id}`))} />
         <label className="ufile">
           Use my own photo
           <input

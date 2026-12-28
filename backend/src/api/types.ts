@@ -1451,3 +1451,17 @@ export interface AppAccount {
   /** #208: scheduled posts that would move to Drafts on Disconnect. */
   waiting: number;
 }
+
+/** E58 S58.3: something the user added about themselves. */
+export interface BrandItem {
+  id: string;
+  kind: "pdf" | "website" | "logo" | "photo";
+  name: string;
+  /** The kept picture (logo and photos only). */
+  file?: string;
+}
+export interface BrandSuggestion {
+  topics: string[];
+  audience: string;
+  items: BrandItem[];
+}

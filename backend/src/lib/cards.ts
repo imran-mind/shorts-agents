@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AppPost } from "../api/types.ts";
+import { logoOf } from "./brandfiles.ts";
 
 export interface CardProps {
   title: string;
@@ -15,6 +16,8 @@ export interface CardProps {
   photo?: string;
   /** 9:16 (a video's cover), else 4:5. */
   tall?: boolean;
+  /** E58: the user's logo, on carousels, PDFs and covers. */
+  logo?: string;
 }
 /** Draws `propsFile` (JSON CardProps) to a JPEG at `out`. */
 export type DrawCard = (propsFile: string, out: string) => Promise<void>;
@@ -57,6 +60,8 @@ const drawing = new Map<string, Promise<void>>();
 
 /** The JPEG of one card, drawn if it isn't there yet. */
 export async function card(dir: string, props: CardProps, photo: string | undefined, draw: DrawCard): Promise<Buffer> {
+  const logo = props.page || props.tall ? logoOf(dir) : undefined;
+  if (logo) props = { ...props, logo };
   const key = createHash("sha256").update(JSON.stringify([props, photo ?? ""])).digest("hex").slice(0, 24);
   const out = join(dir, `${key}.jpg`);
   if (!existsSync(out)) {
@@ -66,7 +71,8 @@ export async function card(dir: string, props: CardProps, photo: string | undefi
         mkdirSync(dir, { recursive: true });
         const propsFile = join(dir, `${key}.json`);
         const from = photo && join(dir, photo);
-        const data = from ? { ...props, photo: `data:image/${photo.endsWith(".png") ? "png" : "jpeg"};base64,${readFileSync(from).toString("base64")}` } : props;
+        const url = (f: string) => `data:image/${f.endsWith(".png") ? "png" : "jpeg"};base64,${readFileSync(join(dir, f)).toString("base64")}`;
+        const data = { ...props, ...(from ? { photo: url(photo) } : {}), ...(props.logo ? { logo: url(props.logo) } : {}) };
         writeFileSync(propsFile, JSON.stringify(data));
         try {
           await draw(propsFile, `${out}.tmp.jpg`);

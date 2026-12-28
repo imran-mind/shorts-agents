@@ -1,5 +1,6 @@
 // E58 S58.2 (#242): My brand. Every new video and post is written with it.
 import { LoadError, Loading } from "../../../ui/states.tsx";
+import { AddedFiles } from "./AddedFiles.tsx";
 import { SaveBar } from "./SaveBar.tsx";
 import { useSettings } from "./useSettings.ts";
 
@@ -12,6 +13,7 @@ export function Brand() {
   if (!f.view || !f.value) return <Loading />;
   const v = f.value;
   return (
+    <>
     <form
       id="u-brand"
       className="ustack"
@@ -69,5 +71,7 @@ export function Brand() {
       </fieldset>
       <SaveBar changed={f.changed} said={f.said} onUndo={f.undo} />
     </form>
+      <AddedFiles onAccept={(s) => f.edit({ topics: s.topics.join(", "), audience: s.audience })} />
+    </>
   );
 }
