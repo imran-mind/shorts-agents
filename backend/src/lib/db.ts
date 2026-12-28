@@ -375,6 +375,8 @@ export async function connectDb(env: DbEnv, opts: { timeoutMs?: number } = {}): 
             userSecrets.deleteMany({ userId }),
             liProfiles.deleteMany({ userId }),
             liPosts.deleteMany({ userId }),
+            // E58 S58.9 (#249): and the new app's ideas, posts, usage, emails and numbers: nothing is left to go out.
+            ...Object.values(appCols).map((col) => col.deleteMany({ userId })),
             ...(email ? [authUsers.deleteMany({ email }), codes.deleteMany({ email }), sessions.deleteMany({ email })] : []),
           ]);
         },

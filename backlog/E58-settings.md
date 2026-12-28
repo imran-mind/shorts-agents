@@ -30,4 +30,4 @@ Status: todo (built; only the menu is translated so far) · Acceptance criteria:
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S58.9 Download your data and delete your account (#249)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; the download holds posts and ideas, not video files) · Acceptance criteria: the issue

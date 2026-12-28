@@ -437,6 +437,13 @@ export async function postsRoutes(c: PostsCtx, req: IncomingMessage, res: Server
   const isSource = req.method === "POST" && (url.pathname === "/api/app/source" || url.pathname === "/api/app/source/file");
   const m = /^\/api\/app\/(sets|posts)(\/[a-z]+)?$/.exec(url.pathname);
   const isSpeech = req.method === "POST" && url.pathname === "/api/app/speech";
+  // E58 S58.9 (#249): a copy of the user's own posts and ideas, as one file.
+  if (url.pathname === "/api/app/export" && req.method === "GET") {
+    const [sets, posts] = await Promise.all([c.store.list<IdeaSet>(c.userId, "sets"), c.store.list<AppPost>(c.userId, "posts")]);
+    res.writeHead(200, { "content-type": "application/json", "content-disposition": 'attachment; filename="my-posts.json"', "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    res.end(JSON.stringify({ exportedAt: c.now().toISOString(), ideas: sets.filter((s) => !s.deletedAt), posts: posts.filter((p) => !p.deletedAt) }, null, 1));
+    return true;
+  }
   if (url.pathname === "/api/app/usage" && req.method === "GET") {
     c.json(res, 200, await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url))));
     return true;

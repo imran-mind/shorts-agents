@@ -1255,6 +1255,21 @@ test("step 56 (S58.8): notifications: change and reload", async ({ page }) => {
   await expect(box).toContainText("Saved.");
 });
 
+test("step 57 (S58.9): download your data; delete asks first", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=profile");
+  const box = page.locator("#u-data");
+  const [file] = await Promise.all([page.waitForEvent("download"), box.getByRole("link", { name: "Download" }).click()]);
+  expect(file.suggestedFilename()).toBe("my-posts.json");
+  let asked = 0;
+  await page.route("**/api/account/delete", (route) => (asked++, route.fulfill({ status: 403, json: { error: "The owner's account can't be deleted here" } })));
+  await box.getByRole("button", { name: "Delete my account" }).click();
+  await page.locator("#confirm-cancel").click();
+  expect(asked).toBe(0);
+  await box.getByRole("button", { name: "Delete my account" }).click();
+  await page.locator("#confirm-ok").click();
+  await expect(box).toContainText("can't be deleted here");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
