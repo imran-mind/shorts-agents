@@ -33,13 +33,16 @@ const SAVE_AFTER = 600;
 /** S47.4: a single post's types and where they go (only videos go to YouTube). All ticked to start. */
 const TYPES = [["text", "Text"], ["image", "Photo"], ["carousel", "Carousel"], ["pdf", "PDF"]] as const;
 const ONE_PLATFORMS: PostPlatform[] = ["linkedin", "instagram", "x"];
+/** S57.4: a link may pick the choice (the tip on Results does). */
+const pickedMode = (p: URLSearchParams): IdeaMode => MODES.find((m) => m.value === p.get("mode"))?.value ?? "week";
+const pickedType = (p: URLSearchParams): PostKind => TYPES.find(([v]) => v === p.get("type"))?.[0] ?? "text";
 
 export function CreateFlow({ params }: PageProps) {
   const id = params.get("set");
   const [set, setSet] = useState<IdeaSet | null>(null);
   const [problem, setProblem] = useState<"load" | "missing" | null>(null);
   const [idea, setIdea] = useState("");
-  const [mode, setMode] = useState<IdeaMode>("week");
+  const [mode, setMode] = useState<IdeaMode>(() => pickedMode(params));
   // S46.4: ideas only while the user has no set at all.
   const [starter, setStarter] = useState<ReturnType<typeof firstIdeas> | null>(null);
   useEffect(() => {
@@ -55,7 +58,7 @@ export function CreateFlow({ params }: PageProps) {
   // The newest words and the server's copy, outside render: saves run one at a time.
   // The day picked in the calendar (?day=…&time=…), or the set's own.
   const [when, setWhen] = useState<{ day: string | null; time: string | null }>(() => ({ day: params.get("day"), time: params.get("time") }));
-  const [type, setType] = useState<PostKind>("text");
+  const [type, setType] = useState<PostKind>(() => pickedType(params));
   const [where, setWhere] = useState<PostPlatform[]>(ONE_PLATFORMS);
   const [use, setUse] = useState<AppUsage | null>(null);
   useEffect(() => {
@@ -67,7 +70,7 @@ export function CreateFlow({ params }: PageProps) {
     return () => void (live = false);
   }, [id]);
   const [sources, setSources] = useState<PostSource[]>([]);
-  const draft = useRef({ idea: "", sources: [] as PostSource[], mode: "week" as IdeaMode, type: "text" as PostKind, where: ONE_PLATFORMS, ...when });
+  const draft = useRef({ idea: "", sources: [] as PostSource[], mode: pickedMode(params), type: pickedType(params), where: ONE_PLATFORMS, ...when });
   const server = useRef<IdeaSet | null>(null);
   const queue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

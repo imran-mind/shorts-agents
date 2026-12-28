@@ -58,3 +58,26 @@ export const best = (posts: AppPost[], only?: PostPlatform): AppPost[] =>
 /** S57.3: nothing to show yet: no post has a number, and none has been out for a day. */
 export const noNumbers = (posts: AppPost[], today: string, only?: PostPlatform): boolean =>
   !posts.some((p) => sent(p, only).length && ((p.day && p.day < today) || sent(p, only).some((d) => METRICS.some(([k]) => d[k] !== undefined))));
+
+/** S57.4: the smallest number of posts with views before there is a tip. */
+export const TIP_POSTS = 3;
+export interface Tip {
+  text: string;
+  /** What Create opens with. */
+  pick: Record<string, string>;
+}
+
+/** One rule: a post with more than twice the views of the next best. No clear winner, no tip. */
+export function tip(posts: AppPost[], period: Period, only?: PostPlatform): Tip | null {
+  const seen = posts.filter((p) => totals([p], only).views !== null);
+  if (seen.length < TIP_POSTS) return null;
+  const [first, second] = best(seen, only);
+  if (!(totals([first!], only).views! > 2 * totals([second!], only).views!)) return null;
+  const kind = first!.kind;
+  const name = kind === "video" ? "video" : kind === "image" ? "photo" : kind === "carousel" ? "carousel" : kind === "pdf" ? "PDF" : "text post";
+  const when = period === "7" ? "this week" : "next";
+  return {
+    text: `Your ${name} ${first!.title || "Post"} got more than twice the views of your next best post. Make one more ${name} ${when}.`,
+    pick: kind === "video" ? { mode: "video" } : { mode: "one", type: kind === "short" ? "text" : kind },
+  };
+}

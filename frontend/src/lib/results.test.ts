@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AppPost } from "@contract";
-import { best, compared, periods, totals } from "./results.ts";
+import { best, compared, periods, tip, totals } from "./results.ts";
 
 const post = (day: string, ...d: [string, number?][]) => ({ day, deliveries: d.map(([platform, views]) => ({ platform, state: "posted", ...(views === undefined ? {} : { views }) })) }) as unknown as AppPost;
 
@@ -18,4 +18,14 @@ test("periods and percent", () => {
   assert.deepEqual([week.now.length, week.before!.length], [2, 2]);
   assert.equal(periods(all, "all", "2030-01-30").before, null);
   assert.deepEqual([compared(112, 100), compared(95, 100), compared(3, 3), compared(3, 0), compared(0, 0), compared(null, 1)], ["Up 12%", "Down 5%", "Same as before", "Up from 0", "Same as before", ""]);
+});
+
+test("the tip: clear winner, no winner, too few posts, winner is not a video", () => {
+  const of = (kind: string, views: number) => ({ ...post("2030-01-30", ["x", views]), kind, title: "T" }) as AppPost;
+  const win = tip([of("video", 21), of("text", 10), of("text", 1)], "7")!;
+  assert.equal(win.text, "Your video T got more than twice the views of your next best post. Make one more video this week.");
+  assert.deepEqual(win.pick, { mode: "video" });
+  assert.equal(tip([of("video", 20), of("text", 10), of("text", 1)], "7"), null);
+  assert.equal(tip([of("video", 100), of("text", 1)], "7"), null);
+  assert.deepEqual(tip([of("image", 50), of("video", 10), of("text", 1)], "30")!.pick, { mode: "one", type: "image" });
 });
