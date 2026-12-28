@@ -8,6 +8,7 @@ import { Accounts } from "./Accounts.tsx";
 import { CreateFlow } from "./CreateFlow.tsx";
 import { Calendar } from "./Calendar.tsx";
 import { Posts } from "./Posts.tsx";
+import { Results } from "./Results.tsx";
 
 function Empty({ id, title, children }: { id: UnifiedId; title: string; children?: ReactNode }) {
   return (
@@ -37,7 +38,7 @@ export const UNIFIED_COMPONENTS: Record<UnifiedId, FC<PageProps>> = {
   create: CreateFlow,
   posts: Posts,
   calendar: Calendar,
-  results: () => <Empty id="results" title="Results" />,
+  results: Results,
   accounts: Accounts,
   settings: Settings,
 };

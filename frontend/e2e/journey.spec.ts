@@ -1069,6 +1069,21 @@ test("step 45 (S56.5): change the posting plan; scheduled posts stay", async ({ 
   await expect(plan).toContainText("Every day, ");
 });
 
+test("step 46 (S57.2): results: periods and tabs", async ({ page }) => {
+  await page.goto("/dashboard/results?period=all");
+  const r = page.locator("#u-results");
+  await expect(r.getByRole("heading", { level: 1 })).toHaveText("What is working");
+  await expect(r).toContainText("A post on two platforms counts in both.");
+  await expect(r).not.toContainText("compared with");
+  await r.getByRole("link", { name: "7 days" }).click();
+  await expect(r).toContainText("Last 7 days, compared with the 7 days before");
+  await r.getByRole("navigation", { name: "Platform" }).getByRole("link", { name: "YouTube" }).click();
+  await expect(page).toHaveURL(/platform=youtube/);
+  await expect(r).not.toContainText("Views by platform");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
