@@ -1,5 +1,6 @@
 // E45 S45.3 (#157): /api/app/sets and /api/app/posts. Every store call carries the signed-in user's id, so another
 // user's id reads as 404. A save names the version it read: a second tab saving over it gets 409.
+import { videoDefaults } from "../lib/videodefaults.ts";
 import { readFileSync } from "node:fs";
 import { addBrandItem, brandItems, PHOTOS_MAX, removeBrandItem } from "../lib/brandfiles.ts";
 import { postList, TABS } from "../lib/postlist.ts";
@@ -300,7 +301,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
       const set = newSet(setCreateSchema.parse(body), c.now());
       const u = await usage(c.store, c.userId, c.limits, monthOf(c.now(), zoneOf(c, url)));
       if (set.mode === "video" && u.videos.used >= u.videos.limit) throw new PostRefused(`You have used all ${u.videos.limit} videos this month.`, 409);
-      return view(await save<IdeaSet>(c, kind, { ...set }, 0));
+      return view(await save<IdeaSet>(c, kind, { ...set, videoLength: set.videoLength ?? videoDefaults(c.brand.video).seconds }, 0));
     }
     const input = postCreateSchema.parse(body);
     await ownSet(c, input.setId);

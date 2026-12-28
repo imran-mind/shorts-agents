@@ -104,6 +104,7 @@ import { postsRoutes } from "./posts.ts";
 import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
+import { videoDefaults } from "../lib/videodefaults.ts";
 import { appSettings, appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
@@ -1517,10 +1518,11 @@ export function createDashboard(deps: ServerDeps): Server {
             if (noRoom) return json(res, 429, { error: noRoom });
             const at = now().toISOString();
             const month = monthOf(now(), brand.timeZone === "auto" ? "UTC" : brand.timeZone);
-            const theme = VIDEO_THEMES.find((t) => t === body.theme) ?? VIDEO_THEMES[0];
-            const captions = CAPTION_STYLE_IDS.find((x) => x === body.captions) ?? CAPTION_STYLE_IDS[0];
-            const layout = body.shape === "desktop" ? "desktop" : "reel";
-            const editing = EDIT_STYLE_IDS.find((x) => x === body.editing) ?? "clean";
+            const usual = videoDefaults(brand.video);
+            const theme = VIDEO_THEMES.find((t) => t === body.theme) ?? usual.theme;
+            const captions = CAPTION_STYLE_IDS.find((x) => x === body.captions) ?? usual.captions;
+            const layout = body.shape === "desktop" ? "desktop" : body.shape === "reel" ? "reel" : usual.layout;
+            const editing = EDIT_STYLE_IDS.find((x) => x === body.editing) ?? usual.editing;
             const mark = { ...set, videoShape: layout, videoStyle: editing, videoAsked: at, videoTheme: theme, videoCaptions: captions, updatedAt: at, version: set.version + 1 };
             // The version check: of two quick presses, only one gets past here.
             if (!(await store.put<IdeaSet>(c.userId, "sets", mark, set.version))) return done();
@@ -1538,7 +1540,7 @@ export function createDashboard(deps: ServerDeps): Server {
               await undo();
               return json(res, 409, { error: r.running === "another video" ? r.error : `${r.running} is still running: wait for it to finish` });
             }
-            const post = newPost(postCreateSchema.parse({ kind: "video", setId: set.id, title, platforms: ["youtube", "instagram"], aiLabel: true }), now());
+            const post = newPost(postCreateSchema.parse({ kind: "video", setId: set.id, title, platforms: usual.platforms, aiLabel: true }), now());
             await store.put<AppPost>(c.userId, "posts", { ...post, status: "draft", detail: "making", version: 1 }, 0);
             return done();
           })

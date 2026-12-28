@@ -1,19 +1,21 @@
 // E48 S48.5 (#179): "Is this story right?": read it, change any line, say yes.
-import { useState } from "react";
+import type { AppSettings, AppSettingsView } from "@contract";
+import { get } from "../../api/client.ts";
+import { useEffect, useState } from "react";
 import type { AppUsage, IdeaSet } from "@contract";
 import { post } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useUndo } from "../../ui/undo.tsx";
 
-const THEMES = [
+export const THEMES = [
   ["bright", "Bright drawings", "warm and friendly"],
   ["night", "Night", "dark with bright lines"],
   ["chalkboard", "Chalkboard", "like a classroom"],
   ["notebook", "Notebook", "black ink on lined paper"],
 ] as const;
 
-const CAPTIONS = [
+export const CAPTIONS = [
   ["box", "Box", "white on black"],
   ["pop", "Pop", "the key word stands out"],
   ["karaoke", "Karaoke", "words light up in time"],
@@ -42,10 +44,18 @@ export function Story({ set, use, onSaved, onNext }: { set: IdeaSet; use: AppUsa
     onSaved(saved);
     return saved;
   };
-  const [theme, setTheme] = useState(set.videoTheme ?? "bright");
-  const [captions, setCaptions] = useState(set.videoCaptions ?? "box");
-  const [shape, setShape] = useState(set.videoShape ?? "reel");
-  const [editing, setEditing] = useState(set.videoStyle ?? "clean");
+  // What was chosen for this video, else what Settings → Video says.
+  const [own, setOwn] = useState<{ theme?: string; captions?: string; shape?: string; editing?: string }>({});
+  const [usual, setUsual] = useState<AppSettings["video"] | null>(null);
+  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => setUsual(v.settings.video), () => undefined), []);
+  const theme = own.theme ?? set.videoTheme ?? (THEMES.some(([id]) => id === usual?.theme) ? usual!.theme : "bright");
+  const captions = own.captions ?? set.videoCaptions ?? usual?.captions ?? "box";
+  const shape = own.shape ?? set.videoShape ?? (usual?.aspect === "16:9" ? "desktop" : "reel");
+  const editing = own.editing ?? set.videoStyle ?? (usual?.editStyle && usual.editStyle !== "classic" ? usual.editStyle : "clean");
+  const setTheme = (theme: string) => setOwn((o) => ({ ...o, theme }));
+  const setCaptions = (captions: string) => setOwn((o) => ({ ...o, captions }));
+  const setShape = (shape: string) => setOwn((o) => ({ ...o, shape }));
+  const setEditing = (editing: string) => setOwn((o) => ({ ...o, editing }));
   // A new length needs a new story: the story job writes it again.
   const setLength = (seconds: number) =>
     run(async () => {
