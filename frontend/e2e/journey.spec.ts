@@ -1270,6 +1270,14 @@ test("step 57 (S58.9): download your data; delete asks first", async ({ page }) 
   await expect(box).toContainText("can't be deleted here");
 });
 
+test("step 58 (S59.1): billing: what is left; no plan shown when none is set", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=billing");
+  const box = page.locator("#u-billing");
+  await expect(box).toContainText("Left this month");
+  await expect(box.locator("meter")).toHaveCount(2);
+  await expect(box.locator("#u-plan-name")).toHaveCount(0);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

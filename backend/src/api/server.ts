@@ -105,6 +105,7 @@ import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { videoDefaults } from "../lib/videodefaults.ts";
+import { planOf } from "../lib/plan.ts";
 import { rezone } from "../lib/rezone.ts";
 import { appModels } from "../lib/appmodels.ts";
 import { appSettings, appSettingsInputSchema, POST_LANGUAGES, settingsView } from "../lib/appsettings.ts";
@@ -1612,7 +1613,7 @@ export function createDashboard(deps: ServerDeps): Server {
           const all = await appAccounts(c);
           const of = (...states: AppAccount["state"][]) => new Set(all.filter((a) => states.includes(a.state)).map((a) => a.platform));
           return { connected: of("connected", "unchecked"), hand: of("soon") };
-        }, cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        }, cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), plan: planOf(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));

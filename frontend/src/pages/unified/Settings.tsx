@@ -8,6 +8,7 @@ import { Audio } from "./settings/Audio.tsx";
 import { Models } from "./settings/Models.tsx";
 import { Profile } from "./settings/Profile.tsx";
 import { Notifications } from "./settings/Notifications.tsx";
+import { Billing } from "./settings/Billing.tsx";
 import { dropDrafts } from "./settings/useSettings.ts";
 import { Button } from "../../ui/Button.tsx";
 
@@ -22,7 +23,7 @@ export const TABS: { id: string; label: string; note: string }[] = [
 ];
 
 /** Each tab's screen; the ones without one yet are built by the next stories (Billing by E59). */
-const PANELS: Partial<Record<string, FC>> = { brand: Brand, video: Video, audio: Audio, models: Models, profile: Profile, notifications: Notifications };
+const PANELS: Partial<Record<string, FC>> = { brand: Brand, video: Video, audio: Audio, models: Models, profile: Profile, notifications: Notifications, billing: Billing };
 
 export function Settings({ params }: { params: URLSearchParams }) {
   const { me, logout } = useAuth();
