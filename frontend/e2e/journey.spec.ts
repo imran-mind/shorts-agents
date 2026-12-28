@@ -143,7 +143,7 @@ test("step 8 (S46.3, S46.4): two questions, then ideas about the topic for a fir
 
 test("step 9 (S47.1): three choices; a calendar day shows and can be removed; a double click makes one set", async ({ page }) => {
   await page.goto("/dashboard/create?day=2026-12-25&time=19:00");
-  await expect(page.locator("#c-day")).toContainText("For Fri 25 Dec, 7:00 PM");
+  await expect(page.locator("#c-day")).toContainText("For Fri 25 Dec, 19:00");
   await expect(page.locator("#choice-week")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#c-next")).toBeDisabled();
   const count = () => page.evaluate(async () => (await (await fetch("/api/app/sets")).json()).items.length);
@@ -1226,6 +1226,21 @@ test("step 54 (S58.6): models: pick Best, change one, saved", async ({ page }) =
   await box.getByLabel("Audio").selectOption("kokoro/b");
   await expect(box).toContainText("You are using your own mix.");
   await expect(box).toContainText("Saved.");
+});
+
+test("step 55 (S58.7): profile: 24 hour clock, Español, six times", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=profile");
+  const form = page.locator("#u-profile");
+  await form.getByLabel("Clock").selectOption("24");
+  await form.getByLabel("App language").selectOption("es");
+  for (let n = 0; n < 3; n++) await form.getByRole("button", { name: "Add a time" }).click();
+  await expect(form.getByRole("button", { name: "Add a time" })).toHaveCount(0);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toContainText("Saved.");
+  await expect(page.locator('[data-page="create"]').first()).toContainText("Crear");
+  const saved = await page.evaluate(async () => (await (await fetch("/api/app/settings")).json()).settings);
+  expect([saved.clock, saved.usualTimes.length]).toEqual(["24", 6]);
+  await page.evaluate(async () => fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ clock: "12", appLanguage: "en", usualTimes: ["09:00", "13:00", "19:00"] }) }));
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {

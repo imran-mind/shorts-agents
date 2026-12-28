@@ -29,7 +29,7 @@ export const appSettingsInputSchema = z
     audience: z.string().max(200),
     postLanguage: z.enum(codes),
     tone: z.array(z.string().trim().min(1).max(20)).max(5, "At most 5 tone words"),
-    appLanguage: z.enum(["en"]),
+    appLanguage: z.enum(["en", "es", "hi"]),
     name: z.string().max(80),
     timeZone: zone,
     clock: z.enum(["12", "24"]),

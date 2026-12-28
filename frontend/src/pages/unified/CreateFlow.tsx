@@ -39,6 +39,8 @@ const pickedType = (p: URLSearchParams): PostKind => TYPES.find(([v]) => v === p
 
 export function CreateFlow({ params }: PageProps) {
   const id = params.get("set");
+  const [clock, setClock] = useState<"12" | "24">("12");
+  useEffect(() => void get<AppSettingsView>("/api/app/settings").then((v) => setClock(v.settings.clock), () => undefined), []);
   const [set, setSet] = useState<IdeaSet | null>(null);
   const [problem, setProblem] = useState<"load" | "missing" | null>(null);
   const [idea, setIdea] = useState("");
@@ -201,7 +203,7 @@ export function CreateFlow({ params }: PageProps) {
           <h2 id="c-heading">What do you want to share today?</h2>
           {when.day && (
             <p className="upill" id="c-day">
-              For {when.time ? dayTimeText(when.day, when.time, "12") : `${dayText(when.day)}. We find a free time.`}
+              For {when.time ? dayTimeText(when.day, when.time, clock) : `${dayText(when.day)}. We find a free time.`}
               <button type="button" aria-label="Do not use this day" onClick={removeDay}>
                 ×
               </button>
