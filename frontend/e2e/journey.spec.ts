@@ -1292,6 +1292,33 @@ test("step 59 (S60.2): the owner page turns a model off; no link to it in the ap
   await expect(page.locator('a[href*="/dashboard/owner"]')).toHaveCount(0);
 });
 
+test("step 60 (S61.2, S61.3): every screen fits a phone and a tablet, and its controls have names", async ({ page }) => {
+  test.setTimeout(120_000);
+  const screens = ["create", "posts", "calendar", "calendar?view=month", "results", "accounts", "settings", "settings?tab=brand", "settings?tab=video", "settings?tab=audio", "settings?tab=models", "settings?tab=profile", "settings?tab=notifications", "settings?tab=billing"];
+  const problems: string[] = [];
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const screen of screens) {
+      await page.goto(`/dashboard/${screen}`);
+      await expect(page.locator(".uapp").first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      problems.push(
+        ...(await page.evaluate((where) => {
+          const out: string[] = [];
+          if (document.documentElement.scrollWidth > innerWidth) out.push(`${where}: scrolls sideways`);
+          for (const el of document.querySelectorAll<HTMLElement>(".uapp :is(button,a[href],input,select,textarea)")) {
+            if (!el.getClientRects().length) continue;
+            const name = el.getAttribute("aria-label") || el.textContent?.trim() || el.getAttribute("title") || (el as HTMLInputElement).labels?.[0]?.textContent?.trim() || el.getAttribute("placeholder") || el.getAttribute("aria-labelledby");
+            if (!name) out.push(`${where}: no name on ${el.outerHTML.slice(0, 120)}`);
+          }
+          return out;
+        }, `${screen} at ${width}`)),
+      );
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
