@@ -18,7 +18,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S58.5 Audio: your own voice (#245)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built for English and Hindi; reading texts for the other languages wait until videos can be made in them) · Acceptance criteria: the issue
 
 ### S58.6 Models (#246)
 Status: todo · Acceptance criteria: the issue

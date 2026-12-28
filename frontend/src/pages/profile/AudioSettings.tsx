@@ -47,7 +47,7 @@ export function AudioSettings(props: Props) {
  * Issue #104: the simple page: which voice speaks now, in plain words, and "Your Voice Audio" (record, play, record
  * again, remove). `p.engine` is the voice the videos really use (the site's default, or the owner's override).
  */
-function SimpleAudioSettings({ p, state }: { p: Profile; state: AppState }) {
+export function SimpleAudioSettings({ p, state }: { p: Profile; state: AppState }) {
   const { f, visible } = useFeatures();
   const needs = ENGINE_NEEDS[isEngine(p.engine) ? p.engine : "kokoro"];
   const now = simpleVoiceNow(p.engine, state.connections, p.clones);
