@@ -80,5 +80,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E57 · Results](backlog/E57-results.md) | 45 | Numbers from every platform (behind `sections.unifiedApp`) | See what is working | 0/4 |
 | [E58 · Settings](backlog/E58-settings.md) | 46 | Seven settings tabs (behind `sections.unifiedApp`) | Pick once | 0/9 |
 | [E59 · Billing](backlog/E59-billing.md) | 47 | Billing screen (behind `sections.unifiedApp`); paying waits for decisions | Clear plan and use | 0/5 |
+| [E60 · Owner page](backlog/E60-owner.md) | 48 | Models and AI cost, owner only | See the real cost | 0/2 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)

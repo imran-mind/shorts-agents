@@ -5,6 +5,7 @@
 //
 // The endpoint and header follow New Relic's Event API as the owner must check it in their docs
 // (docs/observability/README.md → "To verify"); NEW_RELIC_EVENTS_URL overrides the URL (EU accounts, changes).
+import { recordCost } from "./aicost.ts";
 
 type Attr = string | number | boolean;
 
@@ -107,6 +108,7 @@ export function setEventSink(env: NodeJS.ProcessEnv, f?: typeof fetch) {
 /** Records one event (sent on the next flush). Never throws: observability must not break a video. */
 export function trackEvent<N extends EventName>(name: N, attrs: EventAttrs<N> = {}): void {
   try {
+    if (name === "LlmCall") recordCost(attrs as unknown as Parameters<typeof recordCost>[0]); // E60
     if (cfg === undefined) cfg = eventsConfig(process.env);
     if (!cfg) return;
     const userId = typeof attrs.userId === "string" ? attrs.userId : process.env.SHORTS_USER_ID;

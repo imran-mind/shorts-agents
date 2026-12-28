@@ -105,6 +105,8 @@ import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { videoDefaults } from "../lib/videodefaults.ts";
+import { withCost } from "../lib/aicost.ts";
+import { modelsOff, ownerAi, setModel } from "../lib/ownerai.ts";
 import { planOf } from "../lib/plan.ts";
 import { rezone } from "../lib/rezone.ts";
 import { appModels } from "../lib/appmodels.ts";
@@ -1431,6 +1433,7 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
       if (get && url.pathname === "/api/app/rules") return json(res, 200, rules()); // E45 (#160)
+      const offModels = () => modelsOff(deps.users ? deps.users.ownerStoreDir : c.store.dataDir).off;
       if (url.pathname === "/api/app/models") {
         // E58 S58.6: a pick is written to the user's own settings; an owner's override still wins (cfg() applies it).
         const read = () => {
@@ -1439,7 +1442,7 @@ export function createDashboard(deps: ServerDeps): Server {
           const writer = `${provider}/${provider === "openai" ? cfg.llm.openaiModel : provider === "gemini" ? cfg.llm.geminiModel : cfg.models.text}`;
           const voice = `${cfg.video.engine}/${cfg.video.engine === "fish" ? cfg.video.fishModel : pick("voice", cfg.video.engine, undefined).model}`;
           const code = appSettings(cfg, "en").postLanguage;
-          return appModels(features(), c.env, { writer, voice }, { code, name: POST_LANGUAGES.find(([x]) => x === code)?.[1] ?? "that language" });
+          return appModels(features(), c.env, { writer, voice }, { code, name: POST_LANGUAGES.find(([x]) => x === code)?.[1] ?? "that language" }, offModels());
         };
         if (get) return json(res, 200, read());
         if (req.method !== "POST") return json(res, 404, { error: "not found" });
@@ -1594,7 +1597,15 @@ export function createDashboard(deps: ServerDeps): Server {
           .catch((e: unknown) => (e instanceof PostRefused ? json(res, e.status, { error: e.message }) : fail500(res)(e)));
       }
       if (url.pathname.startsWith("/api/app/")) {
-        const appAsk: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
+        const appAsk: typeof realAsk =
+          deps.ask ??
+          ((p, sch, o) => {
+            const llm = c.store.cfg().llm;
+            const model = llm.provider === "openai" ? llm.openaiModel : llm.provider === "gemini" ? llm.geminiModel : c.store.cfg().models.text;
+            // E60: a model the owner turned off is not used any more: the site's own choice applies.
+            const off = offModels().includes(`${llm.provider}/${model}`);
+            return withCost({ user: c.userId }, () => realAsk(p, sch, { ...o, env: c.env, ...(off ? {} : { llm, ...(llm.provider === "claude" ? { model: o?.model ?? model } : {}) }) }));
+          });
         const t = features().audio.transcribe;
         const apiKey = c.env[t.apiKeyEnv]?.trim();
         const hear = apiKey
@@ -2005,6 +2016,19 @@ export function createDashboard(deps: ServerDeps): Server {
             const status = (e as { status?: number }).status ?? 400;
             if (!res.headersSent) json(res, status, { error: e instanceof Error ? e.message : String(e) });
           });
+      }
+      // E60 S60.2: for anyone but the owner this address does not exist.
+      if (url.pathname === "/api/owner/ai") {
+        if (!c.owner) return json(res, 404, { error: "not found" });
+        const dir = c.store.dataDir;
+        if (get) return json(res, 200, ownerAi(features(), c.env, dir));
+        return void readBody(req)
+          .then((body) => {
+            if (!ownerAi(features(), c.env, dir).models.some((m) => m.id === body.id) || typeof body.on !== "boolean") return json(res, 400, { error: "That model is not offered" });
+            setModel(dir, String(body.id), body.on, c.email ?? c.userId);
+            json(res, 200, ownerAi(features(), c.env, dir));
+          })
+          .catch(fail500(res));
       }
       if (url.pathname.startsWith("/api/admin/")) {
         // E24: the owner's admin pages: everyone else gets 403, whatever they send.

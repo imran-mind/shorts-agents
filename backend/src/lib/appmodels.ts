@@ -33,10 +33,12 @@ export interface Picked {
   voice: string;
 }
 
-export function appModels(f: Features, env: Env, picked: Picked, language: { code: string; name: string }): AppModels {
-  const writers = list(f.ai.writer, env);
+/** `off`: models the owner turned off for customers (E60). */
+export function appModels(f: Features, env: Env, picked: Picked, language: { code: string; name: string }, off: string[] = []): AppModels {
+  const offered = <T extends { id: string }>(all: T[]) => all.filter((m) => !off.includes(m.id));
+  const writers = offered(list(f.ai.writer, env));
   // #104: without the voice picker everyone speaks with the default voice, so only that one is offered.
-  const voices = list(f.audio.voice, env, sectionVisible("voicePicker", f) ? undefined : (p, m) => `${p}/${m}` === picked.voice);
+  const voices = offered(list(f.audio.voice, env, sectionVisible("voicePicker", f) ? undefined : (p, m) => `${p}/${m}` === picked.voice));
   const byPrice = [...writers].sort((a, b) => a.out - b.out);
   const free = voices.find((v) => v.id.startsWith("kokoro/"));
   const usual = (all: AppModel[], block: Block) => all.find((m) => Object.entries(block.providers).some(([p, x]) => x.default && Object.entries(x.models).some(([id, o]) => o.default && m.id === `${p}/${id}`))) ?? all[0];

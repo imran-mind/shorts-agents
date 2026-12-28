@@ -820,6 +820,7 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
           return [...lines, ...(await appMails(posts, await mailUsers(users, posts), smtpMailer(smtp), siteBase(process.env), new Date()))];
         });
       }
+      process.env.AI_COST_FILE ??= join(ROOT, "data", "ai-cost.jsonl"); // E60: children inherit it
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin, posts: opened.db.posts } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);
