@@ -24,7 +24,7 @@ Status: todo (built for English and Hindi; reading texts for the other languages
 Status: todo (built from features.yml; no image models exist yet) · Acceptance criteria: the issue
 
 ### S58.7 Profile (#247)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built; only the menu is translated so far) · Acceptance criteria: the issue
 
 ### S58.8 Notifications (#248)
 Status: todo · Acceptance criteria: the issue

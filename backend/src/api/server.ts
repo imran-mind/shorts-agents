@@ -105,6 +105,7 @@ import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { videoDefaults } from "../lib/videodefaults.ts";
+import { rezone } from "../lib/rezone.ts";
 import { appModels } from "../lib/appmodels.ts";
 import { appSettings, appSettingsInputSchema, POST_LANGUAGES, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
@@ -1472,7 +1473,17 @@ export function createDashboard(deps: ServerDeps): Server {
           .then(async (body) => {
             const input = appSettingsInputSchema.safeParse(body);
             if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "bad settings" });
+            const was = appSettings(c.store.cfg(), "en").timeZone;
             const cfg = await c.store.updateConfig((raw) => void (raw.app = { ...(raw.app as object), ...input.data }));
+            const to = input.data.timeZone;
+            if (to && to !== "auto" && to !== was) {
+              // #247: scheduled posts keep their moment.
+              const store = deps.posts ?? filePosts(c.store.dataDir);
+              for (const post of await store.list<AppPost>(c.userId, "posts")) {
+                const next = post.deletedAt ? null : rezone(post, was === "auto" ? "UTC" : was, to);
+                if (next) await store.put<AppPost>(c.userId, "posts", { ...post, ...next }, post.version);
+              }
+            }
             return json(res, 200, settingsView(cfg, lang));
           })
           .catch(fail500(res));

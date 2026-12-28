@@ -1,5 +1,6 @@
 // E45 (issue #155): the new app's shell: one menu for everything. Sidebar (icon rail on tablets), 5 tabs on phones.
 // Used only while sections.unifiedApp is on; the classic Shell.tsx is untouched.
+import { wordsFor } from "../lib/i18n/index.ts";
 import { Fragment, useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useAppState } from "../api/AppState.tsx";
 import { get, writes } from "../api/client.ts";
@@ -11,7 +12,6 @@ import { useAuth } from "./Auth.tsx";
 import { navigate, TITLE, type PageId } from "./router.ts";
 import "../ui/unified.css";
 
-const LABEL: Record<UnifiedId, string> = { create: "Create", posts: "Posts", calendar: "Calendar", results: "Results", accounts: "Accounts", settings: "Settings" };
 const ICONS: Record<UnifiedId, ReactNode> = {
   create: <path d="M12 5v14M5 12h14" />,
   posts: <path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4" />,
@@ -35,6 +35,14 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
   const [fresh, setFresh] = useState(0);
   // #228: how many posts failed, looked at again on every page and after a post changes.
   const [failedPosts, setFailedPosts] = useState(0);
+  // #247: the menu in the app language; read again after it is saved.
+  const [words, setWords] = useState(wordsFor("en"));
+  useEffect(() => {
+    const read = () => void get<{ settings: { appLanguage: string } }>("/api/app/settings").then((v) => setWords(wordsFor(v.settings.appLanguage)), () => undefined);
+    read();
+    addEventListener("settings-changed", read);
+    return () => removeEventListener("settings-changed", read);
+  }, []);
   useEffect(() => {
     const count = () => void get<{ items: { status: string }[] }>("/api/app/posts").then((r) => setFailedPosts(r.items.filter((p) => p.status === "failed").length), () => undefined);
     count();
@@ -59,7 +67,7 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
   const link = (id: UnifiedId, current: boolean, attr: "data-page" | "data-tab") => (
     <a key={id} href={`/dashboard/${id}`} {...{ [attr]: id }} aria-current={current ? "page" : undefined} onClick={id === "create" ? startClean : undefined}>
       <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[id]}</svg>
-      <span>{LABEL[id]}</span>
+      <span>{words[id]}</span>
       {id === "posts" && badge && (
         <i className={`ubadge ${badge.tone}`} title={badge.label} aria-label={badge.label}>
           {badge.count}
