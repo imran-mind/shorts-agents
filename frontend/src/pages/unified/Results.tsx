@@ -1,9 +1,9 @@
 // E57 S57.2 (#237): what is working. The period and the platform are in the address.
 import { useEffect, useState } from "react";
-import type { AppPost, PostPlatform } from "@contract";
+import type { AppAccount, AppPost, PostPlatform } from "@contract";
 import { get } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
-import { best, compared, METRICS, periods, totals, type Period } from "../../lib/results.ts";
+import { best, compared, METRICS, noNumbers, periods, totals, type Period } from "../../lib/results.ts";
 import { PLATFORMS } from "../../lib/status.ts";
 import { today } from "../../lib/timeplan.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
@@ -18,11 +18,13 @@ export function Results({ params }: PageProps) {
   const only = ALL.find((p) => p === params.get("platform"));
   const [posts, setPosts] = useState<AppPost[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [accounts, setAccounts] = useState<AppAccount[]>([]);
   const load = () => {
     setFailed(false);
     void get<{ items: AppPost[] }>("/api/app/posts").then((r) => setPosts(r.items), () => setFailed(true));
   };
   useEffect(load, []);
+  useEffect(() => void get<{ accounts: AppAccount[] }>("/api/app/accounts").then((r) => setAccounts(r.accounts), () => undefined), []);
   if (failed) return <LoadError onRetry={load} />;
   if (!posts) return <Loading />;
 
@@ -34,16 +36,13 @@ export function Results({ params }: PageProps) {
   const { now, before } = periods(posts, period, today());
   const mine = totals(now, only);
   const old = before && totals(before, only);
+  // #238: nothing to show: say why, and what to do.
+  const account = only && accounts.find((a) => a.platform === only);
+  const unlinked = !!account && account.state !== "connected" && account.state !== "unchecked";
+  const empty = noNumbers(posts, today(), only);
   return (
     <section className="page band" data-page="results" id="u-results">
-      <h1>What is working</h1>
-      <nav aria-label="Period" className="utabs">
-        {PERIODS.map(([p, label]) => (
-          <a key={p} href={at({ period: p })} aria-current={p === period ? "page" : undefined}>
-            {label}
-          </a>
-        ))}
-      </nav>
+      <h1>What is working{only ? ` on ${PLATFORMS[only]}` : ""}</h1>
       <nav aria-label="Platform" className="utabs">
         <a href={at({ platform: null })} aria-current={only ? undefined : "page"}>
           All platforms
@@ -51,6 +50,30 @@ export function Results({ params }: PageProps) {
         {ALL.map((k) => (
           <a key={k} href={at({ platform: k })} aria-current={k === only ? "page" : undefined}>
             {PLATFORMS[k]}
+          </a>
+        ))}
+      </nav>
+      {unlinked ? (
+        <>
+          <p>{PLATFORMS[only!]} is not connected. Connect it to see its numbers here.</p>
+          <a className="btn" href={dashboardPath("accounts", { from: at({}) })}>
+            Connect {PLATFORMS[only!]}
+          </a>
+        </>
+      ) : empty ? (
+        <>
+          <h2>Your numbers come here</h2>
+          <p>No numbers yet. They show here one day after your first post.</p>
+          <a className="btn" href={dashboardPath("create")}>
+            Make a post
+          </a>
+        </>
+      ) : (
+        <>
+      <nav aria-label="Period" className="utabs">
+        {PERIODS.map(([p, label]) => (
+          <a key={p} href={at({ period: p })} aria-current={p === period ? "page" : undefined}>
+            {label}
           </a>
         ))}
       </nav>
@@ -105,6 +128,8 @@ export function Results({ params }: PageProps) {
               </li>
             ))}
           </ol>
+        </>
+      )}
         </>
       )}
     </section>
