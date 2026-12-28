@@ -1491,4 +1491,6 @@ export interface OwnerAi {
   todayUsd: number;
   models: (AppModel & { on: boolean })[];
   changes: { id: string; on: boolean; by: string; at: string }[];
+  /** E61: "all" or platform names whose posting is stopped. */
+  stopped: string[];
 }

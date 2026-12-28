@@ -1282,13 +1282,14 @@ test("step 59 (S60.2): the owner page turns a model off; no link to it in the ap
   let on = true;
   await page.route("**/api/owner/ai", (route) => {
     if (route.request().method() === "POST") on = (route.request().postDataJSON() as { on: boolean }).on;
-    return route.fulfill({ json: { quick: [], monthUsd: 1.5, todayUsd: 0, models: [{ id: "claude/haiku", label: "Haiku", on }], changes: [] } });
+    return route.fulfill({ json: { quick: [], monthUsd: 1.5, todayUsd: 0, models: [{ id: "claude/haiku", label: "Haiku", on }], changes: [], stopped: [] } });
   });
   await page.goto("/dashboard/owner");
   const box = page.locator("#u-owner");
   await expect(box).toContainText("This month $1.50");
-  await box.getByRole("checkbox").click();
-  await expect(box.getByRole("checkbox")).not.toBeChecked();
+  const model = box.getByRole("checkbox", { name: /claude\/haiku/ });
+  await model.click();
+  await expect(model).not.toBeChecked();
   await expect(page.locator('a[href*="/dashboard/owner"]')).toHaveCount(0);
 });
 
