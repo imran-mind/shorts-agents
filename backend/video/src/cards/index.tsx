@@ -23,7 +23,9 @@ const LOOKS = [
   { back: "#0b0b0b", ink: "#ffffff" },
   { back: "#fff6d6", ink: "#1a1a1a" },
 ];
-const FONTS = "'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif";
+const FONTS = "'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Thai', 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif";
+/** E61: Japanese and Korean have their own letter shapes: their CJK font comes first. */
+const fontsFor = (text: string) => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) ? `'Noto Sans', 'Noto Sans CJK JP', ${FONTS}` : /\p{Script=Hangul}/u.test(text) ? `'Noto Sans', 'Noto Sans CJK KR', ${FONTS}` : FONTS);
 
 function Card({ title, body, name, page, variant = 0, photo, logo }: CardProps) {
   const look = photo ? { back: "#000000", ink: "#ffffff" } : LOOKS[variant % LOOKS.length]!;
@@ -37,17 +39,19 @@ function Card({ title, body, name, page, variant = 0, photo, logo }: CardProps) 
       if (!el.clientHeight) return void setTimeout(fit, 20);
       let size = 96;
       el.style.fontSize = `${size}px`;
+      el.style.overflowWrap = "normal"; // a long word shrinks the text instead of being cut in two
       while (size > 28 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) el.style.fontSize = `${(size -= 4)}px`;
+      if (el.scrollWidth > el.clientWidth + 1) el.style.overflowWrap = "anywhere"; // still too long at the smallest size
       continueRender(handle);
     };
     void document.fonts.ready.then(fit);
   }, [title, body, handle]);
   return (
-    <div style={{ width: CARD.width, height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
+    <div style={{ width: CARD.width, height, background: look.back, color: look.ink, fontFamily: fontsFor(`${title} ${body ?? ""}`), position: "relative" }}>
       {photo && <img src={photo} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} />}
       {photo && title && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
       {logo && <img src={logo} style={{ position: "absolute", top: 36, right: 40, maxWidth: 160, maxHeight: 90, objectFit: "contain" }} />}
-      <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", overflowWrap: "break-word" }}>
+      <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", wordBreak: /\p{Script=Hangul}/u.test(`${title} ${body ?? ""}`) ? "keep-all" : "normal" }}>
         <div dir="auto" style={{ fontWeight: 800, lineHeight: 1.2 }}>
           {title}
         </div>

@@ -1320,6 +1320,14 @@ test("step 60 (S61.2, S61.3): every screen fits a phone and a tablet, and its co
   expect(problems).toEqual([]);
 });
 
+test("step 61 (S61.1): Arabic typed in the idea box reads right to left", async ({ page }) => {
+  await page.goto("/dashboard/create");
+  const box = page.locator(".uapp textarea").first();
+  await box.fill("خمس طرق سهلة لتعليم القراءة");
+  await expect(box).toHaveCSS("unicode-bidi", "plaintext");
+  await box.fill("");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
