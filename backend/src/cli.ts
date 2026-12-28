@@ -1,5 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
+import { migrate } from "./lib/migrate.ts";
 import { postingStopped } from "./lib/ownerai.ts";
 import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
 import { collectNumbers, type Readers } from "./lib/numbers.ts";
@@ -904,6 +905,14 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       if (!chats.length) console.log("No messages yet: send your bot any message on Telegram, then run this again.");
       for (const c of chats) console.log(`TELEGRAM_CHAT_ID=${c.id}   (${c.name})`);
       if (process.env.TELEGRAM_CHAT_ID) console.log(`.env has TELEGRAM_CHAT_ID=${process.env.TELEGRAM_CHAT_ID}`);
+      return;
+    }
+    case "migrate-app": {
+      // E61 (#263): old LinkedIn posts into the new app. Only counts, unless --yes (make a database backup first).
+      if (!opened?.db) throw new Error("migrate-app needs MongoDB (MONGODB_URI)");
+      const write = args.includes("--yes");
+      for (const r of await migrate(opened.db.linkedin, opened.db.posts, await usersOf(opened.db).userIds(), write)) console.log(`${r.user}: ${r.old} old posts, ${r.copied} ${write ? "copied" : "to copy"}, ${r.already} already there`);
+      console.log(write ? "Done. The old posts are unchanged." : "Nothing written. Back up the database, then run again with --yes.");
       return;
     }
     case "schedule":
