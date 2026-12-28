@@ -4,6 +4,7 @@ import { useAuth } from "../../../app/Auth.tsx";
 import { APP_LANGUAGES } from "../../../lib/i18n/index.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { LoadError, Loading } from "../../../ui/states.tsx";
+import { YourData } from "./YourData.tsx";
 import { SaveBar } from "./SaveBar.tsx";
 import { useSettings } from "./useSettings.ts";
 
@@ -24,6 +25,7 @@ export function Profile() {
   if (!f.view || !f.value) return <Loading />;
   const v = f.value;
   return (
+    <>
     <form
       id="u-profile"
       className="ustack"
@@ -98,5 +100,7 @@ export function Profile() {
         </p>
       )}
     </form>
+      <YourData />
+    </>
   );
 }
