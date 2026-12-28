@@ -13,6 +13,8 @@ export type CardProps = {
   /** The user's own photo, as a data: URL. */
   photo?: string;
   tall?: boolean;
+  /** The user's logo, as a data: URL. */
+  logo?: string;
 };
 
 export const CARD = { width: 1080, height: 1350 };
@@ -23,7 +25,7 @@ const LOOKS = [
 ];
 const FONTS = "'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif";
 
-function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
+function Card({ title, body, name, page, variant = 0, photo, logo }: CardProps) {
   const look = photo ? { back: "#000000", ink: "#ffffff" } : LOOKS[variant % LOOKS.length]!;
   const { height } = useVideoConfig();
   const box = useRef<HTMLDivElement>(null);
@@ -44,6 +46,7 @@ function Card({ title, body, name, page, variant = 0, photo }: CardProps) {
     <div style={{ width: CARD.width, height, background: look.back, color: look.ink, fontFamily: FONTS, position: "relative" }}>
       {photo && <img src={photo} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} />}
       {photo && title && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(transparent 30%, rgba(0,0,0,0.75))" }} />}
+      {logo && <img src={logo} style={{ position: "absolute", top: 36, right: 40, maxWidth: 160, maxHeight: 90, objectFit: "contain" }} />}
       <div ref={box} style={{ position: "absolute", left: 90, right: 90, top: 100, bottom: 170, display: "flex", flexDirection: "column", justifyContent: photo ? "flex-end" : "center", overflow: "hidden", overflowWrap: "break-word" }}>
         <div dir="auto" style={{ fontWeight: 800, lineHeight: 1.2 }}>
           {title}

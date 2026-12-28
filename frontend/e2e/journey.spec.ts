@@ -1153,6 +1153,30 @@ test("step 50 (S58.2): my brand: five words, no sixth, remove, kept across tabs,
   await expect(form.getByLabel("Who is it for?")).toHaveValue("Class 9 students");
 });
 
+test("step 51 (S58.3): add a logo and remove it; refuse, then accept a suggestion", async ({ page }) => {
+  let n = 0;
+  await page.route("**/api/app/brand/website", (route) => route.fulfill({ json: { topics: ["Chess"], audience: "Beginners", items: [{ id: `w${n++}`, kind: "website", name: "https://example.com" }] } }));
+  await page.goto("/dashboard/settings?tab=brand");
+  const added = page.locator("#u-added");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await added.getByLabel("Logo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  await expect(added).toContainText("Logo: logo.png");
+  await added.getByRole("button", { name: "Remove logo.png" }).click();
+  await expect(added).not.toContainText("Logo: logo.png");
+  const before = await page.getByLabel("What do you teach?").inputValue();
+  const read = async () => {
+    await added.getByLabel("Your website address").fill("https://example.com");
+    await added.getByRole("button", { name: "Read it" }).click();
+  };
+  await added.getByRole("button", { name: "Website" }).click();
+  await read();
+  await added.getByRole("button", { name: "No thanks" }).click();
+  await expect(page.getByLabel("What do you teach?")).toHaveValue(before);
+  await read();
+  await added.getByRole("button", { name: "Use these" }).click();
+  await expect(page.getByLabel("What do you teach?")).toHaveValue("Chess");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
