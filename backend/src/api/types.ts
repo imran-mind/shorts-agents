@@ -1465,3 +1465,19 @@ export interface BrandSuggestion {
   audience: string;
   items: BrandItem[];
 }
+
+/** E58 S58.6: a model to pick ("provider/model") and how it reads. */
+export interface AppModel {
+  id: string;
+  label: string;
+}
+export type ModelQuick = "fast" | "balanced" | "best";
+export interface AppModels {
+  writers: AppModel[];
+  voices: AppModel[];
+  picked: { writer: string; voice: string };
+  quick: Record<ModelQuick, { writer: string; voice: string }>;
+  /** null: your own mix. */
+  mix: ModelQuick | null;
+  warning: string | null;
+}

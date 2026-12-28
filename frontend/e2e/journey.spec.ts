@@ -1210,6 +1210,24 @@ test("step 53 (S58.5): audio: who speaks your videos, and the recorder", async (
   await expect(box.locator("#a-now")).toBeVisible();
 });
 
+test("step 54 (S58.6): models: pick Best, change one, saved", async ({ page }) => {
+  const writers = [{ id: "claude/haiku", label: "Haiku: good, low price" }, { id: "claude/opus", label: "Opus: best, high price" }];
+  const quick = { fast: { writer: "claude/haiku", voice: "fish/a" }, balanced: { writer: "claude/haiku", voice: "fish/a" }, best: { writer: "claude/opus", voice: "fish/a" } };
+  let picked = { writer: "claude/haiku", voice: "fish/a" };
+  await page.route("**/api/app/models", (route) => {
+    if (route.request().method() === "POST") picked = { ...picked, ...(route.request().postDataJSON() as object) };
+    const mix = (["balanced", "fast", "best"] as const).find((k) => quick[k].writer === picked.writer && quick[k].voice === picked.voice) ?? null;
+    return route.fulfill({ json: { writers, voices: [{ id: "fish/a", label: "Fish" }, { id: "kokoro/b", label: "Free voice" }], picked, quick, mix, warning: null } });
+  });
+  await page.goto("/dashboard/settings?tab=models");
+  const box = page.locator("#u-models");
+  await box.getByRole("button", { name: /^Best/ }).click();
+  await expect(box.getByLabel("Posts")).toHaveValue("claude/opus");
+  await box.getByLabel("Audio").selectOption("kokoro/b");
+  await expect(box).toContainText("You are using your own mix.");
+  await expect(box).toContainText("Saved.");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

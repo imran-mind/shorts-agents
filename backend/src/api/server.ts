@@ -6,7 +6,7 @@ import { parseWriter } from "../lib/args.ts";
 import { makingOf, STEP_LABEL, videoCounts, videoList } from "./videos.ts";
 import { applyRetry, badFiles, checkpointsOf, resumePlan, type ResumePlan } from "../lib/checkpoint.ts";
 import type { RetryMode, RetryPreview } from "./types.ts";
-import { platformMetaSchema, type RunData } from "../lib/schemas.ts";
+import { DEFAULT_OPENAI_MODEL, platformMetaSchema, type RunData } from "../lib/schemas.ts";
 import {
   attachment, fileNameFor, fitMeta, FIELDS, fromDraft, LIMITS as PACK_LIMITS, LINK_TTL_MS, metaLanguage, metadataJson, metadataText, parseEdit, readLink, signLink,
   withField, writeZip, type DownloadKind, type MetaField, type PlatformMeta, type ZipEntry,
@@ -105,7 +105,8 @@ import type { GetPage } from "../lib/sources.ts";
 import { createGoogleSignIn, GOOGLE_COOKIE } from "../lib/googlesignin.ts";
 import { rules } from "../lib/platformrules.ts";
 import { videoDefaults } from "../lib/videodefaults.ts";
-import { appSettings, appSettingsInputSchema, settingsView } from "../lib/appsettings.ts";
+import { appModels } from "../lib/appmodels.ts";
+import { appSettings, appSettingsInputSchema, POST_LANGUAGES, settingsView } from "../lib/appsettings.ts";
 import { filePosts, type PostStore } from "../lib/posts.ts";
 import { drawFor, type Draw } from "../lib/liImage.ts";
 
@@ -790,7 +791,7 @@ export function createDashboard(deps: ServerDeps): Server {
       shorts_rule: packLayout(run) === "desktop" ? "Never #shorts (it isn't a Short)." : "Include #shorts among the hashtags.",
       focus: field ? `Focus on a fresh, better \`${FIELDS[field]}.${field}\`; the other fields may stay close to the video's current text.` : "",
     });
-    const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm }));
+    const ask: typeof realAsk = deps.ask ?? ((p, sch, o) => realAsk(p, sch, { ...o, env: c.env, llm: c.store.cfg().llm, ...(c.store.cfg().llm.provider === "claude" ? { model: o?.model ?? c.store.cfg().models.text } : {}) }));
     const { data, usage } = await ask(text, platformMetaSchema, { model: c.store.cfg().models.text, label: field ? `rewriting the ${field}` : "writing the upload text" });
     run.addCost(usage.usd, usage.ms, "download", usage);
     return fitMeta(data);
@@ -1428,6 +1429,40 @@ export function createDashboard(deps: ServerDeps): Server {
       }
       if (url.pathname.startsWith("/api/download/")) return void downloadRoutes(c, req, res, url).catch(fail500(res));
       if (get && url.pathname === "/api/app/rules") return json(res, 200, rules()); // E45 (#160)
+      if (url.pathname === "/api/app/models") {
+        // E58 S58.6: a pick is written to the user's own settings; an owner's override still wins (cfg() applies it).
+        const read = () => {
+          const cfg = c.store.cfg();
+          const provider = cfg.llm.provider;
+          const writer = `${provider}/${provider === "openai" ? cfg.llm.openaiModel : provider === "gemini" ? cfg.llm.geminiModel : cfg.models.text}`;
+          const voice = `${cfg.video.engine}/${cfg.video.engine === "fish" ? cfg.video.fishModel : pick("voice", cfg.video.engine, undefined).model}`;
+          const code = appSettings(cfg, "en").postLanguage;
+          return appModels(features(), c.env, { writer, voice }, { code, name: POST_LANGUAGES.find(([x]) => x === code)?.[1] ?? "that language" });
+        };
+        if (get) return json(res, 200, read());
+        if (req.method !== "POST") return json(res, 404, { error: "not found" });
+        return void readBody(req)
+          .then(async (body) => {
+            const now = read();
+            const writer = now.writers.find((m) => m.id === body.writer)?.id;
+            const voice = now.voices.find((m) => m.id === body.voice)?.id;
+            if ((body.writer && !writer) || (body.voice && !voice)) return json(res, 400, { error: "That model is not offered" });
+            await c.store.updateConfig((raw) => {
+              if (writer) {
+                const [provider, model] = writer.split(/\/(.*)/) as [string, string];
+                const llm = raw.llm as Record<string, unknown> | undefined;
+                raw.llm = Object.assign({ openaiModel: DEFAULT_OPENAI_MODEL }, llm, { provider }, provider === "openai" ? { openaiModel: model } : provider === "gemini" ? { geminiModel: model } : {});
+                if (provider === "claude") raw.models = { ...(raw.models as object), text: model };
+              }
+              if (voice) {
+                const [engine, model] = voice.split(/\/(.*)/) as [string, string];
+                raw.video = { ...(raw.video as object), engine, ...(engine === "fish" ? { fishModel: model } : {}) };
+              }
+            });
+            json(res, 200, read());
+          })
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      }
       if (url.pathname === "/api/app/settings") {
         // E45 (#159): a save keeps only what was sent; the rest stays a default.
         const lang = url.searchParams.get("lang");
