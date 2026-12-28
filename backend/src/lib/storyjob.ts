@@ -5,6 +5,7 @@ import type { IdeaSet } from "../api/types.ts";
 import type { ask } from "./llm.ts";
 import type { JobWork } from "./appjobs.ts";
 import { sourcesBlock } from "./sources.ts";
+import { snapshotFor, templateRules } from "./templates.ts";
 
 export const SCENES = 12;
 /** E50 (#190): one scene is about 5 seconds; 60 seconds is the default. */
@@ -20,7 +21,9 @@ const checkSchema = z.strictObject({
 });
 
 export function storyPrompt(set: IdeaSet, language: string, about = ""): string {
-  return `${about ? `About the teacher. ${about}\n` : ""}Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
+  // #190: a template picked for this video shapes how the story is told.
+  const style = set.videoTemplate ? `${templateRules(snapshotFor({ video: set.videoTemplate }))}\n` : "";
+  return `${style}${about ? `About the teacher. ${about}\n` : ""}Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
 <idea>\n${set.idea}\n</idea>
 <points>\n${set.points.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n</points>
 ${sourcesBlock(set.sources)}`;
