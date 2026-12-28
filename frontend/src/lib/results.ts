@@ -54,3 +54,7 @@ export const best = (posts: AppPost[], only?: PostPlatform): AppPost[] =>
     .sort((a, b) => b.views - a.views)
     .slice(0, 3)
     .map((x) => x.post);
+
+/** S57.3: nothing to show yet: no post has a number, and none has been out for a day. */
+export const noNumbers = (posts: AppPost[], today: string, only?: PostPlatform): boolean =>
+  !posts.some((p) => sent(p, only).length && ((p.day && p.day < today) || sent(p, only).some((d) => METRICS.some(([k]) => d[k] !== undefined))));

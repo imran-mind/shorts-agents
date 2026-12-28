@@ -12,7 +12,7 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S57.3 One platform, and nothing to show yet (#238)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S57.4 One tip (#239)
 Status: todo · Acceptance criteria: the issue

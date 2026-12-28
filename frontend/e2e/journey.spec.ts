@@ -1070,6 +1070,10 @@ test("step 45 (S56.5): change the posting plan; scheduled posts stay", async ({ 
 });
 
 test("step 46 (S57.2): results: periods and tabs", async ({ page }) => {
+  // Numbers as the platforms would give them.
+  await page.route("**/api/app/posts", (route) =>
+    route.fulfill({ json: { items: [{ id: "r1", title: "Seen a lot", day: "2020-01-01", deliveries: [{ platform: "youtube", state: "posted", views: 1200, likes: 3, comments: 1 }] }] } }),
+  );
   await page.goto("/dashboard/results?period=all");
   const r = page.locator("#u-results");
   await expect(r.getByRole("heading", { level: 1 })).toHaveText("What is working");
@@ -1082,6 +1086,20 @@ test("step 46 (S57.2): results: periods and tabs", async ({ page }) => {
   await expect(r).not.toContainText("Views by platform");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("step 47 (S57.3): results with nothing to show, and a platform not connected", async ({ page, request }) => {
+  await request.post(`${API}/__e2e/connected?list=youtube`);
+  await page.route("**/api/app/posts", (route) => route.fulfill({ json: { items: [] } }));
+  await page.goto("/dashboard/results");
+  const r = page.locator("#u-results");
+  await expect(r).toContainText("No numbers yet. They show here one day after your first post.");
+  await expect(r.getByRole("link", { name: "Make a post" })).toBeVisible();
+  await r.getByRole("navigation", { name: "Platform" }).getByRole("link", { name: "X", exact: true }).click();
+  await expect(r.getByRole("heading", { level: 1 })).toHaveText("What is working on X");
+  await expect(r).toContainText("X is not connected. Connect it to see its numbers here.");
+  await expect(r.getByRole("link", { name: "Connect X" })).toHaveAttribute("href", /from=.*results/);
+  await request.post(`${API}/__e2e/connected?list=`);
 });
 
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
