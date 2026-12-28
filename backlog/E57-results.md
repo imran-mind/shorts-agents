@@ -9,7 +9,7 @@ Source: GitHub epic imran-mind/shorts-agents#235.
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S57.2 Results for all platforms (#237)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built) · Acceptance criteria: the issue
 
 ### S57.3 One platform, and nothing to show yet (#238)
 Status: todo · Acceptance criteria: the issue
