@@ -193,3 +193,7 @@
 .uapp .theme-night{background:#0b0b0b;color:#fff}.uapp .theme-chalkboard{background:#1f4037;color:#f4f4f4}.uapp .theme-notebook{background:#fff6d6;color:#1a1a1a}
 .uapp .captions-box{background:#222;color:#fff}.uapp .captions-pop{background:#222;color:#ffd84d;font-size:1.3rem}.uapp .captions-karaoke{background:#222;color:#4dd2ff}.uapp .captions-outline{background:#eee;color:#fff;-webkit-text-stroke:2px #000}
 .uapp .ustack label.uline{flex-direction:row;align-items:center;min-height:32px}
+/* E61: Arabic and other right-to-left words read right to left, each paragraph by its own letters. */
+.uapp :is(textarea,input,p,li,h1,h2,h3,b,blockquote,option){unicode-bidi:plaintext}
+.uapp :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid currentColor;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.uapp *,.uapp *::before,.uapp *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
