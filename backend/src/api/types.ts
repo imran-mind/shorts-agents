@@ -1252,6 +1252,8 @@ export interface Delivery {
   action?: "connect" | "edit" | "retry" | "check";
   /** E54 S54.7: the failure was emailed. */
   told?: boolean;
+  /** E57: the platform's own id for the post. */
+  ref?: string;
   /** E55 S55.3: the platform's numbers, once we have them (E57 collects them). */
   views?: number;
   likes?: number;

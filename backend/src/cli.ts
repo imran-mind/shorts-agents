@@ -1,6 +1,8 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
 import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
+import { collectNumbers, type Readers } from "./lib/numbers.ts";
+import { instagramNumbers, xNumbers, youtubeNumbers } from "./lib/numberreaders.ts";
 import { appMails, sampleMails, type MailUser } from "./lib/appmail.ts";
 import { videoRow } from "./api/videos.ts";
 import { handReminders, siteBase } from "./lib/handtick.ts";
@@ -359,6 +361,28 @@ function usersOf(db: Database): Users {
   const ownerId = userIdOf(process.env);
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined;
   return createUsers({ root: ROOT, dir: db.directory(ownerId, ownerEmail), ownerId, ownerStore: store, env: process.env });
+}
+
+/** E57 (#236): the platforms numbers can be read from, each with the user's own connection. */
+function realReaders(users: Users): Readers {
+  const youtube = youtubeNumbers(async (userId) => {
+    const u = await users.forId(userId);
+    const env = await users.envFor(u);
+    const auth = createAuth({ clientId: env.YT_CLIENT_ID, clientSecret: env.YT_CLIENT_SECRET, dataDir: u.store.dataDir, env });
+    return env.YT_CLIENT_ID && env.YT_CLIENT_SECRET && auth.loggedIn() ? auth.accessToken() : null;
+  });
+  const instagram = instagramNumbers(async (userId) => {
+    const c = await users.instagram(userId)?.load();
+    return c && !c.needsReconnect ? c.token : null;
+  });
+  // Each X read costs money and is not in the posting cap, so it is off until the owner turns it on.
+  const x = xNumbers(async (userId) => {
+    const vault = users.social(userId, "x");
+    if (!vault || !(await vault.load())) return null;
+    const c = await freshToken(process.env, userId, vault, { now: Date.now() });
+    return c.needsReconnect ? null : c.token;
+  });
+  return { youtube, instagram, ...(process.env.X_READ_NUMBERS === "true" ? { x } : {}) };
 }
 
 /** E54 (#223): who gets emails, and their choices. A video that just finished makes its draft ready, so it is mailed
@@ -783,8 +807,15 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
         const senders: Senders = process.env.MOCK_POSTING === "true" ? { youtube: fake, instagram: fake, linkedin: fake, x: fake } : realSenders(users, posts);
         // E54 (#223): the emails follow each pass, when email is set up.
         const smtp = mailSettings(process.env);
+        // E57 (#236): numbers are looked for once an hour (each post is read once a day).
+        const readers = realReaders(users);
+        let read = 0;
         startPoster(async () => {
           const lines = await postDue(posts, await users.userIds(), senders);
+          if (Date.now() - read > 3_600_000) {
+            read = Date.now();
+            lines.push(...(await collectNumbers(posts, await users.userIds(), readers, new Date())));
+          }
           if (!smtp) return lines;
           return [...lines, ...(await appMails(posts, await mailUsers(users, posts), smtpMailer(smtp), siteBase(process.env), new Date()))];
         });
