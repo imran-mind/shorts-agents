@@ -13,5 +13,9 @@ Create these as NRQL alert conditions (Alerts → Alert conditions → New → N
 | Videos stuck | `SELECT count(*) FROM VideoGenerationStarted WHERE env = 'prod'` vs completed+failed | use "loss of signal": no `VideoStageCompleted` for 2 hours while `VideoGenerationStarted` arrived | A job may be hung: `docker compose logs api` on the VM; restart `api`. |
 | Silent failure | `SELECT count(*) FROM VideoGenerationCompleted WHERE env = 'prod'` | loss of signal for 24 hours | Nothing made in a day: check the tick container and sign-in emails. |
 | No sign-ins | `SELECT count(*) FROM LoginSucceeded WHERE env = 'prod'` | loss of signal for 48 hours | Login emails may be failing (SMTP): `npx tsx src/cli.ts mail-test <you>`. |
+| Posts failing (E61) | `SELECT count(*) FROM PostFailed WHERE env = 'prod' FACET platform` | above 5 in 15 minutes | If one platform, stop it on the Owner page; then check the failed posts' reasons. |
+| Slow jobs (E61) | `SELECT percentile(durationMs, 95) FROM AppJobFinished WHERE env = 'prod' FACET job` | above 180000 (3 min) for 15 minutes | Check the AI provider's status and `LlmCall` errors. |
+| One user's AI cost (E61) | `SELECT sum(costUsd) FROM LlmCall WHERE env = 'prod' FACET userId` | above $3 in 1 day | Look for abuse; lower `APP_AI_PER_DAY`. |
+| Users at the AI limit (E61) | `SELECT uniqueCount(userId) FROM AiLimitReached WHERE env = 'prod'` | above 3 in 1 day | Abuse, a loop in the app, or a limit that is too low. |
 
 Needs the APM and infrastructure agents (not installed yet, see README): API error rate and p95 latency, VM CPU/memory saturation, crash loops.

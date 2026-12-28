@@ -3,6 +3,7 @@
 // send stops in the middle, the platform is asked before anything is sent again.
 import type { AppPost, Delivery, PostPlatform } from "../api/types.ts";
 import { actionFor, RETRY_MINUTES, ShortProblem } from "./postfail.ts";
+import { trackEvent } from "./events.ts";
 import { instant } from "./planner.ts";
 import type { PostStore, Stored } from "./posts.ts";
 
@@ -22,6 +23,11 @@ export const STALE_MS = 10 * 60_000;
 export const LATE_MS = 60 * 60_000;
 
 const dueAt = (p: AppPost, platform: PostPlatform): number => (p.day && p.times[platform] ? instant(p.zone ?? "UTC", p.day, p.times[platform]!) : Infinity);
+/** E61: the most one user sends to one platform in 24 hours. */
+export const SENDS_PER_DAY = 25;
+/** E61: users served at the same time, so a full minute doesn't make the last ones late. */
+const AT_ONCE = 10;
+
 /** When it should go now: its time, or the new try's. */
 const nextAt = (p: AppPost, d: Delivery): number => (d.retryAt ? Date.parse(d.retryAt) : dueAt(p, d.platform));
 const waiting = (p: AppPost, d: Delivery, now: number) => d.state === "waiting" && !d.reason && !p.byHand?.includes(d.platform) && nextAt(p, d) <= now;
@@ -49,7 +55,7 @@ async function record(store: PostStore, userId: string, id: string, platform: Po
   return false;
 }
 
-async function one(store: PostStore, userId: string, post: AppPost, d: Delivery, senders: Senders, now: () => Date): Promise<string | null> {
+async function one(store: PostStore, userId: string, post: AppPost, d: Delivery, senders: Senders, now: () => Date, perDay: number): Promise<string | null> {
   const sender = senders[d.platform];
   if (!sender) return null; // no sender for this platform yet: it keeps waiting
   const at = now().getTime();
@@ -68,7 +74,14 @@ async function one(store: PostStore, userId: string, post: AppPost, d: Delivery,
   if (!(await store.put<AppPost>(userId, "posts", { ...(claimed as Stored<AppPost>), version: post.version + 1 }, post.version))) return null;
   if (at - nextAt(post, d) > LATE_MS) {
     await set({ state: "failed", reason: "We missed its time. Choose a new time.", action: "retry" });
+    trackEvent("PostFailed", { userId, platform: d.platform, action: "late" });
     return `${tag}: too late`;
+  }
+  const sent = (await store.list<AppPost>(userId, "posts")).flatMap((p) => p.deliveries).filter((x) => x.platform === d.platform && x.state === "posted" && at - Date.parse(x.at ?? "") < 86_400_000).length;
+  if (sent >= perDay) {
+    await set({ state: "failed", reason: `You reached the limit of ${perDay} posts a day on ${NAMES[d.platform]}. Try again tomorrow.`, action: "retry" });
+    trackEvent("PostFailed", { userId, platform: d.platform, action: "limit" });
+    return `${tag}: over the daily limit`;
   }
   try {
     if (!(await sender.ready(userId))) {
@@ -85,14 +98,16 @@ async function one(store: PostStore, userId: string, post: AppPost, d: Delivery,
       return `${tag}: will try again`;
     }
     await set({ state: "failed", reason, action: actionFor(reason) });
+    trackEvent("PostFailed", { userId, platform: d.platform, action: actionFor(reason) });
     return `${tag}: failed`;
   }
 }
 
-/** One pass over these users' scheduled posts. */
-export async function postDue(store: PostStore, userIds: string[], senders: Senders, now: () => Date = () => new Date(), stopped: () => string[] = () => []): Promise<string[]> {
+/** One pass over these users' scheduled posts: each user's one after another, several users at a time. */
+export async function postDue(store: PostStore, userIds: string[], senders: Senders, now: () => Date = () => new Date(), stopped: () => string[] = () => [], perDay = SENDS_PER_DAY): Promise<string[]> {
   const lines: string[] = [];
-  for (const userId of userIds) {
+  const todo = [...userIds];
+  const user = async (userId: string) => {
     for (const listed of await store.list<AppPost>(userId, "posts")) {
       if (listed.deletedAt || listed.status !== "scheduled") continue;
       for (const { platform } of listed.deliveries) {
@@ -103,11 +118,17 @@ export async function postDue(store: PostStore, userIds: string[], senders: Send
         const post = await store.get<AppPost>(userId, "posts", listed.id);
         if (!post || post.deletedAt || post.status !== "scheduled") break;
         const d = post.deliveries.find((x) => x.platform === platform);
-        const line = d && (await one(store, userId, post, d, senders, now));
+        const line = d && (await one(store, userId, post, d, senders, now, perDay));
         if (line) lines.push(line);
       }
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      // One user's broken data doesn't stop the others.
+      for (let id = todo.shift(); id !== undefined; id = todo.shift()) await user(id).catch((e: unknown) => void lines.push(`post ${id}: stopped: ${e instanceof Error ? e.name : "error"}`));
+    }),
+  );
   return lines;
 }
 

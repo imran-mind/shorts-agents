@@ -28,3 +28,6 @@ export function publicError(message: string): string {
     .replace(/(?:[A-Za-z]:)?(?:[\\/][\w.@-]+){2,}/g, "[path]")
     .slice(0, 300);
 }
+
+/** An error's message with any email address in it hidden, for logs. */
+export const maskEmails = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]");

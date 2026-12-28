@@ -1,5 +1,6 @@
 // E52 S52.7 (#209): before a platform is open to us, the user posts by hand. At a post's time the tick emails one link
 // to its Done screen (Copy text, Download, Mark as posted).
+import { maskEmails } from "./seclog.ts";
 import type { AppPost } from "../api/types.ts";
 import type { Mail, Mailer } from "./mail.ts";
 import { instant } from "./planner.ts";
@@ -31,7 +32,7 @@ export async function handReminders(store: PostStore, users: { id: string; email
         await store.put<AppPost>(u.id, "posts", { ...(post as Stored<AppPost>), remindedAt: now.toISOString(), version: post.version + 1 }, post.version);
         lines.push(`reminder ${u.id}: ${post.id}`);
       } catch (e) {
-        lines.push(`reminder ${u.id}: ${post.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+        lines.push(`reminder ${u.id}: ${post.id} failed: ${maskEmails(e)}`);
       }
     }
   }

@@ -5,7 +5,7 @@
 //
 // The endpoint and header follow New Relic's Event API as the owner must check it in their docs
 // (docs/observability/README.md → "To verify"); NEW_RELIC_EVENTS_URL overrides the URL (EU accounts, changes).
-import { recordCost } from "./aicost.ts";
+import { costUser, recordCost } from "./aicost.ts";
 
 type Attr = string | number | boolean;
 
@@ -51,6 +51,10 @@ export const CATALOG = {
   MetadataRegenerated: ["runId", "field", "platform", "costUsd"],
   // E41 S41.1 (issue #94): where a video's time goes: each step ("total"), its sub-steps and AI calls, and the video's total (step "all")
   StepTimed: ["runId", "step", "subStep", "durationMs", "provider", "model", "tokensIn", "tokensOut", "cachedTokens", "cacheHit", "ok"],
+  // E61 (#264): the new app: a post that did not go out, a finished background job, a user at the daily AI limit
+  PostFailed: ["platform", "action"],
+  AppJobFinished: ["job", "ok", "durationMs"],
+  AiLimitReached: ["limit"],
   // AI calls (metadata only: never prompts or outputs)
   LlmCall: ["provider", "model", "label", "durationMs", "costUsd", "ok", "fallback"],
 } as const satisfies Record<string, readonly string[]>;
@@ -111,7 +115,7 @@ export function trackEvent<N extends EventName>(name: N, attrs: EventAttrs<N> = 
     if (name === "LlmCall") recordCost(attrs as unknown as Parameters<typeof recordCost>[0]); // E60
     if (cfg === undefined) cfg = eventsConfig(process.env);
     if (!cfg) return;
-    const userId = typeof attrs.userId === "string" ? attrs.userId : process.env.SHORTS_USER_ID;
+    const userId = typeof attrs.userId === "string" ? attrs.userId : costUser() ?? process.env.SHORTS_USER_ID;
     buffer.push(shape(name, attrs, { env: cfg.env, service: cfg.service, appVersion: cfg.appVersion, userId }));
     if (buffer.length > MAX_BUFFER) buffer = buffer.slice(-MAX_BUFFER);
   } catch {

@@ -503,6 +503,16 @@ export function createDashboard(deps: ServerDeps): Server {
   const envs = new Map<string, { env: NodeJS.ProcessEnv; own: string[] }>();
   const connect = deps.connect ?? createConnect({ env: deps.env });
   const appJobs = createJobs(now);
+  // E61 (#264): AI calls and file uploads one user may make in 24 hours (in memory, like the other limits).
+  const aiPerDay = Number(deps.env.APP_AI_PER_DAY) > 0 ? Number(deps.env.APP_AI_PER_DAY) : 200;
+  const uploadsPerDay = Number(deps.env.APP_UPLOADS_PER_DAY) > 0 ? Number(deps.env.APP_UPLOADS_PER_DAY) : 50;
+  const limitAi = createLimiter(aiPerDay, 86_400_000);
+  const limitUploads = createLimiter(uploadsPerDay, 86_400_000);
+  const useAi = (userId: string) => {
+    if (limitAi.hit(userId, now().getTime())) return;
+    trackEvent("AiLimitReached", { userId, limit: aiPerDay });
+    throw new PostRefused("You have reached today's limit. Please try again tomorrow.", 429);
+  };
   const google = createGoogleSignIn({ env: deps.env, ...(deps.fetch ? { fetch: deps.fetch } : {}), now });
   const social = createSocialConnect({ env: deps.env, fetch: deps.fetch });
   const igConnect = deps.igConnect ?? createInstagramConnect({ env: deps.env });
@@ -1606,10 +1616,14 @@ export function createDashboard(deps: ServerDeps): Server {
             const off = offModels().includes(`${llm.provider}/${model}`);
             return withCost({ user: c.userId }, () => realAsk(p, sch, { ...o, env: c.env, ...(off ? {} : { llm, ...(llm.provider === "claude" ? { model: o?.model ?? model } : {}) }) }));
           });
+        const limitedAsk: typeof realAsk = async (p, sch, o) => (useAi(c.userId), appAsk(p, sch, o));
+        if (req.method === "POST" && ["/api/app/card/photo", "/api/app/source/file", "/api/app/brand/pdf", "/api/app/brand/image"].includes(url.pathname) && !limitUploads.hit(c.userId, now().getTime()))
+          return void (req.resume(), json(res, 429, { error: "You have reached today's upload limit. Please try again tomorrow." }));
         const t = features().audio.transcribe;
         const apiKey = c.env[t.apiKeyEnv]?.trim();
         const hear = apiKey
           ? async (wav: Uint8Array) => {
+              useAi(c.userId);
               const dir = await mkdtemp(join(tmpdir(), "speech-"));
               try {
                 const file = join(dir, "speech.wav");
@@ -1624,7 +1638,7 @@ export function createDashboard(deps: ServerDeps): Server {
           const all = await appAccounts(c);
           const of = (...states: AppAccount["state"][]) => new Set(all.filter((a) => states.includes(a.state)).map((a) => a.platform));
           return { connected: of("connected", "unchecked"), hand: of("soon") };
-        }, cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), plan: planOf(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: appAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
+        }, cardDir: join(c.store.dataDir, "cards"), drawCard: deps.drawCard ?? drawCard(deps.root), brandName: appSettings(c.store.cfg(), "en").name, brand: appSettings(c.store.cfg(), "en"), jobs: appJobs, limits: limitsFrom(c.env), plan: planOf(c.env), timeZone: appSettings(c.store.cfg(), "en").timeZone, speech: hear, readAudio: (r: IncomingMessage) => readAudio(r, 4_000_000), userId: c.userId, store: deps.posts ?? filePosts(c.store.dataDir), now, json, readBody, ask: limitedAsk, ...(deps.getPage ? { getPage: deps.getPage } : {}) };
         return void postsRoutes(pc, req, res, url)
           .then((done) => done || json(res, 404, { error: "not found" }))
           .catch(fail500(res));
