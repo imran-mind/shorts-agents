@@ -79,6 +79,7 @@ import type { Database } from "./lib/db.ts";
 import { blobFromEnv } from "./lib/blob.ts";
 import { BLOB_TMP, coverOf, expireRun, mp4Of } from "./lib/videofiles.ts";
 import { mailSettings, sendMail, smtpMailer } from "./lib/mail.ts";
+import { SITE_LIMIT_MESSAGE, siteLimitReached, tellOwnerAtLimit } from "./lib/aicost.ts";
 import { approveLocally, processUpdates, recentRuns, relayoutLocally } from "./tick.ts";
 import { EDIT_STYLE_IDS, isEditStyleId } from "./lib/editing.ts";
 import { isLayoutId, LAYOUT_IDS } from "./lib/layouts.ts";
@@ -169,6 +170,7 @@ const HELP = `Usage: npx tsx src/cli.ts <command>
 
 /** E17/E24: a user's new video past their daily quota stops here (the dashboard checks first; this is the last word). */
 function checkDailyLimit(): void {
+  if (siteLimitReached()) throw new Error(SITE_LIMIT_MESSAGE); // S29.7
   const over = quotaExceeded(jobQuota(store, process.env, new Date()));
   if (over) throw new Error(over.error);
 }
@@ -586,6 +588,9 @@ async function main([command, ...args]: string[]): Promise<void> {
     for (const n of Object.values(SHARED_YT_NAMES)) delete process.env[n];
   }
 
+  // E60/S29.7: every command records and reads the same AI cost file (children inherit it).
+  process.env.AI_COST_FILE ??= join(ROOT, "data", "ai-cost.jsonl");
+
   // E21: the feature config is checked before anything else: an invalid features.yml stops the server and every job.
   features();
   // E23: so is the templates file (config/templates.yml).
@@ -722,6 +727,8 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       runCleanup(args.includes("--dry-run"));
       return;
     case "autorun": {
+      // S29.7: the day's ideas wait (nothing is marked skipped); the next tick tries again.
+      if (siteLimitReached()) return void console.log(`autorun: ${SITE_LIMIT_MESSAGE}`);
       const date = args[0] === "--date" ? (args[1] ?? "") : args.length ? "" : store.today();
       if (!validDate(date)) throw new Error('Usage: autorun [--date YYYY-MM-DD]');
       const other = liveLock(store.dataDir);
@@ -822,7 +829,13 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
           return [...lines, ...(await appMails(posts, await mailUsers(users, posts), smtpMailer(smtp), siteBase(process.env), new Date()))];
         });
       }
-      process.env.AI_COST_FILE ??= join(ROOT, "data", "ai-cost.jsonl"); // E60: children inherit it
+      // S29.7: the owner is told once a day when the site's limit is reached.
+      {
+        const smtp = mailSettings(process.env);
+        const look = () => void tellOwnerAtLimit(process.env, smtp ? smtpMailer(smtp) : null).catch((e: unknown) => console.warn(`limit email: ${e instanceof Error ? e.message : String(e)}`));
+        look();
+        setInterval(look, 60_000).unref();
+      }
       await serve({ store, root: ROOT, env: process.env, ...(login.auth ? { auth: login.auth } : {}), ...(users ? { users } : {}), ...(users && opened?.db ? { linkedin: opened.db.linkedin, posts: opened.db.posts } : {}) }, port);
       console.log(`API: http://127.0.0.1:${port} (local only; Ctrl+C to stop). The dashboard is the frontend: run \`npm run dashboard\` in the repository root.`);
       console.log(login.line);

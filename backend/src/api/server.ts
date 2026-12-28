@@ -69,6 +69,7 @@ import { LIMITS, createLimiter } from "../lib/ratelimit.ts";
 import { maskEmail, publicError, secLog } from "../lib/seclog.ts";
 import { audited, limitFor, quotaExceeded, startOf, usageOf, validTimezone, type Quota } from "../lib/quota.ts";
 import type { AdminUser, AdminUsers, RecordingLimits } from "./types.ts";
+import { SITE_LIMIT_MESSAGE, siteLimitReached } from "../lib/aicost.ts";
 import { overQuota, quotaLimit, unitsUsed, UPLOAD_UNITS } from "../lib/youtube.ts";
 import { checkSecret, hasSharedYouTube, USER_SECRET_NAMES, type UserSecretName } from "../lib/secrets.ts";
 import { checkYouTube, hasToken, loadToken, type YouTubeStatus } from "../lib/oauth.ts";
@@ -1562,6 +1563,7 @@ export function createDashboard(deps: ServerDeps): Server {
             if (problem) return json(res, 400, { error: problem });
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            if (siteLimitReached(deps.env, now())) return json(res, 429, { error: SITE_LIMIT_MESSAGE });
             const over = quotaExceeded(quotaOf(c));
             if (over) return json(res, 429, over);
             const noRoom = uploadRoom(c);
@@ -1947,6 +1949,7 @@ export function createDashboard(deps: ServerDeps): Server {
             }
             if (!c.store.cfg().channel.trim()) return json(res, 400, { error: "Connect YouTube first (Profile → Connect YouTube), so videos are made for your channel" });
             if (!writer && aiMissing(c)) return json(res, 400, { error: aiMissing(c) });
+            if (siteLimitReached(deps.env, now())) return json(res, 429, { error: SITE_LIMIT_MESSAGE }); // S29.7
             const over = quotaExceeded(quotaOf(c)); // E24: checked again inside the job, which is the last word
             if (over) {
               trackEvent("DailyQuotaExceeded", { userId: c.userId, used: over.used, limit: over.limit, source: "on_demand" });
@@ -1988,6 +1991,7 @@ export function createDashboard(deps: ServerDeps): Server {
         if (aiMissing(c)) return fail(400, aiMissing(c) as string);
         const keyName = features().audio.transcribe.apiKeyEnv;
         if (!c.env[keyName]?.trim()) return fail(400, "Recording Studio transcribes with OpenAI: add an OpenAI API key in Set up");
+        if (siteLimitReached(deps.env, now())) return fail(429, SITE_LIMIT_MESSAGE);
         const over = quotaExceeded(quotaOf(c));
         if (over) {
           trackEvent("DailyQuotaExceeded", { userId: c.userId, used: over.used, limit: over.limit, source: "on_demand" });

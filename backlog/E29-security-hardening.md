@@ -34,8 +34,10 @@ Status: todo
 - [ ] SEC-08: Profile → Delete my account (asks twice): MongoDB user, profile, sessions and sealed keys; the data folder; bucket files; provider voice clones; then signed out.
 
 ### S29.7 Site-wide spend circuit breaker
-Status: todo
-- [ ] SEC-09: a global daily USD cap across all users on the site's keys; new videos wait and the owner is told when it's reached.
+Status: todo (built; waits for the owner)
+- [x] SEC-09: a global daily USD cap across all users on the site's keys; new videos wait and the owner is told when it's reached.
+- Built 2026-12-28: `AI_DAY_STOP_USD` (UTC day). New videos are refused with a clear message, scheduled ideas are kept, AI calls stop, `OWNER_EMAIL` gets one email. Counts AI text calls only, not voice or pictures.
+- Owner: set `AI_DAY_STOP_USD` in `deploy/prod.env`.
 
 ### S29.8 Owner actions
 Status: todo
