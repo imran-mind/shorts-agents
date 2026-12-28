@@ -13,7 +13,7 @@ import { jobKey, type Jobs } from "../lib/appjobs.ts";
 import { chat, draftsWork, rewrite } from "../lib/draftsjob.ts";
 import { storyWork } from "../lib/storyjob.ts";
 import { POST_LANGUAGES } from "../lib/appsettings.ts";
-import { planWork } from "../lib/planjob.ts";
+import { aboutBrand, planWork } from "../lib/planjob.ts";
 import type { ask } from "../lib/llm.ts";
 import { FILE_MAX_BYTES, fileType, NOT_READABLE, plainText, readArticle, readYouTube, SOURCE_TEXT_MAX, SourceError, type GetPage } from "../lib/sources.ts";
 import { closeTimes, instant, planPosts, takenBy, wall } from "../lib/planner.ts";
@@ -279,9 +279,9 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
     const work =
       job === "story"
-        ? storyWork(c.ask, language)
+        ? storyWork(c.ask, language, aboutBrand(c.brand))
         : job === "drafts"
-          ? draftsWork({ ai: c.ask, store: c.store, userId: c.userId, limits: c.limits, month: monthOf(c.now(), zoneOf(c, url)), now: c.now, language: { code: c.brand.postLanguage, name: language }, tone: c.brand.tone })
+          ? draftsWork({ ai: c.ask, store: c.store, userId: c.userId, limits: c.limits, month: monthOf(c.now(), zoneOf(c, url)), now: c.now, language: { code: c.brand.postLanguage, name: language }, tone: c.brand.tone, about: aboutBrand({ ...c.brand, tone: [] }) })
           : planWork(c.ask, c.brand, c.getPage);
     return view(await c.jobs.start(c.store, c.userId, set, work, !!retry, job ?? "plan"));
   }
@@ -304,7 +304,7 @@ async function handle(c: PostsCtx, req: IncomingMessage, url: URL, kind: Kind, a
     if (post.kind === "video" || !post.setId) throw new PostRefused("This draft cannot be written again", 409);
     const set = await live<IdeaSet>(c, "sets", post.setId);
     const language = POST_LANGUAGES.find(([code]) => code === c.brand.postLanguage)?.[1] ?? "English";
-    const written = await rewrite(c.ask, set, post, language, c.brand.tone);
+    const written = await rewrite(c.ask, set, post, language, c.brand.tone, aboutBrand({ ...c.brand, tone: [] }));
     return view(await save<AppPost>(c, kind, changePost(post, written.change, c.now()), version).then((s) => s));
   }
   // E51 S51.7 (#200): a change asked for in words, on this draft only.

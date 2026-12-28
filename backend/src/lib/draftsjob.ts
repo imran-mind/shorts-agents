@@ -53,8 +53,8 @@ export function fitX(d: Draft): Draft {
   return cut === d.text.x.trim() ? d : { ...d, text: { ...d.text, x: cut ? `${cut}…` : "" } };
 }
 
-export function draftPrompt(set: IdeaSet, kind: PostKind, platforms: PostPlatform[], language: string, tone: string[], again: string | null): string {
-  return `Write ${WHAT[kind]} for a teacher, in ${language}. Tone: ${tone.join(", ") || "friendly, simple"}. Its angle: "${set.angles?.[kind] ?? ""}".
+export function draftPrompt(set: IdeaSet, kind: PostKind, platforms: PostPlatform[], language: string, tone: string[], again: string | null, about = ""): string {
+  return `Write ${WHAT[kind]} for a teacher, in ${language}. Tone: ${tone.join(", ") || "friendly, simple"}. ${about ? `${about} ` : ""}Its angle: "${set.angles?.[kind] ?? ""}".
 Give 3 clearly different titles (at most ${TITLE_MAX} characters each; the first is the best) and a different text for each platform. Leave the other platforms' text empty.
 ${platforms.map((p) => HOW[p]).join("\n")}
 ${paged(kind) ? `Also write "pages": the 4 pages after the title page: 3 steps and a last page with the thing to remember. Each has a short title and at most two short sentences.${kind === "pdf" ? " Make it a checklist worth saving." : ""}\n` : ""}Claim nothing the points and sources do not support.${again ? `\nYour last try was refused: ${again}.` : ""}
@@ -72,6 +72,8 @@ export interface DraftsCtx {
   now: () => Date;
   language: { code: string; name: string };
   tone: string[];
+  /** E58: topics and audience (planjob aboutBrand). */
+  about?: string;
 }
 
 export const draftsWork =
@@ -94,7 +96,7 @@ export const draftsWork =
         let again: string | null = null;
         let usd = 0;
         for (let tries = 0; tries < 2 && (!draft || again); tries++) {
-          const r: { data: Draft; usage: { usd: number } } = await c.ai(draftPrompt(set, kind, platforms, c.language.name, c.tone, again), paged(kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
+          const r: { data: Draft; usage: { usd: number } } = await c.ai(draftPrompt(set, kind, platforms, c.language.name, c.tone, again, c.about), paged(kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
           draft = r.data;
           usd += r.usage.usd;
           again = draftProblem(draft, platforms, c.language.code, earlier);
@@ -123,9 +125,9 @@ export const draftsWork =
   };
 
 /** S51.6 (#199): one draft written anew, as the words to put on it. The caller keeps the old ones in its history. */
-export async function rewrite(ai: typeof ask, set: IdeaSet, post: AppPost, language: string, tone: string[]) {
+export async function rewrite(ai: typeof ask, set: IdeaSet, post: AppPost, language: string, tone: string[], about = "") {
   const platforms = post.platforms.length ? post.platforms : KIND_RULES[post.kind].ticked;
-  const { data } = await ai(`${draftPrompt(set, post.kind, platforms, language, tone, "")}\nThe user asked for a new version: say it differently from this one.\n<old>\n${post.title}\n${Object.values(post.text).join("\n")}\n</old>`, paged(post.kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
+  const { data } = await ai(`${draftPrompt(set, post.kind, platforms, language, tone, "", about)}\nThe user asked for a new version: say it differently from this one.\n<old>\n${post.title}\n${Object.values(post.text).join("\n")}\n</old>`, paged(post.kind) ? pagedSchema : draftSchema, { label: "writing your drafts" });
   const draft = fitX(data as Draft);
   const text = Object.fromEntries(platforms.map((p) => [p, draft.text[p].trim()]));
   return { change: { title: draft.titles[0]!, titleOptions: draft.titles, text, ...(draft.pages ? { pages: draft.pages } : {}) } };

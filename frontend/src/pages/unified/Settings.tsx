@@ -2,6 +2,8 @@
 import type { FC } from "react";
 import { useAuth } from "../../app/Auth.tsx";
 import { dashboardPath } from "../../lib/paths.ts";
+import { Brand } from "./settings/Brand.tsx";
+import { dropDrafts } from "./settings/useSettings.ts";
 import { Button } from "../../ui/Button.tsx";
 
 export const TABS: { id: string; label: string; note: string }[] = [
@@ -15,7 +17,7 @@ export const TABS: { id: string; label: string; note: string }[] = [
 ];
 
 /** Each tab's screen; the ones without one yet are built by the next stories (Billing by E59). */
-const PANELS: Partial<Record<string, FC>> = {};
+const PANELS: Partial<Record<string, FC>> = { brand: Brand };
 
 export function Settings({ params }: { params: URLSearchParams }) {
   const { me, logout } = useAuth();
@@ -40,7 +42,7 @@ export function Settings({ params }: { params: URLSearchParams }) {
         ))}
         {me.email && (
           <li>
-            <Button id="u-logout" action={logout}>
+            <Button id="u-logout" action={() => (dropDrafts(), logout())}>
               Log out
             </Button>
           </li>

@@ -184,3 +184,6 @@
 .uapp .uset-tabs{display:none}
 .uapp .uset-back{display:inline-flex;min-height:44px;align-items:center}
 }
+.uapp .ustack{display:flex;flex-direction:column;gap:14px;max-width:560px}
+.uapp .ustack label{display:flex;flex-direction:column;gap:4px}
+.uapp .uchips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 8px;padding:0}
