@@ -311,6 +311,8 @@ export function createUsers(deps: UsersDeps) {
      * S19.11 Delete Profile: removes every record of a user (never the owner) and their folders: data (runs, collections,
      * recordings, logs) and archive. Calls at providers (YouTube, cloned voices, stored videos) come first, in the API.
      */
+    /** E60: where the owner's site-wide files are. */
+    ownerStoreDir: deps.ownerStore.dataDir,
     async deleteAccount(userId: string): Promise<void> {
       if (userId === deps.ownerId) throw new Error("The owner's account can't be deleted");
       const email = (await deps.dir.accounts()).find((a) => a.userId === userId)?.email ?? null;

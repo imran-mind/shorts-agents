@@ -1278,6 +1278,20 @@ test("step 58 (S59.1): billing: what is left; no plan shown when none is set", a
   await expect(box.locator("#u-plan-name")).toHaveCount(0);
 });
 
+test("step 59 (S60.2): the owner page turns a model off; no link to it in the app", async ({ page }) => {
+  let on = true;
+  await page.route("**/api/owner/ai", (route) => {
+    if (route.request().method() === "POST") on = (route.request().postDataJSON() as { on: boolean }).on;
+    return route.fulfill({ json: { quick: [], monthUsd: 1.5, todayUsd: 0, models: [{ id: "claude/haiku", label: "Haiku", on }], changes: [] } });
+  });
+  await page.goto("/dashboard/owner");
+  const box = page.locator("#u-owner");
+  await expect(box).toContainText("This month $1.50");
+  await box.getByRole("checkbox").click();
+  await expect(box.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.locator('a[href*="/dashboard/owner"]')).toHaveCount(0);
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));

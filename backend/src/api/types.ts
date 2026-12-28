@@ -1483,3 +1483,12 @@ export interface AppModels {
   mix: ModelQuick | null;
   warning: string | null;
 }
+
+/** E60: the owner's page. Never part of a customer's answer. */
+export interface OwnerAi {
+  quick: { name: ModelQuick; writer: string; voice: string; image: string; video: string; postUsd: number; videoUsd: number; month: number }[];
+  monthUsd: number;
+  todayUsd: number;
+  models: (AppModel & { on: boolean })[];
+  changes: { id: string; on: boolean; by: string; at: string }[];
+}

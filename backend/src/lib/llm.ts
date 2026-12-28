@@ -3,6 +3,7 @@
 // work() -> agentic call with file tools in a working folder
 // Both stream Claude's events (stream-json), so every tool call shows in Live logs as it happens (lib/live.ts).
 import { AsyncLocalStorage } from "node:async_hooks";
+import { checkDayLimit } from "./aicost.ts";
 import { trackEvent } from "./events.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { basename } from "node:path";
@@ -157,6 +158,7 @@ export async function ask<T>(
 ): Promise<{ data: T; usage: Usage }> {
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const env = opts.env ?? process.env;
+  checkDayLimit(env); // E60: the owner's daily stop
   const llm = opts.llm ?? cfg().llm;
   // E21: the provider and model come through the feature config: a turned-off one is never called (its default is).
   // E23: a video's own choice (pinWriter) wins over the profile's.
@@ -298,6 +300,7 @@ export async function work(prompt: string, opts: WorkOptions): Promise<{ text: s
   if (opts.allowedTools.length === 0) throw new Error("work() needs an explicit allowedTools list");
   const missing = needKey(opts.env ?? process.env, "claude");
   if (missing) throw new ClaudeError(`${missing}: video edits and the frame check always use Claude`, { usd: 0, ms: 0 });
+  checkDayLimit(opts.env ?? process.env);
   const model = pick("video", "claude", opts.model ?? cfg().models.video).model;
   const args = [
     "-p",

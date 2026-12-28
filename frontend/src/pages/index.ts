@@ -1,6 +1,7 @@
 // Every page, by route id. A page gets the route's query params (e.g. /dashboard/drafts?ep=e04).
 import type { FC } from "react";
 import type { PageId } from "../app/router.ts";
+import { Owner } from "./unified/Owner.tsx";
 import { AdminPage } from "./admin/AdminPage.tsx";
 import { AnalyticsPage } from "./analytics/AnalyticsPage.tsx";
 import { CreatePage } from "./create/CreatePage.tsx";
@@ -55,5 +56,6 @@ export const PAGE_COMPONENTS: Record<PageId, FC<PageProps>> = {
   accounts: UNIFIED_COMPONENTS.accounts,
   settings: UNIFIED_COMPONENTS.settings,
   parts: PartsPage,
+  owner: Owner,
   welcome: WelcomePage,
 };
