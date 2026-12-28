@@ -124,7 +124,7 @@
 .uapp .uchoices .uown input{font:inherit;font-size:16px;min-height:44px}
 /* S51.6 (#199): the approve button stays in sight. */
 .uapp .uactions{position:sticky;bottom:0;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;background:inherit;z-index:1}
-.uapp .uapproved{background:#1f9d55;color:#fff}
+.uapp .uapproved{background:#15703c;color:#fff}
 @media (max-width:767px){.uapp .uactions{bottom:64px}}
 /* S51.7 (#200). */
 .uapp .uchat{border:1px solid currentColor;border-radius:12px;padding:12px;margin:8px 0}
@@ -162,7 +162,7 @@
 .uapp .ukey li{border-left:6px solid #777;padding-left:6px}
 .uapp .umonth>li{padding:0;min-width:0}
 .uapp .umonth>li>a{display:flex;flex-direction:column;gap:4px;padding:6px;min-height:88px;color:inherit;text-decoration:none}
-.uapp .umonth>li[data-out]{opacity:.55}
+.uapp .umonth>li[data-out]{opacity:.7}
 .uapp .umonth .ucount{display:none}
 @media (max-width:767px){.uapp .ucal.umonth{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}.uapp .umonth>li>a{min-height:56px;padding:4px;align-items:center}.uapp .umonth ul,.uapp .umonth .umore{display:none}.uapp .umonth .ucount{display:inline}}
 .uapp .ucal ul li[draggable="true"]{cursor:grab}
