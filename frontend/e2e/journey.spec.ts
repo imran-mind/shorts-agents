@@ -301,6 +301,12 @@ test("step 17 (S48.3): points can be edited; sources open in a new tab", async (
 
 test("step 18 (S48.4): the story is written and checked before it is shown", async ({ page }) => {
   await page.goto("/dashboard/create");
+  // The story's length follows Settings → Video (E58): say which, whatever the site's own config has.
+  await page.evaluate(async () => {
+    const { video } = (await (await fetch("/api/app/settings")).json()).settings;
+    await fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ video: { ...video, seconds: 60 } }) });
+  });
+  await page.reload();
   await page.locator("#c-idea").fill("Teach chords");
   await page.locator("#choice-video").click();
   await page.locator("#c-next").click();
