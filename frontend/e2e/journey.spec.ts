@@ -1197,6 +1197,13 @@ test("step 52 (S58.4): video settings: change each, save, none ticked", async ({
   await page.evaluate(async () => fetch("/api/app/settings", { method: "POST", headers: { "x-shorts-dashboard": "1", "content-type": "application/json" }, body: JSON.stringify({ video: { seconds: 60, aspect: "9:16", editStyle: "clean", theme: "bright", captions: "box", platforms: ["youtube", "instagram"] } }) }));
 });
 
+test("step 53 (S58.5): audio: who speaks your videos, and the recorder", async ({ page }) => {
+  await page.goto("/dashboard/settings?tab=audio");
+  const box = page.locator("#u-audio");
+  await expect(box).toContainText("Record once, about 30 seconds.");
+  await expect(box.locator("#a-now")).toBeVisible();
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
