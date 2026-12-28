@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { AppAccount, AppPost, PostPlatform } from "@contract";
 import { get } from "../../api/client.ts";
 import { dashboardPath } from "../../lib/paths.ts";
-import { best, compared, METRICS, noNumbers, periods, totals, type Period } from "../../lib/results.ts";
+import { best, compared, METRICS, noNumbers, periods, tip, totals, type Period } from "../../lib/results.ts";
 import { PLATFORMS } from "../../lib/status.ts";
 import { today } from "../../lib/timeplan.ts";
 import { LoadError, Loading } from "../../ui/states.tsx";
@@ -40,6 +40,7 @@ export function Results({ params }: PageProps) {
   const account = only && accounts.find((a) => a.platform === only);
   const unlinked = !!account && account.state !== "connected" && account.state !== "unchecked";
   const empty = noNumbers(posts, today(), only);
+  const advice = tip(now, period, only);
   return (
     <section className="page band" data-page="results" id="u-results">
       <h1>What is working{only ? ` on ${PLATFORMS[only]}` : ""}</h1>
@@ -88,6 +89,14 @@ export function Results({ params }: PageProps) {
           </div>
         ))}
       </dl>
+      {advice && (
+        <div className="unote" id="u-tip">
+          <p>{advice.text}</p>
+          <a className="btn" href={dashboardPath("create", advice.pick)}>
+            Make it now
+          </a>
+        </div>
+      )}
       {!only && (
         <>
           <h2>Views by platform</h2>

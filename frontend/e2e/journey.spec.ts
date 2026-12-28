@@ -1102,6 +1102,18 @@ test("step 47 (S57.3): results with nothing to show, and a platform not connecte
   await request.post(`${API}/__e2e/connected?list=`);
 });
 
+test("step 48 (S57.4): one tip, and its button picks the choice in Create", async ({ page }) => {
+  const post = (id: string, kind: string, views: number) => ({ id, kind, title: id, day: "2020-01-01", deliveries: [{ platform: "youtube", state: "posted", views }] });
+  await page.route("**/api/app/posts", (route) => route.fulfill({ json: { items: [post("Big", "image", 900), post("Mid", "text", 100), post("Low", "text", 5)] } }));
+  await page.goto("/dashboard/results?period=all");
+  const box = page.locator("#u-tip");
+  await expect(box).toContainText("Your photo Big got more than twice the views of your next best post.");
+  await box.getByRole("link", { name: "Make it now" }).click();
+  await expect(page).toHaveURL(/create\?mode=one&type=image/);
+  await expect(page.locator("#choice-one")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#choice-image")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("flag off: the old app, and the new addresses go to it", async ({ page, request }) => {
   await request.post(`${API}/__e2e/features?mode=open`);
   await page.addInitScript(() => localStorage.setItem("setupDone", "1"));
