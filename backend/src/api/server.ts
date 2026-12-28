@@ -1120,10 +1120,11 @@ export function createDashboard(deps: ServerDeps): Server {
     const token = sessionCookie(req.headers.cookie);
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/auth/me") {
       const email = auth ? await auth.session(token) : null;
-      // E46 (#162): the signed-out screen of the new app. No price set = the price sentence is hidden.
-      if (!email) return json(res, 200, { enabled: !!auth, ...(sectionVisible("unifiedApp") ? { newApp: { price: deps.env.PLAN_PRICE?.trim() || null, google: !!auth && google.on } } : {}) });
+      // E46 (#162): the new app's public pages (S46.5: signed in or not). No price set = the price sentence is hidden.
+      const newApp = sectionVisible("unifiedApp") ? { newApp: { price: deps.env.PLAN_PRICE?.trim() || null, google: !!auth && google.on } } : {};
+      if (!email) return json(res, 200, { enabled: !!auth, ...newApp });
       const c = await ctxFor(email);
-      return json(res, 200, { enabled: true, email, userId: c.userId, owner: c.owner });
+      return json(res, 200, { enabled: true, email, userId: c.userId, owner: c.owner, ...newApp });
     }
     // E46 (#163): Continue with Google, only with the new app and a Google client set.
     if (req.method === "GET" && url.pathname.startsWith("/api/auth/google")) {

@@ -18,4 +18,9 @@ Status: todo (built) · Acceptance criteria: the issue
 Status: todo (built) · Acceptance criteria: the issue
 
 ### S46.5 Landing page, Terms and Privacy (#268)
-Status: todo · Acceptance criteria: the issue
+Status: todo (built, behind `sections.unifiedApp`; waits for Imran) · Acceptance criteria: the issue
+
+- Built 2026-12-28: new landing page, Privacy, Terms and `/delete-data` show only while the flag is on; the site is unchanged with it off.
+- Waits for Imran: approve the text (a draft, not legal advice); give the contact address (`CONTACT_EMAIL` in `frontend/src/lib/legal.ts`).
+- At switch on (S61.7): in `frontend/index.html` set the new title, description and `og-new.png`; add `/delete-data` to `sitemap.xml`; update `deploy/GOOGLE-APP.md` and tell Google about the new privacy text.
+- Not done: the platforms' current privacy-page rules (Google, Meta, LinkedIn, X) were not re-checked online.

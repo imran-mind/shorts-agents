@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NAV_LINKS } from "./content.ts";
 import { Logo } from "./SiteParts.tsx";
 
-export function Navbar(): ReactNode {
+export function Navbar({ links = NAV_LINKS, start = "Get started free" }: { links?: readonly { href: string; label: string }[]; start?: string }): ReactNode {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -49,7 +49,7 @@ export function Navbar(): ReactNode {
         <Logo href="#top" />
         <nav aria-label="Sections">
           <ul className="nav-links">
-            {NAV_LINKS.map((l) => (
+            {links.map((l) => (
               <li key={l.href}><a href={l.href}>{l.label}</a></li>
             ))}
           </ul>
@@ -67,14 +67,14 @@ export function Navbar(): ReactNode {
       <div className="mnav" id="mnav" ref={menu} hidden={!open} onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
         <nav aria-label="Menu">
           <ul>
-            {NAV_LINKS.map((l) => (
+            {links.map((l) => (
               <li key={l.href}><a href={l.href}>{l.label}</a></li>
             ))}
           </ul>
         </nav>
         <div className="btns">
           <a className="btn" href="/login">Sign in</a>
-          <a className="btn primary" href="/signup">Get started free</a>
+          <a className="btn primary" href="/signup">{start}</a>
         </div>
       </div>
     </header>
