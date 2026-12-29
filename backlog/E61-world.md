@@ -15,7 +15,7 @@ Status: todo (no sideways scroll on main screens; not tried on a real phone) · 
 Status: todo (names, focus outline, less motion; contrast and texts not reviewed) · Acceptance criteria: the issue
 
 ### S61.4 Bring old videos and LinkedIn posts into the new app (#263)
-Status: todo (command `migrate-app` copies LinkedIn posts, counts only without --yes; videos, ideas, settings and backup not done) · Acceptance criteria: the issue
+Status: todo (built: `migrate-app` copies posts, videos, ideas, settings; dry run unless --yes; docs/migration.md. The real run waits for Imran; no journey e2e step) · Acceptance criteria: the issue
 
 ### S61.5 Safety and load check (#264)
 Status: todo (stop switch built; route review, load check and alerts not done) · Acceptance criteria: the issue
