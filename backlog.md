@@ -65,7 +65,7 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E42 · Bring your own script](backlog/E42-bring-your-own-script.md) | 30 | Paste a script of up to 2:58 (178 seconds): the AI doesn't write it, the fact check reports on it and the video is made from the exact words | A pasted 60 s, 150 s and 178 s script (English, Hinglish): the 178 s one is accepted, one over 178 s is stopped, the others render with the words unchanged | 0/6 |
 | [E43 · AI faceless story template](backlog/E43-ai-faceless-story.md) | 31 | A template that tells the script with up to 12 AI pictures, camera moves and crossfades | A Hinglish AI topic renders end to end in mock mode for $0.00, in under 5 minutes | 4/5 |
 | [E44 · LinkedIn posts as cards](backlog/E44-linkedin-post-cards.md) | 32 | The content calendar becomes paginated post cards (status, title, picture) with filters, and a detail view with the cost of each AI step and the metadata | Every LinkedIn post is a card with the right status; a card shows its details and cost; the list loads one page at a time | 4/4 |
-| [E45 · Foundations of the new app](backlog/E45-new-app-foundations.md) | 33 | One app in place of the two workspaces: one menu, one kind of post, one set of rules (behind `sections.unifiedApp`) | The new shell and its data are in place; the old app is unchanged | 0/7 |
+| [E45 · Foundations of the new app](backlog/E45-new-app-foundations.md) | 33 | One app in place of the two workspaces: one menu, one kind of post, one set of rules (behind `sections.unifiedApp`) | The new shell and its data are in place; the old app is unchanged | 1/7 |
 | [E46 · Sign in and first visit](backlog/E46-sign-in-and-first-visit.md) | 34 | A new visitor signs in and makes a first draft (behind `sections.unifiedApp`) | Sign in, two questions and three ideas work | 0/5 |
 | [E47 · Create: share an idea](backlog/E47-create-share-an-idea.md) | 35 | The user gives an idea or sources and picks what to make (behind `sections.unifiedApp`) | Create works | 0/7 |
 | [E48 · Plan and story](backlog/E48-plan-and-story.md) | 36 | The user sees a plan and a story and says yes (behind `sections.unifiedApp`) | Plan and Story work | 0/5 |
@@ -82,5 +82,6 @@ The full build, broken into stories small enough for one Claude Code session eac
 | [E59 · Billing](backlog/E59-billing.md) | 47 | Billing screen (behind `sections.unifiedApp`); paying waits for decisions | Clear plan and use | 0/5 |
 | [E60 · Owner page](backlog/E60-owner.md) | 48 | Models and AI cost, owner only | See the real cost | 0/2 |
 | [E61 · Ready for the world](backlog/E61-world.md) | 49 | Languages, phones, safety, old data, switch on | Ready for everyone | 0/7 |
+| [E62 · Old features to bring later](backlog/E62-bring-back-later.md) | 50 | The old features chosen for later work in the new app | Recording Studio, 3D gadget, angle, guide, owner tools | 0/5 |
 
 Also: [Appendix: coverage of the reference repo](backlog/appendix-reference-coverage.md)
