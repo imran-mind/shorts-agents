@@ -1430,6 +1430,15 @@ export interface Story {
 }
 
 /** E50 (#187): GET /api/app/video?set= — where the story's video is. */
+/** E25 S25.4: a video that finished or stopped, for the new app's notice. */
+export interface VideoNotice {
+  /** The video draft's id. */
+  id: string;
+  setId: string;
+  title: string;
+  ready: boolean;
+}
+
 export interface VideoNow {
   state: "queued" | "making" | "ready" | "stopped";
   /** 0–100. */

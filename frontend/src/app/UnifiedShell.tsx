@@ -9,6 +9,7 @@ import { NoInternet, SignedOut, useOnline } from "../ui/states.tsx";
 import { UndoProvider } from "../ui/undo.tsx";
 import { postsBadge, UNIFIED_NAV, UNIFIED_TABS, type UnifiedId } from "../lib/unified.ts";
 import { useAuth } from "./Auth.tsx";
+import { VideoNotices } from "./VideoNotices.tsx";
 import { navigate, TITLE, type PageId } from "./router.ts";
 import "../ui/unified.css";
 
@@ -105,6 +106,7 @@ export function UnifiedShell({ page, children }: { page: PageId; children: React
         {online && offline && !expired && (
           <p className="band err" role="alert">The app can't reach the server. Check your internet and try again.</p>
         )}
+        <VideoNotices />
         <UndoProvider>
           <Fragment key={page === "create" ? fresh : page}>{children}</Fragment>
         </UndoProvider>

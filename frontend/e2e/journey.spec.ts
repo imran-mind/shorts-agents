@@ -351,6 +351,10 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   const card = page.locator("#c-drafts .umaking");
   await expect(card).toContainText("Your video is being made");
   await expect(card).toContainText("About 4 minutes left.");
+  // S25.4: cancelling asks first.
+  await card.getByRole("button", { name: "Cancel video" }).click();
+  await card.getByRole("button", { name: "Keep making it" }).click();
+  await expect(card.getByRole("button", { name: "Cancel video" })).toBeVisible();
   // S50.6: three covers and the AI label, on by default.
   await expect(page.locator("#c-drafts")).toContainText("cover and AI label are ready.");
   await page.getByRole("button", { name: "Details for YouTube: Change" }).click();
@@ -368,6 +372,14 @@ test("step 18 (S48.4): the story is written and checked before it is shown", asy
   await page.goto(`/dashboard/create${new URL(page.url()).search}`);
   state = { state: "ready", progress: 100, stage: null, mp4: "video/out/x.mp4" };
   await expect(page.locator("#c-drafts video")).toHaveAttribute("src", /\/media\?p=/, { timeout: 15_000 });
+  // S25.4: on another screen, a notice links to the video; once closed it stays closed.
+  await page.route("**/api/app/notices", (r) => r.fulfill({ json: { items: [{ id: "p1", setId: "s1", title: "Loops", ready: true }] } }));
+  await page.goto("/dashboard/posts");
+  await expect(page.locator("#unotices")).toContainText("Your video is ready: Loops");
+  await expect(page.locator("#unotices a")).toHaveAttribute("href", /set=s1&step=check/);
+  await page.locator("#unotices").getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await expect(page.locator("#unotices p")).toHaveCount(0);
 });
 
 test("step 19 (S49.3): a photo post has its picture; a new one and the user's own photo both work", async ({ page }) => {
