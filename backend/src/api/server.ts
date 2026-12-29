@@ -60,7 +60,8 @@ import { allowed as featureOn, cloneLanguagesOn, cloneProvidersOn, features, pic
 import type { SectionId } from "./types.ts";
 import type { Store } from "../lib/store.ts";
 import { dashboardState, SECRET_NAMES, timeLeftOf } from "./state.ts";
-import { runOfStory, videoNow } from "../lib/appvideo.ts";
+import { isStoryJob, runOfStory, videoNow } from "../lib/appvideo.ts";
+import { killTree } from "../lib/killtree.ts";
 import { draftsMonth, draftsOf } from "./drafts.ts";
 import { localDate } from "../lib/store.ts";
 import { AuthError, sessionCookie, setCookie, type Auth } from "../lib/auth.ts";
@@ -96,7 +97,7 @@ import { tmpdir } from "node:os";
 import { transcribe } from "../lib/transcribe.ts";
 import { claim, limitsFrom, monthOf, release } from "../lib/usage.ts";
 import { newPost, postCreateSchema, PostRefused } from "../lib/posts.ts";
-import type { AppAccount, AppPost, IdeaSet } from "./types.ts";
+import type { AppAccount, AppPost, IdeaSet, VideoNotice } from "./types.ts";
 import { createJobs } from "../lib/appjobs.ts";
 import { card, cardsOf, drawCard, type DrawCard } from "../lib/cards.ts";
 import { readMedia } from "../lib/postmedia.ts";
@@ -261,6 +262,8 @@ interface Job {
   started: string;
   log: string;
   topic?: string;
+  args: string[];
+  child: ChildProcess;
 }
 /** A started job (log), or with `queued` its place in the line for the server (E17); or why it can't start. */
 type Started = { ok: true; log: string; queued?: number } | { ok: false; running: string; error: string };
@@ -690,6 +693,23 @@ export function createDashboard(deps: ServerDeps): Server {
     return zone === "auto" ? "UTC" : zone;
   };
 
+  /** E50 (#187): where a story's video is; a finished or stopped one is written on its draft. */
+  async function settleVideo(c: Ctx, store: PostStore, set: IdeaSet) {
+    const run = runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
+    const running = jobs.get(c.userId)?.cmd === "run" || !!liveLock(c.store.dataDir);
+    const state = videoNow({ set, run, running, place: line.findIndex((w) => w.c.userId === c.userId) + 1, now: now() });
+    const left = state.state === "making" && run ? timeLeftOf(c.store, run, now()) : null;
+    const video = (await store.list<AppPost>(c.userId, "posts")).find((p) => p.setId === set.id && p.kind === "video" && !p.deletedAt);
+    const detail = state.state === "ready" ? "check" : state.state === "stopped" ? "stopped" : null;
+    if (video && detail && video.detail === "making") {
+      const media = state.mp4 ? { media: [state.mp4] } : {};
+      await store.put<AppPost>(c.userId, "posts", { ...video, ...media, detail, updatedAt: now().toISOString(), version: video.version + 1 }, video.version);
+    }
+    // #191: a stopped video gives the month's use back.
+    if (state.state === "stopped") await release(store, c.userId, monthOf(now(), appZone(c)), now(), { videos: [set.id] });
+    return { ...state, ...(left ? { minutes: left.minutes } : {}) };
+  }
+
   function start(c: Ctx, cmd: string, args: string[] = [cmd], topic?: string): Started {
     const mine = jobs.get(c.userId);
     if (mine) return { ok: false, running: mine.cmd, error: `"${mine.cmd}" is still running` };
@@ -727,7 +747,7 @@ export function createDashboard(deps: ServerDeps): Server {
     // S19.8: a user's tick is only theirs. Without SHORTS_TICK_ONE it went through every user, from an env that no longer
     // has the site's shared YouTube app, so an approved video was never uploaded ("no YouTube login").
     const child = spawnCli(args, log, cmd === "tick" && deps.users ? { ...c.env, SHORTS_TICK_ONE: "1" } : c.env);
-    jobs.set(c.userId, { cmd, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) });
+    jobs.set(c.userId, { cmd, args, child, pid: child.pid, started: now().toISOString(), log, ...(topic ? { topic } : {}) });
     const end = (code: number | null) => {
       lasts.set(c.userId, { cmd, code, ended: now().toISOString(), log });
       jobs.delete(c.userId);
@@ -1499,20 +1519,65 @@ export function createDashboard(deps: ServerDeps): Server {
         return void (async () => {
           const set = await store.get<IdeaSet>(c.userId, "sets", url.searchParams.get("set") ?? "");
           if (!set || set.deletedAt || !set.videoAsked) return json(res, 404, { error: "not found" });
-          const run = runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
-          const running = jobs.get(c.userId)?.cmd === "run" || !!liveLock(c.store.dataDir);
-          const state = videoNow({ set, run, running, place: line.findIndex((w) => w.c.userId === c.userId) + 1, now: now() });
-          const left = state.state === "making" && run ? timeLeftOf(c.store, run, now()) : null;
-          const video = (await store.list<AppPost>(c.userId, "posts")).find((p) => p.setId === set.id && p.kind === "video" && !p.deletedAt);
-          const detail = state.state === "ready" ? "check" : state.state === "stopped" ? "stopped" : null;
-          if (video && detail && video.detail === "making") {
-            const media = state.mp4 ? { media: [state.mp4] } : {};
-            await store.put<AppPost>(c.userId, "posts", { ...video, ...media, detail, updatedAt: now().toISOString(), version: video.version + 1 }, video.version);
-          }
-          // #191: a stopped video gives the month's use back.
-          if (state.state === "stopped") await release(store, c.userId, monthOf(now(), appZone(c)), now(), { videos: [set.id] });
-          json(res, 200, { ...state, ...(left ? { minutes: left.minutes } : {}) });
+          json(res, 200, await settleVideo(c, store, set));
         })().catch(fail500(res));
+      }
+      // E25 S25.4: finished and stopped videos, for the notice; looked at from any screen, so left ones are settled here.
+      if (get && url.pathname === "/api/app/notices") {
+        const store = deps.posts ?? filePosts(c.store.dataDir);
+        return void (async () => {
+          const videos = async () => (await store.list<AppPost>(c.userId, "posts")).filter((p) => p.kind === "video" && p.setId && !p.deletedAt);
+          for (const p of await videos()) {
+            if (p.detail !== "making") continue;
+            const set = await store.get<IdeaSet>(c.userId, "sets", p.setId!);
+            if (set && !set.deletedAt && set.videoAsked) await settleVideo(c, store, set);
+          }
+          const recent = new Date(now().getTime() - 7 * 86_400_000).toISOString();
+          const items: VideoNotice[] = (await videos())
+            .filter((p) => (p.detail === "check" || p.detail === "stopped") && p.updatedAt >= recent)
+            .map((p) => ({ id: p.id, setId: p.setId!, title: p.title, ready: p.detail === "check" }));
+          json(res, 200, { items });
+        })().catch(fail500(res));
+      }
+      // E25 S25.4: cancel a video in line or being made. The use comes back and the story can be changed.
+      if (req.method === "POST" && url.pathname === "/api/app/sets/video/cancel") {
+        return void readBody(req)
+          .then(async (body) => {
+            const store = deps.posts ?? filePosts(c.store.dataDir);
+            const set = await store.get<IdeaSet>(c.userId, "sets", String(body.id ?? ""));
+            if (!set || set.deletedAt || !set.videoAsked) return json(res, 404, { error: "not found" });
+            const videoOf = async () => (await store.list<AppPost>(c.userId, "posts")).find((p) => p.setId === set.id && p.kind === "video" && !p.deletedAt);
+            if ((await videoOf())?.detail !== "making") return json(res, 409, { error: "The video is not being made" });
+            const runNow = () => runOfStory(set, c.store.allRuns().map((id) => c.store.runState(id)));
+            const made = (run: RunData | null) => !!(run?.render as { mp4?: string } | undefined)?.mp4;
+            const run = runNow();
+            if (made(run)) return json(res, 409, { error: "Your video is already made" });
+            const at = line.findIndex((w) => w.c.userId === c.userId && isStoryJob(w.args, set, run));
+            const job = jobs.get(c.userId);
+            if (at >= 0) line.splice(at, 1);
+            else if (job && isStoryJob(job.args, set, run)) {
+              const gone = new Promise<void>((done) => job.child.once("exit", () => done()));
+              killTree(job.child);
+              await Promise.race([gone, new Promise<void>((done) => setTimeout(done, 5000).unref())]);
+            } else if (liveLock(c.store.dataDir)) return json(res, 409, { error: "This video cannot be cancelled right now. Try again in a few minutes." });
+            // Read again: the job may have written the run before it stopped.
+            const id = runNow()?.date;
+            if (id) {
+              const stopped = c.store.runState(id);
+              stopped.cancelled = true;
+              stopped.current = null;
+              delete stopped.running;
+              stopped.save();
+            }
+            const stamp = now().toISOString();
+            const { videoAsked: _gone, ...rest } = set;
+            await store.put<IdeaSet>(c.userId, "sets", { ...rest, updatedAt: stamp, version: set.version + 1 }, set.version);
+            const video = await videoOf();
+            if (video) await store.put<AppPost>(c.userId, "posts", { ...video, deletedAt: stamp, updatedAt: stamp, version: video.version + 1 }, video.version);
+            await release(store, c.userId, monthOf(now(), appZone(c)), now(), { videos: [set.id] });
+            json(res, 200, { message: "Video cancelled. It did not use up a video." });
+          })
+          .catch(fail500(res));
       }
       // E50 S50.5 (#191): a stopped video goes on from the part that failed, or goes back to the story.
       if (req.method === "POST" && (url.pathname === "/api/app/sets/video/again" || url.pathname === "/api/app/sets/video/change")) {

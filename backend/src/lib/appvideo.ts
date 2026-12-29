@@ -12,6 +12,14 @@ export function runOfStory(set: IdeaSet, runs: RunData[]): RunData | null {
   return runs.findLast((r) => (r.ownScript as { text?: string } | undefined)?.text === text && String(r.startedAt ?? "") >= (set.videoAsked ?? "")) ?? null;
 }
 
+/** S25.4: is this job (its CLI arguments) the one making this story's video? A new one carries the words; a retry the run. */
+export function isStoryJob(args: string[], set: IdeaSet, run: RunData | null): boolean {
+  const own = args.indexOf("--own-script");
+  if (own >= 0) return (JSON.parse(args[own + 1]!) as { text?: string }).text === storyText(set);
+  const again = args.indexOf("--run");
+  return again >= 0 && args[again + 1] === run?.date;
+}
+
 /** #191: the part that failed, in everyday words. */
 const PARTS: Record<string, string> = { video: "making the voice and pictures", framecheck: "putting the video together", cover: "making the cover" };
 

@@ -26,7 +26,8 @@ Status: done (2026-12-10) · Depends on: S25.2
 - [x] Retry on a failed card → `POST /api/retry?run=<id>` → `run --run <id>`: the steps it already did are skipped and not paid for again.
 
 ### S25.4 Cancel a video being made, and a notice when each one ends
-Status: todo · Depends on: S25.2
-- [ ] Cancel a video being made from its card or page (with a confirmation); a waiting one can already be cancelled (E17).
-- [ ] An in-app notice when each video completes or fails, linking to it (Telegram already tells when it's set up).
+Status: done (2026-12-29) · Depends on: S25.2
+- [x] Cancel a video being made from its card or page (with a confirmation); a waiting one can already be cancelled (E17).
+- [x] An in-app notice when each video completes or fails, linking to it (Telegram already tells when it's set up).
+- Built in the new app only (owner, 2026-12-29). Cancel also covers a waiting video, gives the use back and returns to the story.
 - Open for the owner: videos per user at the same time by plan (today one per user, `JOBS_PARALLEL` across users).

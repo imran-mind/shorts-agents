@@ -126,7 +126,7 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
       clearTimeout(timer);
     };
   }, [setId, again]);
-  const act = async (what: "again" | "change") => {
+  const act = async (what: "again" | "change" | "cancel") => {
     setFailed("");
     try {
       await post(`/api/app/sets/video/${what}`, { id: setId });
@@ -138,6 +138,10 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
   };
   const retry = async () => {
     if (await act("again")) setAgain(again + 1);
+  };
+  const [asking, setAsking] = useState(false);
+  const cancel = async () => {
+    if (await act("cancel")) location.assign(`${dashboardPath("create")}?set=${encodeURIComponent(setId)}&step=story`);
   };
   const change = async () => {
     if (await act("change")) location.assign(`${dashboardPath("create")}?set=${encodeURIComponent(setId)}&step=story`);
@@ -157,6 +161,18 @@ function Video({ setId, onChange }: { setId: string; onChange: () => void }) {
       {waiting && v.place ? <p>You are number {v.place} in line.</p> : <p>{v.minutes ? `About ${v.minutes} minutes left. ` : ""}Check the other drafts now, or leave. Your video will be here.</p>}
       <progress aria-label="Video progress" max={100} value={v.progress} />
       {v.stage && <p className="small">{v.stage}</p>}
+      {asking ? (
+        <p>
+          Cancel this video? The work so far is lost. <Button action={cancel}>Yes, cancel it</Button> <Button onClick={() => setAsking(false)}>Keep making it</Button>
+        </p>
+      ) : (
+        <Button onClick={() => setAsking(true)}>Cancel video</Button>
+      )}
+      {failed && (
+        <p className="small err" role="alert">
+          {failed}
+        </p>
+      )}
     </div>
   );
 }
