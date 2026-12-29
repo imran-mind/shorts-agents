@@ -1,6 +1,6 @@
 // Command router; owns the pipeline order.
 import { linkedinTick, type TickUser } from "./lib/linkedinTick.ts";
-import { migrate } from "./lib/migrate.ts";
+import { migrate, migrateUser } from "./lib/migrate.ts";
 import { postingStopped } from "./lib/ownerai.ts";
 import { fakeSender, postDue, startPoster, type Senders } from "./lib/poster.ts";
 import { collectNumbers, type Readers } from "./lib/numbers.ts";
@@ -414,7 +414,8 @@ function realSenders(users: Users, posts: PostStore): Senders {
   const videoFile = async (userId: string, post: AppPost) => {
     const u = await users.forId(userId);
     const set = post.setId ? await posts.get<IdeaSet>(userId, "sets", post.setId) : null;
-    const run = set && runOfStory(set, u.store.allRuns().map((id) => u.store.runState(id)));
+    // S61.4: a video copied from the old app names its run.
+    const run = post.runId && u.store.allRuns().includes(post.runId) ? u.store.runState(post.runId) : set && runOfStory(set, u.store.allRuns().map((id) => u.store.runState(id)));
     if (!run) throw new Error("The video file is gone. Make it again.");
     const tmp = join(u.store.dataDir, "cache");
     mkdirSync(tmp, { recursive: true });
@@ -908,10 +909,22 @@ async function command_(command: string | undefined, args: string[]): Promise<vo
       return;
     }
     case "migrate-app": {
-      // E61 (#263): old LinkedIn posts into the new app. Only counts, unless --yes (make a database backup first).
+      // E61 (#263): old LinkedIn posts, videos, ideas and settings into the new app. Only counts, unless --yes (make a database backup first).
       if (!opened?.db) throw new Error("migrate-app needs MongoDB (MONGODB_URI)");
       const write = args.includes("--yes");
-      for (const r of await migrate(opened.db.linkedin, opened.db.posts, await usersOf(opened.db).userIds(), write)) console.log(`${r.user}: ${r.old} old posts, ${r.copied} ${write ? "copied" : "to copy"}, ${r.already} already there`);
+      const users = usersOf(opened.db);
+      const ids = await users.userIds();
+      const dir = opened.db.directory(userIdOf(process.env), process.env.OWNER_EMAIL?.trim().toLowerCase() || undefined);
+      const line = (what: string, c: { old: number; copied: number; already: number }) => `${c.old} old ${what}, ${c.copied} ${write ? "copied" : "to copy"}, ${c.already} already there`;
+      for (const r of await migrate(opened.db.linkedin, opened.db.posts, ids, write)) {
+        console.log(`${r.user}: ${line("LinkedIn posts", r)}`);
+        // No saved profile: nothing was made yet (and opening their store would save one).
+        if (!(await dir.loadConfig(r.user))) continue;
+        const u = await users.forId(r.user);
+        const s = u.store;
+        const c = await migrateUser(r.user, { runs: s.allRuns().map((id) => s.runState(id)), ideas: s.ideas.get(), config: s.rawCfg(), saveSettings: (app) => s.updateConfig((raw) => void (raw.app = app)) }, opened.db.posts, write);
+        console.log(`${r.user}: ${line("videos", c.videos)}\n${r.user}: ${line("ideas", c.ideas)}\n${r.user}: settings ${c.settings}`);
+      }
       console.log(write ? "Done. The old posts are unchanged." : "Nothing written. Back up the database, then run again with --yes.");
       return;
     }
