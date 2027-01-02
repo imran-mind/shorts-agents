@@ -1225,6 +1225,8 @@ export interface IdeaSet {
   videoShape?: string;
   /** E50 S50.4 (#190): the video template picked for this video; none = the user's usual one. */
   videoTemplate?: string;
+  /** S62.3 (#362): the user's own angle (an opinion or experience) the video story is built around. */
+  myAngle?: string;
   videoStyle?: string;
   angles?: Partial<Record<PostKind, string>>;
   stage: IdeaStage;

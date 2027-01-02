@@ -96,6 +96,13 @@ test("step 4 (S45.4): steps save one set; refresh keeps the step; back to Share 
   await expect(page.locator("#c-plan")).toContainText("Explain decimals");
   await page.goBack();
   await expect(page.locator("#c-idea")).toHaveValue("Explain decimals");
+  // S62.3: the user's own angle is saved with the idea.
+  // "Saved" is already on screen, so wait for this save's own answer.
+  const angleSaved = page.waitForResponse((r) => r.url().endsWith("/api/app/sets/update") && r.ok());
+  await page.locator("#c-angle").fill("I teach it with a pizza");
+  await angleSaved;
+  await page.reload();
+  await expect(page.locator("#c-angle")).toHaveValue("I teach it with a pizza");
   await page.goForward();
   await expect(page).toHaveURL(/step=plan/);
   expect(await count()).toBe(before + 1);
