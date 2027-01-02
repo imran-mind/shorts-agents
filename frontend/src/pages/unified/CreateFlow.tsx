@@ -72,7 +72,8 @@ export function CreateFlow({ params }: PageProps) {
     return () => void (live = false);
   }, [id]);
   const [sources, setSources] = useState<PostSource[]>([]);
-  const draft = useRef({ idea: "", sources: [] as PostSource[], mode: pickedMode(params), type: pickedType(params), where: ONE_PLATFORMS, ...when });
+  const [angle, setAngle] = useState("");
+  const draft = useRef({ idea: "", myAngle: "", sources: [] as PostSource[], mode: pickedMode(params), type: pickedType(params), where: ONE_PLATFORMS, ...when });
   const server = useRef<IdeaSet | null>(null);
   const queue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -83,7 +84,8 @@ export function CreateFlow({ params }: PageProps) {
     setType(one.type);
     setWhere(one.where);
     setSources(s.sources);
-    draft.current = { idea: s.idea, sources: s.sources, mode: s.mode, ...one, day: s.day ?? null, time: s.time ?? null };
+    setAngle(s.myAngle ?? "");
+    draft.current = { idea: s.idea, myAngle: s.myAngle ?? "", sources: s.sources, mode: s.mode, ...one, day: s.day ?? null, time: s.time ?? null };
     setWhen({ day: s.day ?? null, time: s.time ?? null });
     setSet(s);
     setIdea(s.idea);
@@ -106,7 +108,8 @@ export function CreateFlow({ params }: PageProps) {
     if (!id && server.current) {
       server.current = null;
       setSources([]);
-      draft.current = { idea: "", sources: [], mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
+      setAngle("");
+      draft.current = { idea: "", myAngle: "", sources: [], mode: "week", type: "text", where: ONE_PLATFORMS, day: null, time: null };
       setType("text");
       setWhere(ONE_PLATFORMS);
       setWhen({ day: params.get("day"), time: params.get("time") });
@@ -122,13 +125,13 @@ export function CreateFlow({ params }: PageProps) {
   const save = () => {
     clearTimeout(timer.current);
     queue.current = queue.current.then(async () => {
-      const { idea: words, sources: from, mode: m, day, time, type: t, where: w } = draft.current;
+      const { idea: words, myAngle, sources: from, mode: m, day, time, type: t, where: w } = draft.current;
       const one = m === "one" ? { kinds: [t], platforms: w } : {};
       const had = server.current;
-      if ((!words.trim() && !from.length) || (had && had.idea === words.trim() && JSON.stringify(had.sources) === JSON.stringify(from) && had.mode === m && (had.day ?? null) === day && (m !== "one" || (had.kinds[0] === t && String(had.platforms) === String(w))))) return;
+      if ((!words.trim() && !from.length) || (had && had.idea === words.trim() && (had.myAngle ?? "") === myAngle.trim() && JSON.stringify(had.sources) === JSON.stringify(from) && had.mode === m && (had.day ?? null) === day && (m !== "one" || (had.kinds[0] === t && String(had.platforms) === String(w))))) return;
       setSaved("saving");
       try {
-        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, sources: from, mode: m, day, time, ...one }) : await post<IdeaSet>("/api/app/sets", { idea: words, sources: from, mode: m, day, time, ...one });
+        const s = had ? await post<IdeaSet>("/api/app/sets/update", { id: had.id, version: had.version, idea: words, myAngle, sources: from, mode: m, day, time, ...one }) : await post<IdeaSet>("/api/app/sets", { idea: words, myAngle, sources: from, mode: m, day, time, ...one });
         server.current = s;
         setSet(s);
         setSaved("saved");
@@ -139,7 +142,7 @@ export function CreateFlow({ params }: PageProps) {
     });
     return queue.current;
   };
-  const edit = (change: { sources?: PostSource[]; idea?: string; mode?: IdeaMode; type?: PostKind; where?: PostPlatform[] }) => {
+  const edit = (change: { sources?: PostSource[]; idea?: string; myAngle?: string; mode?: IdeaMode; type?: PostKind; where?: PostPlatform[] }) => {
     // A new type starts again with every platform ticked.
     if (change.type) change = { ...change, where: ONE_PLATFORMS };
     Object.assign(draft.current, change);
@@ -147,6 +150,7 @@ export function CreateFlow({ params }: PageProps) {
     if (change.sources) setSources(change.sources);
     if (change.where) setWhere(change.where);
     if (change.idea !== undefined) setIdea(change.idea);
+    if (change.myAngle !== undefined) setAngle(change.myAngle);
     if (change.mode !== undefined) setMode(change.mode);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), SAVE_AFTER);
@@ -239,6 +243,12 @@ export function CreateFlow({ params }: PageProps) {
               </ChoiceCard>
             ))}
           </div>
+          {(mode === "video" || mode === "week") && (
+            <label className="udd uidea">
+              <span>Your angle for the video (optional): an opinion or something that happened to you</span>
+              <textarea id="c-angle" rows={2} maxLength={600} value={angle} onChange={(e) => edit({ myAngle: e.target.value })} onBlur={() => void save()} />
+            </label>
+          )}
           {mode === "one" && (
             <div id="c-one">
               <h3>What type?</h3>

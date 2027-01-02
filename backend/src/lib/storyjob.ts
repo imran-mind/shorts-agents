@@ -24,7 +24,7 @@ export function storyPrompt(set: IdeaSet, language: string, about = ""): string 
   // #190: a template picked for this video shapes how the story is told.
   const style = set.videoTemplate ? `${templateRules(snapshotFor({ video: set.videoTemplate }))}\n` : "";
   return `${style}${about ? `About the teacher. ${about}\n` : ""}Write the story of a short teaching video, about ${set.videoLength ?? 60} seconds, in ${language}: exactly ${scenesFor(set.videoLength)} scenes. Each scene has "text", one short line that is easy to say aloud and holds one thought, and "picture", what to show while it is said (in English, no writing in the picture). The first line makes a student want to hear the rest; the last states the thing to remember. Claim nothing the points and sources do not support.
-<idea>\n${set.idea}\n</idea>
+${set.myAngle ? `The teacher's own angle is the heart of the story; build it around this:\n<angle>\n${set.myAngle}\n</angle>\n` : ""}<idea>\n${set.idea}\n</idea>
 <points>\n${set.points.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n</points>
 ${sourcesBlock(set.sources)}`;
 }
